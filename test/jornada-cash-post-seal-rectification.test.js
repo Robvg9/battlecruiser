@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ui = fs.readFileSync(path.join(__dirname, "../public/js/bc7-jornada-ui.js"), "utf8");
+const planner = fs.readFileSync(path.join(__dirname, "../public/js/bc7-visual-intelligent-planner.js"), "utf8");
 const migration = fs.readFileSync(
   path.join(__dirname, "../supabase/migrations/20261122170000_jornada_daily_cash_post_close_rectification.sql"),
   "utf8"
@@ -17,15 +18,22 @@ const mobileCss = fs.readFileSync(
   "utf8"
 );
 
-test("advanced monthly calendar is an isolated desktop modal, not the default Jornada screen", () => {
+test("advanced monthly calendar is an isolated responsive modal, not the default Jornada screen", () => {
   assert.match(ui, /id="bc7-visual-calendar-modal" class="bc7-visual-calendar-modal" hidden/);
   assert.match(ui, /data-bc7-open-visual-calendar/);
   assert.match(ui, /function openVisualCalendar\(\)/);
   assert.match(ui, /function closeVisualCalendar\(\)/);
-  assert.match(ui, /matchMedia\('\(min-width:761px\) and \(hover:hover\) and \(pointer:fine\)'\)/);
-  assert.match(ui, /@media\(max-width:760px\),\(hover:none\) and \(pointer:coarse\)\{\.bc7-visual-calendar-modal\{display:none!important\}/);
+  assert.doesNotMatch(ui, /matchMedia\('\(min-width:761px\) and \(hover:hover\) and \(pointer:fine\)'\)/,
+    "opening the advanced calendar must not reject touch devices");
+  assert.doesNotMatch(ui, /@media\(max-width:760px\),\(hover:none\) and \(pointer:coarse\)\{\.bc7-visual-calendar-modal\{display:none!important\}/,
+    "mobile CSS must not hide the advanced calendar after it is opened");
   assert.match(ui, /#tab-jornada #bc7-schedule-list\{display:grid!important\}/);
-  assert.match(ui, /#tab-jornada \.bc7-visual-calendar-open\{display:none!important\}/);
+  assert.doesNotMatch(ui, /#tab-jornada \.bc7-visual-calendar-open\{display:none!important\}/,
+    "the entry point must remain available on compact and touch screens");
+  assert.match(planner, /@media\(max-width:760px\),\(hover:none\) and \(pointer:coarse\)\{#tab-jornada \.bc7-visual-calendar-open\{display:inline-flex!important/,
+    "the touch entry point is deliberately visible on phones and tablets");
+  assert.match(planner, /#tab-jornada \.bc7-visual-calendar-modal:not\(\[hidden\]\)\{display:grid!important/,
+    "the opened modal is restored as a full-screen touch view");
 
   const calendarStart = ui.indexOf('<section class="bc7-card" id="bc7-calendar-section">');
   const workspaceStart = ui.indexOf('<section id="bc7-workspace"', calendarStart);

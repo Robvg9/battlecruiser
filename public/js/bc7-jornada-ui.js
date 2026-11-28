@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.72 — restore archived and multi-day calendar periods; simplify Jornada planning; stabilize responsive calendar rows, navigation and planner drag UX.
+// v7.73 — compact responsive planner, touch-first Jornada creation, and Android access.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
@@ -164,10 +164,11 @@
         const moveSource=(period._periodRows||[]).find(row=>canOfferPeriodMove(row))||null,canMove=!!moveSource;
         const periodDays=Math.max(1,Number(period._periodDays||(period._periodRows||[]).length||1));
         const drag=canMove?' draggable="true" data-bc7-period-drag="'+esc(moveSource.id)+'" data-bc7-period-days="'+periodDays+'" title="'+esc(title+' · Arrastra desde el agarre para proponer el traslado del período')+'" aria-grabbed="false"':' title="'+esc(title)+'"';
-        const visibleName=!multiDay||segmentStart?person:'',visibleStatus=!multiDay||segmentStart?stateInfo.short:'';
+        const visibleName=person,visibleStatus=!multiDay||segmentStart?stateInfo.short:'';
+        const personClass='bc7-month-chip-person'+(multiDay&&!segmentStart?' is-range-continuation':'');
         return '<button type="button" class="'+chipClasses.join(' ')+'" data-bc7-period-id="'+esc(period._periodKey)+'" data-bc7-calendar-select="'+iso+'"'+drag+' aria-label="'+esc(title+(canMove?' · Arrastrable; también puedes usar el botón Mover período completo':''))+'">'+
           (canMove?'<span class="bc7-month-chip-grip" aria-hidden="true">⠿</span>':'')+
-          '<span class="bc7-month-chip-dot" aria-hidden="true"></span><span class="bc7-month-chip-person">'+esc(visibleName)+'</span><span class="bc7-month-chip-status">'+esc(visibleStatus)+'</span></button>';
+          '<span class="bc7-month-chip-dot" aria-hidden="true"></span><span class="'+personClass+'">'+esc(visibleName)+'</span><span class="bc7-month-chip-status">'+esc(visibleStatus)+'</span></button>';
       }).join('');
       const more=dayRows.length>2?'<button type="button" class="bc7-month-more" data-bc7-calendar-select="'+iso+'">+'+(dayRows.length-2)+' más</button>':'';
       const empty=inside&&!dayRows.length?'<span class="bc7-month-empty">—</span>':'';
@@ -179,6 +180,8 @@
     host.innerHTML=html;
     const weekRows=cells/7;
     host.style.display='grid';host.style.gridTemplateColumns='repeat(7,minmax(0,1fr))';
+    host.style.setProperty('--bc7-month-week-rows',String(weekRows));
+    host.dataset.weekRows=String(weekRows);
     host.style.gridTemplateRows='32px repeat('+weekRows+',108px)';
     host.style.height=String(32+weekRows*108)+'px';host.style.boxSizing='border-box';host.style.position='relative';
     host.dataset.month=month;host.setAttribute('aria-busy',loading?'true':'false');
@@ -860,7 +863,7 @@
         ".bc7-visual-calendar-legend-row i.is-closed{background:#d7798d;color:#d7798d}",
         ".bc7-visual-calendar-create{width:100%;min-height:44px;border:1px solid rgba(143,165,237,.42);background:linear-gradient(100deg,#536fca,#7653b5);color:#fff;font-weight:800}",
         "body.bc7-visual-calendar-open{overflow:hidden}",
-        "@media(max-width:760px),(hover:none) and (pointer:coarse){.bc7-visual-calendar-modal{display:none!important}#tab-jornada .bc7-visual-calendar-open{display:none!important}#tab-jornada #bc7-schedule-list{display:grid!important}}",
+        "@media(max-width:760px),(hover:none) and (pointer:coarse){#tab-jornada #bc7-schedule-list{display:grid!important}}",
         "@media(min-width:761px) and (max-height:760px){.bc7-visual-calendar-header{padding:12px 18px}.bc7-visual-calendar-layout{padding:12px;gap:12px;grid-template-columns:minmax(0,1fr) 390px}.bc7-visual-calendar-header h2{font-size:22px}.bc7-visual-calendar-main .bc7-month-day{min-height:52px;padding:5px}.bc7-visual-calendar-side{padding:12px}}",
         "@media(min-width:761px) and (max-width:1120px){.bc7-visual-calendar-layout{grid-template-columns:minmax(0,1fr) 320px;gap:10px;padding:10px}.bc7-visual-calendar-main{padding:9px}.bc7-visual-calendar-side{padding:10px}}",
         "@media(max-width:760px){#tab-jornada .bc7-month-board,#tab-jornada .bc7-calendar-detail{display:none!important}#tab-jornada #bc7-schedule-list{display:grid!important}}",
@@ -929,7 +932,7 @@
 <div id="bc7-preview" class="bc7-list"></div><p class="bc7-msg" id="bc7-create-msg"></p>
 <details class="bc7-detail" id="bc7-hours-details"><summary>Horario operativo · opciones avanzadas</summary><div class="bc7-detail-body"><form id="bc7-hours-form"><div class="bc7-grid"><label class="bc7-field">Apertura<input type="time" id="bc7-hour-start" value="07:00" required></label><label class="bc7-field">Cierre<input type="time" id="bc7-hour-end" value="23:00" required></label></div><label class="bc7-field">Zona horaria<input type="hidden" id="bc7-timezone" value="America/Havana"><span id="bc7-timezone-label" class="bc7-muted">Hora de Cuba (La Habana)</span></label><button class="bc7-btn" type="submit">Guardar horario</button><p class="bc7-msg" id="bc7-hours-msg"></p></form></div></details>
 <details class="bc7-detail" id="bc7-retro-successor-box"><summary>Recuperar jornada atrasada · entrega pendiente</summary><div class="bc7-detail-body"><p class="bc7-muted">Usa esta opción solo para recuperar una sucesora cuya fecha inicial ya pasó y que dispone de una entrega pendiente. Hereda el inventario disponible; no inventa ni recaptura un inventario inicial.</p><div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-retro-handover-open>Buscar entregas pendientes</button></div><div id="bc7-retro-handover-content"><p class="bc7-muted">Pulsa para consultar las entregas que aún no tienen sucesora.</p></div></div></details>
-</section></details>`+'<section class="bc7-card" id="bc7-calendar-section"><div class="bc7-workspace-head"><div><h3>Jornadas programadas</h3><span class="bc7-muted">Tu vista habitual se mantiene aquí. El tablero visual avanzado se abre aparte en computadora.</span></div><button class="bc7-btn primary bc7-visual-calendar-open" type="button" data-bc7-open-visual-calendar aria-haspopup="dialog" aria-controls="bc7-visual-calendar-modal">✦ Abrir tablero visual</button></div>'+
+</section></details>`+'<section class="bc7-card" id="bc7-calendar-section"><div class="bc7-workspace-head"><div><h3>Jornadas programadas</h3><span class="bc7-muted">Tu vista habitual se mantiene aquí. El tablero visual avanzado también está disponible en Android y pantallas táctiles.</span></div><button class="bc7-btn primary bc7-visual-calendar-open" type="button" data-bc7-open-visual-calendar aria-haspopup="dialog" aria-controls="bc7-visual-calendar-modal">✦ Abrir tablero visual</button></div>'+
       '<div id="bc7-visual-calendar-modal" class="bc7-visual-calendar-modal" hidden>'+
       '<button type="button" class="bc7-visual-calendar-backdrop" data-bc7-close-visual-calendar aria-label="Cerrar calendario visual"></button>'+
       '<section class="bc7-visual-calendar-dialog" role="dialog" aria-modal="true" aria-labelledby="bc7-visual-calendar-title">'+
@@ -938,7 +941,7 @@
       '<div class="bc7-month-nav" aria-label="Navegación del calendario"><label class="bc7-visual-warehouse-picker"><span>ALMACÉN</span><select id="bc7-visual-warehouse" aria-label="Almacén del tablero"><option value="">Cargando almacenes…</option></select></label><button class="bc7-btn" type="button" data-bc7-month-prev aria-label="Mes anterior">‹</button><label class="bc7-month-picker"><span>Mes</span><input id="bc7-calendar-month" type="month" aria-label="Mes del calendario"></label><button class="bc7-btn" type="button" data-bc7-month-next aria-label="Mes siguiente">›</button><button class="bc7-btn" type="button" data-bc7-month-today>Hoy</button><button class="bc7-btn" type="button" data-bc7-refresh>Actualizar</button><strong id="bc7-month-label" class="bc7-month-label"></strong></div>'+
       '<input type="date" id="bc7-list-from" hidden><input type="number" id="bc7-list-days" min="1" max="31" value="31" hidden>'+
       '<div id="bc7-month-board" class="bc7-month-board" aria-label="Calendario de jornadas"><div class="bc7-empty">Cargando calendario…</div></div>'+
-      '</section><aside class="bc7-visual-calendar-side"><div class="bc7-visual-calendar-side-title"><span>HERRAMIENTAS Y AMULETOS</span><h3>Planificador visual</h3><p>Arrastra una jornada al calendario. Los borradores no se guardan hasta confirmarlos.</p></div>'+
+      '</section><aside class="bc7-visual-calendar-side"><div class="bc7-visual-calendar-side-title"><span>HERRAMIENTAS Y AMULETOS</span><h3>Planificador visual</h3><p>Elige una fecha. En computadora puedes arrastrar; en Android toca Nueva jornada y la responsable. Los borradores no se guardan hasta confirmarlos.</p></div>'+
       '<section id="bc7-visual-tools" class="bc7-visual-tools" aria-label="Amuletos disponibles"><div class="bc7-empty">Cargando herramientas…</div></section>'+
       '<section id="bc7-visual-draft-panel" class="bc7-visual-draft-panel" hidden aria-live="polite"></section>'+
       '<div class="bc7-visual-calendar-side-title"><span>INSPECTOR</span><h3>Jornada seleccionada</h3><p>Selecciona un día para ver sus jornadas y acciones.</p></div>'+
@@ -4037,8 +4040,7 @@
   async function openVisualCalendar(){
     const modal=$('bc7-visual-calendar-modal');
     const trigger=document.querySelector('[data-bc7-open-visual-calendar]');
-    const supported=window.matchMedia&&window.matchMedia('(min-width:761px) and (hover:hover) and (pointer:fine)').matches;
-    if(!modal||!supported)return;
+    if(!modal)return;
     modal.hidden=false;document.body.classList.add('bc7-visual-calendar-open');
     if(trigger)trigger.setAttribute('aria-expanded','true');
     modal.querySelector('.bc7-visual-calendar-close')?.focus();

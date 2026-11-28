@@ -184,6 +184,50 @@ test("resize grips are independent draggable targets and compact desktop layouts
   assert.match(css,/@media\(max-width:1440px\)/,"small laptop widths must stack the inspector below the calendar");
 });
 
+test("touch-first planning lets Android create a local draft and assign one responsible by tapping", (t) => {
+  const {window,calls}=setup(t);
+  const tool=window.document.querySelector('[data-bc7-vp-tool="new"]');
+  assert.ok(tool);
+  tool.click();
+  assert.equal(draftSegments(window).length,2,"tapping New Jornada creates a local two-day draft");
+  const staff=window.document.querySelector('[data-bc7-vp-staff="staff-2"]');
+  assert.ok(staff,"the responsible remains directly selectable without drag-and-drop");
+  staff.click();
+  assert.equal(window.document.querySelector("[data-bc7-vp-period-responsible]").value,"staff-2");
+  assert.equal(window.document.querySelector('[data-bc7-vp-staff="staff-2"]').getAttribute("aria-pressed"),"true");
+  assert.equal(window.document.querySelector('[data-bc7-vp-staff="staff-2"]').classList.contains("is-selected"),true);
+  assert.equal(calls.preview.length,0,"tap assignment does not send a server preflight");
+  assert.equal(calls.create.length,0,"tap assignment never creates a real Jornada");
+});
+
+test("touch-first range controls move the complete draft without changing its duration or writing", (t) => {
+  const {window,calls}=setup(t);
+  window.document.querySelector('[data-bc7-vp-tool="new"]').click();
+  const before=draftSegments(window).map(node=>node.closest("[data-date]").dataset.date);
+  assert.deepEqual(before,["2099-01-05","2099-01-06"]);
+  window.document.querySelector('[data-bc7-vp-shift="1"]').click();
+  const after=draftSegments(window).map(node=>node.closest("[data-date]").dataset.date);
+  assert.deepEqual(after,["2099-01-06","2099-01-07"]);
+  assert.equal(calls.preview.length,0);
+  assert.equal(calls.create.length,0);
+});
+
+test("compact touch layout keeps the advanced calendar visible and fits responsible names inside cells", (t) => {
+  const {window}=setup(t);
+  const css=window.document.getElementById("bc7-visual-planner-style").textContent;
+  assert.match(css,/#tab-jornada \.bc7-visual-calendar-modal:not\(\[hidden\]\)\{display:grid!important/,
+    "the touch layout must display the opened advanced calendar instead of hiding it");
+  assert.match(css,/grid-template-rows:24px repeat\(var\(--bc7-month-week-rows,6\),clamp\(56px,7\.5dvh,66px\)\)/,
+    "mobile weeks use compact equal-height rows sized to the actual month");
+  assert.match(css,/font-size:clamp\(7px,2\.2vw,8\.5px\)!important;line-height:1\.05/,
+    "responsible labels use the available cell width and can wrap to two lines");
+  assert.ok(css.includes(".bc7-month-chip.is-range-middle,#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-end{width:100%!important;margin:0!important;border-radius:4px!important"),
+    "multi-day pills must stay inside each narrow touch cell rather than overflowing neighboring dates");
+  window.document.querySelector('[data-bc7-vp-tool="new"]').click();
+  assert.ok(window.document.querySelector('[data-bc7-vp-shift="-1"]'));
+  assert.ok(window.document.querySelector('[data-bc7-vp-shift="1"]'));
+});
+
 test("draft end handle resizes the range live without a server write", (t) => {
   const { window, calls } = setup(t);
   const tool = window.document.querySelector('[data-bc7-vp-tool="new"]');
@@ -448,6 +492,6 @@ test("offline mode cannot expose a draft creation tool", (t) => {
 });
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
-  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.2"]'));
-  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.2'));
+  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.3"]'));
+  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.3'));
 });
