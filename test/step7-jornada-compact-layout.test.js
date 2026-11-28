@@ -36,10 +36,10 @@ test("opening one jornada exposes the three task tabs and unifies cash/finance i
   assert.ok(ui.includes("const op='<div class=\"bc7-panel-stack\">'+checks+actionArea+'<div class=\"bc7-checklist-section-source\" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation"));
  assert.match(ui,/!initial\?'open'/);
 });
-test("compact Step 7 v7.73 updates app loader and offline cache",()=>{
+test("compact Step 7 v7.74 updates app loader and offline cache",()=>{
  assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
  assertModuleCacheAligned(assert,{app,serviceWorker:sw,moduleName:"bc7-jornada-ui.js"});
- assert.match(ui,/^\/\/ v7\.73/m);
+ assert.match(ui,/^\/\/ v7\.74/m);
 });
 
 test("Step 7 keeps the work checkbox compact on Android mobile",()=>{

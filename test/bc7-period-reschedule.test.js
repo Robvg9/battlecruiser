@@ -268,7 +268,7 @@ test("active, consolidated and non-admin rows cannot expose a whole-period move 
     "a started session must not be draggable"
   );
 
-  const consolidated = periodRows(start, { consolidatedDay: 1 });
+  const consolidated = periodRows(start, { consolidatedDay: 1, dayStates: [{ works: true, sessionState: "COMPLETADA" }, { works: false, sessionState: null }, { works: true, sessionState: "COMPLETADA" }] });
   const envConsolidated = setup(t, { rows: consolidated });
   await openMonthAndSelectSource(envConsolidated, consolidated, false);
   assert.equal(
@@ -276,6 +276,12 @@ test("active, consolidated and non-admin rows cannot expose a whole-period move 
     null,
     "a multi-date consolidated history row must not be moved as a daily schedule"
   );
+
+  const futureMultiDay = periodRows(start, { consolidatedDay: 1 });
+  const envFutureMultiDay = setup(t, { rows: futureMultiDay });
+  const futureMove = await openMonthAndSelectSource(envFutureMultiDay, futureMultiDay);
+  assert.ok(futureMove, "a future scheduled period spanning multiple dates must expose whole-period move, not be mistaken for a historical consolidation");
+  assert.ok(envFutureMultiDay.window.document.querySelector("#bc7-calendar-detail [data-bc7-period-move]"));
 
   const nonAdmin = setup(t, { rows: periodRows(start), admin: false });
   await openMonthAndSelectSource(nonAdmin, periodRows(start), false);

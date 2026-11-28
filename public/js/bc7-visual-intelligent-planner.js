@@ -14,7 +14,10 @@
     ghost:null,
     movementCache:new Map(),
     movementLoading:new Set(),
-    movementRequest:0
+    movementRequest:0,
+    placementMode:null,
+    touchDraftGesture:null,
+    touchDraftSuppressClickUntil:0
   };
   const MIME='application/x-battlecruiser-visual-planner';
 
@@ -221,19 +224,94 @@
       '.bc7-vp-staff-chip.is-selected{border-color:#7ccba4!important;background:rgba(74,175,125,.22)!important;color:#e6ffef!important}',
       '@media(max-width:1120px),(max-height:760px){.bc7-visual-calendar-main .bc7-month-board{grid-template-rows:26px repeat(var(--bc7-month-week-rows,6),clamp(62px,8vh,74px))!important}.bc7-visual-calendar-main .bc7-month-weekday{height:26px!important;min-height:26px!important}.bc7-visual-calendar-main .bc7-month-day{padding:3px!important}}',
       '@media(max-width:760px),(hover:none) and (pointer:coarse){#tab-jornada .bc7-visual-calendar-open{display:inline-flex!important;align-items:center;justify-content:center;min-height:40px;padding:8px 11px}#tab-jornada .bc7-visual-calendar-modal:not([hidden]){display:grid!important;position:fixed!important;inset:0!important;z-index:101500!important;padding:0!important;place-items:stretch!important;background:#070d18!important}#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-month-board{display:grid!important;grid-template-rows:24px repeat(var(--bc7-month-week-rows,6),clamp(56px,7.5dvh,66px))!important;height:auto!important;flex:none!important;min-height:0!important}#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-calendar-detail{display:flex!important;min-height:0!important;max-height:none!important;overflow:visible!important}#tab-jornada .bc7-visual-calendar-dialog{width:100vw!important;height:100dvh!important;max-width:100vw!important;max-height:100dvh!important;border:0!important;border-radius:0!important;overflow:hidden!important}#tab-jornada .bc7-visual-calendar-header{gap:7px!important;padding:8px 10px!important;align-items:center!important}#tab-jornada .bc7-visual-calendar-header h2{font-size:16px!important;line-height:1.15!important;margin:3px 0!important}#tab-jornada .bc7-visual-calendar-header p{font-size:9px!important;line-height:1.2!important;max-width:48ch}#tab-jornada .bc7-visual-calendar-close{width:34px!important;height:34px!important;min-width:34px!important;font-size:23px!important}#tab-jornada .bc7-visual-calendar-layout{display:flex!important;flex:1 1 auto!important;flex-direction:column!important;gap:7px!important;padding:7px!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;align-content:stretch!important}#tab-jornada .bc7-visual-calendar-main{display:flex!important;flex:0 0 auto!important;width:100%!important;min-height:0!important;padding:7px!important;overflow:visible!important;border-radius:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-nav{display:grid!important;grid-template-columns:34px minmax(0,1fr) 34px 38px!important;gap:4px!important;margin:0 0 7px!important;align-items:end!important}#tab-jornada .bc7-visual-calendar-main .bc7-visual-warehouse-picker{grid-column:1/-1!important;display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;align-items:center!important;gap:5px!important;min-width:0!important;font-size:9px!important}#tab-jornada .bc7-visual-calendar-main .bc7-visual-warehouse-picker select{width:100%!important;max-width:none!important;min-width:0!important;min-height:32px!important;font-size:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-btn{min-height:32px!important;padding:4px 6px!important;font-size:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-picker{min-width:0!important;flex:1 1 auto!important;font-size:9px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-picker input{width:100%!important;min-height:32px!important;padding:4px 6px!important;font-size:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-label{grid-column:1/-1!important;margin:0!important;font-size:12px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-weekday{height:24px!important;min-height:24px!important;padding:2px 0!important;font-size:8px!important;letter-spacing:0!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-day{height:auto!important;min-height:0!important;max-height:none!important;overflow:hidden!important;padding:2px!important;gap:1px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-day-top{height:16px!important;min-height:16px!important;flex:0 0 16px!important;gap:1px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-date{width:18px!important;height:16px!important;font-size:9px!important;border-radius:4px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-count{font-size:7px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-day-events{display:flex!important;flex-direction:column!important;gap:1px!important;min-height:0!important;max-height:none!important;overflow:hidden!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip{display:flex!important;align-items:center!important;justify-content:center!important;width:100%!important;min-width:0!important;height:auto!important;min-height:16px!important;max-height:20px!important;flex:0 0 auto!important;padding:1px!important;gap:0!important;border-radius:4px!important}#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-start,#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-middle,#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-end{width:100%!important;margin:0!important;border-radius:4px!important;border:1px solid rgba(120,151,221,.25)!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-grip,#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-dot{display:none!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-person{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;overflow:hidden!important;min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;text-overflow:clip!important;text-align:center!important;font-size:clamp(7px,2.2vw,8.5px)!important;line-height:1.05!important;letter-spacing:-.1px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-status{display:none!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-more{font-size:7px!important;line-height:1!important;padding:0!important}#tab-jornada .bc7-visual-calendar-side{display:flex!important;flex:0 0 auto!important;flex-direction:column!important;gap:8px!important;width:100%!important;min-height:0!important;max-height:none!important;overflow:visible!important;padding:8px!important;border-radius:10px!important}#tab-jornada .bc7-visual-calendar-side-title h3{font-size:14px!important;margin:3px 0!important}#tab-jornada .bc7-visual-calendar-side-title p{font-size:9px!important;line-height:1.35!important}#tab-jornada .bc7-visual-calendar-side .bc7-calendar-detail{min-height:0!important;max-height:none!important;overflow:visible!important;padding:8px!important}#tab-jornada .bc7-visual-calendar-side .bc7-calendar-detail .bc7-jornada{padding:8px!important}#tab-jornada .bc7-visual-calendar-side .bc7-calendar-detail .bc7-jornada strong{font-size:12px!important}#tab-jornada .bc7-visual-calendar-legend{display:flex!important;flex-wrap:wrap!important;gap:4px 8px!important;margin-top:0!important;padding:7px!important}#tab-jornada .bc7-visual-calendar-legend .bc7-visual-calendar-side-title{width:100%}#tab-jornada .bc7-visual-calendar-legend-row{gap:5px!important;margin:0!important;font-size:9px!important}#tab-jornada .bc7-vp-palette-card{min-height:48px!important;padding:8px!important;touch-action:manipulation}#tab-jornada .bc7-vp-staff-chip{min-height:38px!important;padding:7px 10px!important;touch-action:manipulation}#tab-jornada .bc7-vp-range-actions{gap:5px!important}#tab-jornada .bc7-vp-range-actions button{min-height:42px!important;padding:7px 5px!important;font-size:10px!important}#tab-jornada .bc7-vp-draft-grid{grid-template-columns:minmax(0,1fr) minmax(72px,.4fr)!important}#tab-jornada .bc7-vp-draft-actions button{min-height:42px!important;font-size:10px!important}#tab-jornada .bc7-vp-move-handle,#tab-jornada .bc7-vp-resize-handle{display:none!important}#tab-jornada .bc7-vp-draft-label{font-size:7px!important;padding:1px!important}#tab-jornada .bc7-visual-calendar-create{min-height:42px!important;font-size:11px!important}}'
-    ];
-    const style=document.createElement('style');
+      ];
+      rules.push(
+        '.bc7-visual-tools-backdrop[hidden]{display:none!important}',
+        '.bc7-visual-calendar-side-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}',
+        '.bc7-visual-tools-close{display:none;flex:0 0 34px;width:34px;height:34px;border:1px solid rgba(172,190,232,.28);border-radius:9px;background:rgba(255,255,255,.06);color:#fff;font-size:22px;line-height:1;cursor:pointer}',
+        '.bc7-vp-tools-toggle{display:none!important}',
+        '.bc7-vp-placement-hint{margin:0 0 7px;padding:8px 10px;border:1px solid rgba(216,181,92,.5);border-radius:8px;background:rgba(216,181,92,.1);color:#f3d58f;font-size:11px;line-height:1.35}',
+        '.bc7-vp-placement-hint[hidden]{display:none!important}',
+        '.bc7-month-chip.is-pressing{transform:scale(1.025);filter:brightness(1.35);transition:transform .12s ease,filter .12s ease}',
+        '.bc7-month-chip.is-grabbed{position:relative;z-index:30;transform:scale(1.07);filter:brightness(1.42);box-shadow:0 0 0 2px #efd078,0 0 22px rgba(239,208,120,.55);animation:bc7-period-grab-pulse .72s ease-in-out infinite alternate}',
+        '.bc7-month-chip.is-grabbed:after{content:"MOVER JORNADA";position:absolute;left:50%;top:-22px;transform:translateX(-50%);z-index:40;padding:3px 7px;border-radius:5px;background:#efd078;color:#111827;font-size:8px;font-weight:900;white-space:nowrap;pointer-events:none}',
+        '@keyframes bc7-period-grab-pulse{from{box-shadow:0 0 0 2px #efd078,0 0 10px rgba(239,208,120,.25)}to{box-shadow:0 0 0 3px #efd078,0 0 24px rgba(239,208,120,.7)}}',
+        '.bc7-vp-draft-segment.is-pressing{filter:brightness(1.28);transform:scale(1.02);transition:transform .16s ease,filter .16s ease}',
+        '.bc7-vp-draft-segment.is-grabbed{position:relative;z-index:35;transform:scale(1.06);filter:brightness(1.4);box-shadow:0 0 0 2px #efd078,0 0 20px rgba(239,208,120,.5);animation:bc7-period-grab-pulse .72s ease-in-out infinite alternate}',
+        '#tab-jornada .bc7-jornada-period .bc7-jornada-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px}',
+        '#tab-jornada .bc7-jornada-period .bc7-jornada-top>div{min-width:0}',
+        '#tab-jornada .bc7-jornada-period .bc7-jornada-top>div strong{display:block;min-width:0;overflow-wrap:anywhere;line-height:1.28}',
+        '#tab-jornada .bc7-jornada-period .bc7-jornada-top .bc7-pill{align-self:start;justify-self:end;max-width:min(42vw,190px);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;line-height:1.2;padding:5px 8px}',
+        '#tab-jornada .bc7-jornada-period{min-width:0}',
+        '#tab-jornada .bc7-visual-calendar-side-title,#tab-jornada .bc7-visual-calendar-side-title p{position:relative;inset:auto;float:none;clear:both;max-width:100%;height:auto;line-height:1.4;overflow-wrap:anywhere}',
+        '#tab-jornada #bc7-calendar-detail,#tab-jornada #bc7-visual-activity,#tab-jornada #bc7-visual-history-panel{position:relative!important;inset:auto!important;float:none!important;clear:both!important;display:block!important;width:100%!important;min-width:0!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;box-sizing:border-box!important;margin:0 0 10px!important;line-height:1.42!important}',
+        '#tab-jornada #bc7-visual-activity p,#tab-jornada #bc7-visual-history-panel p,#tab-jornada #bc7-calendar-detail p{position:static!important;display:block!important;white-space:normal!important;overflow-wrap:anywhere!important;line-height:1.42!important;margin:5px 0!important}',
+        '#tab-jornada #bc7-visual-activity h3,#tab-jornada #bc7-visual-history-panel h3,#tab-jornada #bc7-calendar-detail h3{position:static!important;margin:4px 0 8px!important;line-height:1.3!important}',
+        '@media(max-width:760px),(hover:none) and (pointer:coarse){',
+        '#tab-jornada .bc7-vp-tools-toggle{display:inline-flex!important;align-items:center;justify-content:center;min-height:34px!important;padding:4px 5px!important;font-size:9px!important;white-space:nowrap}',
+        '#tab-jornada .bc7-visual-calendar-layout{display:block!important;position:relative!important;flex:1 1 auto!important;min-height:0!important;overflow:visible!important;padding:7px!important}',
+        '#tab-jornada .bc7-visual-calendar-main{display:flex!important;flex:0 0 auto!important;width:100%!important;min-width:0!important;min-height:0!important;overflow:visible!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav{display:grid!important;grid-template-columns:36px minmax(0,1fr) 36px 82px!important;grid-template-rows:36px 36px 30px!important;gap:4px!important;align-items:center!important;width:100%!important;min-width:0!important;margin:0 0 7px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-month-prev]{grid-column:1;grid-row:1}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-month-picker{grid-column:2;grid-row:1;display:block!important;min-width:0!important;width:100%!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-month-next]{grid-column:3;grid-row:1}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-vp-tools-toggle{grid-column:4;grid-row:1}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-visual-warehouse-picker{grid-column:1/-1;grid-row:2;display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;min-width:0!important;width:100%!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-month-today]{grid-column:1;grid-row:3}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-month-label{grid-column:2/4;grid-row:3;justify-self:center!important;align-self:center!important;min-width:0!important;margin:0!important;font-size:11px!important;line-height:1.2!important;white-space:nowrap!important;text-align:center!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-refresh]{grid-column:4;grid-row:3}',
+        '#tab-jornada .bc7-visual-calendar-side{position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:auto!important;z-index:101530!important;display:flex!important;flex-direction:column!important;gap:10px!important;width:min(90vw,370px)!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;padding:14px!important;padding-bottom:calc(18px + env(safe-area-inset-bottom))!important;border:1px solid rgba(115,139,194,.45)!important;border-radius:14px 0 0 14px!important;background:linear-gradient(155deg,#142038 0%,#0b1220 78%,#0c1724 100%)!important;box-shadow:-18px 0 48px rgba(0,0,0,.52)!important;transform:translateX(106%)!important;transition:transform .24s ease!important;pointer-events:none!important}',
+        '#tab-jornada .bc7-visual-calendar-layout.is-tools-open .bc7-visual-calendar-side{transform:translateX(0)!important;pointer-events:auto!important}',
+        '#tab-jornada .bc7-visual-tools-backdrop{position:fixed!important;inset:0!important;z-index:101520!important;display:none!important;width:100vw!important;height:100dvh!important;border:0!important;border-radius:0!important;background:rgba(2,7,18,.68)!important;backdrop-filter:blur(2px)!important}',
+        '#tab-jornada .bc7-visual-calendar-layout.is-tools-open .bc7-visual-tools-backdrop:not([hidden]){display:block!important}',
+        '#tab-jornada .bc7-visual-calendar-side-heading{position:relative!important;display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:8px!important;width:100%!important}',
+        '#tab-jornada .bc7-visual-calendar-side-heading>div{min-width:0!important;flex:1 1 auto!important}',
+        '#tab-jornada .bc7-visual-tools-close{display:grid!important;place-items:center!important}',
+        '#tab-jornada .bc7-visual-calendar-side-title{display:block!important;position:relative!important;inset:auto!important;flex:none!important;min-width:0!important;width:100%!important;height:auto!important;max-height:none!important;overflow:visible!important;clear:both!important;margin:0!important;line-height:1.42!important}',
+        '#tab-jornada .bc7-visual-calendar-side-title p{display:block!important;margin:5px 0!important;position:static!important;line-height:1.42!important;white-space:normal!important}',
+        '#tab-jornada #bc7-visual-tools,#tab-jornada #bc7-visual-draft-panel,#tab-jornada #bc7-calendar-detail,#tab-jornada #bc7-visual-activity,#tab-jornada #bc7-visual-history-panel,#tab-jornada .bc7-visual-calendar-legend{position:relative!important;inset:auto!important;float:none!important;clear:both!important;display:block!important;flex:none!important;width:100%!important;min-width:0!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;box-sizing:border-box!important;margin:0 0 10px!important}',
+        '#tab-jornada #bc7-visual-tools,#tab-jornada #bc7-visual-draft-panel,#tab-jornada #bc7-calendar-detail,#tab-jornada #bc7-visual-activity,#tab-jornada #bc7-visual-history-panel{padding:9px!important;border-radius:10px!important}',
+        '#tab-jornada #bc7-visual-activity p,#tab-jornada #bc7-visual-history-panel p,#tab-jornada #bc7-calendar-detail p{display:block!important;position:static!important;inset:auto!important;float:none!important;clear:both!important;white-space:normal!important;line-height:1.42!important;margin:5px 0!important}',
+        '#tab-jornada #bc7-visual-activity h3,#tab-jornada #bc7-visual-history-panel h3,#tab-jornada #bc7-calendar-detail h3{display:block!important;position:static!important;margin:4px 0 8px!important;line-height:1.3!important}',
+        '#tab-jornada #bc7-visual-calendar-side .bc7-visual-calendar-create{display:block!important;flex:none!important;position:static!important;width:100%!important;min-height:44px!important;margin:6px 0 0!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-chip[data-bc7-period-drag]{touch-action:none!important;-webkit-user-drag:none!important;user-select:none!important}',
+        '#tab-jornada .bc7-vp-draft-segment{touch-action:none!important;user-select:none!important;-webkit-user-select:none!important}',
+        '#tab-jornada .bc7-vp-draft-segment *{-webkit-user-drag:none!important}',
+        '}'
+      );
+      const style=document.createElement('style');
     style.id='bc7-visual-planner-style';
     style.textContent=rules.join('\n');
     document.head.appendChild(style);
   }
 
+  function setToolsOpen(open){
+    const layout=document.querySelector('.bc7-visual-calendar-layout');
+    const toggle=$('bc7-vp-tools-toggle');
+    const backdrop=layout&&layout.querySelector('[data-bc7-vp-tools-close]');
+    if(layout)layout.classList.toggle('is-tools-open',!!open);
+    if(toggle)toggle.setAttribute('aria-expanded',open?'true':'false');
+    if(backdrop)backdrop.hidden=!open;
+    if(open){
+      const first=layout&&layout.querySelector('[data-bc7-vp-tool="new"]');
+      if(first&&typeof first.focus==='function')setTimeout(()=>first.focus(),80);
+    }
+  }
+  function usesTouchPlacement(){
+    try{return Number(navigator.maxTouchPoints||0)>0||(window.matchMedia&&window.matchMedia('(hover:none) and (pointer:coarse)').matches);}catch(_){return false;}
+  }
+  function setPlacementHint(text,visible){
+    const hint=$('bc7-vp-placement-hint');
+    if(!hint)return;
+    hint.textContent=text||'';
+    hint.hidden=!visible;
+  }
   function newDraft(date,model){
-    if(!model||!model.admin){announce('Solo Administración puede crear jornadas desde este tablero.','error');return;}
-    if(!model.online){announce('Conéctate para preparar y confirmar la programación.','error');return;}
-    if(state.draft){announce('Ya tienes un borrador abierto. Complétalo o descártalo antes de crear otro.','error');return;}
-    if(!isoDate(date)||date<today()){announce('Elige hoy o una fecha futura para comenzar la jornada.','error');return;}
-    if(!model.warehouseId){announce('Selecciona primero un almacén en la parte superior del tablero.','error');return;}
+    if(!model||!model.admin){announce('Solo Administración puede crear jornadas desde este tablero.','error');return false;}
+    if(!model.online){announce('Conéctate para preparar y confirmar la programación.','error');return false;}
+    if(state.draft){announce('Ya tienes un borrador abierto. Complétalo o descártalo antes de crear otro.','error');return false;}
+    if(!isoDate(date)||date<today()){announce('Elige hoy o una fecha futura para comenzar la jornada.','error');return false;}
+    if(!model.warehouseId){announce('Selecciona primero un almacén en la parte superior del tablero.','error');return false;}
     state.draft={
       warehouseId:model.warehouseId,
       startDate:date,
@@ -248,6 +326,7 @@
     };
     api().selectDate(date);
     render();
+    return true;
   }
 
   function clearGhost(){
@@ -278,15 +357,16 @@
     host.innerHTML=
       '<div class="bc7-vp-section-kicker">CREAR</div>'+
       '<button type="button" class="bc7-vp-palette-card" draggable="true" data-bc7-vp-tool="new" aria-label="Nueva jornada. Arrastra al día inicial o pulsa para crear un borrador">'+
-        '<span class="bc7-vp-palette-icon" aria-hidden="true">✦</span><span class="bc7-vp-palette-copy"><strong>Nueva jornada</strong><small>Elige una fecha y pulsa aquí. También puedes arrastrar en computadora. Se crea un borrador local.</small></span>'+
+        '<span class="bc7-vp-palette-icon" aria-hidden="true">✦</span><span class="bc7-vp-palette-copy"><strong>Nueva jornada</strong><small>En Android tócame y después elige el día en el calendario. En computadora puedes arrastrarme.</small></span>'+
       '</button>'+
       '<div class="bc7-vp-section-kicker">RESPONSABLE DE LA JORNADA</div>'+
-      '<p class="bc7-vp-palette-hint">La jornada tiene una sola responsable. En Android, crea el borrador y toca su nombre para asignarla.</p>'+
+      '<p class="bc7-vp-palette-hint">La misma responsable cubre todo el período. Después de elegir la fecha, toca aquí su nombre para asignarla.</p>'+
       (staff.length?'<div class="bc7-vp-staff-list">'+staff.map(person=>{
         const selected=!!(state.draft&&String(state.draft.responsableId||'')===String(person.id));
         return '<button type="button" class="bc7-vp-staff-chip'+(selected?' is-selected':'')+'" draggable="true" data-bc7-vp-staff="'+esc(person.id)+'" aria-pressed="'+(selected?'true':'false')+'" aria-label="Responsable '+esc(person.name)+'">'+esc(person.name)+'</button>';
       }).join('')+'</div>':'<div class="bc7-vp-muted">No hay responsables elegibles cargados. Actualiza el catálogo de responsables en Jornada.</div>')+
       '<p class="bc7-vp-toolbar-note">Las asignaciones se guardan solo al confirmar. El arrastre nunca abre ni modifica una sesión operativa.</p>';
+    if(usesTouchPlacement())host.querySelectorAll('[draggable="true"]').forEach(node=>{node.draggable=false;});
   }
 
   function renderDraftSegments(model){
@@ -343,6 +423,7 @@
         handle.setAttribute('aria-label','Cambiar el último día del período');
         handle.textContent='⋮';segment.appendChild(handle);
       }
+      if(usesTouchPlacement())segment.querySelectorAll('[draggable="true"]').forEach(node=>{node.draggable=false;});
       events.appendChild(segment);
     }
   }
@@ -754,7 +835,78 @@
       renderDraftSegments(snapshot());
     }
   }
+  function cancelDraftTouchGesture(){
+    const gesture=state.touchDraftGesture;
+    if(gesture&&gesture.timer)clearTimeout(gesture.timer);
+    if(gesture&&gesture.segment)gesture.segment.classList.remove('is-pressing','is-grabbed');
+    state.touchDraftGesture=null;
+    if(state.drag&&state.drag.touch)clearDrag();
+  }
+  function onDraftTouchStart(event){
+    const segment=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-draft-segment]'):null;
+    if(!segment||!state.draft||!['touch','pen'].includes(String(event.pointerType||'')))return;
+    cancelDraftTouchGesture();
+    const gesture={segment,pointerId:event.pointerId,index:Number(segment.dataset.bc7VpDraftSegment||1),startX:event.clientX,startY:event.clientY,targetStart:state.draft.startDate,grabbed:false,timer:null};
+    state.touchDraftGesture=gesture;segment.classList.add('is-pressing');
+    gesture.timer=setTimeout(()=>{
+      if(state.touchDraftGesture!==gesture)return;
+      gesture.grabbed=true;segment.classList.remove('is-pressing');segment.classList.add('is-grabbed');
+      state.drag={type:'move',touch:true};state.touchDraftSuppressClickUntil=Date.now()+900;
+      renderGhost(snapshot(),gesture.targetStart);
+      const status=$('bc7-vp-gesture-status');
+      if(status)status.textContent='Jornada tomada. Mueve el dedo a otra fecha; se desplazará el período completo de '+state.draft.days+' días.';
+    },420);
+  }
+  function onDraftTouchMove(event){
+    const gesture=state.touchDraftGesture;
+    if(!gesture||event.pointerId!==gesture.pointerId)return;
+    if(!gesture.grabbed){if(Math.hypot(event.clientX-gesture.startX,event.clientY-gesture.startY)>12)cancelDraftTouchGesture();return;}
+    event.preventDefault();
+    const under=document.elementFromPoint?document.elementFromPoint(event.clientX,event.clientY):event.target;
+    const cell=under&&under.closest?under.closest('#bc7-month-board .bc7-month-day[data-date]'):null;
+    if(!cell)return;
+    const date=String(cell.dataset.date||''),nextStart=addDays(date,1-gesture.index);
+    if(!nextStart||gesture.targetStart===nextStart)return;
+    gesture.targetStart=nextStart;renderGhost(snapshot(),nextStart);
+  }
+  function onDraftTouchCancel(event){
+    const gesture=state.touchDraftGesture;
+    if(!gesture||event.pointerId!==gesture.pointerId)return;
+    cancelDraftTouchGesture();
+  }
+  function onDraftTouchEnd(event){
+    const gesture=state.touchDraftGesture;
+    if(!gesture||event.pointerId!==gesture.pointerId)return;
+    if(gesture.timer)clearTimeout(gesture.timer);
+    const grabbed=gesture.grabbed,target=gesture.targetStart;
+    if(gesture.segment)gesture.segment.classList.remove('is-pressing','is-grabbed');
+    state.touchDraftGesture=null;
+    if(!grabbed)return;
+    event.preventDefault();state.touchDraftSuppressClickUntil=Date.now()+900;
+    if(target!==state.draft.startDate&&adjustRange('move',target)){
+      clearDrag();render();announce('Período completo desplazado en el borrador. No se ha guardado una programación real.','ok');
+    }else{
+      clearDrag();renderDraftSegments(snapshot());
+      if(target===state.draft.startDate)announce('No cambió la fecha del período.','');
+      else announce('No se puede mover el período a esa fecha.','error');
+    }
+  }
   function onClick(event){
+    const toggle=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-tools-toggle]'):null;
+    if(toggle){event.preventDefault();setToolsOpen(!document.querySelector('.bc7-visual-calendar-layout')?.classList.contains('is-tools-open'));return;}
+    const closeTools=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-tools-close]'):null;
+    if(closeTools){event.preventDefault();setToolsOpen(false);return;}
+    const armedCell=state.placementMode==='new'&&event.target&&event.target.closest?event.target.closest('#bc7-month-board .bc7-month-day[data-date]'):null;
+    if(armedCell){
+      event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+      const date=String(armedCell.dataset.date||'');
+      state.placementMode=null;setPlacementHint('',false);
+      if(newDraft(date,snapshot())){
+        setToolsOpen(true);
+        announce('Fecha elegida. Ahora toca el nombre de la responsable; quedará asignada a todos los días del período.','');
+      }
+      return;
+    }
     const shift=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-shift]'):null;
     if(shift){
       event.preventDefault();
@@ -767,12 +919,25 @@
     const staff=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-staff]'):null;
     if(staff){
       event.preventDefault();
-      if(!state.draft){announce('Primero crea un borrador de jornada; después toca el nombre de la responsable.','error');return;}
-      if(assignStaff(state.draft.startDate,staff.getAttribute('data-bc7-vp-staff')))render();
+      if(!state.draft){announce('Primero selecciona Nueva jornada y después toca una fecha del calendario.','error');return;}
+      if(assignStaff(state.draft.startDate,staff.getAttribute('data-bc7-vp-staff'))){
+        state.placementMode=null;setToolsOpen(false);render();
+        const selected=state.draft.startDate;
+        const cell=document.querySelector('#bc7-month-board .bc7-month-day[data-date="'+selected+'"] .bc7-month-date');
+        if(cell&&typeof cell.focus==='function')cell.focus();
+      }
       return;
     }
     const tool=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-tool="new"]'):null;
-    if(tool){event.preventDefault();newDraft(snapshot()?.selectedDate||today(),snapshot());return;}
+    if(tool){
+      event.preventDefault();
+      if(usesTouchPlacement()){
+        state.placementMode='new';
+        setPlacementHint('Nueva jornada seleccionada. Cierra el panel y toca en el calendario el día donde comienza.',true);
+        setToolsOpen(false);
+      }else newDraft(snapshot()?.selectedDate||today(),snapshot());
+      return;
+    }
     const segment=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-draft-segment]'):null;
     if(segment){const model=snapshot();if(model)api().selectDate(addDays(state.draft.startDate,Number(segment.dataset.bc7VpDraftSegment)-1));return;}
     const preview=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-preview]'):null;
@@ -787,6 +952,10 @@
     if(open){api().openSessionMovements(open.dataset.bc7VpOpenSession);return;}
   }
   function onKeyDown(event){
+    if(event.key==='Escape'){
+      if(document.querySelector('.bc7-visual-calendar-layout.is-tools-open')){event.preventDefault();setToolsOpen(false);return;}
+      if(state.placementMode){state.placementMode=null;setPlacementHint('',false);return;}
+    }
     const segment=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-draft-segment]'):null;
     if(!segment||!state.draft)return;
     const offsets={ArrowRight:1,ArrowLeft:-1,ArrowDown:7,ArrowUp:-7};
@@ -854,6 +1023,10 @@
     document.addEventListener('drop',onDrop);
     document.addEventListener('dragend',onDragEnd);
     document.addEventListener('click',onClick);
+    document.addEventListener('pointerdown',onDraftTouchStart,{passive:true});
+    document.addEventListener('pointermove',onDraftTouchMove,{passive:false});
+    document.addEventListener('pointerup',onDraftTouchEnd,{passive:false});
+    document.addEventListener('pointercancel',onDraftTouchCancel,{passive:false});
     document.addEventListener('keydown',onKeyDown);
     document.addEventListener('change',onChange);
     render();

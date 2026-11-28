@@ -13,6 +13,19 @@ const SW = fs.readFileSync(path.join(__dirname, "..", "public", "service-worker.
 
 const DAYS = ["2099-01-05","2099-01-06","2099-01-07","2099-01-08","2099-01-09","2099-01-10"];
 
+function enableTouchLayout(window) {
+  const doc=window.document;
+  const layout=doc.createElement("div");layout.className="bc7-visual-calendar-layout";
+  const main=doc.createElement("section");main.className="bc7-visual-calendar-main";
+  const toggle=doc.createElement("button");toggle.type="button";toggle.setAttribute("data-bc7-vp-tools-toggle","");
+  const hint=doc.createElement("p");hint.id="bc7-vp-placement-hint";hint.hidden=true;
+  main.append(toggle,hint,doc.getElementById("bc7-month-board"));
+  const side=doc.createElement("aside");side.className="bc7-visual-calendar-side";
+  const backdrop=doc.createElement("button");backdrop.type="button";backdrop.hidden=true;backdrop.setAttribute("data-bc7-vp-tools-close","");
+  side.append(doc.getElementById("bc7-visual-tools"),doc.getElementById("bc7-visual-draft-panel"),doc.getElementById("bc7-visual-activity"),doc.getElementById("bc7-visual-history-panel"));
+  layout.append(main,backdrop,side);doc.body.append(layout);
+  return layout;
+}
 function setup(t, overrides = {}) {
   const dom = new JSDOM(
     "<!doctype html><html><head></head><body>" +
@@ -32,7 +45,7 @@ function setup(t, overrides = {}) {
   Object.defineProperty(window.navigator, "onLine", { configurable: true, value: overrides.online !== false });
   window.confirm = () => true;
   window.alert = () => {};
-  window.matchMedia = () => ({ matches: true });
+  window.matchMedia = () => ({ matches: overrides.touch === true });
 
   const calls = { preview: [], create: [], movements: [], open: [] };
   const runtimeErrors = [];
@@ -184,18 +197,21 @@ test("resize grips are independent draggable targets and compact desktop layouts
   assert.match(css,/@media\(max-width:1440px\)/,"small laptop widths must stack the inspector below the calendar");
 });
 
-test("touch-first planning lets Android create a local draft and assign one responsible by tapping", (t) => {
-  const {window,calls}=setup(t);
+test("Android selects the new-Jornada amulet, taps a date, assigns its responsible, and closes the drawer", (t) => {
+  const {window,calls}=setup(t,{touch:true});
+  const layout=enableTouchLayout(window);
   const tool=window.document.querySelector('[data-bc7-vp-tool="new"]');
-  assert.ok(tool);
   tool.click();
-  assert.equal(draftSegments(window).length,2,"tapping New Jornada creates a local two-day draft");
-  const staff=window.document.querySelector('[data-bc7-vp-staff="staff-2"]');
-  assert.ok(staff,"the responsible remains directly selectable without drag-and-drop");
-  staff.click();
+  assert.equal(draftSegments(window).length,0,"choosing the amulet only arms placement; it does not guess a date");
+  assert.equal(window.document.getElementById("bc7-vp-placement-hint").hidden,false);
+  assert.equal(layout.classList.contains("is-tools-open"),false,"the amulet drawer closes so the calendar can be tapped");
+  window.document.querySelector('[data-date="2099-01-07"]').click();
+  assert.equal(draftSegments(window).length,2,"the selected date anchors the local two-day draft");
+  assert.equal(draftSegments(window)[0].closest("[data-date]").dataset.date,"2099-01-07");
+  assert.equal(layout.classList.contains("is-tools-open"),true,"the responsible drawer reopens after date selection");
+  window.document.querySelector('[data-bc7-vp-staff="staff-2"]').click();
   assert.equal(window.document.querySelector("[data-bc7-vp-period-responsible]").value,"staff-2");
-  assert.equal(window.document.querySelector('[data-bc7-vp-staff="staff-2"]').getAttribute("aria-pressed"),"true");
-  assert.equal(window.document.querySelector('[data-bc7-vp-staff="staff-2"]').classList.contains("is-selected"),true);
+  assert.equal(layout.classList.contains("is-tools-open"),false,"assigning the responsible closes the drawer again");
   assert.equal(calls.preview.length,0,"tap assignment does not send a server preflight");
   assert.equal(calls.create.length,0,"tap assignment never creates a real Jornada");
 });
@@ -212,6 +228,13 @@ test("touch-first range controls move the complete draft without changing its du
   assert.equal(calls.create.length,0);
 });
 
+test("Android amulet tools use a right slide-out drawer and preserve the calendar as the work surface",()=>{
+  assert.ok(MODULE.includes("#tab-jornada .bc7-visual-calendar-side{position:fixed!important"));
+  assert.ok(MODULE.includes("transform:translateX(106%)!important"));
+  assert.ok(MODULE.includes(".bc7-visual-calendar-layout.is-tools-open .bc7-visual-calendar-side{transform:translateX(0)!important"));
+  assert.ok(MODULE.includes("grid-template-rows:36px 36px 30px!important"));
+  assert.ok(MODULE.includes(".bc7-visual-tools-backdrop{position:fixed!important"));
+});
 test("compact touch layout keeps the advanced calendar visible and fits responsible names inside cells", (t) => {
   const {window}=setup(t);
   const css=window.document.getElementById("bc7-visual-planner-style").textContent;
@@ -228,6 +251,33 @@ test("compact touch layout keeps the advanced calendar visible and fits responsi
   assert.ok(window.document.querySelector('[data-bc7-vp-shift="1"]'));
 });
 
+test("touch grab animation clearly signals that a Jornada is picked up",()=>{
+  assert.match(MODULE,/bc7-month-chip\.is-grabbed:after\{content:"MOVER JORNADA"/);
+  assert.match(MODULE,/bc7-vp-draft-segment\.is-grabbed/);
+});
+
+test("Android long-press animation moves the entire local draft to the day under the finger", async (t) => {
+  const {window,calls}=setup(t,{touch:true});enableTouchLayout(window);
+  window.document.querySelector('[data-bc7-vp-tool="new"]').click();
+  window.document.querySelector('[data-date="2099-01-05"]').click();
+  window.document.querySelector('[data-bc7-vp-staff="staff-1"]').click();
+  const segment=window.document.querySelector('[data-bc7-vp-draft-segment="1"]');
+  function pointer(target,type,values){
+    const event=new window.Event(type,{bubbles:true,cancelable:true});
+    for(const [key,value] of Object.entries(values))Object.defineProperty(event,key,{value});
+    target.dispatchEvent(event);
+  }
+  pointer(segment,"pointerdown",{pointerId:7,pointerType:"touch",clientX:10,clientY:10});
+  await new Promise(resolve=>window.setTimeout(resolve,460));
+  assert.equal(segment.classList.contains("is-grabbed"),true,"long-press shows the grabbed animation");
+  const target=window.document.querySelector('[data-date="2099-01-08"]');
+  window.document.elementFromPoint=()=>target;
+  pointer(target,"pointermove",{pointerId:7,pointerType:"touch",clientX:180,clientY:120});
+  pointer(target,"pointerup",{pointerId:7,pointerType:"touch",clientX:180,clientY:120});
+  assert.deepEqual(draftSegments(window).map(node=>node.closest("[data-date]").dataset.date),["2099-01-08","2099-01-09"]);
+  assert.equal(calls.preview.length,0,"moving a local draft never invokes the server");
+  assert.equal(calls.create.length,0,"moving a local draft never creates a real Jornada");
+});
 test("draft end handle resizes the range live without a server write", (t) => {
   const { window, calls } = setup(t);
   const tool = window.document.querySelector('[data-bc7-vp-tool="new"]');
@@ -492,6 +542,6 @@ test("offline mode cannot expose a draft creation tool", (t) => {
 });
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
-  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.3"]'));
-  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.3'));
+  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.4"]'));
+  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.4'));
 });

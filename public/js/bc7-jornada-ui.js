@@ -1,11 +1,11 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.73 — compact responsive planner, touch-first Jornada creation, and Android access.
+// v7.74 — compact responsive planner, touch-first Jornada creation, and Android access.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
   window.__BC7_JORNADA_UI__=true;
 
-  const state={admin:false,rows:[],calendarRows:[],selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0};
+  const state={admin:false,rows:[],calendarRows:[],selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0};
   let warehouseLoadPromise=null,staffLoadPromise=null;
   const $=id=>document.getElementById(id);
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -43,6 +43,23 @@
     return new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric',timeZone:'UTC'})
       .format(new Date(Date.UTC(parts.year,parts.month-1,1,12)));
   }
+  function scheduledStartReached(row){
+    const date=String(row&&row.fecha||'').slice(0,10);
+    const match=String(row&&row.hora_inicio_prevista||'').match(/^(\d{2}):(\d{2})/);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!match)return false;
+    const zone=String(row&&row.zona_horaria||'America/Havana');
+    let parts;
+    try{
+      parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+    }catch(_){
+      parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Havana',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+    }
+    const value={};parts.forEach(item=>{if(item.type!=='literal')value[item.type]=item.value;});
+    const today=String(value.year)+'-'+String(value.month)+'-'+String(value.day);
+    if(today>date)return true;
+    if(today<date)return false;
+    return Number(value.hour)*60+Number(value.minute)>=Number(match[1])*60+Number(match[2]);
+  }
   function calendarStatus(row){
     const status=String(row&&(row.sesion_estado||row.estado)||'').toUpperCase();
     const master=String(row&&(row.turno_estado_maestro||row.turno_estado)||'').toUpperCase();
@@ -53,7 +70,10 @@
     if(status==='CERRADA_OPERATIVAMENTE')return {kind:'sealed',short:'Pendiente de cuadre',label:'Pendiente de cuadre · cierre operativo realizado'};
     if(['COMPLETADA','CERRADA','CERRADO'].includes(status)&&['EN_CURSO','PENDIENTE_APROBACION'].includes(master))return {kind:'review',short:'Pendiente de cierre',label:'Jornada completada · pendiente de revisión y cierre del Turno maestro'};
     if((['COMPLETADA','CERRADA','CERRADO'].includes(status)&&master==='CERRADO')||['CANCELADA','CANCELADO'].includes(status))return {kind:'closed',short:'Archivada',label:humanStatus(status)};
-    if(['PROGRAMADA','PROGRAMADO','PENDIENTE'].includes(status))return {kind:'scheduled',short:'Programada',label:'Programada'};
+    if(['PROGRAMADA','PROGRAMADO','PENDIENTE'].includes(status)){
+      if(row.trabaja!==false&&scheduledStartReached(row))return {kind:'review',short:'Inicio pendiente',label:'La hora programada ya pasó; revisa cierre maestro, recepción de inventario aceptada y corte inicial confirmado para completar el relevo'};
+      return {kind:'scheduled',short:'Programada',label:'Programada'};
+    }
     return {kind:'other',short:humanStatus(status),label:humanStatus(status)};
   }
   function jornadaRangeStart(row){return String(row&&row.fecha||'').slice(0,10);}
@@ -92,12 +112,14 @@
     const options=warehouses();
     const current=String(state.visualWarehouseId||'');
     const formValue=String($('bc7-warehouse')?.value||'');
-    const firstRow=arr(state.calendarRows||state.rows).find(row=>row&&row.almacen_id);
+    const firstRow=arr(state.calendarRows||state.rows).find(row=>row&&row.almacen_id&&!['CANCELADA','CANCELADO'].includes(String(row.sesion_estado||row.estado||'').toUpperCase()));
     const rowValue=String(firstRow&&firstRow.almacen_id||'');
-    if(!options.some(item=>String(item.id)===current)){
-      state.visualWarehouseId=options.some(item=>String(item.id)===formValue)?formValue:
-        (options.some(item=>String(item.id)===rowValue)?rowValue:
-        (options.length?String(options[0].id):rowValue));
+    const activeValue=String(state.currentSession&&state.currentSession.almacen_id||'');
+    const retail=options.find(item=>String(item.tipo||'').toLowerCase()==='minorista');
+    const valid=id=>!!id&&options.some(item=>String(item.id)===String(id));
+    if(!state.visualWarehouseExplicit||!valid(current)){
+      state.visualWarehouseId=[activeValue,retail&&retail.id,rowValue,formValue,options[0]&&options[0].id].find(valid)||'';
+      if(!valid(current))state.visualWarehouseExplicit=false;
     }
     const selected=String(state.visualWarehouseId||'');
     const select=$('bc7-visual-warehouse');
@@ -178,6 +200,10 @@
     if(loading||error)html+='<div class="bc7-month-loading'+(error?' is-error':'')+'" role="status" aria-live="polite">'+
       (loading?'<span class="bc7-month-loading-spinner" aria-hidden="true"></span><span>Cargando '+esc(monthTitle(month))+'…</span>':'<span>No se pudo cargar '+esc(monthTitle(month))+'. Pulsa «Actualizar» para intentarlo de nuevo.</span>')+'</div>';
     host.innerHTML=html;
+    try{
+      const touch=Number(navigator.maxTouchPoints||0)>0||(window.matchMedia&&window.matchMedia('(hover:none) and (pointer:coarse)').matches);
+      if(touch)host.querySelectorAll('[data-bc7-period-drag]').forEach(chip=>{chip.draggable=false;});
+    }catch(_){}
     const weekRows=cells/7;
     host.style.display='grid';host.style.gridTemplateColumns='repeat(7,minmax(0,1fr))';
     host.style.setProperty('--bc7-month-week-rows',String(weekRows));
@@ -216,7 +242,6 @@
     if(!row||!row.id||!row.turno_id||!row.fecha||!row.numero_dia)return false;
     const programState=String(row.estado||'').toUpperCase();
     const sessionState=String(row.sesion_estado||'').toUpperCase();
-    if(row.fecha_fin&&String(row.fecha_fin).slice(0,10)!==String(row.fecha).slice(0,10))return false;
     const start=periodStartForRow(row);
     if(!start||start<dateHavana())return false;
     if(row.trabaja===true){
@@ -226,8 +251,9 @@
   }
   function canOfferPeriodMove(row){
     if(!state.admin||!navigator.onLine||!isMovablePeriodDay(row))return false;
-    // When any visible day belonging to this Turno has started, been closed or
-    // become a consolidated range, suppress every drag/action for the same period.
+    // When any visible day belonging to this Turno has started, been closed,
+    // or is a historical consolidated row, suppress every move control. Future
+    // scheduled multi-day periods remain movable as one whole period.
     const visiblePeriod=state.rows.filter(item=>String(item&&item.turno_id||'')===String(row.turno_id||''));
     return visiblePeriod.every(isMovablePeriodDay);
   }
@@ -938,10 +964,10 @@
       '<section class="bc7-visual-calendar-dialog" role="dialog" aria-modal="true" aria-labelledby="bc7-visual-calendar-title">'+
       '<header class="bc7-visual-calendar-header"><div><span class="bc7-visual-calendar-kicker">PLANIFICADOR OPERATIVO · BATTLECRUISER</span><h2 id="bc7-visual-calendar-title">Calendario de jornadas</h2><p>Organiza períodos futuros, revisa responsables y mueve jornadas completas con una vista previa segura.</p></div><button type="button" class="bc7-visual-calendar-close" data-bc7-close-visual-calendar aria-label="Cerrar">×</button></header>'+
       '<div class="bc7-visual-calendar-layout"><section class="bc7-visual-calendar-main">'+
-      '<div class="bc7-month-nav" aria-label="Navegación del calendario"><label class="bc7-visual-warehouse-picker"><span>ALMACÉN</span><select id="bc7-visual-warehouse" aria-label="Almacén del tablero"><option value="">Cargando almacenes…</option></select></label><button class="bc7-btn" type="button" data-bc7-month-prev aria-label="Mes anterior">‹</button><label class="bc7-month-picker"><span>Mes</span><input id="bc7-calendar-month" type="month" aria-label="Mes del calendario"></label><button class="bc7-btn" type="button" data-bc7-month-next aria-label="Mes siguiente">›</button><button class="bc7-btn" type="button" data-bc7-month-today>Hoy</button><button class="bc7-btn" type="button" data-bc7-refresh>Actualizar</button><strong id="bc7-month-label" class="bc7-month-label"></strong></div>'+
+      '<div class="bc7-month-nav" aria-label="Navegación del calendario"><label class="bc7-visual-warehouse-picker"><span>ALMACÉN</span><select id="bc7-visual-warehouse" aria-label="Almacén del tablero"><option value="">Cargando almacenes…</option></select></label><button class="bc7-btn" type="button" data-bc7-month-prev aria-label="Mes anterior">‹</button><label class="bc7-month-picker"><span>Mes</span><input id="bc7-calendar-month" type="month" aria-label="Mes del calendario"></label><button class="bc7-btn" type="button" data-bc7-month-next aria-label="Mes siguiente">›</button><button class="bc7-btn" type="button" data-bc7-month-today>Hoy</button><button class="bc7-btn" type="button" data-bc7-refresh>Actualizar</button><button class="bc7-btn bc7-vp-tools-toggle" id="bc7-vp-tools-toggle" type="button" data-bc7-vp-tools-toggle aria-controls="bc7-visual-calendar-side" aria-expanded="false">☰ Amuletos</button><strong id="bc7-month-label" class="bc7-month-label"></strong></div><p id="bc7-vp-placement-hint" class="bc7-vp-placement-hint" role="status" aria-live="polite" hidden></p>'+
       '<input type="date" id="bc7-list-from" hidden><input type="number" id="bc7-list-days" min="1" max="31" value="31" hidden>'+
       '<div id="bc7-month-board" class="bc7-month-board" aria-label="Calendario de jornadas"><div class="bc7-empty">Cargando calendario…</div></div>'+
-      '</section><aside class="bc7-visual-calendar-side"><div class="bc7-visual-calendar-side-title"><span>HERRAMIENTAS Y AMULETOS</span><h3>Planificador visual</h3><p>Elige una fecha. En computadora puedes arrastrar; en Android toca Nueva jornada y la responsable. Los borradores no se guardan hasta confirmarlos.</p></div>'+
+      '</section><button type="button" class="bc7-visual-tools-backdrop" data-bc7-vp-tools-close aria-label="Cerrar panel de herramientas" hidden></button><aside id="bc7-visual-calendar-side" class="bc7-visual-calendar-side" aria-label="Herramientas e inspector"><div class="bc7-visual-calendar-side-title bc7-visual-calendar-side-heading"><div><span>HERRAMIENTAS Y AMULETOS</span><h3>Planificador visual</h3><p>En Android elige un amuleto, toca el día en el calendario y asigna la responsable. No necesitas arrastrar.</p></div><button type="button" class="bc7-visual-tools-close" data-bc7-vp-tools-close aria-label="Cerrar panel">×</button></div>'+
       '<section id="bc7-visual-tools" class="bc7-visual-tools" aria-label="Amuletos disponibles"><div class="bc7-empty">Cargando herramientas…</div></section>'+
       '<section id="bc7-visual-draft-panel" class="bc7-visual-draft-panel" hidden aria-live="polite"></section>'+
       '<div class="bc7-visual-calendar-side-title"><span>INSPECTOR</span><h3>Jornada seleccionada</h3><p>Selecciona un día para ver sus jornadas y acciones.</p></div>'+
@@ -1167,7 +1193,7 @@
     return '<article class="bc7-jornada bc7-jornada-period" data-bc7-period-turno="'+esc(period.turno_id||period._periodKey||'')+'">'+
       '<div class="bc7-jornada-top"><div><strong>Jornada · '+esc(range)+' · '+esc(warehouseName(period.almacen_id))+'</strong>'+
       '<p>'+esc(person)+' · '+esc(period._periodDays||rows.length)+' día(s)</p></div>'+
-      '<span class="bc7-pill '+badgeClass+'">'+esc(info.label)+'</span></div>'+move+
+      '<span class="bc7-pill '+badgeClass+'" title="'+esc(info.label)+'">'+esc(info.short)+'</span></div>'+move+
       '<details class="bc7-period-days"><summary>Distribución diaria y sesiones ('+rows.length+')</summary><div class="bc7-period-day-records">'+rows.map(rowHtml).join('')+'</div></details></article>';
   }
   let calendarRefreshTimer=null;
@@ -4003,6 +4029,7 @@
       setWarehouse:function(id){
         if(!warehouses().some(item=>String(item.id)===String(id)))return false;
         state.visualWarehouseId=String(id);
+        state.visualWarehouseExplicit=true;
         renderVisualWarehouseSelector();
         const month=String($('bc7-calendar-month')?.value||dateHavana().slice(0,7)),rows=visualBoardRows();
         renderMonthCalendar(month,rows);renderCalendarDetail(state.calendarSelectedDate||dateHavana(),rows);notifyVisualCalendarUpdated();
@@ -4029,6 +4056,7 @@
     const id=String(e.target.value||'');
     if(!id||!warehouses().some(item=>String(item.id)===id))return;
     state.visualWarehouseId=id;
+    state.visualWarehouseExplicit=true;
     const month=String($('bc7-calendar-month')?.value||dateHavana().slice(0,7)),rows=visualBoardRows();
     renderMonthCalendar(month,rows);renderCalendarDetail(state.calendarSelectedDate||dateHavana(),rows);notifyVisualCalendarUpdated();
   });
@@ -4189,6 +4217,90 @@
     if(reinvestment&&t.matches('[data-bc7-reinvestment-quantity],[data-bc7-reinvestment-unit-cost]'))updateReinvestmentEstimate(reinvestment);
     if(t&&t.matches('[data-bc7-ajust-qty]'))validateAdjustmentRow(t.closest('[data-bc7-adjustment-row]'));
   });
+  document.addEventListener('click',function(e){
+    if(Date.now()<Number(state.periodMoveSuppressClickUntil||0)){
+      const chip=e.target&&e.target.closest?e.target.closest('[data-bc7-period-drag]'):null;
+      if(chip){e.preventDefault();e.stopImmediatePropagation();}
+    }
+  },true);
+  function cancelPeriodTouchGesture(){
+    const touch=state.periodMoveTouch;
+    if(touch&&touch.timer)clearTimeout(touch.timer);
+    if(touch&&touch.chip){touch.chip.classList.remove('is-pressing','is-grabbed');touch.chip.setAttribute('aria-grabbed','false');}
+    state.periodMoveTouch=null;
+    if(state.periodMoveDrag)clearPeriodMoveDrag();
+    document.body.classList.remove('bc7-period-touch-dragging');
+  }
+  function onPeriodTouchStart(e){
+    const chip=e.target&&e.target.closest?e.target.closest('[data-bc7-period-drag]'):null;
+    if(!chip||!state.admin||!['touch','pen'].includes(String(e.pointerType||'')))return;
+    const row=state.rows.find(item=>String(item.id)===String(chip.getAttribute('data-bc7-period-drag')));
+    if(!row||!canOfferPeriodMove(row))return;
+    cancelPeriodTouchGesture();
+    const touch={chip,row,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,targetDate:'',grabbed:false,timer:null};
+    state.periodMoveTouch=touch;
+    chip.classList.add('is-pressing');
+    touch.timer=setTimeout(()=>{
+      if(state.periodMoveTouch!==touch)return;
+      touch.grabbed=true;
+      chip.classList.remove('is-pressing');chip.classList.add('is-grabbed');chip.setAttribute('aria-grabbed','true');
+      state.periodMoveDrag=row;
+      state.periodMoveDragDays=Math.max(1,Number(chip.getAttribute('data-bc7-period-days'))||1);
+      state.periodMoveDragRows=null;
+      state.periodMoveDragRowsPromise=fetchMovablePeriod(row).then(period=>{
+        state.periodMoveDragRows=period;
+        if(state.periodMoveDragPreview){state.periodMoveDragPreview.days=period.days;renderPeriodMoveGhost();}
+        return period;
+      }).catch(error=>{state.periodMoveDragError=error;throw error;});
+      state.periodMoveDragRowsPromise.catch(()=>{});
+      state.periodMoveSuppressClickUntil=Date.now()+900;
+      document.body.classList.add('bc7-period-touch-dragging');
+    },420);
+  }
+  function onPeriodTouchMove(e){
+    const touch=state.periodMoveTouch;
+    if(!touch||e.pointerId!==touch.pointerId)return;
+    if(!touch.grabbed){
+      if(Math.hypot(e.clientX-touch.startX,e.clientY-touch.startY)>12)cancelPeriodTouchGesture();
+      return;
+    }
+    e.preventDefault();
+    const under=document.elementFromPoint?document.elementFromPoint(e.clientX,e.clientY):e.target;
+    const cell=under&&under.closest?under.closest('#bc7-month-board .bc7-month-day[data-date]'):null;
+    if(!cell)return;
+    const targetDate=cell.getAttribute('data-date');
+    if(!targetDate||touch.targetDate===targetDate)return;
+    touch.targetDate=targetDate;
+    const period=state.periodMoveDragRows;
+    const days=period?period.days:Math.max(1,Number(state.periodMoveDragDays)||1);
+    state.periodMoveDragPreview={start:addDays(targetDate,1-Number(touch.row.numero_dia)),days,targetDate};
+    renderPeriodMoveGhost();
+  }
+  function onPeriodTouchCancel(e){
+    const touch=state.periodMoveTouch;
+    if(!touch||e.pointerId!==touch.pointerId)return;
+    cancelPeriodTouchGesture();
+  }
+  function onPeriodTouchEnd(e){
+    const touch=state.periodMoveTouch;
+    if(!touch||e.pointerId!==touch.pointerId)return;
+    if(touch.timer)clearTimeout(touch.timer);
+    const grabbed=touch.grabbed,target=touch.targetDate,row=touch.row,promise=state.periodMoveDragRowsPromise;
+    if(touch.chip){touch.chip.classList.remove('is-pressing','is-grabbed');touch.chip.setAttribute('aria-grabbed','false');}
+    state.periodMoveTouch=null;
+    document.body.classList.remove('bc7-period-touch-dragging');
+    if(!grabbed)return;
+    e.preventDefault();state.periodMoveSuppressClickUntil=Date.now()+900;
+    clearPeriodMoveDrag();
+    if(!target||target===String(row.fecha||''))return;
+    Promise.resolve(openPeriodMovePreview(row.id,target,promise)).catch(error=>{
+      msg($('bc7-list-msg'),'No se pudo preparar el traslado completo. '+friendlyError(error,'calendar'),'error');
+    });
+  }
+  document.addEventListener('pointerdown',onPeriodTouchStart,{passive:true});
+  document.addEventListener('pointermove',onPeriodTouchMove,{passive:false});
+  document.addEventListener('pointerup',onPeriodTouchEnd,{passive:false});
+  document.addEventListener('pointercancel',onPeriodTouchCancel,{passive:false});
   document.addEventListener('dragstart',function(e){
     const chip=e.target&&e.target.closest?e.target.closest('[data-bc7-period-drag]'):null;
     if(!chip||!state.admin)return;
