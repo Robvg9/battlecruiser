@@ -84,10 +84,28 @@ test("Movimientos exposes bulk price changes and the assigned worker cannot dism
     "product rows must not nest multiple interactive inputs inside one label");
 });
 
+test("a scheduled but inactive Jornada explains the closed physical-count gate without weakening it",()=>{
+  assert.match(ui,/turno anterior está CERRADO/);
+  assert.match(ui,/recepción de inventario ACEPTADA/);
+  assert.match(ui,/corte inicial está CONFIRMADO/);
+  const start=ui.indexOf("if (!Array.isArray(contexts) || !contexts.length)");
+  const end=ui.indexOf("ownerStep = 1;",start);
+  assert.ok(start>=0&&end>start,"the no-active-session branch remains explicit");
+  const gate=ui.slice(start,end);
+  assert.match(gate,/bc5_mis_jornadas/,"the UI checks today\u2019s read-only Jornada status before explaining the block");
+  assert.match(gate,/America\/Havana/,"the diagnostic uses the store\u2019s local day");
+  assert.match(gate,/sesion_estado/);
+  assert.match(gate,/recepci[oó]n física/);
+  assert.match(gate,/inventario inicial/);
+  assert.match(gate,/No se modificó ningún precio ni inventario/);
+  assert.match(gate,/return;/,"no price wizard opens when no active counted session exists");
+  assert.match(migration,/tr\.usuario_id=auth\.uid\(\).*tr\.estado=\x27ACTIVO\x27/s,"the backend still requires the authenticated active worker");
+});
+
 test("Price-change UI is versioned, loaded in the app and precached for PWA startup",()=>{
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
-  assert.match(app,/\["jornada-price-changes.js","1.0.5"\]/);
-  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.5/);
+  assert.match(app,/\["jornada-price-changes.js","1.0.6"\]/);
+  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.6/);
 });
 
 test("Cambios de precio usa dos pasos y muestra solo productos elegidos en el segundo", () => {

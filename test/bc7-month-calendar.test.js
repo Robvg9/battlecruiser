@@ -62,7 +62,7 @@ function setup(t, options = {}) {
   window.confirm = () => true;
   window._usuarioActual = { id: "owner-1", rol: admin ? "Dueño" : "Dependienta" };
   window._cache = {
-    almacenes: [{ id: "warehouse-1", nombre: "La Cueva", activo: true }],
+    almacenes: options.warehouses || [{ id: "warehouse-1", nombre: "La Cueva", tipo: "minorista", activo: true }],
     usuarios: []
   };
 
@@ -234,6 +234,60 @@ test("month navigation changes the query window without creating or editing Jorn
     false,
     "month navigation is strictly read-only"
   );
+});
+
+test("the advanced calendar defaults to a retail Jornada warehouse, not a storage form selection", () => {
+  assert.match(SOURCE,/state\.visualWarehouseId=\[activeValue,retail&&retail\.id,rowValue,formValue/);
+  assert.match(SOURCE,/state\.visualWarehouseExplicit=true/,"an explicit visual selector choice must persist");
+});
+
+test("calendar marks a scheduled Jornada past its local start time as Inicio pendiente, not merely Programada",async(t)=>{
+  const month=currentMonth(),date=month+"-01";const row={
+    id:"programming-overdue-start",turno_id:"turno-overdue-start",almacen_id:"warehouse-1",numero_dia:1,
+    fecha:date,fecha_fin:date,trabaja:true,responsable_id:"dep-1",estado:"PROGRAMADA",
+    sesion_id:"session-overdue-start",sesion_estado:"PROGRAMADA",hora_inicio_prevista:"00:00:00",
+    zona_horaria:"America/Havana",es_responsable:false
+  };
+  const {window}=setup(t,{admin:true,rows:[row]});
+  const loaded=await waitFor(()=>window.document.querySelector("#bc7-month-board .bc7-month-chip"));
+  assert.ok(loaded);
+  const chip=window.document.querySelector("#bc7-month-board .bc7-month-chip");
+  assert.match(chip.textContent,/Inicio pendiente/);
+  assert.match(chip.getAttribute("title"),/hora programada ya pasó/);
+});
+
+test("calendar defaults to the retail warehouse and shows La Cueva history instead of the Casa storage selection",async(t)=>{
+  const month=currentMonth();
+  const historical={
+    id:"programming-la-cueva-history",turno_id:"turno-la-cueva-history",almacen_id:"retail-1",
+    numero_dia:1,fecha:month+"-08",fecha_fin:month+"-10",trabaja:true,
+    responsable_id:"dep-1",estado:"PROGRAMADA",sesion_id:"session-la-cueva-history",
+    sesion_estado:"CERRADA_OPERATIVAMENTE",turno_estado_maestro:"EN_CURSO",es_responsable:false
+  };
+  const {window}=setup(t,{admin:true,rows:[historical],warehouses:[
+    {id:"storage-1",nombre:"Almacen Casa",tipo:"almacen",activo:true},
+    {id:"retail-1",nombre:"Cafeteria La Cueva",tipo:"minorista",activo:true}
+  ]});
+  const loaded=await waitFor(()=>window.document.getElementById("bc7-visual-warehouse")?.value==="retail-1"&&
+    window.document.querySelector("#bc7-month-board .bc7-month-chip"));
+  assert.ok(loaded,"the visual calendar should choose the retail Jornada warehouse by default");
+  assert.equal(window.document.getElementById("bc7-visual-warehouse").value,"retail-1");
+  assert.ok(window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="'+month+'-09"]'),
+    "the historical Jornada should occupy every covered date in the monthly board");
+  window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="'+month+'-09"]').click();
+  assert.match(window.document.getElementById("bc7-calendar-detail").textContent,/Beatriz|Cafeteria La Cueva/);
+});
+test("long-press on a persistent multi-day period moves the complete period via audited preview", () => {
+  assert.match(SOURCE,/function onPeriodTouchStart\(e\)/);
+  assert.match(SOURCE,/canOfferPeriodMove\(row\)/);
+  assert.match(SOURCE,/fetchMovablePeriod\(row\)/);
+  assert.match(SOURCE,/openPeriodMovePreview\(row\.id,target,promise\)/);
+  assert.match(SOURCE,/addEventListener\('pointercancel',onPeriodTouchCancel/);
+  assert.match(SOURCE,/state\.periodMoveDragDays/);
+});
+
+test("period status badge shows its compact label and preserves the full wording in the title", () => {
+  assert.match(SOURCE,/esc\(info\.short\)/);
 });
 
 test("non-admin users retain their limited agenda and cannot see the planner shortcut", async (t) => {

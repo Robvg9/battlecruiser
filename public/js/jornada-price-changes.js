@@ -361,7 +361,23 @@
         scheduledRows = [];
       }
       if (!Array.isArray(contexts) || !contexts.length) {
-        window.alert('No existe una jornada minorista activa con una dependienta trabajando. El cambio de precio solo se puede iniciar desde una jornada activa para exigir el conteo físico.');
+        let pendingSchedule = null;
+        try {
+          const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Havana', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+          const todayRows = await rpc('bc5_mis_jornadas', { p_fecha_inicio: today, p_fecha_fin: today });
+          pendingSchedule = (Array.isArray(todayRows) ? todayRows : []).find(function(row) {
+            const status = String(row && (row.sesion_estado || row.estado) || '').toUpperCase();
+            return row && row.trabaja !== false && status !== 'EN_CURSO' && status !== 'DESCANSO';
+          }) || null;
+        } catch (scheduleError) {
+          console.warn('[BattleCruiser] No se pudo consultar el estado de la jornada de hoy para explicar el bloqueo de precios:', scheduleError);
+        }
+        if (pendingSchedule) {
+          const status = String(pendingSchedule.sesion_estado || pendingSchedule.estado || 'PROGRAMADA').toUpperCase();
+          window.alert('La jornada de hoy figura como ' + status + ', pero el auto-inicio está pendiente de validar el relevo. El servidor solo la activa cuando el turno anterior está CERRADO, existe una recepción de inventario ACEPTADA y el corte inicial está CONFIRMADO con el inventario inicial verificado, además de comprobar que no haya otra jornada o tramo activo. Completa el cierre maestro y la recepción física desde Jornada e inventario; luego actualiza el calendario. No se modificó ningún precio ni inventario.');
+        } else {
+          window.alert('No existe una jornada minorista activa con una dependienta trabajando. El cambio de precio solo se puede iniciar desde una jornada activa para exigir el conteo físico. No se modificó ningún precio ni inventario.');
+        }
         return;
       }
       ownerStep = 1;
