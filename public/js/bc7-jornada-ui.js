@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.74 — compact responsive planner, touch-first Jornada creation, and Android access.
+// v7.75 — compact responsive planner, touch-first Jornada creation, and Android access.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
