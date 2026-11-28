@@ -146,6 +146,9 @@ test("Jornada renders a seven-column monthly calendar using the exact 31-day-saf
     "every calendar week must use the same fixed-height grid track");
   assert.equal(board.style.height,String(32+(expectedCells/7)*108)+"px",
     "the board must reserve an exact height for every rendered week");
+  assert.equal(board.style.getPropertyValue("--bc7-month-week-rows"),String(expectedCells/7),
+    "responsive planner tracks must know the actual month row count");
+  assert.equal(board.dataset.weekRows,String(expectedCells/7));
   assert.equal(window.document.getElementById("bc7-month-board").getAttribute("aria-colcount"), "7");
 
   const read = calls.find((call) => call.name === "bc5_mis_jornadas");
@@ -186,6 +189,17 @@ test("Jornada renders a seven-column monthly calendar using the exact 31-day-saf
     false,
     "verified administrators should see the planner shortcut"
   );
+});
+
+test("the advanced monthly planner can open on touch devices and keeps its board available", () => {
+  assert.match(SOURCE,/async function openVisualCalendar\(\)\{[\s\S]*?if\(!modal\)return;/,
+    "opening the advanced planner must depend on the modal existing, not a mouse/hover capability");
+  assert.doesNotMatch(SOURCE,/const supported=window\.matchMedia/,
+    "Android touch screens must not be rejected by the old desktop-only pointer gate");
+  assert.doesNotMatch(SOURCE,/\.bc7-visual-calendar-open\{display:none!important\}/,
+    "the planner entry point must remain visible on narrow screens");
+  assert.match(SOURCE,/host\.style\.setProperty\('--bc7-month-week-rows',String\(weekRows\)\)/,
+    "the compact planner grid receives the actual number of week rows");
 });
 
 test("month navigation changes the query window without creating or editing Jornada data", async (t) => {
@@ -341,6 +355,11 @@ test("a multi-day Jornada spans every covered date and appears in the inspector 
   const third = window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + end + '"].is-range-end');
   assert.ok(first && second && third);
   assert.match(first.getAttribute("aria-label"), /Beatriz/);
+  assert.equal(first.querySelector(".bc7-month-chip-person")?.textContent,"Beatriz");
+  assert.equal(second.querySelector(".bc7-month-chip-person")?.textContent,"Beatriz",
+    "the assignee name must remain in the markup for every covered day so the compact Android calendar can show it inside each cell");
+  assert.equal(third.querySelector(".bc7-month-chip-person")?.textContent,"Beatriz");
+  assert.equal(second.querySelector(".bc7-month-chip-person")?.classList.contains("is-range-continuation"),true);
   window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + middle + '"]').click();
   const detail = window.document.getElementById("bc7-calendar-detail");
   assert.match(detail.textContent, /Beatriz/);
