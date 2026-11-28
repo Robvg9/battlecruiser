@@ -20,10 +20,18 @@ function enableTouchLayout(window) {
   const toggle=doc.createElement("button");toggle.type="button";toggle.setAttribute("data-bc7-vp-tools-toggle","");
   const hint=doc.createElement("p");hint.id="bc7-vp-placement-hint";hint.hidden=true;
   main.append(toggle,hint,doc.getElementById("bc7-month-board"));
-  const side=doc.createElement("aside");side.className="bc7-visual-calendar-side";
+  const side=doc.createElement("aside");side.id="bc7-visual-calendar-side";side.className="bc7-visual-calendar-side";
+  const sideHeader=doc.createElement("div");sideHeader.className="bc7-visual-calendar-side-title bc7-visual-calendar-side-heading";
+  sideHeader.innerHTML="<div><span>HERRAMIENTAS</span><h3>Planificador visual</h3></div>";
+  const inspectorHeading=doc.createElement("div");inspectorHeading.className="bc7-visual-calendar-side-title";
+  inspectorHeading.innerHTML="<span>INSPECTOR</span><h3>Jornada seleccionada</h3>";
+  const detail=doc.createElement("section");detail.id="bc7-calendar-detail";
   const backdrop=doc.createElement("button");backdrop.type="button";backdrop.hidden=true;backdrop.setAttribute("data-bc7-vp-tools-close","");
-  side.append(doc.getElementById("bc7-visual-tools"),doc.getElementById("bc7-visual-draft-panel"),doc.getElementById("bc7-visual-activity"),doc.getElementById("bc7-visual-history-panel"));
+  const legend=doc.createElement("div");legend.className="bc7-visual-calendar-legend";
+  const actions=doc.createElement("button");actions.type="button";actions.className="bc7-visual-calendar-create";actions.textContent="Programar jornada";
+  side.append(sideHeader,doc.getElementById("bc7-visual-tools"),doc.getElementById("bc7-visual-draft-panel"),inspectorHeading,detail,doc.getElementById("bc7-visual-activity"),doc.getElementById("bc7-visual-history-panel"),legend,actions);
   layout.append(main,backdrop,side);doc.body.append(layout);
+  window.dispatchEvent(new window.Event("bc7:visual-calendar-updated"));
   return layout;
 }
 function setup(t, overrides = {}) {
@@ -232,7 +240,8 @@ test("Android amulet tools use a right slide-out drawer and preserve the calenda
   assert.ok(MODULE.includes("#tab-jornada .bc7-visual-calendar-side{position:fixed!important"));
   assert.ok(MODULE.includes("transform:translateX(106%)!important"));
   assert.ok(MODULE.includes(".bc7-visual-calendar-layout.is-tools-open .bc7-visual-calendar-side{transform:translateX(0)!important"));
-  assert.ok(MODULE.includes("grid-template-rows:36px 36px 30px!important"));
+  assert.ok(MODULE.includes("grid-template-columns:42px minmax(0,1fr) 42px!important"));
+  assert.ok(MODULE.includes("grid-template-rows:42px auto 38px 42px!important"));
   assert.ok(MODULE.includes(".bc7-visual-tools-backdrop{position:fixed!important"));
 });
 test("compact touch layout keeps the advanced calendar visible and fits responsible names inside cells", (t) => {
@@ -240,8 +249,12 @@ test("compact touch layout keeps the advanced calendar visible and fits responsi
   const css=window.document.getElementById("bc7-visual-planner-style").textContent;
   assert.match(css,/#tab-jornada \.bc7-visual-calendar-modal:not\(\[hidden\]\)\{display:grid!important/,
     "the touch layout must display the opened advanced calendar instead of hiding it");
-  assert.match(css,/grid-template-rows:24px repeat\(var\(--bc7-month-week-rows,6\),clamp\(56px,7\.5dvh,66px\)\)/,
-    "mobile weeks use compact equal-height rows sized to the actual month");
+  assert.match(css,/grid-template-rows:24px repeat\(var\(--bc7-month-week-rows,6\),minmax\(76px,clamp\(76px,9dvh,84px\)\)\)/,
+    "mobile weeks reserve enough height for day labels without clipping the final row");
+  assert.match(css,/bc7-month-day-events\{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:3px!important;min-height:0!important;max-height:none!important;overflow:visible!important/,
+    "draft labels remain inside the visible day content area rather than being clipped");
+  assert.match(css,/grid-template-columns:42px minmax\(0,1fr\) 42px!important;grid-template-rows:42px auto 38px 42px!important/,
+    "month controls use a spaced touch-first grid instead of compressing all buttons in one row");
   assert.match(css,/font-size:clamp\(7px,2\.2vw,8\.5px\)!important;line-height:1\.05/,
     "responsible labels use the available cell width and can wrap to two lines");
   assert.ok(css.includes(".bc7-month-chip.is-range-middle,#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-end{width:100%!important;margin:0!important;border-radius:4px!important"),
@@ -249,6 +262,55 @@ test("compact touch layout keeps the advanced calendar visible and fits responsi
   window.document.querySelector('[data-bc7-vp-tool="new"]').click();
   assert.ok(window.document.querySelector('[data-bc7-vp-shift="-1"]'));
   assert.ok(window.document.querySelector('[data-bc7-vp-shift="1"]'));
+});
+
+test("touch draft badge stays compact and readable inside its day cell", (t) => {
+  const {window}=setup(t,{touch:true});
+  window.document.querySelector('[data-bc7-vp-tool="new"]').click();
+  window.document.querySelector('[data-date="2099-01-05"]').click();
+  const first=window.document.querySelector('[data-bc7-vp-draft-segment="1"]');
+  assert.ok(first,"the local draft should render on the selected date");
+  assert.equal(first.querySelector(".bc7-vp-draft-label").textContent,"Borrador",
+    "Android shows a short badge instead of forcing the assignee name into a narrow cell");
+  assert.match(first.getAttribute("aria-label"),/Borrador de una sola jornada/,
+    "the full accessible description remains available to screen readers");
+  assert.match(first.querySelector(".bc7-vp-draft-label").getAttribute("aria-label"),/Arrastrar para mover toda la jornada/);
+});
+
+test("secondary inspector panels are collapsed by default and activity loads only when opened", async (t) => {
+  const {window,calls,model}=setup(t);
+  model.selectedRows=[{sesion_id:"session-1",trabaja:true,fecha:"2099-01-05"}];
+  const layout=enableTouchLayout(window);
+  const side=layout.querySelector(".bc7-visual-calendar-side");
+  for(const key of ["selected-day","activity","history","legend","extra-actions"]){
+    const panel=side.querySelector('details[data-bc7-disclosure="'+key+'"]');
+    assert.ok(panel,"secondary panel "+key+" should be discoverable");
+    assert.equal(panel.open,false,"secondary panel "+key+" starts collapsed");
+  }
+  assert.ok(side.querySelector('[data-bc7-disclosure="selected-day"] #bc7-calendar-detail'));
+  assert.ok(side.querySelector('[data-bc7-disclosure="history"] #bc7-visual-history-panel'));
+  assert.equal(calls.movements.length,0,"collapsed activity does not start an unnecessary data read");
+  const activity=side.querySelector('[data-bc7-disclosure="activity"]');
+  activity.open=true;
+  assert.equal(await waitFor(()=>calls.movements.includes("session-1")),true,
+    "opening Activity triggers its read on demand");
+});
+
+test("draft advanced fields and server review remain optional while primary actions stay visible", (t) => {
+  const {window}=setup(t,{touch:true});
+  window.document.querySelector('[data-bc7-vp-tool="new"]').click();
+  window.document.querySelector('[data-date="2099-01-05"]').click();
+  const draft=window.document.getElementById("bc7-visual-draft-panel");
+  const advanced=draft.querySelector("[data-bc7-vp-advanced]");
+  const review=draft.querySelector("[data-bc7-vp-review]");
+  assert.ok(advanced && review);
+  assert.equal(advanced.open,false,"period movement controls and per-day detail stay tucked away");
+  assert.equal(review.open,false,"validation explanation stays tucked away unless the owner opens it");
+  assert.ok(draft.querySelector("[data-bc7-vp-start]"));
+  assert.ok(draft.querySelector("[data-bc7-vp-days]"));
+  assert.ok(draft.querySelector("[data-bc7-vp-period-responsible]"));
+  assert.ok(draft.querySelector("[data-bc7-vp-preview]"));
+  assert.ok(draft.querySelector("[data-bc7-vp-create]"));
 });
 
 test("touch grab animation clearly signals that a Jornada is picked up",()=>{
@@ -542,6 +604,9 @@ test("offline mode cannot expose a draft creation tool", (t) => {
 });
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
-  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.4"]'));
-  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.4'));
+  assert.ok(APP.includes('["bc7-jornada-ui.js","7.75"]'));
+  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.5"]'));
+  assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.75'));
+  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.5'));
+  assert.ok(SW.includes('BC_SW_VERSION = "9.5.178"'));
 });
