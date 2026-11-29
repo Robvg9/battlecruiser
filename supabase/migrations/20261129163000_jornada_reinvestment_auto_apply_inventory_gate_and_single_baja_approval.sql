@@ -739,6 +739,7 @@ BEGIN
       INTO v_cash_days
     FROM public.turno_jornada_entregas_diarias e
     WHERE e.turno_sesion_id=v_s.id
+      AND e.estado<>'RECHAZADA'
       AND e.fecha BETWEEN v_s.fecha AND coalesce(v_period_end,v_s.fecha);
 
     IF v_cash_days<>coalesce(v_expected_days,0)
