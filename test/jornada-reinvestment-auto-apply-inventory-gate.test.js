@@ -63,7 +63,16 @@ test("FINAL inventory is blocked server-side until steps 1–4 and their records
   assert.match(body,/v_cash_days<>coalesce\(v_expected_days,0\)/);
   assert.match(body,/OR NOT v_gastos_done OR NOT v_reinvestments_done OR NOT v_bajas_done/);
   assert.match(body,/r\.estado='PENDIENTE'/);
+  assert.match(body,/IF upper\(p_tipo\)='FINAL' AND v_grouped THEN/,
+    "the 1–4 gate is only applied to minorista Jornada workflows");
   assert.match(body,/Antes de contar el inventario final/);
+  assert.match(migration,/CREATE OR REPLACE FUNCTION private\.bc7_assert_jornada_steps_1_to_4/);
+  assert.match(migration,/REVOKE ALL ON FUNCTION private\.bc7_assert_jornada_steps_1_to_4\(uuid\) FROM PUBLIC,anon,authenticated/);
+  const sealedWorker=functionBody(migration,"bc7_responsable_registrar_inventario_final_sellado_jornada");
+  const sealedAdmin=functionBody(migration,"bc7_admin_registrar_inventario_final_sellado_jornada");
+  assert.match(sealedWorker,/PERFORM private\.bc7_assert_jornada_steps_1_to_4\(v_s\.id\)/);
+  assert.match(sealedAdmin,/PERFORM private\.bc7_assert_jornada_steps_1_to_4\(v_s\.id\)/);
+  assert.match(migration,/IF NOT EXISTS\(SELECT 1 FROM public\.almacenes a WHERE a\.id=v_s\.almacen_id AND a\.tipo='minorista'\) THEN\s+RETURN/);
   const state=functionBody(migration,"bc7_estado_confirmaciones_jornada");
   assert.match(state,/v_lista_conteo:=v_gastos AND v_reinversiones AND v_bajas AND v_cash_declared/);
   assert.match(state,/v_lista_calculo:=v_lista_conteo[\s\S]*AND v_final/);
