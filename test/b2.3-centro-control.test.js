@@ -1149,3 +1149,11 @@ test("V1.3: actualizarApp solo borra caches con prefijo battlecruiser-shell-", a
   assert.ok(!borradas.includes("otra-app-cache"), "NO borró la cache de otra aplicación");
   assert.ok(!borradas.includes("mi-cache-personal"), "NO borró una cache personal ajena");
 });
+
+
+test("Centro de Control separates status title from sync detail with responsive spacing",()=>{
+  const css=require("fs").readFileSync(require("path").join(__dirname,"..","public","style.css"),"utf8");
+  assert.match(css,/\.cc-estado-cabecera\s*\{[^}]*display:\s*flex[^}]*gap:\s*4px\s+10px/s);
+  assert.match(css,/\.cc-estado-titulo\s*\{\s*font-weight:\s*700;/);
+  assert.match(css,/\.cc-estado-detalle\s*\{\s*color:\s*var\(--mist\);/);
+});

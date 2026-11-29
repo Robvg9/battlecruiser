@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.77 — compact responsive planner, touch-first Jornada creation, and Android access.
+// v7.78 — compact period cards and touch-first planner refinements.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
@@ -837,6 +837,9 @@
         "#tab-jornada .bc7-calendar-detail-count{color:var(--mist);font-size:10px}",
         "#tab-jornada .bc7-calendar-detail-list{display:grid;gap:7px}",
         "#tab-jornada .bc7-jornada-period{display:grid;gap:8px;border-color:rgba(145,154,210,.28)}",
+        "#tab-jornada .bc7-jornada-period .bc7-jornada-period-copy{flex:1 1 180px;min-width:0}",
+        "#tab-jornada .bc7-jornada-period .bc7-jornada-period-copy>strong{font-size:13px;line-height:1.25;overflow-wrap:anywhere}",
+        "#tab-jornada .bc7-jornada-period .bc7-jornada-period-warehouse{display:block;max-width:100%;margin-top:2px;color:var(--mist);font-size:10px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
         "#tab-jornada .bc7-jornada-period .bc7-period-days{border-top:1px solid var(--gold-dim);padding-top:7px}",
         "#tab-jornada .bc7-jornada-period .bc7-period-days>summary{font-size:10px}",
         "#tab-jornada .bc7-jornada-period .bc7-period-day-records{display:grid;gap:6px;padding-top:7px}",
@@ -1190,10 +1193,12 @@
     const info=calendarStatus(statusRow),badgeClass=info.kind==='running'?'ok':info.kind==='closed'?'closed':['scheduled','sealed','review'].includes(info.kind)?'warn':'';
     const start=jornadaRangeStart(period),end=jornadaRangeEnd(period),range=start===end?fmtDateHuman(start):fmtDateHuman(start)+' – '+fmtDateHuman(end);
     const person=period._responsibleLabel||'Sin asignar',personTitle=period._responsibleRedacted?'Responsable asignada; su identidad no se muestra en esta vista por los permisos de consulta.':'';
+    const warehouse=warehouseName(period.almacen_id);
     const moveSource=rows.find(row=>canOfferPeriodMove(row))||null;
     const move=moveSource?'<div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-period-move="'+esc(moveSource.id)+'">Mover período completo</button></div>':'';
     return '<article class="bc7-jornada bc7-jornada-period" data-bc7-period-turno="'+esc(period.turno_id||period._periodKey||'')+'">'+
-      '<div class="bc7-jornada-top"><div><strong>Jornada · '+esc(range)+' · '+esc(warehouseName(period.almacen_id))+'</strong>'+
+      '<div class="bc7-jornada-top"><div class="bc7-jornada-period-copy"><strong>Jornada · '+esc(range)+'</strong>'+
+      '<span class="bc7-jornada-period-warehouse" title="'+esc(warehouse)+'">'+esc(warehouse)+'</span>'+
       '<p'+(personTitle?' title="'+esc(personTitle)+'"':'')+'>'+esc(person)+' · '+esc(period._periodDays||rows.length)+' día(s)</p></div>'+
       '<span class="bc7-pill '+badgeClass+'" title="'+esc(info.label)+'">'+esc(info.short)+'</span></div>'+move+
       '<details class="bc7-period-days"><summary>Distribución diaria y sesiones ('+rows.length+')</summary><div class="bc7-period-day-records">'+rows.map(rowHtml).join('')+'</div></details></article>';
