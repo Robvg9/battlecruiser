@@ -157,6 +157,21 @@ BEGIN
   -- Regression gate: daily cash is the only retail cash verification; historical count evidence remains intact but is not a close/review gate.
   -- Every worker write must be tied to the authenticated current assignee and her exact tranche.
   -- UI hiding is not an authorization boundary; these checks protect direct RPC calls too.
+  RAISE NOTICE 'Responsible gate diagnostics: owner=%, assignment=%, nonretired=%, tranche=%, inventory_table=%, inventory_assignment=%, inventory_owner=%, inventory_tranche=%, daily=%, expense=%, reinvestment=%, bajas=%, adjustment=%',
+    v_responsible_validator LIKE '%v_p.responsable_id IS DISTINCT FROM auth.uid()%',
+    v_responsible_validator LIKE '%a.usuario_id=auth.uid()%',
+    v_responsible_validator LIKE '%a.retirado_at IS NULL%',
+    v_responsible_validator LIKE '%usuario_id=auth.uid()%',
+    v_inventory_write LIKE '%turno_asignaciones%',
+    v_inventory_write LIKE '%a.usuario_id=v_uid%',
+    v_inventory_write LIKE '%v_p.responsable_id IS DISTINCT FROM v_uid%',
+    v_inventory_write LIKE '%bc7_validar_tramo_responsable_jornada(v_s.id)%',
+    v_daily_entry LIKE '%bc7_validar_tramo_responsable_jornada%',
+    v_gasto LIKE '%bc7_validar_tramo_responsable_jornada%',
+    v_reinversion LIKE '%bc7_validar_tramo_responsable_jornada%',
+    v_bajas LIKE '%bc7_validar_tramo_responsable_jornada%',
+    v_ajuste LIKE '%bc7_validar_tramo_responsable_jornada%';
+
   IF v_responsible_validator NOT LIKE '%v_p.responsable_id IS DISTINCT FROM auth.uid()%'
      OR v_responsible_validator NOT LIKE '%a.usuario_id=auth.uid()%'
      OR v_responsible_validator NOT LIKE '%a.retirado_at IS NULL%'
