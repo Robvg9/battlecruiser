@@ -345,10 +345,40 @@
       if(!product)throw new Error('No se encontró el producto en el catálogo de inventario.');
       row=Object.assign({},product,{producto_id:requestedId});
     }
+    const targetWarehouseId=warehouseId?String(warehouseId):'';
     await abrirProducto(row,{
-      almacenId:warehouseId?String(warehouseId):undefined,
-      message:'Configura un mínimo mayor que cero para continuar con la reinversión.'
+      almacenId:targetWarehouseId||undefined,
+      repair:true,
+      message:'Configura un mínimo mayor que cero en este almacén para continuar con la reinversión.'
     });
+    const modal=document.getElementById('bc-inv-producto-modal');
+    if(modal&&targetWarehouseId){
+      const warehouseSection=Array.from(modal.querySelectorAll('.bc-inv-warehouse-detail'))
+        .find(section=>String(section.dataset.warehouseId||'')===targetWarehouseId);
+      if(warehouseSection){
+        warehouseSection.scrollIntoView({behavior:'smooth',block:'center'});
+        const editor=warehouseSection.querySelector('[data-bc-minimum-input]');
+        if(editor){editor.focus({preventScroll:true});editor.select?.();}
+      }else{
+        const addWarehouse=modal.querySelector('.bc-inv-add-warehouse');
+        const selector=addWarehouse?.querySelector('[data-bc-new-warehouse]');
+        const minimum=addWarehouse?.querySelector('[data-bc-new-warehouse-minimum]');
+        const option=selector&&Array.from(selector.options).find(item=>String(item.value)===targetWarehouseId);
+        if(selector&&option){
+          selector.value=targetWarehouseId;
+          if(addWarehouse)addWarehouse.scrollIntoView({behavior:'smooth',block:'center'});
+          if(minimum){minimum.focus({preventScroll:true});minimum.select?.();}
+        }else{
+          const variantButton=Array.from(modal.querySelectorAll('[data-bc-save-variant-minimum]'))
+            .find(button=>String(button.dataset.warehouseId||'')===targetWarehouseId&&String(button.dataset.variantId||'')===requestedId);
+          const variantRow=variantButton?.closest('.bc-inv-variant-row');
+          if(variantRow){
+            variantRow.scrollIntoView({behavior:'smooth',block:'center'});
+            variantRow.querySelector('[data-bc-variant-minimum-input]')?.focus({preventScroll:true});
+          }
+        }
+      }
+    }
     return true;
   };
 
