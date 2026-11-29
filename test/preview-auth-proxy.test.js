@@ -14,7 +14,7 @@ const productionWranglerConfig = fs.readFileSync(path.join(__dirname, "..", "wra
 const PREVIEW_ORIGIN = "https://bc-pr-224-battlecruiser.robvg9.workers.dev";
 const VERSIONED_PREVIEW_ORIGIN = "https://5584a3ac-battlecruiser.robvg9.workers.dev";
 const BRANCH_PREVIEW_ORIGIN = "https://feat-intelligent-visual-planner-v1-20261127-battlecruiser.robvg9.workers.dev";
-const CURRENT_BRANCH_PREVIEW_ORIGIN = "https://feat-jornada-planner-calendar-history-ux-20261127-battlecruiser.robvg9.workers.dev";
+const CURRENT_BRANCH_PREVIEW_ORIGIN = "https://fix-jornada-mobile-ux-polish-20261128-battlecruiser.robvg9.workers.dev";
 const PRODUCTION_ORIGIN = "https://battlecruiser.robvg9.workers.dev";
 const LOGIN_FUNCTION_URL = "https://papxnkkjtkxsitcsvcme.supabase.co/functions/v1/bc-username-login";
 const LOGIN_PROXY_PATH = "/__bc_preview/functions/v1/bc-username-login";
@@ -336,7 +336,7 @@ test("versioned preview Worker does not accept a different preview's Origin", as
 });
 
 test("preview auth proxy repair uses a fresh cache-busted script URL in HTML and the Service Worker", () => {
-  const asset = "auth.js?v=9.5.174-auth-proxy-20261127";
+  const asset = "auth.js?v=9.5.175-auth-preview-origin-20261129";
   assert.ok(indexSource.includes('src="js/' + asset + '"'));
   assert.ok(serviceWorkerSource.includes('"./js/' + asset + '"'));
   assert.doesNotMatch(indexSource, /js\/auth\.js\?v=9\.5\.120/);
@@ -345,10 +345,14 @@ test("preview auth proxy repair uses a fresh cache-busted script URL in HTML and
 
 test("frontend uses the exact preview-only same-origin login endpoint and keeps LIVE direct", () => {
   assert.ok(authSource.includes("https://bc-pr-224-battlecruiser.robvg9.workers.dev"));
-  assert.ok(authSource.includes("https://ux-jornada-status-colors-transfer-modern-picker-battlecruiser.robvg9.workers.dev"));
-  assert.ok(authSource.includes(CURRENT_BRANCH_PREVIEW_ORIGIN), "the current integration branch origin must be allowlisted exactly");
+  assert.ok(authSource.includes("https://ux-jornada-mobile-ux-polish-20261128-battlecruiser.robvg9.workers.dev") === false,
+    "branch previews are matched by the generic hostname rule, not a hardcoded branch list");
   assert.ok(authSource.includes("function bcUsesPreviewAuthProxy()"));
-  assert.ok(authSource.includes("(?:[a-f0-9]{8}|feat-intelligent-visual-planner-v1-20261127)-battlecruiser"));
+  assert.ok(authSource.includes("const PREVIEW_HOST_PATTERN = /^https:\\/\\/[a-z0-9][a-z0-9-]*-battlecruiser\\.robvg9\\.workers\\.dev$/i;"));
+  const previewHostPattern = /^https:\/\/[a-z0-9][a-z0-9-]*-battlecruiser\.robvg9\.workers\.dev$/i;
+  assert.equal(previewHostPattern.test(CURRENT_BRANCH_PREVIEW_ORIGIN), true);
+  assert.equal(previewHostPattern.test(VERSIONED_PREVIEW_ORIGIN), true);
+  assert.equal(previewHostPattern.test(PRODUCTION_ORIGIN), false, "LIVE must stay outside the preview proxy");
   assert.ok(authSource.includes("return bcUsesPreviewAuthProxy()"));
   assert.match(authSource, /\? "\/__bc_preview\/functions\/v1\/bc-username-login"/);
   assert.match(authSource, /: SUPABASE_URL \+ "\/functions\/v1\/bc-username-login"/);
