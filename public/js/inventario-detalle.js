@@ -328,6 +328,30 @@
     render(filaActual, meta, history.rows, history.error, feedback || null, false);
   }
 
+  window.bcAbrirInventarioProducto = async function(productId, warehouseId) {
+    const requestedId=String(productId||'').trim();
+    if(!requestedId)throw new Error('No se recibió el producto que necesita un mínimo.');
+    let rows=Array.isArray(window._invFilas)?window._invFilas:[];
+    let row=rows.find(item=>String(item.producto_id||item.id||'')===requestedId)
+      ||rows.find(item=>Array.isArray(item.variantes)&&item.variantes.some(variant=>String(variant.producto_id||variant.id||'')===requestedId));
+    if(!row&&typeof window.refrescarInventario==='function'){
+      await window.refrescarInventario();
+      rows=Array.isArray(window._invFilas)?window._invFilas:[];
+      row=rows.find(item=>String(item.producto_id||item.id||'')===requestedId)
+        ||rows.find(item=>Array.isArray(item.variantes)&&item.variantes.some(variant=>String(variant.producto_id||variant.id||'')===requestedId));
+    }
+    if(!row){
+      const product=await cargarDatosProducto(requestedId);
+      if(!product)throw new Error('No se encontró el producto en el catálogo de inventario.');
+      row=Object.assign({},product,{producto_id:requestedId});
+    }
+    await abrirProducto(row,{
+      almacenId:warehouseId?String(warehouseId):undefined,
+      message:'Configura un mínimo mayor que cero para continuar con la reinversión.'
+    });
+    return true;
+  };
+
   async function asignarAlmacenConMinimo(button) {
     if (!button || button.disabled) return;
     const section = button.closest('.bc-inv-add-warehouse');
