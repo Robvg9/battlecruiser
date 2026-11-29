@@ -178,8 +178,8 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(app, /\["mi-cuenta\.js","1\.3"\]/);
   assert.ok(app.indexOf('["bc-modal-manager.js","1.0"]') < app.indexOf('["mi-cuenta.js","1.3"]'));
   assert.match(app, /\["bc7-jornada-ui\.js","7.77"\]/, "the Step 7 jornada UI must be loaded dynamically");
-  assert.match(app, /\["bc7-visual-intelligent-planner\.js","1.7"\]/, "the planner must load its refreshed responsive/touch implementation");
-  assert.match(sw, /\.\/js\/bc7-visual-intelligent-planner\.js\?v=1.7/, "the offline shell must precache the refreshed planner");
+  assert.match(app, /\["bc7-visual-intelligent-planner\.js","1.8"\]/, "the planner must load its refreshed responsive/touch implementation");
+  assert.match(sw, /\.\/js\/bc7-visual-intelligent-planner\.js\?v=1.8/, "the offline shell must precache the refreshed planner");
   assert.match(app, /\["m26-ui-integridad\.js","26\.41"\]/);
   assert.match(app, /\["hotfix-17-2-productos-save-20260903\.js","17\.4"\]/, "the legacy compatibility module must refresh without duplicating product save");
   assert.match(sw, /\.\/js\/hotfix-17-2-productos-save-20260903\.js\?v=17\.4/, "the single-owner compatibility module must be cached for offline use");

@@ -258,6 +258,14 @@ test("compact touch layout keeps the advanced calendar visible and fits responsi
     "draft labels remain inside the visible day content area rather than being clipped");
   assert.match(css,/grid-template-columns:42px minmax\(0,1fr\) 42px!important;grid-template-rows:42px auto 38px 42px!important/,
     "month controls use a spaced touch-first grid instead of compressing all buttons in one row");
+  assert.match(css,/#tab-jornada \.bc7-visual-calendar-main \.bc7-month-date\{[^}]*min-height:16px!important;[^}]*max-height:16px!important;[^}]*flex:0 0 16px!important/,
+    "the day number button must remain inside the compact date header");
+  assert.match(css,/#tab-jornada \.bc7-visual-calendar-main \.bc7-month-today-tag\{[^}]*font-size:6px!important/,
+    "HOY and the daily count must fit narrow seven-column cells");
+  assert.match(css,/\.bc7-vp-disclosure\{display:block;flex:0 0 auto;min-height:44px;/,
+    "secondary drawer summaries must not flex-shrink below their 44px touch target");
+  assert.match(css,/\.bc7-visual-calendar-side\{position:fixed!important;[^}]*overflow-y:auto!important/,
+    "the drawer must scroll internally when preserved disclosure headers extend beyond the viewport");
   assert.match(css,/#tab-jornada #bc7-visual-draft-panel\[hidden\]\{display:none!important\}/,
     "an empty local draft host stays hidden instead of leaving a blank bordered slot in the mobile drawer");
   assert.match(css,/font-size:clamp\(7px,2\.2vw,8\.5px\)!important;line-height:1\.05/,
@@ -621,8 +629,8 @@ test("offline mode cannot expose a draft creation tool", (t) => {
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
   assert.ok(APP.includes('["bc7-jornada-ui.js","7.77"]'));
-  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.7"]'));
+  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.8"]'));
   assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.77'));
-  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.7'));
+  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.8'));
   assert.ok(SW.includes('BC_SW_VERSION = "9.5.180"'));
 });
