@@ -10,7 +10,7 @@
   if (!PREVIEW_ORIGINS.has(window.location.origin)) return;
 
   window.__BC_PREVIEW_READ_ONLY__ = true;
-  window.__BC_PREVIEW_GUARD_VERSION__ = "1.0";
+  window.__BC_PREVIEW_GUARD_VERSION__ = "1.1";
 
   // RPCs whose contracts are read-only. Every other PostgREST RPC is denied
   // in preview rather than risking a write to the single LIVE Supabase project.
@@ -26,6 +26,8 @@
     "turno_actual_usuario",
     "perfil_usuario_actual",
     "permisos_usuario_actual",
+    "bc_actor_is_admin",
+    "tiene_permiso",
     "bc5_mis_jornadas",
     "bc7_movimientos_sesion",
     "listar_receptores_transferencia",

@@ -22,9 +22,12 @@ function bootGuard(origin){
 
 test("the branch preview installs its read-only boundary before Supabase starts",()=>{
   const html=read("public/index.html"),sw=read("public/service-worker.js"),guard=read("public/js/preview-guard.js");
-  assert.ok(html.indexOf("js/preview-guard.js?v=1.0")<html.indexOf("@supabase/supabase-js"));
-  assert.match(sw,/\.\/js\/preview-guard\.js\?v=1\.0/);
+  assert.ok(html.indexOf("js/preview-guard.js?v=1.1")<html.indexOf("@supabase/supabase-js"));
+  assert.match(sw, /\.\/js\/preview-guard\.js\?v=1\.1/);
   assert.match(guard,/__BC_PREVIEW_READ_ONLY__ = true/);
+  assert.match(guard,/__BC_PREVIEW_GUARD_VERSION__ = "1.1"/);
+  assert.match(guard,/"bc_actor_is_admin"/);
+  assert.match(guard,/"tiene_permiso"/);
   assert.match(guard,/PREVIEW · conectado para revisar tus datos y permisos/);
 });
 
@@ -35,12 +38,16 @@ test("preview permits Auth and explicitly read-only RPCs but blocks mutations",a
   assert.equal(auth.status,200);
   const read=await h.window.fetch(SUPABASE+"/rest/v1/rpc/perfil_usuario_actual",{method:"POST"});
   assert.equal(read.status,200);
+  const adminCheck=await h.window.fetch(SUPABASE+"/rest/v1/rpc/bc_actor_is_admin",{method:"POST"});
+  assert.equal(adminCheck.status,200);
+  const permissionCheck=await h.window.fetch(SUPABASE+"/rest/v1/rpc/tiene_permiso",{method:"POST"});
+  assert.equal(permissionCheck.status,200);
   const mutation=await h.window.fetch(SUPABASE+"/rest/v1/rpc/registrar_compra_multiple",{method:"POST"});
   assert.equal(mutation.status,403);
   assert.equal((await mutation.json()).code,"BC_PREVIEW_READ_ONLY");
   const tableWrite=await h.window.fetch(SUPABASE+"/rest/v1/stock",{method:"PATCH"});
   assert.equal(tableWrite.status,403);
-  assert.equal(h.calls.length,2);
+  assert.equal(h.calls.length,4);
 });
 
 test("the branch preview proxy is allowlisted and LIVE stays on its direct endpoint",()=>{
