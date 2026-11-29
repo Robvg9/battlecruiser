@@ -576,6 +576,7 @@
     else if(context==='inventory'&&code==='23514') message='El servidor no pudo confirmar el corte físico por el estado actual de la jornada. Actualiza la pantalla y revisa el estado del inventario.';
     else if(code==='22023'||/rango.*invalido|patron incompleto|entrada invalida|debe tener una entrada/.test(value)) message='Hay algún dato de la programación que debemos corregir. Revisa las fechas, la duración y que cada día de trabajo tenga una persona asignada.';
     else if(context==='transfer'&&/motivo/.test(value)) message=raw;
+    else if(code==='23514'&&/bc_stock_minimum_required/.test(value)) message='Este producto todavía no tiene un stock mínimo válido en el almacén. Configúralo para continuar con la reinversión.';
     else if(code==='23514'||/no puede|no se puede|conflicto/.test(value)) message='La programación no cumple una regla de trabajo. Revisa la disponibilidad de la responsable y las fechas repetidas.';
     else if(/offline|sin conexion|failed to fetch|network|timeout|fetch failed|load failed|cliente supabase no disponible/.test(value)) message='No se pudo conectar con el servicio. Comprueba internet y vuelve a intentarlo.';
     else if(code==='P0002') message='No encontramos la configuración o la programación que necesitas. Revisa el almacén y vuelve a cargar la sección.';
@@ -669,6 +670,7 @@
       if(r&&r.error){
         const e=new Error(r.error.message||r.error.details||'La operación fue rechazada.');
         e.code=r.error.code;e.rpc=name;
+        e.details=r.error.details||null;e.hint=r.error.hint||null;e.status=r.status||null;
         const networkError=typeof esErrorDeRed==='function'&&esErrorDeRed(r.error);
         if(networkError){
           const snapshot=await readJornadaSnapshot(name,args);
