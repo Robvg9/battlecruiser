@@ -248,7 +248,7 @@
         const minimum = warehouse.minimo == null ? 0 : num(warehouse.minimo);
         const inputId = 'bc-inv-minimum-' + index;
         const savedFeedback = feedback && String(feedback.almacenId) === String(warehouseId)
-          ? '<div class="bc-inv-minimum-feedback is-success" role="status">' + esc(feedback.message) + '</div>'
+          ? '<div class="bc-inv-minimum-feedback '+(feedback.repair?'is-warning':'is-success')+'" role="status">' + esc(feedback.message) + '</div>'
           : '';
         const editor = variants.length
           ? '<strong class="bc-inv-minimum-readonly">' + (warehouse.minimo == null ? 'Mínimo compuesto pendiente' : 'Mínimo compuesto: ' + esc(qtyFmt(minimum))) + '</strong>'
@@ -357,7 +357,12 @@
         .find(section=>String(section.dataset.warehouseId||'')===targetWarehouseId);
       if(warehouseSection){
         warehouseSection.scrollIntoView({behavior:'smooth',block:'center'});
-        const editor=warehouseSection.querySelector('[data-bc-minimum-input]');
+        const variantButton=Array.from(warehouseSection.querySelectorAll('[data-bc-save-variant-minimum]'))
+          .find(button=>String(button.dataset.variantId||'')===requestedId);
+        const variantRow=variantButton?.closest('.bc-inv-variant-row');
+        const editor=variantRow?.querySelector('[data-bc-variant-minimum-input]')
+          ||warehouseSection.querySelector('[data-bc-minimum-input]');
+        if(variantRow)variantRow.scrollIntoView({behavior:'smooth',block:'center'});
         if(editor){editor.focus({preventScroll:true});editor.select?.();}
       }else{
         const addWarehouse=modal.querySelector('.bc-inv-add-warehouse');
@@ -602,7 +607,7 @@
       '.bc-inv-minimum-save{height:36px;padding:0 12px;border:0;border-radius:6px;background:linear-gradient(180deg,var(--gold-bright,#e0bd69),var(--gold,#c9a24d));color:#211605;font-weight:700;font-size:.75rem;cursor:pointer;white-space:nowrap}' +
       '.bc-inv-minimum-save:disabled{opacity:.55;cursor:wait}.bc-inv-minimum-readonly{color:var(--text,#eee);justify-self:end}' +
       '.bc-inv-minimum-feedback{grid-column:1/-1;min-height:1em;font-size:.7rem;color:var(--mist,#aaa)}' +
-      '.bc-inv-minimum-feedback.is-success{color:#9fc4ad}.bc-inv-minimum-feedback.is-error{color:#e88a96}' +
+      '.bc-inv-minimum-feedback.is-success{color:#9fc4ad}.bc-inv-minimum-feedback.is-warning{color:#e8c56a}.bc-inv-minimum-feedback.is-error{color:#e88a96}' +
       '.bc-inv-minimum-hint{grid-column:1/-1;margin:0;font-size:.67rem;color:var(--mist,#aaa)}.bc-inv-minimum-hint.is-warning{color:#e8c56a}' +
       '.bc-inv-add-warehouse{margin:10px 0;padding:10px;border:1px dashed rgba(201,162,77,.35);border-radius:8px;display:grid;gap:7px}' +
       '.bc-inv-add-warehouse>strong{font-size:.8rem;color:var(--gold,#c9a24d)}.bc-inv-add-warehouse>p{margin:0;font-size:.7rem;color:var(--mist,#aaa)}' +
