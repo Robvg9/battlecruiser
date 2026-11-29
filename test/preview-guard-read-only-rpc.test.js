@@ -50,6 +50,25 @@ test("preview allows the exact read-only pending-transfer lookup RPC", async () 
   }
 });
 
+test("preview allows only the exact read-only Movimientos summary and history RPCs", async () => {
+  const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
+  try {
+    for (const name of ["bc_movimientos_resumen_ventanas", "movimientos_producto"]) {
+      const response = await window.fetch(rpcUrl(name), { method: "POST" });
+      assert.equal(response.status, 200, name + " should be allowed as an exact read-only RPC");
+    }
+
+    for (const name of ["bc_movimientos_resumen_ventanas_admin", "movimientos_producto_admin"]) {
+      const response = await window.fetch(rpcUrl(name), { method: "POST" });
+      assert.equal(response.status, 403, name + " must not inherit the allowlist");
+      assert.equal((await response.json()).code, "BC_PREVIEW_READ_ONLY");
+    }
+    assert.equal(calls.length, 2, "only the two exact read-only RPCs may reach Supabase");
+  } finally {
+    dom.window.close();
+  }
+});
+
 test("preview still blocks mutating RPCs and similarly named RPCs", async () => {
   const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
   try {

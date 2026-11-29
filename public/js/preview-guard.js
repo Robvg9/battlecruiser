@@ -35,6 +35,9 @@
     // Read-only listing of completed transfers not yet attributed to a Jornada.
     // Its server-side auth and responsible/admin checks remain authoritative.
     "bc7_transferencias_pendientes_vinculo_jornada",
+    // Read-only warehouse windows and movement history; both enforce report permission server-side.
+    "bc_movimientos_resumen_ventanas",
+    "movimientos_producto",
     "listar_receptores_transferencia",
     "obtener_transferencia_compartir",
     "listar_movimientos_caja",
