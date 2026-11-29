@@ -247,7 +247,7 @@
         const editable = hasIdentity && variants.length === 0 && !!getClient();
         const minimum = warehouse.minimo == null ? 0 : num(warehouse.minimo);
         const inputId = 'bc-inv-minimum-' + index;
-        const savedFeedback = feedback && String(feedback.almacenId) === String(warehouseId)
+        const savedFeedback = feedback && !feedback.variantId && String(feedback.almacenId) === String(warehouseId)
           ? '<div class="bc-inv-minimum-feedback '+(feedback.repair?'is-warning':'is-success')+'" role="status">' + esc(feedback.message) + '</div>'
           : '';
         const editor = variants.length
@@ -280,7 +280,7 @@
                 const variantMinimum = variant.minimo == null ? 0 : num(variant.minimo);
                 const variantState = variant.estado || (variantMinimum <= 0 ? 'sin_minimo' : (num(variant.cantidad) <= 0 ? 'agotado' : (num(variant.cantidad) <= variantMinimum ? 'bajo' : 'normal')));
                 const variantFeedback = feedback && String(feedback.variantId || '') === String(variantId) && String(feedback.almacenId || '') === String(warehouseId)
-                  ? '<div class="bc-inv-minimum-feedback is-success" role="status">' + esc(feedback.message) + '</div>' : '';
+                  ? '<div class="bc-inv-minimum-feedback '+(feedback.repair?'is-warning':'is-success')+'" role="status">' + esc(feedback.message) + '</div>' : '';
                 const variantEditor = variantId && warehouseId && getClient()
                   ? '<div class="bc-inv-variant-minimum"><label>Stock mínimo</label><input data-bc-variant-minimum-input type="number" min="0.001" step="any" required inputmode="decimal" value="' + esc(String(variantMinimum > 0 ? variantMinimum : '')) + '" aria-label="Stock mínimo de ' + esc(variant.nombre || 'variante') + '">' +
                     '<button type="button" class="bc-inv-minimum-save" data-bc-save-variant-minimum data-variant-id="' + esc(variantId) + '" data-warehouse-id="' + esc(warehouseId) + '">Guardar</button></div>'
@@ -349,6 +349,7 @@
     await abrirProducto(row,{
       almacenId:targetWarehouseId||undefined,
       repair:true,
+      variantId:requestedId,
       message:'Configura un mínimo mayor que cero en este almacén para continuar con la reinversión.'
     });
     const modal=document.getElementById('bc-inv-producto-modal');
