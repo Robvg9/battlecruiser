@@ -1633,4 +1633,58 @@ $function$;
 REVOKE ALL ON FUNCTION public.bc7_obtener_inventario_jornada(uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc7_obtener_inventario_jornada(uuid) TO authenticated;
 
+CREATE OR REPLACE FUNCTION public.bc7_mis_cambios_precio_pendientes()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  SELECT coalesce(jsonb_agg(jsonb_build_object(
+    'sesion_id',s.id,
+    'fecha',s.fecha,
+    'almacen_id',s.almacen_id,
+    'cambios',pending.rows
+  ) ORDER BY s.fecha,s.numero_dia),'[]'::jsonb)
+  FROM public.turno_sesiones s
+  JOIN public.turno_tramos tr
+    ON tr.turno_sesion_id=s.id
+   AND tr.usuario_id=auth.uid()
+   AND tr.estado='ACTIVO'
+  JOIN LATERAL (
+    SELECT jsonb_agg(jsonb_build_object(
+      'id',c.id,
+      'producto_id',c.producto_id,
+      'nombre',p.nombre,
+      'unidad',p.unidad,
+      'precio_anterior',c.precio_anterior,
+      'precio_nuevo',c.precio_nuevo,
+      'costo_anterior',c.costo_anterior,
+      'costo_nuevo',c.costo_nuevo,
+      'stock_sistema',coalesce((
+        SELECT balance.cantidad_actual
+        FROM public.bc7_jornada_saldos_operativos(s.id) balance
+        WHERE balance.producto_id=c.producto_id
+      ),0),
+      'unidades_vendidas_precio_anterior_previas',coalesce((
+        SELECT sum(previous_change.unidades_vendidas_precio_anterior)
+        FROM public.turno_jornada_cambios_precio previous_change
+        WHERE previous_change.turno_sesion_id=s.id
+          AND previous_change.producto_id=c.producto_id
+          AND previous_change.estado='APLICADO'
+      ),0),
+      'creado_en',c.creado_en,
+      'comentario',c.comentario
+    ) ORDER BY p.nombre,c.creado_en) rows
+    FROM public.turno_jornada_cambios_precio c
+    JOIN public.productos p ON p.id=c.producto_id
+    WHERE c.turno_sesion_id=s.id AND c.estado='PENDIENTE_CONTEO'
+  ) pending ON pending.rows IS NOT NULL
+  WHERE auth.uid() IS NOT NULL
+    AND s.bloque='JORNADA' AND s.estado='EN_CURSO'
+    AND tr.usuario_id=auth.uid() AND tr.estado='ACTIVO';
+$function$;
+
+REVOKE ALL ON FUNCTION public.bc7_mis_cambios_precio_pendientes() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.bc7_mis_cambios_precio_pendientes() TO authenticated;
+
 COMMIT;
