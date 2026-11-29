@@ -97,6 +97,25 @@ async function load(){
 }
 function renderEntrega(x){const estado=x.estado==='DECLARADA'?'DECLARADA — falta contar':'CONTADA — falta aprobar';const dif=x.diferencia==null?'':' · Diferencia $'+money(x.diferencia);return row('💵 Entrega de caja',(x.declarado_nombre||'Usuario')+' · '+(x.almacen_nombre||'Almacén')+' · '+estado+' · Declarado $'+money(x.monto_declarado)+dif,x.estado==='DECLARADA'?[{text:'Contar dinero',fn:()=>contarEntrega(x.id)}]:[{text:'Aprobar',fn:()=>revisarEntrega(x.id,'aprobar')},{text:'Rechazar',fn:()=>revisarEntrega(x.id,'rechazar')}])}
 function renderCuadre(x){const dif=Number(x.diferencia||0),s=dif<0?'Faltante $'+money(Math.abs(dif)):dif>0?'Sobrante $'+money(dif):'Exacto';return row('🧾 Cuadre pendiente','Esperado $'+money(x.dinero_esperado)+' · Declarado $'+money(x.dinero_declarado)+' · '+s,[{text:'Aprobar',fn:()=>revisarCuadre(x.id,'aprobar')},{text:'Rechazar',fn:()=>revisarCuadre(x.id,'rechazar')}])}
+function stockMinimumTarget(error){
+  const raw=[error&&error.details,error&&error.hint,error&&error.message].filter(Boolean).join('\n');
+  const match=raw.match(/BC_STOCK_MINIMUM_REQUIRED;producto_id=([0-9a-f-]{36});almacen_id=([0-9a-f-]{36})/i);
+  return match?{productId:match[1],warehouseId:match[2]}:null;
+}
+function showStockMinimumAction(error){
+  const target=stockMinimumTarget(error);
+  if(!target)return false;
+  const modal=ensureApprovalModal();
+  modal.querySelector('#admin-approval-title').textContent='Configuración necesaria para aprobar';
+  modal.querySelector('#admin-approval-subtitle').textContent='El inventario no se modificó; la operación fue revertida de forma atómica.';
+  modal.querySelector('#admin-approval-body').innerHTML=
+    '<section class="bc-admin-approval-summary"><strong>Falta un stock mínimo válido</strong><span>Antes de aumentar existencias, configura un mínimo mayor que cero para este producto y almacén.</span></section>'+
+    '<div class="bc-admin-approval-actions"><button type="button" class="cc-accion" data-bc-admin-configure-stock-minimum data-product-id="'+esc(target.productId)+'" data-warehouse-id="'+esc(target.warehouseId)+'">Abrir configuración de stock mínimo</button></div>'+
+    '<p class="bc-admin-approval-message" role="status">Después de guardar el mínimo, vuelve a aprobar la reinversión. No se ha aplicado ningún cambio parcial.</p>';
+  modal.querySelector('#admin-approval-footer').hidden=true;
+  approvalModalController.open();
+  return true;
+}
 function renderOperativa(x){
   const user=x.usuario_nombre||'La responsable';
   if(x.tipo==='jornada_revision'){
@@ -159,7 +178,7 @@ async function resolverOperativaDirecta(item,decision){
     await load();
     if(typeof refrescarCentroControl==='function')await refrescarCentroControl();
   }catch(error){
-    alert('No se pudo '+(decision==='APROBAR'?'aprobar':'rechazar')+': '+(error.message||error));
+    if(!showStockMinimumAction(error))alert('No se pudo '+(decision==='APROBAR'?'aprobar':'rechazar')+': '+(error.message||error));
   }
 }
 let approvalModalController=null;
@@ -408,8 +427,10 @@ async function resolverDesdeModal(decision){
     await load();
     if(typeof refrescarCentroControl==='function')await refrescarCentroControl();
   }catch(error){
-    setApprovalMessage('No se pudo resolver: '+(error.message||error),true);
-    accept.disabled=false;reject.disabled=false;
+    if(!showStockMinimumAction(error)){
+      setApprovalMessage('No se pudo resolver: '+(error.message||error),true);
+      accept.disabled=false;reject.disabled=false;
+    }
   }
 }
 async function contarEntrega(id){const raw=prompt('¿Cuánto dinero contaste realmente?');if(raw===null)return;const amount=Number(String(raw).replace(',','.'));if(!Number.isFinite(amount)||amount<0)return alert('Monto inválido.');try{await rpc('registrar_recepcion_entrega_caja',{p_entrega_id:id,p_monto_contado:amount,p_observacion_conteo:prompt('Observación (opcional):')||null,p_idempotency_key:key()});await load()}catch(e){alert(e.message||e)}}
@@ -441,6 +462,21 @@ async function ensureForms(){
 
 }
 async function start(){if(!(await hasLiveSession()))return;ensurePanel();await ensureForms();load();if(!window.__bcAdminApprovalTimer)window.__bcAdminApprovalTimer=setInterval(()=>{ensureForms();load()},30000)}
-window.refrescarAprobacionesAdmin=load;document.addEventListener('DOMContentLoaded',()=>setTimeout(start,1200));document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-tab]');if(b)setTimeout(()=>{ensureForms();if(b.dataset.tab==='resumen')load()},300)});
+window.refrescarAprobacionesAdmin=load;document.addEventListener('DOMContentLoaded',()=>setTimeout(start,1200));
+document.addEventListener('click',async e=>{
+  const b=e.target.closest&&e.target.closest('[data-bc-admin-configure-stock-minimum]');
+  if(b){
+    e.preventDefault();
+    const productId=b.dataset.productId,warehouseId=b.dataset.warehouseId;
+    closeApprovalModal();
+    try{
+      if(typeof window.bcAbrirInventarioProducto!=='function')throw new Error('No se ha cargado el editor de inventario. Actualiza la aplicación.');
+      await window.bcAbrirInventarioProducto(productId,warehouseId);
+    }catch(error){alert('No se pudo abrir el stock mínimo: '+(error.message||error));}
+    return;
+  }
+  const tab=e.target.closest&&e.target.closest('[data-tab]');
+  if(tab)setTimeout(()=>{ensureForms();if(tab.dataset.tab==='resumen')load()},300);
+});
 try{const api=window.client||(typeof client!=='undefined'?client:null);if(api&&api.auth&&typeof api.auth.onAuthStateChange==='function')api.auth.onAuthStateChange((event,session)=>{if(session&&['SIGNED_IN','INITIAL_SESSION','TOKEN_REFRESHED'].includes(event))setTimeout(()=>start(),0)})}catch(_){/* Auth can initialize after this module; the tab listener remains a retry path. */}
 })();
