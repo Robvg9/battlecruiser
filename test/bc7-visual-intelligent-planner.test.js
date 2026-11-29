@@ -255,6 +255,8 @@ test("compact touch layout keeps the advanced calendar visible and fits responsi
     "draft labels remain inside the visible day content area rather than being clipped");
   assert.match(css,/grid-template-columns:42px minmax\(0,1fr\) 42px!important;grid-template-rows:42px auto 38px 42px!important/,
     "month controls use a spaced touch-first grid instead of compressing all buttons in one row");
+  assert.match(css,/#tab-jornada #bc7-visual-draft-panel\[hidden\]\{display:none!important\}/,
+    "an empty local draft host stays hidden instead of leaving a blank bordered slot in the mobile drawer");
   assert.match(css,/font-size:clamp\(7px,2\.2vw,8\.5px\)!important;line-height:1\.05/,
     "responsible labels use the available cell width and can wrap to two lines");
   assert.ok(css.includes(".bc7-month-chip.is-range-middle,#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-end{width:100%!important;margin:0!important;border-radius:4px!important"),
