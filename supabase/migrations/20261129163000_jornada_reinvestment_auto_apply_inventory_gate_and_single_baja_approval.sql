@@ -1400,4 +1400,237 @@ END;
 $function$
 
 
+
+CREATE OR REPLACE FUNCTION public.bc7_obtener_inventario_jornada(p_turno_sesion_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_s public.turno_sesiones;
+  v_p public.turno_jornada_programacion;
+  v_result jsonb;
+  v_agrupar boolean:=false;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Debes iniciar sesión.' USING ERRCODE='42501';
+  END IF;
+  SELECT * INTO v_s FROM public.turno_sesiones WHERE id=p_turno_sesion_id;
+  IF NOT FOUND OR v_s.bloque<>'JORNADA' OR v_s.jornada_programacion_id IS NULL THEN
+    RAISE EXCEPTION 'La sesión no corresponde al modelo de jornada única.' USING ERRCODE='23503';
+  END IF;
+  SELECT * INTO v_p FROM public.turno_jornada_programacion WHERE id=v_s.jornada_programacion_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Programación no encontrada.' USING ERRCODE='23503'; END IF;
+  SELECT (a.tipo='minorista') INTO v_agrupar
+  FROM public.almacenes a WHERE a.id=v_s.almacen_id;
+  IF NOT public.bc_actor_is_admin() AND (
+    NOT public.tiene_permiso('turnos','ver')
+    OR NOT EXISTS (
+      SELECT 1 FROM public.turno_asignaciones a
+      WHERE a.turno_sesion_id=v_s.id AND a.usuario_id=auth.uid() AND a.retirado_at IS NULL
+    )
+  ) THEN
+    RAISE EXCEPTION 'Solo el responsable asignado con turnos.ver puede consultar esta jornada.' USING ERRCODE='42501';
+  END IF;
+
+  SELECT jsonb_build_object(
+    'sesion',jsonb_build_object(
+      'id',v_s.id,'turno_id',v_s.turno_id,'almacen_id',v_s.almacen_id,
+      'numero_dia',v_s.numero_dia,'fecha',v_s.fecha,'fecha_fin',coalesce(v_p.fecha_fin,v_s.fecha),'bloque',v_s.bloque,
+      'estado',v_s.estado,'hora_inicio_prevista',v_p.hora_inicio_prevista,
+      'hora_fin_prevista',v_p.hora_fin_prevista,'zona_horaria',v_p.zona_horaria,
+      'responsable_id',v_p.responsable_id,'programacion_id',v_p.id,'es_minorista',v_agrupar,
+  'sucesora_retroactiva',EXISTS(
+   SELECT 1 FROM public.turno_jornada_inventario_entregas e
+   JOIN public.turnos ot ON ot.id=e.turno_id
+   WHERE e.destino_sesion_id=v_s.id AND ot.estado_maestro='CERRADO'
+  )
+    ),
+    'productos',CASE WHEN v_agrupar THEN coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'producto_id',p.id,'nombre',p.nombre,'unidad',p.unidad,
+        'stock_actual',coalesce((
+          SELECT sum(s.cantidad) FROM public.stock s JOIN public.productos sp ON sp.id=s.producto_id
+          WHERE s.almacen_id=v_s.almacen_id AND (sp.id=p.id OR sp.producto_padre_id=p.id)
+        ),0),
+        'minimo',coalesce((
+          SELECT sum(s.minimo) FROM public.stock s JOIN public.productos sp ON sp.id=s.producto_id
+          WHERE s.almacen_id=v_s.almacen_id AND (sp.id=p.id OR sp.producto_padre_id=p.id)
+        ),0),
+        'es_familia',EXISTS(SELECT 1 FROM public.productos h WHERE h.producto_padre_id=p.id AND h.activo=true)
+      ) ORDER BY p.nombre,p.id)
+      FROM public.productos p
+      WHERE p.producto_padre_id IS NULL
+        AND EXISTS (
+          SELECT 1
+          FROM public.bc7_jornada_productos_corte(
+            v_s.id,
+            CASE WHEN EXISTS (
+              SELECT 1 FROM public.turno_jornada_inventario_cortes initial_cut
+              WHERE initial_cut.turno_sesion_id=v_s.id AND initial_cut.tipo='INICIAL'
+            ) THEN 'FINAL' ELSE 'INICIAL' END
+          ) expected
+          WHERE expected.producto_id=p.id
+        )
+    ),'[]'::jsonb) ELSE coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'producto_id',p.id,'nombre',p.nombre,'unidad',p.unidad,
+        'stock_actual',s.cantidad,'minimo',s.minimo
+      ) ORDER BY p.nombre,p.id)
+      FROM public.stock s JOIN public.productos p ON p.id=s.producto_id
+      WHERE s.almacen_id=v_s.almacen_id AND p.activo=true
+    ),'[]'::jsonb) END,
+    'cortes',coalesce((
+      SELECT jsonb_object_agg(c.tipo,jsonb_build_object(
+        'id',c.id,'tipo',c.tipo,'estado',c.estado,'creado_por',c.creado_por,
+        'confirmado_por',c.confirmado_por,'creado_en',c.creado_en,
+        'confirmado_en',c.confirmado_en,'observacion',c.observacion,
+        'origen_corte_id',c.origen_corte_id,
+        'lineas',coalesce((
+          SELECT jsonb_agg(jsonb_build_object(
+            'producto_id',l.producto_id,
+            'cantidad_contada',coalesce(adj.cantidad_corregida,l.cantidad_contada),
+            'cantidad_original',l.cantidad_contada,
+            'cantidad_corregida',adj.cantidad_corregida,
+            'stock_sistema',l.stock_sistema,
+            'diferencia',coalesce(adj.cantidad_corregida,l.cantidad_contada)-l.stock_sistema
+          ) ORDER BY p.nombre,p.id)
+          FROM public.turno_jornada_inventario_lineas l
+          JOIN public.productos p ON p.id=l.producto_id
+          LEFT JOIN public.turno_jornada_inventario_correcciones adj
+            ON adj.turno_sesion_id=v_s.id
+           AND adj.tipo=c.tipo
+           AND adj.producto_id=l.producto_id
+           AND adj.vigente
+          WHERE l.corte_id=c.id
+        ),'[]'::jsonb)
+      ))
+      FROM public.turno_jornada_inventario_cortes c
+      WHERE c.turno_sesion_id=v_s.id
+    ),'{}'::jsonb),
+    'apertura_previa',(
+      SELECT jsonb_build_object(
+        'corte_id',c.id,'sesion_id',ps.id,'numero_dia',ps.numero_dia,'fecha',ps.fecha,
+        'lineas',coalesce((
+          SELECT jsonb_agg(jsonb_build_object(
+            'producto_id',l.producto_id,'cantidad_contada',l.cantidad_contada
+          ) ORDER BY p.nombre,p.id)
+          FROM public.turno_jornada_inventario_lineas l
+          JOIN public.productos p ON p.id=l.producto_id
+          WHERE l.corte_id=c.id
+        ),'[]'::jsonb)
+      )
+      FROM public.turno_sesiones ps
+      JOIN public.turno_jornada_inventario_cortes c ON c.turno_sesion_id=ps.id
+      WHERE ps.turno_id=v_s.turno_id AND ps.numero_dia=v_s.numero_dia-1
+        AND ps.fecha<v_s.fecha AND ps.bloque='JORNADA' AND ps.estado='COMPLETADA'
+        AND c.tipo='FINAL' AND c.estado='CONFIRMADO'
+      LIMIT 1
+    ),
+    'entrega_compartida',public.bc7_estado_entrega_inventario_jornada(v_s.id),
+    'tramo_activo',(
+      SELECT jsonb_build_object('id',t.id,'usuario_id',t.usuario_id,'inicio_at',t.inicio_at)
+      FROM public.turno_tramos t
+      WHERE t.turno_sesion_id=v_s.id AND t.estado='ACTIVO'
+      ORDER BY t.inicio_at DESC NULLS LAST,t.created_at DESC NULLS LAST LIMIT 1
+    ),
+    'tramo_registrable',(
+      SELECT jsonb_build_object(
+        'id',t.id,'usuario_id',t.usuario_id,'inicio_at',t.inicio_at,
+        'fin_at',t.fin_at,'estado',t.estado
+      )
+      FROM public.turno_tramos t
+      WHERE t.turno_sesion_id=v_s.id
+        AND t.usuario_id=v_p.responsable_id
+        AND (
+          (v_s.estado='EN_CURSO' AND t.estado='ACTIVO')
+          OR (
+            v_s.estado='CERRADA_OPERATIVAMENTE'
+            AND t.estado='COMPLETADO'
+            AND t.fin_at=v_s.corte_operativo_at
+            AND EXISTS (
+              SELECT 1 FROM public.turnos tm
+              WHERE tm.id=v_s.turno_id AND tm.estado='ABIERTO'
+            )
+          )
+        )
+      ORDER BY t.inicio_at DESC NULLS LAST,t.created_at DESC NULLS LAST
+      LIMIT 1
+    ),
+    'declaracion_dinero',(
+      SELECT jsonb_build_object(
+        'id',d.id,
+        'turno_tramo_id',d.turno_tramo_id,
+        'monto',d.monto,
+        'moneda',d.moneda,
+        'estado_aprobacion',d.estado_aprobacion,
+        'declarado_at',d.declarado_at,
+        'observacion_transcripcion',(
+          SELECT e.payload->>'fuente_observacion'
+          FROM public.turno_eventos e
+          WHERE e.turno_sesion_id=v_s.id
+            AND e.turno_tramo_id=d.turno_tramo_id
+            AND e.tipo IN ('DINERO_DECLARACION_TRANSCRITA_ADMIN','DINERO_DECLARACION_RETRANSCRITA_ADMIN')
+          ORDER BY e.created_at DESC
+          LIMIT 1
+        ),
+        'rectificacion_diaria',(
+          SELECT jsonb_build_object(
+            'entrega_diaria_id',e.payload->>'entrega_diaria_id',
+            'fecha',e.payload->>'fecha',
+            'motivo',e.payload->>'motivo'
+          )
+          FROM public.turno_eventos e
+          WHERE e.turno_sesion_id=v_s.id
+            AND e.turno_tramo_id=d.turno_tramo_id
+            AND e.tipo='DINERO_DECLARACION_RECTIFICADA_A_ENTREGA_DIARIA'
+          ORDER BY e.created_at DESC
+          LIMIT 1
+        ),
+        'monto_contado',d.monto_contado,
+        'contado_por',d.contado_por,
+        'contado_at',d.contado_at,
+        'observacion_conteo',d.observacion_conteo,
+        'diferencia',d.diferencia,
+        'aprobado_por',d.aprobado_por,
+        'aprobado_at',d.aprobado_at
+      )
+      FROM public.turno_declaraciones d
+      WHERE d.turno_sesion_id=v_s.id
+        AND d.turno_tramo_id=coalesce(
+          (SELECT t.id FROM public.turno_tramos t
+           WHERE t.turno_sesion_id=v_s.id AND t.estado='ACTIVO'
+           ORDER BY t.inicio_at DESC NULLS LAST,t.created_at DESC NULLS LAST LIMIT 1),
+          (SELECT t.id FROM public.turno_tramos t
+           WHERE t.turno_sesion_id=v_s.id
+           ORDER BY t.inicio_at DESC NULLS LAST,t.created_at DESC NULLS LAST LIMIT 1)
+        )
+      ORDER BY d.declarado_at DESC NULLS LAST,d.created_at DESC NULLS LAST LIMIT 1
+    )
+  ) INTO v_result;
+  v_result:=v_result||jsonb_build_object(
+    'alertas_continuidad',coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id',ev.id,
+        'creado_en',ev.creado_en,
+        'alerta',ev.estado_despues->'alerta'
+      ) ORDER BY ev.creado_en DESC)
+      FROM public.turno_jornada_eventos ev
+      WHERE ev.programacion_id=v_p.id
+        AND ev.tipo='JORNADA_INVENTARIO_DISCREPANCIA_CONTINUIDAD'
+    ),'[]'::jsonb)
+  );
+  IF v_agrupar THEN
+    v_result:=v_result||jsonb_build_object(
+      'checklist',public.bc7_estado_confirmaciones_jornada(v_s.id)
+    );
+  END IF;
+  RETURN v_result;
+END;
+$function$
+
+REVOKE ALL ON FUNCTION public.bc7_obtener_inventario_jornada(uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.bc7_obtener_inventario_jornada(uuid) TO authenticated;
+
 COMMIT;
