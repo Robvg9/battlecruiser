@@ -32,6 +32,9 @@
     "tiene_permiso",
     "bc5_mis_jornadas",
     "bc7_movimientos_sesion",
+    // Read-only listing of completed transfers not yet attributed to a Jornada.
+    // Its server-side auth and responsible/admin checks remain authoritative.
+    "bc7_transferencias_pendientes_vinculo_jornada",
     "listar_receptores_transferencia",
     "obtener_transferencia_compartir",
     "listar_movimientos_caja",
