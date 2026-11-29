@@ -115,15 +115,6 @@ BEGIN
     IF NOT EXISTS(SELECT 1 FROM public.productos p WHERE p.id=v_product AND p.activo=true AND p.archivado_at IS NULL) THEN
       RAISE EXCEPTION 'Producto no encontrado o inactivo: %',v_product USING ERRCODE='23503';
     END IF;
-    SELECT st.minimo INTO v_stock_minimo
-    FROM public.stock st
-    WHERE st.producto_id=v_product AND st.almacen_id=v_s.almacen_id
-    FOR UPDATE;
-    IF NOT FOUND OR coalesce(v_stock_minimo,0)<=0 THEN
-      RAISE EXCEPTION 'Antes de registrar esta reinversión, configura un stock mínimo mayor que cero para el producto y almacén.'
-        USING ERRCODE='23514',
-        DETAIL='BC_STOCK_MINIMUM_REQUIRED;producto_id='||v_product::text||';almacen_id='||v_s.almacen_id::text;
-    END IF;
     IF v_presentation IS NOT NULL THEN
       IF v_presentation_qty IS NULL OR v_presentation_qty<=0 THEN
         RAISE EXCEPTION 'La cantidad de presentación debe ser mayor que cero.' USING ERRCODE='22023';
@@ -186,6 +177,22 @@ BEGIN
     END IF;
     RETURN v_id;
   END IF;
+
+  -- An exact retry returns the original operation before checking current stock configuration.
+  -- This keeps the request idempotent even if minimums are edited after it was applied.
+  FOR v_line IN SELECT value FROM jsonb_array_elements(v_normalized_lines) AS item(value)
+  LOOP
+    SELECT st.minimo INTO v_stock_minimo
+    FROM public.stock st
+    WHERE st.producto_id=(v_line->>'producto_id')::uuid
+      AND st.almacen_id=v_s.almacen_id
+    FOR UPDATE;
+    IF NOT FOUND OR coalesce(v_stock_minimo,0)<=0 THEN
+      RAISE EXCEPTION 'Antes de registrar esta reinversión, configura un stock mínimo mayor que cero para el producto y almacén.'
+        USING ERRCODE='23514',
+        DETAIL='BC_STOCK_MINIMUM_REQUIRED;producto_id='||(v_line->>'producto_id')||';almacen_id='||v_s.almacen_id::text;
+    END IF;
+  END LOOP;
 
   SELECT nombre INTO v_name FROM public.usuarios WHERE id=v_uid;
   INSERT INTO public.reinversiones(
@@ -346,8 +353,8 @@ BEGIN
 
   ELSIF p_tipo IN ('merma','baja') THEN
     IF p_tipo='merma' THEN
-      SELECT estado,almacen_id,producto_id,cantidad
-      INTO v_estado,v_alm,v_prod,v_cant
+      SELECT estado,almacen_id,producto_id,cantidad,turno_sesion_id,turno_tramo_id,creado_por
+      INTO v_estado,v_alm,v_prod,v_cant,v_turno_sesion_id,v_turno_tramo_id,v_baja_creado_por
       FROM public.mermas WHERE id=p_id FOR UPDATE;
     ELSE
       SELECT estado,almacen_id,producto_id,cantidad,turno_sesion_id,turno_tramo_id,creado_por
@@ -382,6 +389,31 @@ BEGIN
               THEN ' | Cantidad declarada: '||v_cant::text||' | Cantidad aprobada: '||v_cant_real::text ELSE '' END,
           fecha_revision=now(), actualizado_en=now()
       WHERE id=p_id;
+      IF p_decision='APROBAR'
+         AND v_turno_sesion_id IS NOT NULL
+         AND v_turno_tramo_id IS NOT NULL
+         AND v_baja_creado_por IS NOT NULL THEN
+        INSERT INTO public.turno_jornada_movimiento_revision(
+          turno_sesion_id,tipo_movimiento,movimiento_id,clasificacion,comentario,revisado_por,revisado_at
+        )
+        SELECT m.turno_sesion_id,'MERMA',m.id,'ANTES_CORTE',
+          'Atribución incorporada en la aprobación administrativa única: la merma fue registrada por la responsable y vinculada al tramo completado que termina exactamente en el corte operativo de esta Jornada.',
+          auth.uid(),now()
+        FROM public.mermas m
+        JOIN public.turno_sesiones s ON s.id=m.turno_sesion_id
+        JOIN public.turno_tramos tr ON tr.id=m.turno_tramo_id
+        WHERE m.id=p_id
+          AND m.estado='APROBADA'
+          AND s.estado='CERRADA_OPERATIVAMENTE'
+          AND s.corte_operativo_at IS NOT NULL
+          AND tr.turno_sesion_id=s.id
+          AND tr.estado='COMPLETADO'
+          AND tr.fin_at=s.corte_operativo_at
+          AND tr.usuario_id=m.creado_por
+          AND m.creado_por=v_baja_creado_por
+          AND m.turno_tramo_id=v_turno_tramo_id
+        ON CONFLICT(turno_sesion_id,tipo_movimiento,movimiento_id) DO NOTHING;
+      END IF;
     ELSE
       UPDATE public.bajas
       SET cantidad=CASE WHEN p_decision='APROBAR' THEN v_cant_real ELSE cantidad END,
@@ -888,6 +920,27 @@ WHERE b.estado='APROBADA'
   AND tr.estado='COMPLETADO'
   AND tr.fin_at=s.corte_operativo_at
   AND tr.usuario_id=b.creado_por
+ON CONFLICT(turno_sesion_id,tipo_movimiento,movimiento_id) DO NOTHING;
+
+INSERT INTO public.turno_jornada_movimiento_revision(
+  turno_sesion_id,tipo_movimiento,movimiento_id,clasificacion,comentario,revisado_por,revisado_at
+)
+SELECT m.turno_sesion_id,'MERMA',m.id,'ANTES_CORTE',
+  'Regularización auditada sin segunda aprobación: Merma aprobada por Administración y vinculada a la responsable/tramo completado que termina exactamente en el corte operativo.',
+  m.revisado_por,coalesce(m.fecha_revision,now())
+FROM public.mermas m
+JOIN public.turno_sesiones s ON s.id=m.turno_sesion_id
+JOIN public.turno_tramos tr ON tr.id=m.turno_tramo_id
+WHERE m.estado='APROBADA'
+  AND m.turno_sesion_id IS NOT NULL
+  AND m.turno_tramo_id IS NOT NULL
+  AND m.revisado_por IS NOT NULL
+  AND s.estado='CERRADA_OPERATIVAMENTE'
+  AND s.corte_operativo_at IS NOT NULL
+  AND tr.turno_sesion_id=s.id
+  AND tr.estado='COMPLETADO'
+  AND tr.fin_at=s.corte_operativo_at
+  AND tr.usuario_id=m.creado_por
 ON CONFLICT(turno_sesion_id,tipo_movimiento,movimiento_id) DO NOTHING;
 
 COMMIT;
