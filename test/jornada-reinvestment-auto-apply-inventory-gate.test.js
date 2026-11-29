@@ -73,6 +73,8 @@ test("FINAL inventory is blocked server-side until steps 1–4 and their records
   assert.match(sealedWorker,/PERFORM private\.bc7_assert_jornada_steps_1_to_4\(v_s\.id\)/);
   assert.match(sealedAdmin,/PERFORM private\.bc7_assert_jornada_steps_1_to_4\(v_s\.id\)/);
   assert.match(migration,/IF NOT EXISTS\(SELECT 1 FROM public\.almacenes a WHERE a\.id=v_s\.almacen_id AND a\.tipo='minorista'\) THEN\s+RETURN/);
+  const detail=functionBody(migration,"bc7_obtener_inventario_jornada");
+  assert.match(detail,/'checklist',public\.bc7_estado_confirmaciones_jornada\(v_s\.id\)/);
   const state=functionBody(migration,"bc7_estado_confirmaciones_jornada");
   assert.match(state,/v_lista_conteo:=v_gastos AND v_reinversiones AND v_bajas AND v_cash_declared/);
   assert.match(state,/v_lista_calculo:=v_lista_conteo[\s\S]*AND v_final/);
