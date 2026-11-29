@@ -1048,8 +1048,8 @@ BEGIN
   IF EXISTS(
     SELECT 1 FROM jsonb_array_elements(p_lineas) x(value)
     WHERE jsonb_typeof(x.value)<>'object'
-       OR coalesce(x.value->>'producto_id','') !~* '^[0-9a-f-]{36}
-       OR coalesce(x.value->>'cantidad','') !~ '^([0-9]+([.][0-9]{1,3})?|[.][0-9]{1,3})
+       OR coalesce(x.value->>'producto_id','') !~* '^[0-9a-f-]{36}$'
+       OR coalesce(x.value->>'cantidad','') !~ '^([0-9]+([.][0-9]{1,3})?|[.][0-9]{1,3})$'
   ) THEN
     RAISE EXCEPTION 'Cada producto necesita una cantidad física no negativa con hasta 3 decimales.' USING ERRCODE='22023';
   END IF;
@@ -1233,15 +1233,15 @@ BEGIN
     RAISE EXCEPTION 'Explica el origen y la fecha efectiva del conteo (mínimo 5 caracteres).'
       USING ERRCODE='22023';
   END IF;
-  IF v_source IS NULL OR coalesce(p_fuente_sha256,'') !~* '^[0-9a-f]{64} THEN
+  IF v_source IS NULL OR coalesce(p_fuente_sha256,'') !~* '^[0-9a-f]{64}$' THEN
     RAISE EXCEPTION 'Adjunta un CSV documental y su huella SHA-256 válida.'
       USING ERRCODE='22023';
   END IF;
   IF EXISTS (
     SELECT 1 FROM jsonb_array_elements(p_lineas) x(value)
     WHERE jsonb_typeof(x.value)<>'object'
-       OR coalesce(x.value->>'producto_id','') !~* '^[0-9a-f-]{36}
-       OR coalesce(x.value->>'cantidad','') !~ '^([0-9]+([.][0-9]{1,3})?|[.][0-9]{1,3})
+       OR coalesce(x.value->>'producto_id','') !~* '^[0-9a-f-]{36}$'
+       OR coalesce(x.value->>'cantidad','') !~ '^([0-9]+([.][0-9]{1,3})?|[.][0-9]{1,3})$'
   ) THEN
     RAISE EXCEPTION 'Cada línea necesita producto_id y una cantidad no negativa con hasta 3 decimales.'
       USING ERRCODE='22023';
