@@ -40,7 +40,7 @@ test("late entries after operational seal remain limited to the assigned worker 
 });
 
 test("offline queue confirmation never presents queued operations as applied or approved",()=>{
-  assert.match(jornada,/pendiente de sincronización y aprobación/);
+  assert.match(jornada,/pendiente de sincronización; todavía no se ha aplicado al stock ni a caja/);
   assert.match(jornada,/el stock no se ha modificado/);
   assert.match(jornada,/no cambiarán caja ni inventario antes de aprobarse/);
 });
