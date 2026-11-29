@@ -651,17 +651,17 @@ client.auth.onAuthStateChange(function (event, session) {
   }
 });
 
+const PREVIEW_HOST_PATTERN = /^https:\/\/[a-z0-9][a-z0-9-]*-battlecruiser\.robvg9\.workers\.dev$/i;
+
 function bcUsesPreviewAuthProxy() {
   const origin = String(window.location.origin || "");
-  // Cloudflare Workers Builds creates immutable preview hosts using the
-  // eight-hex version prefix. Route those previews through their own Worker
-  // so the existing Supabase Edge Function sees the allowlisted LIVE Origin.
+  // All branch and immutable commit preview hosts use their same-origin proxy.
+  // The production host has no "-battlecruiser" prefix and remains direct.
   return [
     "https://bc-pr-224-battlecruiser.robvg9.workers.dev",
     "https://ux-jornada-status-colors-transfer-modern-picker-battlecruiser.robvg9.workers.dev",
     "https://feat-jornada-planner-calendar-history-ux-20261127-battlecruiser.robvg9.workers.dev"
-  ].includes(origin) ||
-    /^https:\/\/(?:[a-f0-9]{8}|feat-intelligent-visual-planner-v1-20261127)-battlecruiser\.robvg9\.workers\.dev$/i.test(origin);
+  ].includes(origin) || PREVIEW_HOST_PATTERN.test(origin);
 }
 
 function bcUsernameLoginEndpoint() {

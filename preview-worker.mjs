@@ -4,11 +4,11 @@ const PREVIEW_ORIGINS = new Set([
   "https://feat-jornada-planner-calendar-history-ux-20261127-battlecruiser.robvg9.workers.dev"
 ]);
 
-const VERSIONED_PREVIEW_ORIGIN_RE = /^https:\/\/(?:[a-f0-9]{8}|feat-intelligent-visual-planner-v1-20261127)-battlecruiser\.robvg9\.workers\.dev$/i;
+const PREVIEW_HOST_PATTERN = /^https:\/\/[a-z0-9][a-z0-9-]*-battlecruiser\.robvg9\.workers\.dev$/i;
 
 function isPreviewOrigin(origin) {
   return PREVIEW_ORIGINS.has(origin) ||
-    VERSIONED_PREVIEW_ORIGIN_RE.test(String(origin || ""));
+    PREVIEW_HOST_PATTERN.test(String(origin || ""));
 }
 
 const PRODUCTION_ORIGIN = "https://battlecruiser.robvg9.workers.dev";
@@ -33,8 +33,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // This Worker script is only enabled for the exact shared PR preview host.
-    // All unrelated asset requests continue through the configured ASSETS binding.
+    // Enable the shared auth proxy on branch and immutable preview hosts only.
+    // The exact production host does not match this pattern and keeps direct assets.
     if (!isPreviewOrigin(url.origin)) {
       return env.ASSETS.fetch(request);
     }

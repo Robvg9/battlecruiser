@@ -6,11 +6,13 @@
     "https://bc-pr-224-battlecruiser.robvg9.workers.dev",
     "https://ux-jornada-status-colors-transfer-modern-picker-battlecruiser.robvg9.workers.dev"
   ]);
+  var PREVIEW_HOST_PATTERN = /^https:\/\/[a-z0-9][a-z0-9-]*-battlecruiser\.robvg9\.workers\.dev$/i;
   var SUPABASE_ORIGIN = "https://papxnkkjtkxsitcsvcme.supabase.co";
-  if (!PREVIEW_ORIGINS.has(window.location.origin)) return;
+  var currentOrigin = String(window.location.origin || "");
+  if (!PREVIEW_ORIGINS.has(currentOrigin) && !PREVIEW_HOST_PATTERN.test(currentOrigin)) return;
 
   window.__BC_PREVIEW_READ_ONLY__ = true;
-  window.__BC_PREVIEW_GUARD_VERSION__ = "1.1";
+  window.__BC_PREVIEW_GUARD_VERSION__ = "1.2";
 
   // RPCs whose contracts are read-only. Every other PostgREST RPC is denied
   // in preview rather than risking a write to the single LIVE Supabase project.
@@ -99,7 +101,7 @@
     notice.id = "bc-preview-read-only";
     notice.setAttribute("role", "status");
     notice.style.cssText = "margin:10px 12px;padding:10px 13px;border:1px solid #c9a24d;border-radius:8px;background:#3a301b;color:#ffedc5;font:600 12px/1.45 Inter,system-ui,sans-serif;";
-    notice.textContent = "PREVIEW · conectado para revisar tus datos y permisos. Las compras, transferencias y demás cambios se guardan solo en este dispositivo; no se aplican a LIVE ni se sincronizan desde este preview.";
+    notice.textContent = "PREVIEW · consulta de datos LIVE. Las peticiones de escritura contra Supabase están bloqueadas en este entorno.";
     shell.insertBefore(notice, shell.firstChild);
   }
   window.addEventListener("bc:ui-ready", showNotice);
