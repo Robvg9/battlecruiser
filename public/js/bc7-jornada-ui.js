@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.75 — compact responsive planner, touch-first Jornada creation, and Android access.
+// v7.76 — compact responsive planner, touch-first Jornada creation, and Android access.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
@@ -94,12 +94,12 @@
       if(declaredEnd)ends.push(declaredEnd);
       const end=ends.reduce((latest,value)=>value>latest?value:latest,start);
       const span=Math.max(1,Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(start+'T00:00:00Z'))/86400000)+1);
-      const work=items,ids=Array.from(new Set(work.filter(item=>item.responsable_id).map(item=>String(item.responsable_id))));
+      const work=items,ids=Array.from(new Set(work.filter(item=>item.responsable_id).map(item=>String(item.responsable_id)))),redacted=work.some(item=>!item.responsable_id&&item.es_responsable===false);
       const priority=status=>{const value=String(status||'').toUpperCase();return value==='EN_CURSO'?0:value==='CERRADA_OPERATIVAMENTE'?1:value==='COMPLETADA'?2:['PROGRAMADA','PROGRAMADO'].includes(value)?3:['CANCELADA','CANCELADO'].includes(value)?5:4;};
       const sorted=work.slice().sort((a,b)=>priority(a.sesion_estado||a.estado)-priority(b.sesion_estado||b.estado));
       group._periodRows=items;group._periodDays=count>0?count:span;
       group._workingDays=work.length;
-      group._responsibleIds=ids;group._responsibleLabel=ids.length===1?userName(ids[0]):ids.length>1?'Varios responsables':'Sin asignar';
+      group._responsibleIds=ids;group._responsibleRedacted=redacted;group._responsibleLabel=ids.length>1||ids.length===1&&redacted?'Varios responsables':ids.length===1?userName(ids[0]):redacted?'Asignada':'Sin asignar';
       group._displayStatusRow=sorted[0]||first;group.fecha=start;group.fecha_fin=end;group.dias_turno=group._periodDays;
       group.trabaja=work.length>0;group.responsable_id=ids.length===1?ids[0]:null;
       group.sesion_id=(sorted.find(item=>item.sesion_id)||first).sesion_id||null;
@@ -182,7 +182,7 @@
         const segmentStart=iso===rangeStart||weekContinuation,segmentEnd=iso===rangeEnd,chipClasses=['bc7-month-chip','is-'+stateInfo.kind];
         if(multiDay)chipClasses.push('is-multi-day',segmentStart?'is-range-start':(segmentEnd?'is-range-end':'is-range-middle'));
         if(weekContinuation)chipClasses.push('is-range-week-continuation');
-        const periodLabel=fmtDateHuman(rangeStart)+(multiDay?' — '+fmtDateHuman(rangeEnd):''),title=periodLabel+' · '+person+' · '+stateInfo.label+' · '+period._periodDays+' día(s)';
+        const periodLabel=fmtDateHuman(rangeStart)+(multiDay?' — '+fmtDateHuman(rangeEnd):''),responsibleTitle=period._responsibleRedacted?'Responsable asignada; su identidad no se muestra en esta vista por los permisos de consulta.':person,title=periodLabel+' · '+responsibleTitle+' · '+stateInfo.label+' · '+period._periodDays+' día(s)';
         const moveSource=(period._periodRows||[]).find(row=>canOfferPeriodMove(row))||null,canMove=!!moveSource;
         const periodDays=Math.max(1,Number(period._periodDays||(period._periodRows||[]).length||1));
         const drag=canMove?' draggable="true" data-bc7-period-drag="'+esc(moveSource.id)+'" data-bc7-period-days="'+periodDays+'" title="'+esc(title+' · Arrastra desde el agarre para proponer el traslado del período')+'" aria-grabbed="false"':' title="'+esc(title)+'"';
@@ -534,7 +534,9 @@
     return staffLoadPromise;
   }
   function warehouseName(id){const w=warehouses().find(x=>String(x.id)===String(id));return w?(w.nombre||'Almacén'):'Almacén no disponible';}
-  function userName(id){if(id==null||String(id)==='')return 'Sin asignar';const key=String(id);const sources=[staffRowsFrom(window.__BC_M29_STAFF_CACHE__),users(),eligibleStaff()];for(const source of sources){const u=source.find(person=>person&&String(person.id)===key);if(u){const name=u.nombre||u.nombre_completo||u.nombre_usuario||u.full_name||u.fullName||u.name||u.email||u.email_usuario;return String(name||'Responsable asignado').trim();}}return 'Responsable asignado';}
+  function userName(id){if(id==null||String(id)==='')return 'Sin asignar';const key=String(id);const sources=[staffRowsFrom(window.__BC_M29_STAFF_CACHE__),users(),eligibleStaff()];for(const source of sources){const u=source.find(person=>person&&String(person.id)===key);if(u){const name=u.nombre||u.nombre_completo||u.nombre_usuario||u.full_name||u.fullName||u.name||u.email||u.email_usuario;return String(name||'Asignada').trim()||'Asignada';}}return 'Asignada';}
+  function responsibleLabelForRow(row){if(row&&row.responsable_id)return userName(row.responsable_id);return row&&row.es_responsable===false?'Asignada':'Sin asignar';}
+  function responsibleLabelTitle(row){return row&&row.es_responsable===false&&!row.responsable_id?'Responsable asignada; su identidad no se muestra en esta vista por los permisos de consulta.':'';}
   function roleOf(u){
     let value=u&&(u.rol||u.role_name||u.nombre_rol||u.role)||'';
     if(value&&typeof value==='object')value=value.nombre||value.name||value.rol||value.role_name||'';
@@ -1181,18 +1183,18 @@
     if(state.admin&&!isTerminal){
       reschedule='<details class="bc7-reschedule"><summary>Reasignar responsable</summary><form data-bc7-reschedule="'+esc(r.id)+'" data-bc7-session="'+esc(r.sesion_id||'')+'"><label class="bc7-field">Responsable<select data-bc7-reperson '+(state.staffLoading||!state.staffLoaded||!eligibleStaff().length?'disabled':'')+'>'+staffOptions(r.responsable_id)+'</select></label><label class="bc7-field">Motivo obligatorio<input data-bc7-reason maxlength="1000" required placeholder="Sustitución o corrección"></label><button class="bc7-btn" type="submit">Guardar reasignación</button><p class="bc7-msg" data-bc7-remsg></p></form></details>';
     }
-    return '<article class="bc7-period-day-entry"><div class="bc7-jornada-top"><div><strong>'+esc(fmtDateHuman(r.fecha))+(r.fecha_fin&&r.fecha_fin!==r.fecha?' – '+esc(fmtDateHuman(r.fecha_fin)):'')+' · '+esc(warehouseName(r.almacen_id))+'</strong><p>'+esc(userName(r.responsable_id))+'</p></div>'+pill+'</div><div class="bc7-actions">'+action+'</div>'+reschedule+'</article>';
+    return '<article class="bc7-period-day-entry"><div class="bc7-jornada-top"><div><strong>'+esc(fmtDateHuman(r.fecha))+(r.fecha_fin&&r.fecha_fin!==r.fecha?' – '+esc(fmtDateHuman(r.fecha_fin)):'')+' · '+esc(warehouseName(r.almacen_id))+'</strong><p'+(responsibleLabelTitle(r)?' title="'+esc(responsibleLabelTitle(r))+'"':'')+'>'+esc(responsibleLabelForRow(r))+'</p></div>'+pill+'</div><div class="bc7-actions">'+action+'</div>'+reschedule+'</article>';
   }
   function periodGroupHtml(period){
     const rows=period._periodRows||[],statusRow=period._displayStatusRow||rows.find(row=>row.trabaja!==false)||rows[0]||period;
     const info=calendarStatus(statusRow),badgeClass=info.kind==='running'?'ok':info.kind==='closed'?'closed':['scheduled','sealed','review'].includes(info.kind)?'warn':'';
     const start=jornadaRangeStart(period),end=jornadaRangeEnd(period),range=start===end?fmtDateHuman(start):fmtDateHuman(start)+' – '+fmtDateHuman(end);
-    const person=period._responsibleLabel||'Sin asignar';
+    const person=period._responsibleLabel||'Sin asignar',personTitle=period._responsibleRedacted?'Responsable asignada; su identidad no se muestra en esta vista por los permisos de consulta.':'';
     const moveSource=rows.find(row=>canOfferPeriodMove(row))||null;
     const move=moveSource?'<div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-period-move="'+esc(moveSource.id)+'">Mover período completo</button></div>':'';
     return '<article class="bc7-jornada bc7-jornada-period" data-bc7-period-turno="'+esc(period.turno_id||period._periodKey||'')+'">'+
       '<div class="bc7-jornada-top"><div><strong>Jornada · '+esc(range)+' · '+esc(warehouseName(period.almacen_id))+'</strong>'+
-      '<p>'+esc(person)+' · '+esc(period._periodDays||rows.length)+' día(s)</p></div>'+
+      '<p'+(personTitle?' title="'+esc(personTitle)+'"':'')+'>'+esc(person)+' · '+esc(period._periodDays||rows.length)+' día(s)</p></div>'+
       '<span class="bc7-pill '+badgeClass+'" title="'+esc(info.label)+'">'+esc(info.short)+'</span></div>'+move+
       '<details class="bc7-period-days"><summary>Distribución diaria y sesiones ('+rows.length+')</summary><div class="bc7-period-day-records">'+rows.map(rowHtml).join('')+'</div></details></article>';
   }
@@ -3887,14 +3889,15 @@
     if($('bc7-admin-details'))$('bc7-admin-details').hidden=!state.admin;
     const plannerShortcut=document.querySelector('[data-bc7-open-planner]');if(plannerShortcut)plannerShortcut.hidden=!state.admin;
     const btn=document.querySelector('.tab-btn[data-tab="jornada"]');if(btn&&state.admin)btn.textContent='Jornada e inventario · Admin';
-    if(state.admin)setStatus(navigator.onLine?'Acceso administrativo verificado.':'Sin conexión: solo lectura local, no se permiten escrituras.','ok');
-    else setStatus(navigator.onLine?'Acceso limitado al calendario propio.':'Sin conexión. Reconnecta para actualizar el calendario.','');
     const role=roleOf(currentUser());
+    if(state.admin)setStatus(navigator.onLine?'Acceso administrativo verificado.':'Sin conexión: solo lectura local, no se permiten escrituras.','ok');
+    else if(/^(admin|administrador|dueno|owner)$/.test(role))setStatus('El perfil muestra Admin, pero el servidor no confirma permisos efectivos para gestionar Jornadas. Se mantiene solo lectura. Revisa turnos.editar_any o ciclos.editar_any.','');
+    else setStatus(navigator.onLine?'Acceso limitado al calendario propio.':'Sin conexión. Reconnecta para actualizar el calendario.','');
     if(role.includes('dependienta')&&!state.admin){
       document.querySelectorAll('.tab-btn[data-tab="ventas"]').forEach(b=>{b.hidden=true;b.setAttribute('aria-hidden','true');b.title='El flujo ordinario pasa por Jornada e inventario; el historial legado permanece conservado.'});
       const sales=$('tab-ventas');if(sales&&sales.classList.contains('visible'))navTo('jornada');
     }
-    if(!users().length)setStatus('Acceso verificado. La lista local de personas aún se está cargando. Una asignación solo queda confirmada cuando la valida el servidor.','');
+    if(!users().length&&!/^(admin|administrador|dueno|owner)$/.test(role))setStatus('Acceso verificado. La lista local de personas aún se está cargando. Una asignación solo queda confirmada cuando la valida el servidor.','');
     if($('bc7-warehouse'))$('bc7-warehouse').addEventListener('change',loadHours);
     // Catalog caches may finish loading just after auth/UI boot. Refresh their labels without changing any user selection.
     const refreshCatalogs=()=>{fillWarehouses();refreshResponsibleSelectors();renderVisualWarehouseSelector();notifyVisualCalendarUpdated();};
@@ -4011,9 +4014,10 @@
     },
     visualPlanner:{
       getSnapshot:function(){
-        const rows=visualBoardRows(),date=state.calendarSelectedDate||dateHavana();
+        const rows=visualBoardRows(),date=state.calendarSelectedDate||dateHavana(),profileRole=roleOf(currentUser());
         return {
           admin:state.admin===true,
+          profileAdmin:/^(admin|administrador|dueno|owner)$/.test(profileRole),
           online:navigator.onLine===true,
           month:String($('bc7-calendar-month')?.value||date.slice(0,7)),
           selectedDate:date,

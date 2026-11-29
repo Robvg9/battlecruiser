@@ -402,7 +402,10 @@
     const host=$('bc7-visual-tools');
     if(!host||!model)return;
     if(!model.admin){
-      host.innerHTML='<p class="bc7-vp-muted">Modo de consulta. Aquí se muestran jornadas y movimientos vinculados; la programación solo está disponible para Administración.</p>';
+      const message=model.profileAdmin===true
+        ?'Tu perfil muestra Admin, pero el servidor no confirma permisos efectivos para administrar Jornadas. Por seguridad esta vista permanece en solo lectura. Revisa los permisos turnos.editar_any o ciclos.editar_any.'
+        :'Modo de consulta. Aquí se muestran jornadas y movimientos vinculados; la programación solo está disponible para Administración.';
+      host.innerHTML='<p class="bc7-vp-muted">'+esc(message)+'</p>';
       return;
     }
     if(!model.online){

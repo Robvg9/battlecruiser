@@ -60,6 +60,7 @@ function setup(t, overrides = {}) {
   window.addEventListener("error", event => runtimeErrors.push(String(event.message||"window error")));
   const model = {
     admin: overrides.admin !== false,
+    profileAdmin: overrides.profileAdmin === true,
     online: overrides.online !== false,
     month: "2099-01",
     selectedDate: "2099-01-05",
@@ -594,6 +595,17 @@ test("history panel groups completed Jornada periods and shows master-close stat
   assert.deepEqual(calls.open,["history-session"]);
 });
 
+test("profile Admin without effective Jornada permissions remains read-only and explains the server gate", (t) => {
+  const { window, model } = setup(t, { admin: false, profileAdmin: true });
+  const host = window.document.getElementById("bc7-visual-tools");
+  assert.equal(model.admin, false, "the effective server permission remains the source of truth");
+  assert.match(host.textContent, /Tu perfil muestra Admin/);
+  assert.match(host.textContent, /turnos\.editar_any/);
+  assert.equal(host.querySelector('[data-bc7-vp-tool="new"]'), null,
+    "a profile badge cannot grant the creation tool without server authorization");
+  assert.equal(host.querySelector('[data-bc7-vp-staff]'), null);
+});
+
 test("non-admin sees no creation palette or staff amulets", (t) => {
   const { window } = setup(t, { admin: false });
   assert.equal(window.document.querySelector('[data-bc7-vp-tool="new"]'), null);
@@ -608,9 +620,9 @@ test("offline mode cannot expose a draft creation tool", (t) => {
 });
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
-  assert.ok(APP.includes('["bc7-jornada-ui.js","7.75"]'));
-  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.6"]'));
-  assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.75'));
-  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.6'));
+  assert.ok(APP.includes('["bc7-jornada-ui.js","7.76"]'));
+  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.7"]'));
+  assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.76'));
+  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.7'));
   assert.ok(SW.includes('BC_SW_VERSION = "9.5.179"'));
 });
