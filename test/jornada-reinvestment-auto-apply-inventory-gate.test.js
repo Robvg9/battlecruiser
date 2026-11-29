@@ -108,6 +108,14 @@ test("calendar maps each jornada to its distinct payment/reconciliation/live col
   assert.match(ui,/is-review/);
   assert.match(ui,/is-running/);
   assert.match(ui,/Completada y pagada/);
+  const priceChangeUi=read("public/js/jornada-price-changes.js");
+  assert.match(migration,/CREATE OR REPLACE FUNCTION public\.bc7_mis_cambios_precio_pendientes\(\)/);
+  assert.match(migration,/'stock_sistema',coalesce/);
+  assert.match(migration,/'unidades_vendidas_precio_anterior_previas'/);
+  assert.match(priceChangeUi,/Saldo teórico del sistema:/);
+  assert.match(priceChangeUi,/function updateCountPreview\(input\)/);
+  assert.match(priceChangeUi,/se atribuirán al precio anterior/);
+  assert.match(priceChangeUi,/Si la diferencia no coincide con la hoja del turno/);
   assert.match(ui,/Correcta · pendiente de pago/);
   assert.match(ui,/Pendiente de cuadre o validación/);
   assert.match(ui,/LIVE · cuadre actual/);
