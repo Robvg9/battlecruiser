@@ -2369,7 +2369,7 @@
     const sealedFinalCapture=sealedResponsibleCapture||sealedAdminCapture;
     const allowed=type==='INICIAL'?['PENDIENTE','PROGRAMADA'].includes(sessionStatus):(sessionStatus==='EN_CURSO'||sealedFinalCapture);
     if(!allowed)return '<div class="bc7-empty">El conteo '+(type==='INICIAL'?'inicial':'final')+' no se puede modificar en el estado actual ('+esc(humanStatus(session.estado))+').</div>';
-    if(type==='FINAL'&&sessionStatus==='EN_CURSO'&&!sealedFinalCapture){
+    if(type==='FINAL'&&session.es_minorista===true){
       if(!detail.checklist){
         return '<div class="bc7-note"><b>Inventario final bloqueado</b><p>El sistema está verificando los pasos 1–4. No se habilita el conteo hasta recibir la confirmación del servidor.</p></div>';
       }
