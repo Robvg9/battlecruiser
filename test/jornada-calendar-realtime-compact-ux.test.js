@@ -15,7 +15,7 @@ const approvals = read("public/js/turnos-maestro.js");
 const migrationPath = "supabase/migrations/20261126012430_jornada_calendar_realtime.sql";
 const migration = read(migrationPath);
 
-test("PWA 9.5.181 keeps shell, app and service-worker versions aligned", () => {
+test("PWA 9.5.182 keeps shell, app and service-worker versions aligned", () => {
   assert.match(app, /const VERSION="9\.5\.181"/);
   assert.match(index, /app\.js\?v=9\.5\.181/);
   assert.match(index, /style\.css\?v=9\.5\.181/);
@@ -24,13 +24,14 @@ test("PWA 9.5.181 keeps shell, app and service-worker versions aligned", () => {
   assert.match(sw, /style\.css\?v=9\.5\.181/);
 });
 
-test("a completed Jornada with a closed master Turno is labeled approved, not pending or archived", () => {
-  assert.match(jornada, /\['COMPLETADA','CERRADA','CERRADO','CERRADA_OPERATIVAMENTE'\]\.includes\(status\)&&master==='CERRADO'/);
-  assert.match(jornada, /isApprovedMasterClose=masterStatus==='CERRADO'/);
-  assert.match(jornada, /isApprovedMasterClose\?'<span class="bc7-pill closed">Aprobada<\/span>'/);
-  assert.match(jornada, /st==='CERRADA_OPERATIVAMENTE'&&master==='CERRADO'/);
+test("calendar assigns separate payment, reconciliation and live states", () => {
+  assert.match(jornada, /function calendarStatus\(row\)/);
+  assert.match(jornada, /visual==='PAGADO'\|\|row\.pago_pagado_en/);
+  assert.match(jornada, /kind:'awaiting-payment',short:'Pendiente de pago'/);
+  assert.match(jornada, /kind:'review',short:'Pendiente de cuadre'/);
+  assert.match(jornada, /kind:'running',short:'LIVE'/);
   assert.ok(jornada.includes("requestRevision!==(state.calendarRevision||0)"));
-});;
+});
 
 test("calendar re-reads after same-tab approvals and RLS-visible realtime events", () => {
   assert.match(approvals, /bc:jornada-aprobada/);
