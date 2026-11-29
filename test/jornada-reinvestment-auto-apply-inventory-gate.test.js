@@ -44,6 +44,9 @@ test("missing stock minimum returns a repair target and both approval surfaces o
   assert.match(migration,/BC_STOCK_MINIMUM_REQUIRED;producto_id=/);
   assert.match(ui,/BC_STOCK_MINIMUM_REQUIRED;producto_id=/);
   assert.match(ui,/Configurar stock mínimo ahora/);
+  assert.match(ui,/e\.details=r\.error\.details\|\|null/);
+  assert.match(ui,/error&&error\.details/);
+  assert.match(ui,/bc_stock_minimum_required/);
   assert.match(ui,/bcAbrirInventarioProducto\(target\[1\],target\[2\]\)/);
   assert.match(inventory,/window\.bcAbrirInventarioProducto = async function/);
   assert.match(inventory,/abrirProducto\(row,/);
