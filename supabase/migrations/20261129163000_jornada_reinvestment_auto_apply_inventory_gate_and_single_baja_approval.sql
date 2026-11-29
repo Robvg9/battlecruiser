@@ -738,6 +738,8 @@ CREATE OR REPLACE FUNCTION public.bc7_guardar_inventario_jornada(p_turno_sesion_
 AS $function$
 DECLARE
   v_s public.turno_sesiones;
+  v_p public.turno_jornada_programacion;
+  v_tramo public.turno_tramos;
   v_period_end date;
   v_timezone text := 'America/Havana';
   v_uid uuid:=auth.uid();
@@ -754,16 +756,27 @@ BEGIN
   IF NOT FOUND OR v_s.bloque<>'JORNADA' OR v_s.jornada_programacion_id IS NULL THEN
     RAISE EXCEPTION 'La sesión no corresponde al modelo de jornada única.' USING ERRCODE='23503';
   END IF;
-  SELECT coalesce(p.fecha_fin,p.fecha),
-         coalesce(nullif(p.zona_horaria,''),'America/Havana')
-  INTO v_period_end,v_timezone
+  SELECT * INTO v_p
   FROM public.turno_jornada_programacion p
-  WHERE p.id=v_s.jornada_programacion_id;
+  WHERE p.id=v_s.jornada_programacion_id
+  FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No se encontró la programación de la Jornada.' USING ERRCODE='23503';
+  END IF;
+  v_period_end:=coalesce(v_p.fecha_fin,v_p.fecha);
+  v_timezone:=coalesce(nullif(v_p.zona_horaria,''),'America/Havana');
   IF NOT public.bc_actor_is_admin() AND (
     NOT public.tiene_permiso('turnos','ver')
+    OR v_p.responsable_id IS DISTINCT FROM v_uid
     OR NOT EXISTS (SELECT 1 FROM public.turno_asignaciones a
       WHERE a.turno_sesion_id=v_s.id AND a.usuario_id=v_uid AND a.retirado_at IS NULL)
-  ) THEN RAISE EXCEPTION 'Solo el responsable asignado con turnos.ver puede registrar este inventario.' USING ERRCODE='42501'; END IF;
+  ) THEN RAISE EXCEPTION 'Solo la responsable actualmente asignada con turnos.ver puede registrar este inventario.' USING ERRCODE='42501'; END IF;
+  IF upper(p_tipo)='FINAL' AND NOT public.bc_actor_is_admin() THEN
+    v_tramo:=public.bc7_validar_tramo_responsable_jornada(v_s.id);
+    IF v_tramo.usuario_id IS DISTINCT FROM v_uid THEN
+      RAISE EXCEPTION 'El inventario final solo puede enviarlo la responsable del tramo activo de esta Jornada.' USING ERRCODE='42501';
+    END IF;
+  END IF;
   SELECT * INTO v_existing FROM public.turno_jornada_inventario_cortes
   WHERE turno_sesion_id=v_s.id AND tipo=upper(p_tipo) FOR UPDATE;
   IF FOUND THEN
