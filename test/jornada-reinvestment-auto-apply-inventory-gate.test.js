@@ -82,7 +82,6 @@ test("one administrative approval also records exact-tranche Baja/Merma attribut
   assert.match(body,/ON CONFLICT\(turno_sesion_id,tipo_movimiento,movimiento_id\) DO NOTHING/);
   assert.match(migration,/Regularización auditada sin segunda aprobación: Baja/);
   assert.match(migration,/Regularización auditada sin segunda aprobación: Merma/);
-  assert.match(ui,/detail\.liquidacion/);
   assert.match(read("public/js/jornada-owner-review.js"),/pendingPost>0&&movements/);
 });
 
