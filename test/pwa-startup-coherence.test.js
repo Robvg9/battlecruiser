@@ -61,7 +61,7 @@ test("PWA loader: app.js has one authoritative version per module", () => {
     "mi-cuenta.js": "1.3",
     "compra-multiple.js": "27.17",
     "movimiento-multiple.js": "20261121.2",
-    "inventario-detalle.js": "72",
+    "inventario-detalle.js": "73",
   };
   for (const [name, version] of Object.entries(expected)) {
     const matches = modules.filter((item) => item.name === name);
