@@ -12,7 +12,7 @@
   if (!PREVIEW_ORIGINS.has(currentOrigin) && !PREVIEW_HOST_PATTERN.test(currentOrigin)) return;
 
   window.__BC_PREVIEW_READ_ONLY__ = true;
-  window.__BC_PREVIEW_GUARD_VERSION__ = "1.2";
+  window.__BC_PREVIEW_GUARD_VERSION__ = "1.3";
 
   // RPCs whose contracts are read-only. Every other PostgREST RPC is denied
   // in preview rather than risking a write to the single LIVE Supabase project.

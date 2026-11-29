@@ -38,6 +38,7 @@ test("preview allows the exact read-only pending-transfer lookup RPC", async () 
   const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
   try {
     assert.equal(window.__BC_PREVIEW_READ_ONLY__, true);
+    assert.equal(window.__BC_PREVIEW_GUARD_VERSION__, "1.3");
     const response = await window.fetch(rpcUrl("bc7_transferencias_pendientes_vinculo_jornada"), {
       method: "POST",
     });
@@ -86,4 +87,24 @@ test("the bumped preview-guard asset is referenced by the document and Service W
   assert.ok(serviceWorker.includes('"./js/preview-guard.js?v=1.3"'));
   assert.ok(!indexHtml.includes('src="js/preview-guard.js?v=1.2"'));
   assert.ok(!serviceWorker.includes('"./js/preview-guard.js?v=1.2"'));
+});
+
+test("preview does not allow GET to bypass the RPC allowlist or writes through Edge Functions", async () => {
+  const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
+  try {
+    const readViaGet = await window.fetch(rpcUrl("bc7_transferencias_pendientes_vinculo_jornada"), {
+      method: "GET",
+    });
+    assert.equal(readViaGet.status, 403);
+    assert.equal((await readViaGet.json()).code, "BC_PREVIEW_READ_ONLY");
+
+    const edgeFunction = await window.fetch(SUPABASE_ORIGIN + "/functions/v1/bc-jornada-transfer", {
+      method: "POST",
+    });
+    assert.equal(edgeFunction.status, 403);
+    assert.equal((await edgeFunction.json()).code, "BC_PREVIEW_READ_ONLY");
+    assert.equal(calls.length, 0, "blocked GET and Edge Function calls must not reach Supabase");
+  } finally {
+    dom.window.close();
+  }
 });
