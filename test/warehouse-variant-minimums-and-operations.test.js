@@ -8,7 +8,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 
 const baseMigration = read("supabase/migrations/20261104183000_product_mixed_inventory_variants.sql");
 const migration = read("supabase/migrations/20261107130000_mixed_variant_warehouse_stock_minimums.sql");
-const conversionMigration = read("supabase/migrations/20261107211007_mixed_inventory_conversion_composite_minimum.sql");
+const conversionMigration = read("supabase/migrations/20261107311007_mixed_inventory_conversion_composite_minimum.sql");
 const purchaseMinimumMigration = read("supabase/migrations/20261109180500_defer_stock_minimum_for_purchases.sql");
 const detail = read("public/js/inventario-detalle.js");
 const purchase = read("public/js/compra-multiple.js");
@@ -148,10 +148,10 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.match(app, /m53-inventario-centro\.js","53\.9/);
   assert.match(app, /ui-operaciones-hub\.js","43\.5/);
   assert.ok(app.includes('["operaciones-financieras.js","20261108.5"]'));
-  assert.ok(app.includes('["aprobaciones-admin.js","20261127.1"]'));
-  assert.match(app, /inventario-detalle\.js","72"/);
+  assert.ok(app.includes('["aprobaciones-admin.js","20261129.1"]'));
+  assert.match(app, /inventario-detalle\.js","73"/);
   assert.match(app, /compra-multiple\.js","27\.17"/);
-  assert.ok(app.includes('["bc7-jornada-ui.js","7.78"]'));
+  assert.ok(app.includes('["bc7-jornada-ui.js","7.79"]'));
   assert.ok(app.includes('["movimiento-multiple.js","20261121.2"]'));
   assert.match(index, /productos\.js\?v=20261118\.1/);
   assert.ok(index.includes("style.css?v=" + appVersion[1]));
@@ -160,9 +160,9 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.ok(index.includes("v" + appVersion[1] + " — BattleCruiser"));
   assert.ok(serviceWorker.includes('BC_SW_VERSION = "' + appVersion[1] + '"'));
   for (const asset of [
-    "inventario-detalle.js?v=72",
+    "inventario-detalle.js?v=73",
     "operaciones-financieras.js?v=20261108.5",
-    "bc7-jornada-ui.js?v=7.78",
+    "bc7-jornada-ui.js?v=7.79",
     "ui-operaciones-hub.js?v=43.5",
     "almacenes.js?v=20261126.2",
     "m53-inventario-centro.js?v=53.9",
