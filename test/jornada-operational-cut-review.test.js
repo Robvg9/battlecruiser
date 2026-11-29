@@ -39,8 +39,8 @@ test("Owner movement decisions are framed against the operational close, not FIN
 test("PWA 9.5.179 app, Service Worker, module URLs and HTML shell remain release-aligned",()=>{
   assert.match(APP,/const VERSION="9\.5\.179"/);
   assert.match(SW,/BC_SW_VERSION = "9\.5\.179"/);
-  assert.match(APP,/\["bc7-jornada-ui\.js","7.76"\]/);
-  assert.match(SW,/bc7-jornada-ui\.js\?v=7.76/);
+  assert.match(APP,/\["bc7-jornada-ui\.js","7.77"\]/);
+  assert.match(SW,/bc7-jornada-ui\.js\?v=7.77/);
   assert.match(APP,/\["jornada-owner-review\.js","1.22"\]/);
   assert.match(SW,/jornada-owner-review\.js\?v=1.22/);
   assert.match(INDEX,/app\.js\?v=9\.5\.179/);

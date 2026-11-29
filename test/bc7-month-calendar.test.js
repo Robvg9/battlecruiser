@@ -191,6 +191,13 @@ test("Jornada renders a seven-column monthly calendar using the exact 31-day-saf
   );
 });
 
+test("accented Dueño profile is recognized without granting effective Jornada permissions", (t) => {
+  const { window } = setup(t, { admin: false, profileRole: "Dueño" });
+  const snapshot = window.__BC7_JORNADA__?.visualPlanner?.getSnapshot?.();
+  assert.equal(snapshot?.admin, false, "the server permission remains authoritative");
+  assert.equal(snapshot?.profileAdmin, true, "the accented Dueño role should normalize to dueno");
+});
+
 test("a redacted assigned responsible is labeled Asignada, not Sin asignar, in calendar and day detail", async (t) => {
   const month = currentMonth();
   const row = {

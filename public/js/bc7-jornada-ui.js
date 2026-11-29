@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.76 — compact responsive planner, touch-first Jornada creation, and Android access.
+// v7.77 — compact responsive planner, touch-first Jornada creation, and Android access.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
@@ -540,7 +540,7 @@
   function roleOf(u){
     let value=u&&(u.rol||u.role_name||u.nombre_rol||u.role)||'';
     if(value&&typeof value==='object')value=value.nombre||value.name||value.rol||value.role_name||'';
-    return String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();
+    return String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
   }
   function friendlyError(error,context){
     const raw=String(error&&error.message||error||'').trim();
