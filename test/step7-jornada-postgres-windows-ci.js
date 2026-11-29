@@ -421,7 +421,6 @@ function applySql(file) {
     applySql("test/jornada-session-inventory-attribution-hardening-contract.sql");
     applySql("test/jornada-linked-postcut-transfer-contract.sql");
     applySql("test/jornada-daily-cash-owner-count-removed-contract.sql");
-    applySql("test/jornada-responsible-five-step-contract.sql");
     applySql("supabase/migrations/20261125033000_jornada_dashboard_checklist_final_product_set.sql");
     applySql("supabase/migrations/20261125130000_jornada_zero_stock_skip_and_settlement_diagnostics.sql");
     log("Align Owner movement visibility and classification with the immutable operational Jornada cutoff.");
@@ -446,6 +445,11 @@ function applySql(file) {
     applySql("test/jornada-parent-period-metadata-fixture.sql");
     applySql("supabase/migrations/20261127232000_jornada_parent_period_metadata.sql");
     applySql("test/jornada-parent-period-metadata-contract.sql");
+    log("\r\n=== Apply final Jornada reconciliation safeguards and validate responsible-only writes ===");
+    applySql("supabase/migrations/20261129163000_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql");
+    applySql("test/jornada-responsible-five-step-contract.sql");
+    applySql("test/jornada-reinvestment-auto-apply-inventory-gate-contract.sql");
+    log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");
     log("\r\nPASS Jornada period rescheduling: overlapping shifts, conflicts, inventory/activity freeze, audit, idempotency and RBAC.");
     log("\r\nPASS Step 7 + La Cueva settlement + owner checklist + persistent price/cost changes with daily cash approvals as retail verification and no second Owner count.");
