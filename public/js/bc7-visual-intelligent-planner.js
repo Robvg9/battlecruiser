@@ -249,7 +249,7 @@
         '#tab-jornada #bc7-visual-activity h3,#tab-jornada #bc7-visual-history-panel h3,#tab-jornada #bc7-calendar-detail h3{position:static!important;margin:4px 0 8px!important;line-height:1.3!important}',
         '@media(max-width:760px),(hover:none) and (pointer:coarse){',
         '#tab-jornada .bc7-vp-tools-toggle{display:inline-flex!important;align-items:center;justify-content:center;min-height:34px!important;padding:4px 5px!important;font-size:9px!important;white-space:nowrap}',
-        '#tab-jornada .bc7-visual-calendar-layout{display:block!important;position:relative!important;flex:1 1 auto!important;min-height:0!important;overflow:visible!important;padding:7px!important}',
+        '#tab-jornada .bc7-visual-calendar-layout{display:flex!important;position:relative!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:7px!important}',
         '#tab-jornada .bc7-visual-calendar-main{display:flex!important;flex:0 0 auto!important;width:100%!important;min-width:0!important;min-height:0!important;overflow:visible!important}',
         '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav{display:grid!important;grid-template-columns:36px minmax(0,1fr) 36px 82px!important;grid-template-rows:36px 36px 30px!important;gap:4px!important;align-items:center!important;width:100%!important;min-width:0!important;margin:0 0 7px!important}',
         '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-month-prev]{grid-column:1;grid-row:1}',

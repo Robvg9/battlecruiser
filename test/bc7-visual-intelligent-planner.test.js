@@ -251,6 +251,8 @@ test("compact touch layout keeps the advanced calendar visible and fits responsi
     "the touch layout must display the opened advanced calendar instead of hiding it");
   assert.match(css,/grid-template-rows:24px repeat\(var\(--bc7-month-week-rows,6\),minmax\(76px,clamp\(76px,9dvh,84px\)\)\)/,
     "mobile weeks reserve enough height for day labels without clipping the final row");
+  assert.ok(css.includes("#tab-jornada .bc7-visual-calendar-layout{display:flex!important;position:relative!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:7px!important}"),
+    "the six-week mobile calendar remains vertically scrollable so the final week and day 30 are reachable");
   assert.match(css,/bc7-month-day-events\{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:3px!important;min-height:0!important;max-height:none!important;overflow:visible!important/,
     "draft labels remain inside the visible day content area rather than being clipped");
   assert.match(css,/grid-template-columns:42px minmax\(0,1fr\) 42px!important;grid-template-rows:42px auto 38px 42px!important/,
