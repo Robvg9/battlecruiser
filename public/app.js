@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.180 — Android scrollable planner and clean hidden panels.
+// v9.5.181 — refreshed mobile planner and versioned offline shell.
 (function hotfixV9475(){
-  const VERSION="9.5.180";
+  const VERSION="9.5.181";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){
