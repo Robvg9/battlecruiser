@@ -104,8 +104,8 @@ test("a scheduled but inactive Jornada explains the closed physical-count gate w
 
 test("Price-change UI is versioned, loaded in the app and precached for PWA startup",()=>{
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
-  assert.match(app,/\["jornada-price-changes.js","1.0.6"\]/);
-  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.6/);
+  assert.match(app,/\["jornada-price-changes.js","1.0.7"\]/);
+  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.7/);
 });
 
 test("Cambios de precio usa dos pasos y muestra solo productos elegidos en el segundo", () => {
@@ -157,7 +157,7 @@ test("Owner review accepts one real price tranche and rejects invalid quantities
 test("Owner review and offline precache use the same new tranche editor cache key", () => {
   const appVersion = app.match(/\["jornada-owner-review\.js","([^"]+)"\]/)?.[1];
   const swVersion = sw.match(/\.\/js\/jornada-owner-review\.js\?v=([^"]+)/)?.[1];
-  assert.equal(appVersion, "1.22");
+  assert.equal(appVersion, "1.23");
   assert.equal(swVersion, appVersion);
 });
 
