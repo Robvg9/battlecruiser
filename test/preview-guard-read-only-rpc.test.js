@@ -1,0 +1,89 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+
+const ROOT = path.join(__dirname, "..");
+const GUARD = fs.readFileSync(path.join(ROOT, "public/js/preview-guard.js"), "utf8");
+const SUPABASE_ORIGIN = "https://papxnkkjtkxsitcsvcme.supabase.co";
+const PREVIEW_ORIGIN = "https://bc-pr-224-battlecruiser.robvg9.workers.dev";
+
+function createGuardContext(origin) {
+  const dom = new JSDOM("<!doctype html><html><body><div id=\"app-shell\"></div></body></html>", {
+    url: origin + "/",
+    runScripts: "outside-only",
+  });
+  const calls = [];
+  const w = dom.window;
+  w.Response = Response;
+  w.fetch = (input, init = {}) => {
+    calls.push({
+      url: typeof input === "string" ? input : input.url,
+      method: String(init.method || (input && input.method) || "GET").toUpperCase(),
+    });
+    return Promise.resolve(new Response("upstream-ok", { status: 200 }));
+  };
+  w.eval(GUARD);
+  return { dom, window: w, calls };
+}
+
+function rpcUrl(name) {
+  return SUPABASE_ORIGIN + "/rest/v1/rpc/" + name;
+}
+
+test("preview allows the exact read-only pending-transfer lookup RPC", async () => {
+  const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
+  try {
+    assert.equal(window.__BC_PREVIEW_READ_ONLY__, true);
+    const response = await window.fetch(rpcUrl("bc7_transferencias_pendientes_vinculo_jornada"), {
+      method: "POST",
+    });
+    assert.equal(response.status, 200);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, rpcUrl("bc7_transferencias_pendientes_vinculo_jornada"));
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("preview still blocks mutating RPCs and similarly named RPCs", async () => {
+  const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
+  try {
+    const mutating = await window.fetch(rpcUrl("bc7_registrar_reinversion"), { method: "POST" });
+    assert.equal(mutating.status, 403);
+    assert.equal((await mutating.json()).code, "BC_PREVIEW_READ_ONLY");
+
+    const lookalike = await window.fetch(rpcUrl("bc7_transferencias_pendientes_vinculo_jornada_admin"), {
+      method: "POST",
+    });
+    assert.equal(lookalike.status, 403);
+    assert.equal((await lookalike.json()).code, "BC_PREVIEW_READ_ONLY");
+    assert.equal(calls.length, 0, "blocked calls must never reach the Supabase transport");
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("preview read-only guard remains scoped to preview origins", async () => {
+  const { dom, window, calls } = createGuardContext("https://battlecruiser.robvg9.workers.dev");
+  try {
+    assert.equal(window.__BC_PREVIEW_READ_ONLY__, undefined);
+    const response = await window.fetch(rpcUrl("bc7_registrar_reinversion"), { method: "POST" });
+    assert.equal(response.status, 200);
+    assert.equal(calls.length, 1);
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("the bumped preview-guard asset is referenced by the document and Service Worker", () => {
+  const indexHtml = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
+  const serviceWorker = fs.readFileSync(path.join(ROOT, "public/service-worker.js"), "utf8");
+  assert.ok(indexHtml.includes('src="js/preview-guard.js?v=1.3"'));
+  assert.ok(serviceWorker.includes('"./js/preview-guard.js?v=1.3"'));
+  assert.ok(!indexHtml.includes('src="js/preview-guard.js?v=1.2"'));
+  assert.ok(!serviceWorker.includes('"./js/preview-guard.js?v=1.2"'));
+});
