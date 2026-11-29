@@ -57,7 +57,7 @@ test("missing stock minimum returns a repair target and both approval surfaces o
 
 test("FINAL inventory is blocked server-side until steps 1–4 and their records are complete",()=>{
   const body=functionBody(migration,"bc7_guardar_inventario_jornada");
-  assert.match(body,/IF upper\(p_tipo\)='FINAL' THEN/);
+  assert.match(body,/IF upper\(p_tipo\)='FINAL' AND v_grouped THEN/);
   assert.match(body,/turno_jornada_confirmaciones/);
   assert.match(body,/gastos_completado/);
   assert.match(body,/reinversiones_completado/);
