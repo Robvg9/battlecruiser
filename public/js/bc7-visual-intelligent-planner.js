@@ -348,7 +348,7 @@
     if(layout)layout.classList.toggle('is-tools-open',!!open);
     if(toggle)toggle.setAttribute('aria-expanded',open?'true':'false');
     if(backdrop)backdrop.hidden=!open;
-    if(open){
+    if(open&&!usesTouchPlacement()){
       const first=layout&&layout.querySelector('[data-bc7-vp-tool="new"]');
       if(first&&typeof first.focus==='function')setTimeout(()=>first.focus(),80);
     }

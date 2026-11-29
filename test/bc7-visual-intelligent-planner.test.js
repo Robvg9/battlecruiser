@@ -245,6 +245,31 @@ test("Android amulet tools use a right slide-out drawer and preserve the calenda
   assert.ok(MODULE.includes("grid-template-rows:42px auto 38px 42px!important"));
   assert.ok(MODULE.includes(".bc7-visual-tools-backdrop{position:fixed!important"));
 });
+
+test("touch drawer does not move keyboard focus to Nueva jornada", async (t) => {
+  const {window}=setup(t,{touch:true});
+  const layout=enableTouchLayout(window);
+  const toggle=layout.querySelector("[data-bc7-vp-tools-toggle]");
+  const first=layout.querySelector('[data-bc7-vp-tool="new"]');
+  assert.ok(toggle&&first);
+  toggle.click();
+  assert.equal(layout.classList.contains("is-tools-open"),true);
+  await new Promise(resolve=>window.setTimeout(resolve,120));
+  assert.notEqual(window.document.activeElement,first,
+    "touch open must not draw a focus ring around the primary tile");
+});
+
+test("desktop drawer sends keyboard focus to Nueva jornada", async (t) => {
+  const {window}=setup(t,{touch:false});
+  const layout=enableTouchLayout(window);
+  const toggle=layout.querySelector("[data-bc7-vp-tools-toggle]");
+  const first=layout.querySelector('[data-bc7-vp-tool="new"]');
+  assert.ok(toggle&&first);
+  toggle.click();
+  await new Promise(resolve=>window.setTimeout(resolve,120));
+  assert.equal(window.document.activeElement,first,
+    "desktop users retain direct keyboard focus to the primary action");
+});
 test("compact touch layout keeps the advanced calendar visible and fits responsible names inside cells", (t) => {
   const {window}=setup(t);
   const css=window.document.getElementById("bc7-visual-planner-style").textContent;
@@ -629,8 +654,8 @@ test("offline mode cannot expose a draft creation tool", (t) => {
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
   assert.ok(APP.includes('["bc7-jornada-ui.js","7.77"]'));
-  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.8"]'));
+  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.9"]'));
   assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.77'));
-  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.8'));
+  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.9'));
   assert.ok(SW.includes('BC_SW_VERSION = "9.5.181"'));
 });
