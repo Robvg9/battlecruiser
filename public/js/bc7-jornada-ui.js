@@ -549,7 +549,7 @@
   }
   function friendlyError(error,context){
     const raw=String(error&&error.message||error||'').trim();
-    const value=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const value=[raw,error&&error.details,error&&error.hint].filter(Boolean).join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     const code=String(error&&error.code||'').toUpperCase();
     if(context==='successor'&&raw&&code&&code!=='BC_AUTH_CONTEXT_NOT_READY') return raw;
     let message='';
