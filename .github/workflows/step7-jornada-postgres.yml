@@ -1,7 +1,7 @@
 name: BattleCruiser Step 7 â€” Jornada inventory PostgreSQL 17
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/jornada-mobile-ux-polish-20261128]
     paths:
       - 'supabase/migrations/20261023122714_step7_jornada_inventory_ui.sql'
       - 'supabase/migrations/20261031010121_step7_jornada_finanzas_carryforward.sql'
@@ -149,6 +149,7 @@ on:
       - 'test/payroll-mapping-eligibility-contract.sql'
       - 'test/jornada-successor-receipt-safe-reconciliation.test.js'
       - 'test/active-user-header.test.js'
+      - 'supabase/migrations/20261129163000_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql'
   workflow_dispatch:
 concurrency:
   group: battlecruiser-step7-${{ github.event.pull_request.number || github.ref }}

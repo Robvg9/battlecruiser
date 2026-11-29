@@ -2,7 +2,7 @@ name: BattleCruiser Step 4 Warehouse Catalog Regression
 
 on:
   pull_request:
-    branches: [main, feat/jornada-planner-calendar-history-ux-20261127]
+    branches: [main, feat/jornada-planner-calendar-history-ux-20261127, fix/jornada-mobile-ux-polish-20261128]
     paths:
       - 'public/js/bc7-jornada-ui.js'
       - 'public/app.js'
