@@ -96,7 +96,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.bc7_registrar_reinversion_jornada(p_turno_sesion_id uuid, p_lineas jsonb, p_idempotency_key uuid, p_proveedor text DEFAULT NULL::text)
@@ -323,7 +323,7 @@ BEGIN
   );
   RETURN v_id;
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION public.bc7_registrar_reinversion_jornada(uuid,jsonb,uuid,text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc7_registrar_reinversion_jornada(uuid,jsonb,uuid,text) TO authenticated;
@@ -599,7 +599,7 @@ BEGIN
 
   RETURN jsonb_build_object('ok',true,'tipo',p_tipo,'id',p_id,'decision',p_decision,'revisado_por',v_nombre);
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION public.resolver_aprobacion_operativa(text,uuid,text,text,numeric,numeric) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.resolver_aprobacion_operativa(text,uuid,text,text,numeric,numeric) TO authenticated;
@@ -725,7 +725,7 @@ BEGIN
     'fase',v_phase
   );
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION public.bc7_estado_confirmaciones_jornada(uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc7_estado_confirmaciones_jornada(uuid) TO authenticated;
@@ -895,7 +895,7 @@ BEGIN
   RETURN jsonb_build_object('id',v_corte_id,'tipo',upper(p_tipo),'estado','CONFIRMADO',
     'cantidad_lineas',v_count,'origen_corte_id',v_origen_corte_id,'inventario_agrupado_por_familia',v_grouped);
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION public.bc7_guardar_inventario_jornada(uuid,text,jsonb,text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc7_guardar_inventario_jornada(uuid,text,jsonb,text) TO authenticated;
@@ -967,7 +967,7 @@ BEGIN
     );
   RETURN v_result;
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION public.bc5_mis_jornadas(date,date) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc5_mis_jornadas(date,date) TO authenticated;
@@ -1190,7 +1190,7 @@ BEGIN
     'stock_global_modificado',false
   );
 END;
-$function$
+$function$;
 
 
 REVOKE ALL ON FUNCTION public.bc7_admin_registrar_inventario_final_sellado_jornada(uuid,jsonb,text,text,text,uuid) FROM PUBLIC,anon;
@@ -1397,7 +1397,7 @@ BEGIN
     'stock_global_modificado',false
   );
 END;
-$function$
+$function$;
 
 
 
@@ -1628,7 +1628,7 @@ BEGIN
   END IF;
   RETURN v_result;
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION public.bc7_obtener_inventario_jornada(uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc7_obtener_inventario_jornada(uuid) TO authenticated;
