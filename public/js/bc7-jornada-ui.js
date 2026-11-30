@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.74 — compact responsive planner, touch-first Jornada creation, and Android access.
+// v7.78 — compact period cards and touch-first planner refinements.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
@@ -94,12 +94,12 @@
       if(declaredEnd)ends.push(declaredEnd);
       const end=ends.reduce((latest,value)=>value>latest?value:latest,start);
       const span=Math.max(1,Math.round((Date.parse(end+'T00:00:00Z')-Date.parse(start+'T00:00:00Z'))/86400000)+1);
-      const work=items,ids=Array.from(new Set(work.filter(item=>item.responsable_id).map(item=>String(item.responsable_id))));
+      const work=items,ids=Array.from(new Set(work.filter(item=>item.responsable_id).map(item=>String(item.responsable_id)))),redacted=work.some(item=>!item.responsable_id&&item.es_responsable===false);
       const priority=status=>{const value=String(status||'').toUpperCase();return value==='EN_CURSO'?0:value==='CERRADA_OPERATIVAMENTE'?1:value==='COMPLETADA'?2:['PROGRAMADA','PROGRAMADO'].includes(value)?3:['CANCELADA','CANCELADO'].includes(value)?5:4;};
       const sorted=work.slice().sort((a,b)=>priority(a.sesion_estado||a.estado)-priority(b.sesion_estado||b.estado));
       group._periodRows=items;group._periodDays=count>0?count:span;
       group._workingDays=work.length;
-      group._responsibleIds=ids;group._responsibleLabel=ids.length===1?userName(ids[0]):ids.length>1?'Varios responsables':'Sin asignar';
+      group._responsibleIds=ids;group._responsibleRedacted=redacted;group._responsibleLabel=ids.length>1||ids.length===1&&redacted?'Varios responsables':ids.length===1?userName(ids[0]):redacted?'Asignada':'Sin asignar';
       group._displayStatusRow=sorted[0]||first;group.fecha=start;group.fecha_fin=end;group.dias_turno=group._periodDays;
       group.trabaja=work.length>0;group.responsable_id=ids.length===1?ids[0]:null;
       group.sesion_id=(sorted.find(item=>item.sesion_id)||first).sesion_id||null;
@@ -182,7 +182,7 @@
         const segmentStart=iso===rangeStart||weekContinuation,segmentEnd=iso===rangeEnd,chipClasses=['bc7-month-chip','is-'+stateInfo.kind];
         if(multiDay)chipClasses.push('is-multi-day',segmentStart?'is-range-start':(segmentEnd?'is-range-end':'is-range-middle'));
         if(weekContinuation)chipClasses.push('is-range-week-continuation');
-        const periodLabel=fmtDateHuman(rangeStart)+(multiDay?' — '+fmtDateHuman(rangeEnd):''),title=periodLabel+' · '+person+' · '+stateInfo.label+' · '+period._periodDays+' día(s)';
+        const periodLabel=fmtDateHuman(rangeStart)+(multiDay?' — '+fmtDateHuman(rangeEnd):''),responsibleTitle=period._responsibleRedacted?'Responsable asignada; su identidad no se muestra en esta vista por los permisos de consulta.':person,title=periodLabel+' · '+responsibleTitle+' · '+stateInfo.label+' · '+period._periodDays+' día(s)';
         const moveSource=(period._periodRows||[]).find(row=>canOfferPeriodMove(row))||null,canMove=!!moveSource;
         const periodDays=Math.max(1,Number(period._periodDays||(period._periodRows||[]).length||1));
         const drag=canMove?' draggable="true" data-bc7-period-drag="'+esc(moveSource.id)+'" data-bc7-period-days="'+periodDays+'" title="'+esc(title+' · Arrastra desde el agarre para proponer el traslado del período')+'" aria-grabbed="false"':' title="'+esc(title)+'"';
@@ -534,11 +534,13 @@
     return staffLoadPromise;
   }
   function warehouseName(id){const w=warehouses().find(x=>String(x.id)===String(id));return w?(w.nombre||'Almacén'):'Almacén no disponible';}
-  function userName(id){if(id==null||String(id)==='')return 'Sin asignar';const key=String(id);const sources=[staffRowsFrom(window.__BC_M29_STAFF_CACHE__),users(),eligibleStaff()];for(const source of sources){const u=source.find(person=>person&&String(person.id)===key);if(u){const name=u.nombre||u.nombre_completo||u.nombre_usuario||u.full_name||u.fullName||u.name||u.email||u.email_usuario;return String(name||'Responsable asignado').trim();}}return 'Responsable asignado';}
+  function userName(id){if(id==null||String(id)==='')return 'Sin asignar';const key=String(id);const sources=[staffRowsFrom(window.__BC_M29_STAFF_CACHE__),users(),eligibleStaff()];for(const source of sources){const u=source.find(person=>person&&String(person.id)===key);if(u){const name=u.nombre||u.nombre_completo||u.nombre_usuario||u.full_name||u.fullName||u.name||u.email||u.email_usuario;return String(name||'Asignada').trim()||'Asignada';}}return 'Asignada';}
+  function responsibleLabelForRow(row){if(row&&row.responsable_id)return userName(row.responsable_id);return row&&row.es_responsable===false?'Asignada':'Sin asignar';}
+  function responsibleLabelTitle(row){return row&&row.es_responsable===false&&!row.responsable_id?'Responsable asignada; su identidad no se muestra en esta vista por los permisos de consulta.':'';}
   function roleOf(u){
     let value=u&&(u.rol||u.role_name||u.nombre_rol||u.role)||'';
     if(value&&typeof value==='object')value=value.nombre||value.name||value.rol||value.role_name||'';
-    return String(value||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').trim();
+    return String(value||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
   }
   function friendlyError(error,context){
     const raw=String(error&&error.message||error||'').trim();
@@ -835,6 +837,9 @@
         "#tab-jornada .bc7-calendar-detail-count{color:var(--mist);font-size:10px}",
         "#tab-jornada .bc7-calendar-detail-list{display:grid;gap:7px}",
         "#tab-jornada .bc7-jornada-period{display:grid;gap:8px;border-color:rgba(145,154,210,.28)}",
+        "#tab-jornada .bc7-jornada-period .bc7-jornada-period-copy{flex:1 1 180px;min-width:0}",
+        "#tab-jornada .bc7-jornada-period .bc7-jornada-period-copy>strong{font-size:13px;line-height:1.25;overflow-wrap:anywhere}",
+        "#tab-jornada .bc7-jornada-period .bc7-jornada-period-warehouse{display:block;max-width:100%;margin-top:2px;color:var(--mist);font-size:10px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
         "#tab-jornada .bc7-jornada-period .bc7-period-days{border-top:1px solid var(--gold-dim);padding-top:7px}",
         "#tab-jornada .bc7-jornada-period .bc7-period-days>summary{font-size:10px}",
         "#tab-jornada .bc7-jornada-period .bc7-period-day-records{display:grid;gap:6px;padding-top:7px}",
@@ -964,10 +969,10 @@
       '<section class="bc7-visual-calendar-dialog" role="dialog" aria-modal="true" aria-labelledby="bc7-visual-calendar-title">'+
       '<header class="bc7-visual-calendar-header"><div><span class="bc7-visual-calendar-kicker">PLANIFICADOR OPERATIVO · BATTLECRUISER</span><h2 id="bc7-visual-calendar-title">Calendario de jornadas</h2><p>Organiza períodos futuros, revisa responsables y mueve jornadas completas con una vista previa segura.</p></div><button type="button" class="bc7-visual-calendar-close" data-bc7-close-visual-calendar aria-label="Cerrar">×</button></header>'+
       '<div class="bc7-visual-calendar-layout"><section class="bc7-visual-calendar-main">'+
-      '<div class="bc7-month-nav" aria-label="Navegación del calendario"><label class="bc7-visual-warehouse-picker"><span>ALMACÉN</span><select id="bc7-visual-warehouse" aria-label="Almacén del tablero"><option value="">Cargando almacenes…</option></select></label><button class="bc7-btn" type="button" data-bc7-month-prev aria-label="Mes anterior">‹</button><label class="bc7-month-picker"><span>Mes</span><input id="bc7-calendar-month" type="month" aria-label="Mes del calendario"></label><button class="bc7-btn" type="button" data-bc7-month-next aria-label="Mes siguiente">›</button><button class="bc7-btn" type="button" data-bc7-month-today>Hoy</button><button class="bc7-btn" type="button" data-bc7-refresh>Actualizar</button><button class="bc7-btn bc7-vp-tools-toggle" id="bc7-vp-tools-toggle" type="button" data-bc7-vp-tools-toggle aria-controls="bc7-visual-calendar-side" aria-expanded="false">☰ Amuletos</button><strong id="bc7-month-label" class="bc7-month-label"></strong></div><p id="bc7-vp-placement-hint" class="bc7-vp-placement-hint" role="status" aria-live="polite" hidden></p>'+
+      '<div class="bc7-month-nav" aria-label="Navegación del calendario"><label class="bc7-visual-warehouse-picker"><span>ALMACÉN</span><select id="bc7-visual-warehouse" aria-label="Almacén del tablero"><option value="">Cargando almacenes…</option></select></label><button class="bc7-btn" type="button" data-bc7-month-prev aria-label="Mes anterior">‹</button><label class="bc7-month-picker"><span>Mes</span><input id="bc7-calendar-month" type="month" aria-label="Mes del calendario"></label><button class="bc7-btn" type="button" data-bc7-month-next aria-label="Mes siguiente">›</button><button class="bc7-btn" type="button" data-bc7-month-today>Hoy</button><button class="bc7-btn" type="button" data-bc7-refresh>Actualizar</button><button class="bc7-btn bc7-vp-tools-toggle" id="bc7-vp-tools-toggle" type="button" data-bc7-vp-tools-toggle aria-controls="bc7-visual-calendar-side" aria-expanded="false">☰ Herramientas</button><strong id="bc7-month-label" class="bc7-month-label"></strong></div><p id="bc7-vp-placement-hint" class="bc7-vp-placement-hint" role="status" aria-live="polite" hidden></p>'+
       '<input type="date" id="bc7-list-from" hidden><input type="number" id="bc7-list-days" min="1" max="31" value="31" hidden>'+
       '<div id="bc7-month-board" class="bc7-month-board" aria-label="Calendario de jornadas"><div class="bc7-empty">Cargando calendario…</div></div>'+
-      '</section><button type="button" class="bc7-visual-tools-backdrop" data-bc7-vp-tools-close aria-label="Cerrar panel de herramientas" hidden></button><aside id="bc7-visual-calendar-side" class="bc7-visual-calendar-side" aria-label="Herramientas e inspector"><div class="bc7-visual-calendar-side-title bc7-visual-calendar-side-heading"><div><span>HERRAMIENTAS Y AMULETOS</span><h3>Planificador visual</h3><p>En Android elige un amuleto, toca el día en el calendario y asigna la responsable. No necesitas arrastrar.</p></div><button type="button" class="bc7-visual-tools-close" data-bc7-vp-tools-close aria-label="Cerrar panel">×</button></div>'+
+      '</section><button type="button" class="bc7-visual-tools-backdrop" data-bc7-vp-tools-close aria-label="Cerrar panel de herramientas" hidden></button><aside id="bc7-visual-calendar-side" class="bc7-visual-calendar-side" aria-label="Herramientas e inspector"><div class="bc7-visual-calendar-side-title bc7-visual-calendar-side-heading"><div><span>HERRAMIENTAS Y AMULETOS</span><h3>Planificador visual</h3><p>Elige una herramienta, toca una fecha y asigna la responsable.</p></div><button type="button" class="bc7-visual-tools-close" data-bc7-vp-tools-close aria-label="Cerrar panel">×</button></div>'+
       '<section id="bc7-visual-tools" class="bc7-visual-tools" aria-label="Amuletos disponibles"><div class="bc7-empty">Cargando herramientas…</div></section>'+
       '<section id="bc7-visual-draft-panel" class="bc7-visual-draft-panel" hidden aria-live="polite"></section>'+
       '<div class="bc7-visual-calendar-side-title"><span>INSPECTOR</span><h3>Jornada seleccionada</h3><p>Selecciona un día para ver sus jornadas y acciones.</p></div>'+
@@ -1181,18 +1186,20 @@
     if(state.admin&&!isTerminal){
       reschedule='<details class="bc7-reschedule"><summary>Reasignar responsable</summary><form data-bc7-reschedule="'+esc(r.id)+'" data-bc7-session="'+esc(r.sesion_id||'')+'"><label class="bc7-field">Responsable<select data-bc7-reperson '+(state.staffLoading||!state.staffLoaded||!eligibleStaff().length?'disabled':'')+'>'+staffOptions(r.responsable_id)+'</select></label><label class="bc7-field">Motivo obligatorio<input data-bc7-reason maxlength="1000" required placeholder="Sustitución o corrección"></label><button class="bc7-btn" type="submit">Guardar reasignación</button><p class="bc7-msg" data-bc7-remsg></p></form></details>';
     }
-    return '<article class="bc7-period-day-entry"><div class="bc7-jornada-top"><div><strong>'+esc(fmtDateHuman(r.fecha))+(r.fecha_fin&&r.fecha_fin!==r.fecha?' – '+esc(fmtDateHuman(r.fecha_fin)):'')+' · '+esc(warehouseName(r.almacen_id))+'</strong><p>'+esc(userName(r.responsable_id))+'</p></div>'+pill+'</div><div class="bc7-actions">'+action+'</div>'+reschedule+'</article>';
+    return '<article class="bc7-period-day-entry"><div class="bc7-jornada-top"><div><strong>'+esc(fmtDateHuman(r.fecha))+(r.fecha_fin&&r.fecha_fin!==r.fecha?' – '+esc(fmtDateHuman(r.fecha_fin)):'')+' · '+esc(warehouseName(r.almacen_id))+'</strong><p'+(responsibleLabelTitle(r)?' title="'+esc(responsibleLabelTitle(r))+'"':'')+'>'+esc(responsibleLabelForRow(r))+'</p></div>'+pill+'</div><div class="bc7-actions">'+action+'</div>'+reschedule+'</article>';
   }
   function periodGroupHtml(period){
     const rows=period._periodRows||[],statusRow=period._displayStatusRow||rows.find(row=>row.trabaja!==false)||rows[0]||period;
     const info=calendarStatus(statusRow),badgeClass=info.kind==='running'?'ok':info.kind==='closed'?'closed':['scheduled','sealed','review'].includes(info.kind)?'warn':'';
     const start=jornadaRangeStart(period),end=jornadaRangeEnd(period),range=start===end?fmtDateHuman(start):fmtDateHuman(start)+' – '+fmtDateHuman(end);
-    const person=period._responsibleLabel||'Sin asignar';
+    const person=period._responsibleLabel||'Sin asignar',personTitle=period._responsibleRedacted?'Responsable asignada; su identidad no se muestra en esta vista por los permisos de consulta.':'';
+    const warehouse=warehouseName(period.almacen_id);
     const moveSource=rows.find(row=>canOfferPeriodMove(row))||null;
     const move=moveSource?'<div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-period-move="'+esc(moveSource.id)+'">Mover período completo</button></div>':'';
     return '<article class="bc7-jornada bc7-jornada-period" data-bc7-period-turno="'+esc(period.turno_id||period._periodKey||'')+'">'+
-      '<div class="bc7-jornada-top"><div><strong>Jornada · '+esc(range)+' · '+esc(warehouseName(period.almacen_id))+'</strong>'+
-      '<p>'+esc(person)+' · '+esc(period._periodDays||rows.length)+' día(s)</p></div>'+
+      '<div class="bc7-jornada-top"><div class="bc7-jornada-period-copy"><strong>Jornada · '+esc(range)+'</strong>'+
+      '<span class="bc7-jornada-period-warehouse" title="'+esc(warehouse)+'">'+esc(warehouse)+'</span>'+
+      '<p'+(personTitle?' title="'+esc(personTitle)+'"':'')+'>'+esc(person)+' · '+esc(period._periodDays||rows.length)+' día(s)</p></div>'+
       '<span class="bc7-pill '+badgeClass+'" title="'+esc(info.label)+'">'+esc(info.short)+'</span></div>'+move+
       '<details class="bc7-period-days"><summary>Distribución diaria y sesiones ('+rows.length+')</summary><div class="bc7-period-day-records">'+rows.map(rowHtml).join('')+'</div></details></article>';
   }
@@ -3887,14 +3894,15 @@
     if($('bc7-admin-details'))$('bc7-admin-details').hidden=!state.admin;
     const plannerShortcut=document.querySelector('[data-bc7-open-planner]');if(plannerShortcut)plannerShortcut.hidden=!state.admin;
     const btn=document.querySelector('.tab-btn[data-tab="jornada"]');if(btn&&state.admin)btn.textContent='Jornada e inventario · Admin';
-    if(state.admin)setStatus(navigator.onLine?'Acceso administrativo verificado.':'Sin conexión: solo lectura local, no se permiten escrituras.','ok');
-    else setStatus(navigator.onLine?'Acceso limitado al calendario propio.':'Sin conexión. Reconnecta para actualizar el calendario.','');
     const role=roleOf(currentUser());
+    if(state.admin)setStatus(navigator.onLine?'Acceso administrativo verificado.':'Sin conexión: solo lectura local, no se permiten escrituras.','ok');
+    else if(/^(admin|administrador|dueno|owner)$/.test(role))setStatus('El perfil muestra Admin, pero el servidor no confirma permisos efectivos para gestionar Jornadas. Se mantiene solo lectura. Revisa turnos.editar_any o ciclos.editar_any.','');
+    else setStatus(navigator.onLine?'Acceso limitado al calendario propio.':'Sin conexión. Reconnecta para actualizar el calendario.','');
     if(role.includes('dependienta')&&!state.admin){
       document.querySelectorAll('.tab-btn[data-tab="ventas"]').forEach(b=>{b.hidden=true;b.setAttribute('aria-hidden','true');b.title='El flujo ordinario pasa por Jornada e inventario; el historial legado permanece conservado.'});
       const sales=$('tab-ventas');if(sales&&sales.classList.contains('visible'))navTo('jornada');
     }
-    if(!users().length)setStatus('Acceso verificado. La lista local de personas aún se está cargando. Una asignación solo queda confirmada cuando la valida el servidor.','');
+    if(!users().length&&!/^(admin|administrador|dueno|owner)$/.test(role))setStatus('Acceso verificado. La lista local de personas aún se está cargando. Una asignación solo queda confirmada cuando la valida el servidor.','');
     if($('bc7-warehouse'))$('bc7-warehouse').addEventListener('change',loadHours);
     // Catalog caches may finish loading just after auth/UI boot. Refresh their labels without changing any user selection.
     const refreshCatalogs=()=>{fillWarehouses();refreshResponsibleSelectors();renderVisualWarehouseSelector();notifyVisualCalendarUpdated();};
@@ -4011,9 +4019,10 @@
     },
     visualPlanner:{
       getSnapshot:function(){
-        const rows=visualBoardRows(),date=state.calendarSelectedDate||dateHavana();
+        const rows=visualBoardRows(),date=state.calendarSelectedDate||dateHavana(),profileRole=roleOf(currentUser());
         return {
           admin:state.admin===true,
+          profileAdmin:/^(admin|administrador|dueno|owner)$/.test(profileRole),
           online:navigator.onLine===true,
           month:String($('bc7-calendar-month')?.value||date.slice(0,7)),
           selectedDate:date,

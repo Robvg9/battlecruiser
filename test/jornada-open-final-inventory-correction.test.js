@@ -18,7 +18,7 @@ test("ADMIN final inventory corrections allow active jornada session states and 
   assert.ok(!migration.includes("UPDATE public.stock"));
 });
 
-test("compact Jornada UI contract follows the 7.74 module marker",()=>{
-  assert.match(jornadaUi,/^\/\/ v7\.74/m);
+test("compact Jornada UI contract follows the 7.75 module marker",()=>{
+  assert.match(jornadaUi,/^\/\/ v7.78/m);
   assert.doesNotMatch(jornadaUi,/^\/\/ v7\.67 — approved Jornada status and realtime calendar refresh/m);
 });

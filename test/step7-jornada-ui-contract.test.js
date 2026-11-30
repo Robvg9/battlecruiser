@@ -28,6 +28,15 @@ test("Step 7 has session-scoped, immutable inventory snapshots and gates start/c
   assert.doesNotMatch(migration,/\bDROP\s+TABLE\b|\bTRUNCATE\s/i);
 });
 
+test("multi-day jornada cards separate date, warehouse and responsible compactly",()=>{
+  assert.match(ui,/class="bc7-jornada-period-copy"/);
+  assert.match(ui,/class="bc7-jornada-period-warehouse"/);
+  assert.match(ui,/const warehouse=warehouseName\(period\.almacen_id\)/);
+  assert.match(ui,/\.bc7-jornada-period-copy\{flex:1 1 180px;min-width:0\}/);
+  assert.match(ui,/\.bc7-jornada-period-warehouse\{display:block;max-width:100%;/);
+  assert.match(ui,/class="bc7-period-days"/,"day/session detail remains collapsed by default");
+});
+
 test("Jornada waits for the authenticated profile and permissions before calling protected RPCs",()=>{
   assert.match(ui,/function authenticatedContextReady\(\)/);
   assert.match(ui,/String\(_usuarioActual\.id\)!==String\(_bcSesionActivaId\)/);
@@ -160,7 +169,7 @@ test("The Step 7 bundle is version aligned and available in the offline shell",(
   const valueStart = start + marker.length;
   const end = app.indexOf('"', valueStart);
   const moduleVersion = app.slice(valueStart, end);
-  assert.equal(moduleVersion,"7.74");
+  assert.equal(moduleVersion,"7.78");
   assert.match(ui,/data-bc7-save-cash-day/);
   assert.match(ui,/Enviar este día a Administración/);
   assert.ok(sw.includes("./js/bc7-jornada-ui.js?v=" + moduleVersion));

@@ -223,7 +223,7 @@
       '.bc7-vp-range-actions button{min-height:38px;padding:6px 8px;font-size:10px}',
       '.bc7-vp-staff-chip.is-selected{border-color:#7ccba4!important;background:rgba(74,175,125,.22)!important;color:#e6ffef!important}',
       '@media(max-width:1120px),(max-height:760px){.bc7-visual-calendar-main .bc7-month-board{grid-template-rows:26px repeat(var(--bc7-month-week-rows,6),clamp(62px,8vh,74px))!important}.bc7-visual-calendar-main .bc7-month-weekday{height:26px!important;min-height:26px!important}.bc7-visual-calendar-main .bc7-month-day{padding:3px!important}}',
-      '@media(max-width:760px),(hover:none) and (pointer:coarse){#tab-jornada .bc7-visual-calendar-open{display:inline-flex!important;align-items:center;justify-content:center;min-height:40px;padding:8px 11px}#tab-jornada .bc7-visual-calendar-modal:not([hidden]){display:grid!important;position:fixed!important;inset:0!important;z-index:101500!important;padding:0!important;place-items:stretch!important;background:#070d18!important}#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-month-board{display:grid!important;grid-template-rows:24px repeat(var(--bc7-month-week-rows,6),clamp(56px,7.5dvh,66px))!important;height:auto!important;flex:none!important;min-height:0!important}#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-calendar-detail{display:flex!important;min-height:0!important;max-height:none!important;overflow:visible!important}#tab-jornada .bc7-visual-calendar-dialog{width:100vw!important;height:100dvh!important;max-width:100vw!important;max-height:100dvh!important;border:0!important;border-radius:0!important;overflow:hidden!important}#tab-jornada .bc7-visual-calendar-header{gap:7px!important;padding:8px 10px!important;align-items:center!important}#tab-jornada .bc7-visual-calendar-header h2{font-size:16px!important;line-height:1.15!important;margin:3px 0!important}#tab-jornada .bc7-visual-calendar-header p{font-size:9px!important;line-height:1.2!important;max-width:48ch}#tab-jornada .bc7-visual-calendar-close{width:34px!important;height:34px!important;min-width:34px!important;font-size:23px!important}#tab-jornada .bc7-visual-calendar-layout{display:flex!important;flex:1 1 auto!important;flex-direction:column!important;gap:7px!important;padding:7px!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;align-content:stretch!important}#tab-jornada .bc7-visual-calendar-main{display:flex!important;flex:0 0 auto!important;width:100%!important;min-height:0!important;padding:7px!important;overflow:visible!important;border-radius:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-nav{display:grid!important;grid-template-columns:34px minmax(0,1fr) 34px 38px!important;gap:4px!important;margin:0 0 7px!important;align-items:end!important}#tab-jornada .bc7-visual-calendar-main .bc7-visual-warehouse-picker{grid-column:1/-1!important;display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;align-items:center!important;gap:5px!important;min-width:0!important;font-size:9px!important}#tab-jornada .bc7-visual-calendar-main .bc7-visual-warehouse-picker select{width:100%!important;max-width:none!important;min-width:0!important;min-height:32px!important;font-size:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-btn{min-height:32px!important;padding:4px 6px!important;font-size:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-picker{min-width:0!important;flex:1 1 auto!important;font-size:9px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-picker input{width:100%!important;min-height:32px!important;padding:4px 6px!important;font-size:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-label{grid-column:1/-1!important;margin:0!important;font-size:12px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-weekday{height:24px!important;min-height:24px!important;padding:2px 0!important;font-size:8px!important;letter-spacing:0!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-day{height:auto!important;min-height:0!important;max-height:none!important;overflow:hidden!important;padding:2px!important;gap:1px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-day-top{height:16px!important;min-height:16px!important;flex:0 0 16px!important;gap:1px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-date{width:18px!important;height:16px!important;font-size:9px!important;border-radius:4px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-count{font-size:7px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-day-events{display:flex!important;flex-direction:column!important;gap:1px!important;min-height:0!important;max-height:none!important;overflow:hidden!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip{display:flex!important;align-items:center!important;justify-content:center!important;width:100%!important;min-width:0!important;height:auto!important;min-height:16px!important;max-height:20px!important;flex:0 0 auto!important;padding:1px!important;gap:0!important;border-radius:4px!important}#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-start,#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-middle,#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-end{width:100%!important;margin:0!important;border-radius:4px!important;border:1px solid rgba(120,151,221,.25)!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-grip,#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-dot{display:none!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-person{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;overflow:hidden!important;min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;text-overflow:clip!important;text-align:center!important;font-size:clamp(7px,2.2vw,8.5px)!important;line-height:1.05!important;letter-spacing:-.1px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-status{display:none!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-more{font-size:7px!important;line-height:1!important;padding:0!important}#tab-jornada .bc7-visual-calendar-side{display:flex!important;flex:0 0 auto!important;flex-direction:column!important;gap:8px!important;width:100%!important;min-height:0!important;max-height:none!important;overflow:visible!important;padding:8px!important;border-radius:10px!important}#tab-jornada .bc7-visual-calendar-side-title h3{font-size:14px!important;margin:3px 0!important}#tab-jornada .bc7-visual-calendar-side-title p{font-size:9px!important;line-height:1.35!important}#tab-jornada .bc7-visual-calendar-side .bc7-calendar-detail{min-height:0!important;max-height:none!important;overflow:visible!important;padding:8px!important}#tab-jornada .bc7-visual-calendar-side .bc7-calendar-detail .bc7-jornada{padding:8px!important}#tab-jornada .bc7-visual-calendar-side .bc7-calendar-detail .bc7-jornada strong{font-size:12px!important}#tab-jornada .bc7-visual-calendar-legend{display:flex!important;flex-wrap:wrap!important;gap:4px 8px!important;margin-top:0!important;padding:7px!important}#tab-jornada .bc7-visual-calendar-legend .bc7-visual-calendar-side-title{width:100%}#tab-jornada .bc7-visual-calendar-legend-row{gap:5px!important;margin:0!important;font-size:9px!important}#tab-jornada .bc7-vp-palette-card{min-height:48px!important;padding:8px!important;touch-action:manipulation}#tab-jornada .bc7-vp-staff-chip{min-height:38px!important;padding:7px 10px!important;touch-action:manipulation}#tab-jornada .bc7-vp-range-actions{gap:5px!important}#tab-jornada .bc7-vp-range-actions button{min-height:42px!important;padding:7px 5px!important;font-size:10px!important}#tab-jornada .bc7-vp-draft-grid{grid-template-columns:minmax(0,1fr) minmax(72px,.4fr)!important}#tab-jornada .bc7-vp-draft-actions button{min-height:42px!important;font-size:10px!important}#tab-jornada .bc7-vp-move-handle,#tab-jornada .bc7-vp-resize-handle{display:none!important}#tab-jornada .bc7-vp-draft-label{font-size:7px!important;padding:1px!important}#tab-jornada .bc7-visual-calendar-create{min-height:42px!important;font-size:11px!important}}'
+      '@media(max-width:760px),(hover:none) and (pointer:coarse){#tab-jornada .bc7-visual-calendar-open{display:inline-flex!important;align-items:center;justify-content:center;min-height:40px;padding:8px 11px}#tab-jornada .bc7-visual-calendar-modal:not([hidden]){display:grid!important;position:fixed!important;inset:0!important;z-index:101500!important;padding:0!important;place-items:stretch!important;background:#070d18!important}#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-month-board{display:grid!important;grid-template-rows:24px repeat(var(--bc7-month-week-rows,6),clamp(56px,7.5dvh,66px))!important;height:auto!important;flex:none!important;min-height:0!important}#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-calendar-detail{display:flex!important;min-height:0!important;max-height:none!important;overflow:visible!important}#tab-jornada .bc7-visual-calendar-dialog{width:100vw!important;height:100dvh!important;max-width:100vw!important;max-height:100dvh!important;border:0!important;border-radius:0!important;overflow:hidden!important}#tab-jornada .bc7-visual-calendar-header{gap:7px!important;padding:8px 10px!important;align-items:center!important}#tab-jornada .bc7-visual-calendar-header h2{font-size:16px!important;line-height:1.15!important;margin:3px 0!important}#tab-jornada .bc7-visual-calendar-header p{font-size:9px!important;line-height:1.2!important;max-width:48ch}#tab-jornada .bc7-visual-calendar-close{width:34px!important;height:34px!important;min-width:34px!important;font-size:23px!important}#tab-jornada .bc7-visual-calendar-layout{display:flex!important;flex:1 1 auto!important;flex-direction:column!important;gap:7px!important;padding:7px!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;align-content:stretch!important}#tab-jornada .bc7-visual-calendar-main{display:flex!important;flex:0 0 auto!important;width:100%!important;min-height:0!important;padding:7px!important;overflow:visible!important;border-radius:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-nav{display:grid!important;grid-template-columns:34px minmax(0,1fr) 34px 38px!important;gap:4px!important;margin:0 0 7px!important;align-items:end!important}#tab-jornada .bc7-visual-calendar-main .bc7-visual-warehouse-picker{grid-column:1/-1!important;display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;align-items:center!important;gap:5px!important;min-width:0!important;font-size:9px!important}#tab-jornada .bc7-visual-calendar-main .bc7-visual-warehouse-picker select{width:100%!important;max-width:none!important;min-width:0!important;min-height:32px!important;font-size:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-btn{min-height:32px!important;padding:4px 6px!important;font-size:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-picker{min-width:0!important;flex:1 1 auto!important;font-size:9px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-picker input{width:100%!important;min-height:32px!important;padding:4px 6px!important;font-size:10px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-label{grid-column:1/-1!important;margin:0!important;font-size:12px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-weekday{height:24px!important;min-height:24px!important;padding:2px 0!important;font-size:8px!important;letter-spacing:0!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-day{height:auto!important;min-height:0!important;max-height:none!important;overflow:hidden!important;padding:2px!important;gap:1px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-day-top{height:16px!important;min-height:16px!important;flex:0 0 16px!important;gap:1px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-date{width:16px!important;min-width:16px!important;max-width:16px!important;height:16px!important;min-height:16px!important;max-height:16px!important;flex:0 0 16px!important;box-sizing:border-box!important;padding:0!important;font-size:8px!important;line-height:16px!important;border-radius:4px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-today-tag{flex:0 0 auto!important;min-width:0!important;font-size:6px!important;line-height:1!important;letter-spacing:-.1px!important;white-space:nowrap!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-count{flex:0 0 auto!important;min-width:0!important;font-size:7px!important;line-height:1!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-day-events{display:flex!important;flex-direction:column!important;gap:1px!important;min-height:0!important;max-height:none!important;overflow:hidden!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip{display:flex!important;align-items:center!important;justify-content:center!important;width:100%!important;min-width:0!important;height:auto!important;min-height:16px!important;max-height:20px!important;flex:0 0 auto!important;padding:1px!important;gap:0!important;border-radius:4px!important}#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-start,#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-middle,#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-visual-calendar-main .bc7-month-chip.is-range-end{width:100%!important;margin:0!important;border-radius:4px!important;border:1px solid rgba(120,151,221,.25)!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-grip,#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-dot{display:none!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-person{display:-webkit-box!important;-webkit-box-orient:vertical!important;-webkit-line-clamp:2!important;overflow:hidden!important;min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;text-overflow:clip!important;text-align:center!important;font-size:clamp(7px,2.2vw,8.5px)!important;line-height:1.05!important;letter-spacing:-.1px!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-chip-status{display:none!important}#tab-jornada .bc7-visual-calendar-main .bc7-month-more{font-size:7px!important;line-height:1!important;padding:0!important}#tab-jornada .bc7-visual-calendar-side{display:flex!important;flex:0 0 auto!important;flex-direction:column!important;gap:8px!important;width:100%!important;min-height:0!important;max-height:none!important;overflow:visible!important;padding:8px!important;border-radius:10px!important}#tab-jornada .bc7-visual-calendar-side-title h3{font-size:14px!important;margin:3px 0!important}#tab-jornada .bc7-visual-calendar-side-title p{font-size:9px!important;line-height:1.35!important}#tab-jornada .bc7-visual-calendar-side .bc7-calendar-detail{min-height:0!important;max-height:none!important;overflow:visible!important;padding:8px!important}#tab-jornada .bc7-visual-calendar-side .bc7-calendar-detail .bc7-jornada{padding:8px!important}#tab-jornada .bc7-visual-calendar-side .bc7-calendar-detail .bc7-jornada strong{font-size:12px!important}#tab-jornada .bc7-visual-calendar-legend{display:flex!important;flex-wrap:wrap!important;gap:4px 8px!important;margin-top:0!important;padding:7px!important}#tab-jornada .bc7-visual-calendar-legend .bc7-visual-calendar-side-title{width:100%}#tab-jornada .bc7-visual-calendar-legend-row{gap:5px!important;margin:0!important;font-size:9px!important}#tab-jornada .bc7-vp-palette-card{min-height:48px!important;padding:8px!important;touch-action:manipulation}#tab-jornada .bc7-vp-staff-chip{min-height:38px!important;padding:7px 10px!important;touch-action:manipulation}#tab-jornada .bc7-vp-range-actions{gap:5px!important}#tab-jornada .bc7-vp-range-actions button{min-height:42px!important;padding:7px 5px!important;font-size:10px!important}#tab-jornada .bc7-vp-draft-grid{grid-template-columns:minmax(0,1fr) minmax(72px,.4fr)!important}#tab-jornada .bc7-vp-draft-actions button{min-height:42px!important;font-size:10px!important}#tab-jornada .bc7-vp-move-handle,#tab-jornada .bc7-vp-resize-handle{display:none!important}#tab-jornada .bc7-vp-draft-label{font-size:7px!important;padding:1px!important}#tab-jornada .bc7-visual-calendar-create{min-height:42px!important;font-size:11px!important}}'
       ];
       rules.push(
         '.bc7-visual-tools-backdrop[hidden]{display:none!important}',
@@ -249,7 +249,7 @@
         '#tab-jornada #bc7-visual-activity h3,#tab-jornada #bc7-visual-history-panel h3,#tab-jornada #bc7-calendar-detail h3{position:static!important;margin:4px 0 8px!important;line-height:1.3!important}',
         '@media(max-width:760px),(hover:none) and (pointer:coarse){',
         '#tab-jornada .bc7-vp-tools-toggle{display:inline-flex!important;align-items:center;justify-content:center;min-height:34px!important;padding:4px 5px!important;font-size:9px!important;white-space:nowrap}',
-        '#tab-jornada .bc7-visual-calendar-layout{display:block!important;position:relative!important;flex:1 1 auto!important;min-height:0!important;overflow:visible!important;padding:7px!important}',
+        '#tab-jornada .bc7-visual-calendar-layout{display:flex!important;position:relative!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:7px!important}',
         '#tab-jornada .bc7-visual-calendar-main{display:flex!important;flex:0 0 auto!important;width:100%!important;min-width:0!important;min-height:0!important;overflow:visible!important}',
         '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav{display:grid!important;grid-template-columns:36px minmax(0,1fr) 36px 82px!important;grid-template-rows:36px 36px 30px!important;gap:4px!important;align-items:center!important;width:100%!important;min-width:0!important;margin:0 0 7px!important}',
         '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-month-prev]{grid-column:1;grid-row:1}',
@@ -270,6 +270,7 @@
         '#tab-jornada .bc7-visual-calendar-side-title{display:block!important;position:relative!important;inset:auto!important;flex:none!important;min-width:0!important;width:100%!important;height:auto!important;max-height:none!important;overflow:visible!important;clear:both!important;margin:0!important;line-height:1.42!important}',
         '#tab-jornada .bc7-visual-calendar-side-title p{display:block!important;margin:5px 0!important;position:static!important;line-height:1.42!important;white-space:normal!important}',
         '#tab-jornada #bc7-visual-tools,#tab-jornada #bc7-visual-draft-panel,#tab-jornada #bc7-calendar-detail,#tab-jornada #bc7-visual-activity,#tab-jornada #bc7-visual-history-panel,#tab-jornada .bc7-visual-calendar-legend{position:relative!important;inset:auto!important;float:none!important;clear:both!important;display:block!important;flex:none!important;width:100%!important;min-width:0!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;box-sizing:border-box!important;margin:0 0 10px!important}',
+        '#tab-jornada #bc7-visual-draft-panel[hidden]{display:none!important}',
         '#tab-jornada #bc7-visual-tools,#tab-jornada #bc7-visual-draft-panel,#tab-jornada #bc7-calendar-detail,#tab-jornada #bc7-visual-activity,#tab-jornada #bc7-visual-history-panel{padding:9px!important;border-radius:10px!important}',
         '#tab-jornada #bc7-visual-activity p,#tab-jornada #bc7-visual-history-panel p,#tab-jornada #bc7-calendar-detail p{display:block!important;position:static!important;inset:auto!important;float:none!important;clear:both!important;white-space:normal!important;line-height:1.42!important;margin:5px 0!important}',
         '#tab-jornada #bc7-visual-activity h3,#tab-jornada #bc7-visual-history-panel h3,#tab-jornada #bc7-calendar-detail h3{display:block!important;position:static!important;margin:4px 0 8px!important;line-height:1.3!important}',
@@ -277,6 +278,61 @@
         '#tab-jornada .bc7-visual-calendar-main .bc7-month-chip[data-bc7-period-drag]{touch-action:none!important;-webkit-user-drag:none!important;user-select:none!important}',
         '#tab-jornada .bc7-vp-draft-segment{touch-action:none!important;user-select:none!important;-webkit-user-select:none!important}',
         '#tab-jornada .bc7-vp-draft-segment *{-webkit-user-drag:none!important}',
+        '}'
+      );
+      rules.push(
+        '.bc7-vp-disclosure{display:block;flex:0 0 auto;min-height:44px;min-width:0;margin:0 0 8px;border:1px solid rgba(132,157,206,.22);border-radius:10px;background:rgba(255,255,255,.025);overflow:hidden}',
+        '.bc7-vp-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:42px;padding:9px 12px;list-style:none;cursor:pointer;color:#e7edff;font-size:12px;font-weight:800;line-height:1.25}',
+        '.bc7-vp-disclosure>summary::-webkit-details-marker{display:none}',
+        '.bc7-vp-disclosure>summary:after{content:"+";display:grid;place-items:center;flex:0 0 22px;width:22px;height:22px;border-radius:7px;background:rgba(255,255,255,.06);color:#d7b968;font-size:17px;line-height:1}',
+        '.bc7-vp-disclosure[open]>summary:after{content:"−"}',
+        '.bc7-vp-disclosure:not([open])>.bc7-vp-disclosure-body{display:none!important}',
+        '.bc7-vp-disclosure[open]>.bc7-vp-disclosure-body{display:grid!important;gap:8px;min-width:0;padding:0 10px 10px;overflow-wrap:anywhere}',
+        '.bc7-vp-disclosure-body>*{min-width:0;max-width:100%;box-sizing:border-box}',
+        '.bc7-vp-disclosure-body .bc7-visual-calendar-legend{margin:0!important}',
+        '.bc7-vp-draft-head{align-items:center!important}',
+        '.bc7-vp-draft-head [data-bc7-vp-discard]{flex:0 0 auto!important;min-width:max-content!important;white-space:nowrap!important;overflow-wrap:normal!important;min-height:40px!important;padding:7px 12px!important}',
+        '.bc7-vp-gesture-status:empty{display:none!important}',
+        '.bc7-vp-toolbar-note{margin:7px 0 0;color:var(--mist);font-size:9px;line-height:1.35}',
+        '@media(max-width:760px),(hover:none) and (pointer:coarse){',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav{display:grid!important;grid-template-columns:42px minmax(0,1fr) 42px!important;grid-template-rows:42px auto 38px 42px!important;gap:7px!important;align-items:stretch!important;width:100%!important;min-width:0!important;padding:2px 0!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-month-prev]{grid-column:1!important;grid-row:1!important;width:42px!important;min-width:42px!important;min-height:42px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-month-picker{grid-column:2!important;grid-row:1!important;display:flex!important;align-items:stretch!important;min-width:0!important;width:100%!important;margin:0!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-month-picker>span{display:none!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-month-picker input{display:block!important;width:100%!important;min-width:0!important;min-height:42px!important;box-sizing:border-box!important;padding:6px 9px!important;font-size:12px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-month-next]{grid-column:3!important;grid-row:1!important;width:42px!important;min-width:42px!important;min-height:42px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-visual-warehouse-picker{grid-column:1/-1!important;grid-row:2!important;display:grid!important;grid-template-columns:62px minmax(0,1fr)!important;align-items:center!important;gap:8px!important;width:100%!important;min-width:0!important;margin:0!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-visual-warehouse-picker>span{display:block!important;font-size:9px!important;white-space:nowrap!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-visual-warehouse-picker select{width:100%!important;max-width:none!important;min-width:0!important;min-height:40px!important;box-sizing:border-box!important;padding:6px 9px!important;font-size:11px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-month-today]{grid-column:1!important;grid-row:3!important;min-height:38px!important;white-space:nowrap!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-month-label{grid-column:2!important;grid-row:3!important;align-self:center!important;justify-self:center!important;min-width:0!important;margin:0!important;font-size:11px!important;line-height:1.2!important;white-space:nowrap!important;text-align:center!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-refresh]{grid-column:3!important;grid-row:3!important;min-height:38px!important;width:42px!important;min-width:42px!important;padding:4px!important;white-space:nowrap!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-vp-tools-toggle{grid-column:1/-1!important;grid-row:4!important;display:flex!important;align-items:center!important;justify-content:center!important;width:100%!important;min-height:42px!important;padding:8px 12px!important;font-size:12px!important;white-space:nowrap!important;border-radius:10px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav .bc7-btn{box-sizing:border-box!important;border-radius:10px!important;font-size:12px!important}',
+        '#tab-jornada .bc7-visual-calendar-modal:not([hidden]) .bc7-month-board{grid-template-rows:24px repeat(var(--bc7-month-week-rows,6),minmax(76px,clamp(76px,9dvh,84px)))!important;align-content:start!important;height:auto!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-day{min-height:76px!important;overflow:visible!important;padding:5px 4px!important;gap:3px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-day-top{height:18px!important;min-height:18px!important;flex:0 0 18px!important;gap:2px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-month-day-events{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:3px!important;min-height:0!important;max-height:none!important;overflow:visible!important;padding-bottom:2px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-vp-draft-segment{display:flex!important;align-items:center!important;width:100%!important;height:24px!important;min-height:24px!important;max-height:24px!important;flex:0 0 24px!important;box-sizing:border-box!important;margin:0!important;padding:2px 3px!important;border-radius:5px!important;overflow:hidden!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-vp-draft-segment.is-period-start:not(.is-period-end),#tab-jornada .bc7-visual-calendar-main .bc7-vp-draft-segment.is-period-middle,#tab-jornada .bc7-visual-calendar-main .bc7-vp-draft-segment.is-period-end:not(.is-period-start){width:100%!important;margin-left:0!important;margin-right:0!important;border:1px dashed rgba(226,174,88,.8)!important;border-radius:5px!important}',
+        '#tab-jornada .bc7-visual-calendar-main .bc7-vp-draft-label{display:block!important;flex:1 1 auto!important;min-width:0!important;min-height:0!important;max-height:18px!important;padding:0!important;overflow:hidden!important;text-overflow:clip!important;white-space:nowrap!important;font-size:8px!important;line-height:1.1!important;text-align:center!important}',
+        '#tab-jornada .bc7-vp-staff-list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important;margin-top:8px!important}',
+        '#tab-jornada .bc7-vp-staff-chip{display:flex!important;align-items:center!important;justify-content:center!important;min-width:0!important;min-height:42px!important;padding:8px 7px!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:center!important;line-height:1.2!important;font-size:11px!important;touch-action:manipulation!important}',
+        '#tab-jornada .bc7-vp-palette-card{min-height:54px!important;padding:9px!important;cursor:pointer!important}',
+        '#tab-jornada .bc7-vp-palette-copy small{font-size:10px!important;line-height:1.3!important}',
+        '#tab-jornada .bc7-vp-disclosure{margin:0 0 7px!important;border-color:rgba(132,157,206,.2)!important;background:rgba(255,255,255,.025)!important}',
+        '#tab-jornada .bc7-vp-disclosure>summary{min-height:44px!important;padding:10px 12px!important;font-size:12px!important;touch-action:manipulation!important}',
+        '#tab-jornada .bc7-vp-disclosure-body{gap:8px!important;padding:0 9px 10px!important}',
+        '#tab-jornada .bc7-visual-calendar-side-heading{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:flex-start!important;justify-content:space-between!important;gap:8px!important;width:100%!important}',
+        '#tab-jornada .bc7-visual-calendar-side-heading>div{flex:1 1 0!important;width:auto!important;min-width:0!important}',
+        '#tab-jornada .bc7-visual-calendar-side-heading .bc7-visual-tools-close{display:grid!important;flex:0 0 38px!important;width:38px!important;height:38px!important;min-width:38px!important;margin:0 0 0 auto!important;align-self:flex-start!important}',
+        '#tab-jornada .bc7-vp-draft-head [data-bc7-vp-discard]{min-height:40px!important;padding:7px 12px!important;font-size:11px!important}',
+        '#tab-jornada .bc7-vp-draft-grid{grid-template-columns:minmax(0,1fr) minmax(76px,.38fr)!important;gap:8px!important}',
+        '#tab-jornada .bc7-vp-draft-actions{grid-template-columns:minmax(0,1fr)!important;gap:7px!important}',
+        '#tab-jornada .bc7-vp-draft-actions .primary{grid-column:auto!important}',
+        '#tab-jornada .bc7-vp-draft-actions button{min-height:44px!important;font-size:12px!important}',
+        '#tab-jornada .bc7-vp-status{font-size:10px!important;line-height:1.35!important;padding:8px!important}',
+        '#tab-jornada .bc7-vp-status:empty{display:none!important}',
         '}'
       );
       const style=document.createElement('style');
@@ -292,7 +348,7 @@
     if(layout)layout.classList.toggle('is-tools-open',!!open);
     if(toggle)toggle.setAttribute('aria-expanded',open?'true':'false');
     if(backdrop)backdrop.hidden=!open;
-    if(open){
+    if(open&&!usesTouchPlacement()){
       const first=layout&&layout.querySelector('[data-bc7-vp-tool="new"]');
       if(first&&typeof first.focus==='function')setTimeout(()=>first.focus(),80);
     }
@@ -346,7 +402,10 @@
     const host=$('bc7-visual-tools');
     if(!host||!model)return;
     if(!model.admin){
-      host.innerHTML='<p class="bc7-vp-muted">Modo de consulta. Aquí se muestran jornadas y movimientos vinculados; la programación solo está disponible para Administración.</p>';
+      const message=model.profileAdmin===true
+        ?'Tu perfil muestra Admin, pero el servidor no confirma permisos efectivos para administrar Jornadas. Por seguridad esta vista permanece en solo lectura. Revisa los permisos turnos.editar_any o ciclos.editar_any.'
+        :'Modo de consulta. Aquí se muestran jornadas y movimientos vinculados; la programación solo está disponible para Administración.';
+      host.innerHTML='<p class="bc7-vp-muted">'+esc(message)+'</p>';
       return;
     }
     if(!model.online){
@@ -356,16 +415,16 @@
     const staff=model.staff||[];
     host.innerHTML=
       '<div class="bc7-vp-section-kicker">CREAR</div>'+
-      '<button type="button" class="bc7-vp-palette-card" draggable="true" data-bc7-vp-tool="new" aria-label="Nueva jornada. Arrastra al día inicial o pulsa para crear un borrador">'+
-        '<span class="bc7-vp-palette-icon" aria-hidden="true">✦</span><span class="bc7-vp-palette-copy"><strong>Nueva jornada</strong><small>En Android tócame y después elige el día en el calendario. En computadora puedes arrastrarme.</small></span>'+
+      '<button type="button" class="bc7-vp-palette-card" draggable="true" data-bc7-vp-tool="new" aria-label="Nueva jornada. Pulsa para elegir el primer día en el calendario">'+
+        '<span class="bc7-vp-palette-icon" aria-hidden="true">✦</span><span class="bc7-vp-palette-copy"><strong>Nueva jornada</strong><small>Toca aquí y después elige la fecha en el calendario.</small></span>'+
       '</button>'+
-      '<div class="bc7-vp-section-kicker">RESPONSABLE DE LA JORNADA</div>'+
-      '<p class="bc7-vp-palette-hint">La misma responsable cubre todo el período. Después de elegir la fecha, toca aquí su nombre para asignarla.</p>'+
+      '<div class="bc7-vp-section-kicker">RESPONSABLE DEL PERÍODO</div>'+
+      '<p class="bc7-vp-palette-hint">Toca un nombre para asignarlo a toda la jornada.</p>'+
       (staff.length?'<div class="bc7-vp-staff-list">'+staff.map(person=>{
         const selected=!!(state.draft&&String(state.draft.responsableId||'')===String(person.id));
         return '<button type="button" class="bc7-vp-staff-chip'+(selected?' is-selected':'')+'" draggable="true" data-bc7-vp-staff="'+esc(person.id)+'" aria-pressed="'+(selected?'true':'false')+'" aria-label="Responsable '+esc(person.name)+'">'+esc(person.name)+'</button>';
       }).join('')+'</div>':'<div class="bc7-vp-muted">No hay responsables elegibles cargados. Actualiza el catálogo de responsables en Jornada.</div>')+
-      '<p class="bc7-vp-toolbar-note">Las asignaciones se guardan solo al confirmar. El arrastre nunca abre ni modifica una sesión operativa.</p>';
+      '<details class="bc7-vp-disclosure bc7-vp-help"><summary>Cómo funciona</summary><div class="bc7-vp-disclosure-body"><p class="bc7-vp-muted">En Android toca Nueva jornada y luego la fecha de inicio. En computadora también puedes arrastrar. El borrador y la asignación no se guardan hasta confirmar.</p></div></details>';
     if(usesTouchPlacement())host.querySelectorAll('[draggable="true"]').forEach(node=>{node.draggable=false;});
   }
 
@@ -405,7 +464,7 @@
       text.draggable=true;
       text.dataset.bc7VpDraftMove='true';
       text.setAttribute('aria-label','Arrastrar para mover toda la jornada');
-      text.textContent=first?'Borrador · '+personName(model,draft.responsableId):'';
+      text.textContent=first?(usesTouchPlacement()?'Borrador':'Borrador · '+personName(model,draft.responsableId)):'';
       segment.appendChild(text);
       const moveHandle=document.createElement('span');
       moveHandle.className='bc7-vp-move-handle';
@@ -532,6 +591,8 @@
     if(!state.draft){host.hidden=true;host.innerHTML='';return;}
     const draft=state.draft;
     normalizeSchedule(draft);
+    const advancedOpen=host.querySelector('[data-bc7-vp-advanced]')?.open===true;
+    const reviewOpen=host.querySelector('[data-bc7-vp-review]')?.open===true;
     host.hidden=false;
     const sameWarehouse=String(model&&model.warehouseId||'')===String(draft.warehouseId);
     const staff=model&&model.staff||[];
@@ -549,24 +610,28 @@
     }).join('');
     host.innerHTML=
       '<div class="bc7-vp-draft-head"><div><span class="bc7-vp-section-kicker">BORRADOR LOCAL</span><h4>Nueva jornada · '+esc(warehouseName(model,draft.warehouseId))+'</h4></div><button type="button" class="bc7-btn" data-bc7-vp-discard>Descartar</button></div>'+
-      '<p class="bc7-vp-muted">Este borrador vive solo en esta sesión del navegador. No cambia stock, caja ni jornadas hasta confirmar.</p>'+
+      '<p class="bc7-vp-muted">Borrador local: no cambia caja, stock ni jornadas hasta confirmar.</p>'+
       '<div class="bc7-vp-draft-grid">'+
         '<label class="bc7-vp-field"><span>Primer día</span><input type="date" data-bc7-vp-start value="'+esc(draft.startDate)+'"></label>'+
         '<label class="bc7-vp-field"><span>Días</span><input type="number" min="2" max="31" inputmode="numeric" data-bc7-vp-days value="'+draft.days+'"></label>'+
       '</div>'+
-      '<div class="bc7-vp-range-actions"><button type="button" class="bc7-btn" data-bc7-vp-shift="-1" aria-label="Mover toda la jornada un día antes">← Mover 1 día</button><button type="button" class="bc7-btn" data-bc7-vp-shift="1" aria-label="Mover toda la jornada un día después">Mover 1 día →</button></div>'+
       (!sameWarehouse?'<p class="bc7-vp-status error">Este borrador pertenece a '+esc(warehouseName(model,draft.warehouseId))+'. Selecciona ese almacén arriba para continuar.</p>':'')+
-      '<label class="bc7-vp-period-responsible"><span>RESPONSABLE DE TODA LA JORNADA</span><select data-bc7-vp-period-responsible>'+responsibleOptions+'</select><small class="bc7-vp-muted">La misma persona será responsable de cada fecha de este período.</small></label>'+
-      '<div class="bc7-vp-day-list">'+rows+'</div>'+
+      '<label class="bc7-vp-period-responsible"><span>RESPONSABLE DE TODA LA JORNADA</span><select data-bc7-vp-period-responsible>'+responsibleOptions+'</select><small class="bc7-vp-muted">La misma persona cubrirá todos los días del período.</small></label>'+
+      '<details class="bc7-vp-disclosure bc7-vp-draft-advanced" data-bc7-vp-advanced '+(advancedOpen?'open':'')+'><summary>Más ajustes del período</summary><div class="bc7-vp-disclosure-body">'+
+        '<div class="bc7-vp-range-actions"><button type="button" class="bc7-btn" data-bc7-vp-shift="-1" aria-label="Mover toda la jornada un día antes">← Mover 1 día</button><button type="button" class="bc7-btn" data-bc7-vp-shift="1" aria-label="Mover toda la jornada un día después">Mover 1 día →</button></div>'+
+        '<div class="bc7-vp-day-list">'+rows+'</div>'+
+      '</div></details>'+
       '<div class="bc7-vp-draft-actions">'+
         '<button type="button" class="bc7-btn" data-bc7-vp-preview '+(!model.online||!sameWarehouse?'disabled':'')+'>Revisar conflictos</button>'+
         '<button type="button" class="bc7-btn primary" data-bc7-vp-create '+(!canCreate?'disabled':'')+'>Confirmar y crear</button>'+
       '</div>'+
       '<div class="bc7-vp-status '+(draft.messageKind||'')+'">'+esc(readableMessage(draft.message,'Asigna una responsable y revisa la jornada antes de crearla.'))+'</div>'+
-      (conflicts.length?'<ul class="bc7-vp-conflicts">'+conflicts.map(item=>'<li>'+esc(humanDate(item.date))+': '+esc(item.detail)+'</li>').join('')+'</ul>':'')+
-      '<p class="bc7-vp-muted">'+esc(readableMessage(draft.validationNote,'La revisión consulta las programaciones visibles. El servidor vuelve a validar todos los conflictos al crear.'))+'</p>'+
+      '<details class="bc7-vp-disclosure bc7-vp-review" data-bc7-vp-review '+((reviewOpen||conflicts.length)?'open':'')+'><summary>Detalle de revisión'+(conflicts.length?' · '+conflicts.length+' conflicto(s)':'')+'</summary><div class="bc7-vp-disclosure-body">'+
+        (conflicts.length?'<ul class="bc7-vp-conflicts">'+conflicts.map(item=>'<li>'+esc(humanDate(item.date))+': '+esc(item.detail)+'</li>').join('')+'</ul>':'<p class="bc7-vp-muted">La revisión consulta las programaciones visibles. El servidor vuelve a validar todos los conflictos antes de crear.</p>')+
+        '<p class="bc7-vp-muted">'+esc(readableMessage(draft.validationNote,'La validación final siempre corresponde al servidor.'))+'</p>'+
+      '</div></details>'+
       '<div class="bc7-vp-status" id="bc7-vp-gesture-status" aria-live="polite"></div>'+
-      '<p class="bc7-vp-muted">'+draft.days+' día(s) · '+(draft.responsableId?'responsable de jornada asignada':'falta seleccionar responsable de jornada')+'</p>';
+      '<p class="bc7-vp-muted">'+draft.days+' día(s) · '+(draft.responsableId?esc(personName(model,draft.responsableId)):'falta seleccionar responsable')+'</p>';
   }
 
   async function runPreview(){
@@ -738,14 +803,56 @@
         (sessionId?'<button type="button" class="bc7-btn" data-bc7-vp-history-open="'+esc(sessionId)+'">Ver</button>':'')+'</article>';
     }).join('')+'</div>'+(periods.length>10?'<p class="bc7-vp-muted">Se muestran 10 de '+periods.length+' jornadas. Cambia de mes para consultar otros períodos.</p>':'');
   }
+  function ensureSecondaryPanels(){
+    const side=$('bc7-visual-calendar-side');
+    if(!side)return;
+    const createDisclosure=(node,title,key,anchor)=>{
+      if(!node||node.closest('details[data-bc7-disclosure="'+key+'"]'))return null;
+      const details=document.createElement('details');
+      details.className='bc7-vp-disclosure';
+      details.dataset.bc7Disclosure=key;
+      const summary=document.createElement('summary');
+      summary.textContent=title;
+      const body=document.createElement('div');
+      body.className='bc7-vp-disclosure-body';
+      side.insertBefore(details,anchor||node);
+      details.append(summary,body);
+      body.appendChild(node);
+      if(key==='activity'){
+        details.addEventListener('toggle',()=>{
+          if(details.open){
+            const current=snapshot();
+            if(current)renderMovementPanel(current);
+          }
+        });
+      }
+      return details;
+    };
+    const detail=$('bc7-calendar-detail');
+    if(detail&&!detail.closest('details[data-bc7-disclosure="selected-day"]')){
+      const heading=detail.previousElementSibling;
+      const inspectorHeading=heading&&heading.classList.contains('bc7-visual-calendar-side-title')&&
+        !heading.classList.contains('bc7-visual-calendar-side-heading')?heading:null;
+      const disclosure=createDisclosure(detail,'Jornada seleccionada','selected-day',inspectorHeading||detail);
+      if(disclosure&&inspectorHeading)inspectorHeading.remove();
+    }
+    createDisclosure($('bc7-visual-activity'),'Actividad y movimientos','activity');
+    createDisclosure($('bc7-visual-history-panel'),'Historial de jornadas','history');
+    createDisclosure(side.querySelector('.bc7-visual-calendar-legend'),'Leyenda de estados','legend');
+    createDisclosure(side.querySelector('.bc7-visual-calendar-create'),'Otras acciones','extra-actions');
+  }
+
   function render(){
     const model=snapshot();
     if(!model)return;
     ensureStyles();
+    ensureSecondaryPanels();
     renderToolbox(model);
     renderDraftPanel(model);
     renderDraftSegments(model);
-    renderMovementPanel(model);
+    const activity=$('bc7-visual-activity');
+    const activityDisclosure=activity&&activity.closest('details[data-bc7-disclosure="activity"]');
+    if(!activityDisclosure||activityDisclosure.open)renderMovementPanel(model);
     renderHistoryPanel(model);
   }
   function createTransfer(event,type){

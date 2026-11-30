@@ -361,6 +361,15 @@ h3 { font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 17px
   margin-bottom: 20px; padding: 16px; background: var(--stone); border-radius: 6px; border: 1px solid var(--gold-dim);
 }
 .cc-estado { border-left-width: 4px; }
+.cc-estado-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.cc-estado-titulo { font-weight: 700; }
+.cc-estado-detalle { color: var(--mist); }
 .cc-estado-critico { border-left-color: var(--wine); }
 .cc-estado-atencion { border-left-color: var(--gold); }
 .cc-estado-normal { border-left-color: var(--sage); }

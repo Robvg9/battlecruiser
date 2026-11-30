@@ -60,7 +60,7 @@ function setup(t, options = {}) {
   window.setInterval = () => 0;
   window.setTimeout = () => 0;
   window.confirm = () => true;
-  window._usuarioActual = { id: "owner-1", rol: admin ? "Dueño" : "Dependienta" };
+  window._usuarioActual = { id: "owner-1", rol: options.profileRole || (admin ? "Dueño" : "Dependienta") };
   window._cache = {
     almacenes: options.warehouses || [{ id: "warehouse-1", nombre: "La Cueva", tipo: "minorista", activo: true }],
     usuarios: []
@@ -189,6 +189,35 @@ test("Jornada renders a seven-column monthly calendar using the exact 31-day-saf
     false,
     "verified administrators should see the planner shortcut"
   );
+});
+
+test("accented Dueño profile is recognized without granting effective Jornada permissions", (t) => {
+  const { window } = setup(t, { admin: false, profileRole: "Dueño" });
+  const snapshot = window.__BC7_JORNADA__?.visualPlanner?.getSnapshot?.();
+  assert.equal(snapshot?.admin, false, "the server permission remains authoritative");
+  assert.equal(snapshot?.profileAdmin, true, "the accented Dueño role should normalize to dueno");
+});
+
+test("a redacted assigned responsible is labeled Asignada, not Sin asignar, in calendar and day detail", async (t) => {
+  const month = currentMonth();
+  const row = {
+    id: "programming-redacted", turno_id: "turno-redacted", almacen_id: "warehouse-1",
+    numero_dia: 10, fecha: month + "-10", fecha_fin: month + "-10", trabaja: true,
+    responsable_id: null, estado: "PROGRAMADO", sesion_id: "session-redacted",
+    sesion_estado: "PROGRAMADA", es_responsable: false
+  };
+  const { window } = setup(t, { admin: false, rows: [row] });
+  const loaded = await waitFor(() => window.document.querySelector("#bc7-month-board .bc7-month-chip"));
+  assert.ok(loaded, "the read-only calendar should render the assigned period");
+  const chip = window.document.querySelector("#bc7-month-board .bc7-month-chip");
+  assert.equal(chip.querySelector(".bc7-month-chip-person")?.textContent, "Asignada");
+  assert.match(chip.title, /identidad no se muestra/);
+  window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + month + '-10"]').click();
+  const detail = window.document.getElementById("bc7-calendar-detail");
+  assert.match(detail.textContent, /Asignada/);
+  assert.doesNotMatch(detail.textContent, /Sin asignar/);
+  assert.match(detail.querySelector(".bc7-period-day-entry p")?.textContent || "", /Asignada/);
+  assert.match(detail.querySelector(".bc7-period-day-entry p")?.title || "", /identidad no se muestra/);
 });
 
 test("the advanced monthly planner can open on touch devices and keeps its board available", () => {
