@@ -21,12 +21,14 @@ const groupJornadaPeriods = new Function(
   "arr",
   "addDays",
   "periodStartForRow",
+  "jornadaRangeStart",
   "userName",
   helperSource + "\nreturn groupJornadaPeriods;"
 )(
   value => Array.isArray(value) ? value : [],
   addDays,
   row => row.turno_fecha_inicio || row.fecha,
+  row => String(row && row.fecha || "").slice(0, 10),
   id => id === "adriana-user" ? "Adriana" : "Asignada"
 );
 
