@@ -92,6 +92,8 @@
       '.bc-jpc-count-row strong{display:block;font-size:13px}.bc-jpc-count-row small{display:block;color:var(--muted,#aaa);font-size:11px;margin-top:3px}',
       '.bc-jpc-count-row input{width:100%;background:var(--input-bg,#101215);border:1px solid var(--line,rgba(255,255,255,.18));border-radius:7px;color:var(--text,#f2eee5);padding:10px;font-size:16px}',
       '.bc-jpc-count-preview{display:block;color:#e4bf7e;font-size:10.5px;line-height:1.45;margin-top:5px}',
+      '.bc-jpc-old-confirm{display:flex;align-items:flex-start;gap:8px;margin-top:9px;padding:9px 10px;border:1px solid rgba(228,191,126,.45);border-radius:8px;background:rgba(180,150,90,.09);font-size:11px;line-height:1.45;color:var(--text,#f2eee5)}',
+      '.bc-jpc-old-confirm input{width:17px;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:var(--gold,#bd9a5c)}'
       '.bc-jpc-count-reference{display:block;color:var(--muted,#aaa);font-size:10px;line-height:1.4;margin-top:3px}',
       '.bc-jpc-required{font-size:11px;color:#e4bf7e;margin:8px 0 0}',
       '@media(max-width:560px){.bc-jpc-product-fields{grid-template-columns:minmax(0,1fr)}.bc-jpc-count-row{grid-template-columns:minmax(0,1fr) 108px}.bc-jpc-body{padding:12px}.bc-jpc-actions{padding:10px 12px}.bc-jpc-actions button{flex:1 1 100%}.bc-jpc-select-list{max-height:44vh}}'
@@ -475,13 +477,13 @@
     const rows = Array.isArray(session.cambios) ? session.cambios : [];
     return '<div class="bc165-overlay bc-jpc-gate" id="' + GATE_ID + '">' +
       '<section class="bc-jpc-dialog bc165-modal" role="dialog" aria-modal="true" aria-labelledby="bc-jpc-gate-title">' +
-        '<header class="bc165-head"><div><h3 id="bc-jpc-gate-title">Conteo obligatorio por cambio de precio</h3><p>Antes de activar los nuevos valores debes contar físicamente las existencias actuales. Las unidades que falten frente al saldo teórico quedarán valoradas al precio anterior. Si la diferencia no coincide con la hoja del turno, no confirmes hasta verificar el conteo.</p></div></header>' +
+        '<header class="bc165-head"><div><h3 id="bc-jpc-gate-title">Conteo obligatorio por cambio de precio</h3><p>Antes de activar los nuevos valores debes contar físicamente las existencias. Una diferencia contra el saldo teórico no se dará por venta antigua sin tu confirmación expresa. Si corresponde a rotura, merma o error de conteo, regístralo o corrígelo antes de continuar.</p></div></header>' +
         '<div class="bc-jpc-body">' +
           '<div class="bc-jpc-summary">' + esc(session.fecha || '') + ' · Hay ' + rows.length + ' producto(s) pendientes. Esta ventana no se puede cerrar sin completar el conteo.</div>' +
           rows.map(function (item) {
             const stock=Number(item.stock_sistema||0);
             const previous=Number(item.unidades_vendidas_precio_anterior_previas||0);
-            return '<label class="bc-jpc-count-row" data-bc-jpc-row="' + esc(item.producto_id) + '"><span><strong>' + esc(item.nombre) + '</strong><small>Precio anterior: ' + esc(money(item.precio_anterior)) + ' CUP · Nuevo precio: ' + esc(money(item.precio_nuevo)) + ' CUP' + (item.costo_nuevo!=null ? ' · Nuevo costo: ' + esc(money(item.costo_nuevo)) + ' CUP' : '') + '</small><small class="bc-jpc-count-reference">Saldo teórico del sistema: ' + esc(money(stock)) + ' ' + esc(item.unidad||'ud') + ' · Solo referencia, no sustituye el conteo físico.</small><small class="bc-jpc-count-preview" data-bc-jpc-preview>Introduce el conteo físico para ver cuántas unidades se liquidarán al precio anterior.</small></span><input type="number" min="0" step="0.001" inputmode="decimal" required autocomplete="off" data-bc-jpc-count="' + esc(item.producto_id) + '" data-bc-jpc-stock="' + esc(stock) + '" data-bc-jpc-previous-old="' + esc(previous) + '" data-bc-jpc-old-price="' + esc(item.precio_anterior) + '" data-bc-jpc-new-price="' + esc(item.precio_nuevo) + '" placeholder="Stock físico" aria-label="Stock físico de ' + esc(item.nombre) + '"></label>';
+            return '<div class="bc-jpc-count-row" data-bc-jpc-row="' + esc(item.producto_id) + '"><span><strong>' + esc(item.nombre) + '</strong><small>Precio anterior: ' + esc(money(item.precio_anterior)) + ' CUP · Nuevo precio: ' + esc(money(item.precio_nuevo)) + ' CUP' + (item.costo_nuevo!=null ? ' · Nuevo costo: ' + esc(money(item.costo_nuevo)) + ' CUP' : '') + '</small><small class="bc-jpc-count-reference">Saldo teórico del sistema: ' + esc(money(stock)) + ' ' + esc(item.unidad||'ud') + ' · Solo referencia, no sustituye el conteo físico.</small><small class="bc-jpc-count-preview" data-bc-jpc-preview>Introduce el conteo físico para ver cuántas unidades se liquidarán al precio anterior.</small></span><input type="number" min="0" step="0.001" inputmode="decimal" required autocomplete="off" data-bc-jpc-count="' + esc(item.producto_id) + '" data-bc-jpc-stock="' + esc(stock) + '" data-bc-jpc-previous-old="' + esc(previous) + '" data-bc-jpc-old-price="' + esc(item.precio_anterior) + '" data-bc-jpc-new-price="' + esc(item.precio_nuevo) + '" placeholder="Stock físico" aria-label="Stock físico de ' + esc(item.nombre) + '"><div class="bc-jpc-old-confirm" data-bc-jpc-confirm-wrap hidden><input type="checkbox" data-bc-jpc-confirm-old="' + esc(item.producto_id) + '" aria-label="Confirmar ventas al precio anterior de ' + esc(item.nombre) + '"><span data-bc-jpc-confirm-text></span></div></div>';
           }).join('') +
           '<p class="bc-jpc-required">Cuenta cada producto ahora. No introduzcas el stock de sistema: escribe lo que existe físicamente.</p>' +
           '<p class="bc-jpc-status" id="bc-jpc-gate-status" role="status" aria-live="polite"></p>' +
@@ -517,19 +519,28 @@
 
   function updateCountPreview(input) {
     if(!input)return;
-    const preview=input.closest('[data-bc-jpc-row]')?.querySelector('[data-bc-jpc-preview]');
+    const row=input.closest('[data-bc-jpc-row]');
+    const preview=row?.querySelector('[data-bc-jpc-preview]');
+    const confirmWrap=row?.querySelector('[data-bc-jpc-confirm-wrap]');
+    const confirmBox=row?.querySelector('[data-bc-jpc-confirm-old]');
+    const confirmText=row?.querySelector('[data-bc-jpc-confirm-text]');
     if(!preview)return;
     const raw=input.value.trim();
     if(raw===''||!Number.isFinite(Number(raw))||Number(raw)<0){
       preview.textContent='Introduce el conteo físico para ver cuántas unidades se liquidarán al precio anterior.';
+      if(confirmWrap)confirmWrap.hidden=true;
+      if(confirmBox)confirmBox.checked=false;
       return;
     }
     const systemStock=Math.max(0,Number(input.dataset.bcJpcStock||0));
     const previousOld=Math.max(0,Number(input.dataset.bcJpcPreviousOld||0));
     const currentOld=Math.max(0,systemStock-Number(raw)-previousOld);
-    preview.textContent='Con este conteo: '+money(currentOld)+' ud se atribuirán al precio anterior ('+
+    preview.textContent='Este conteo calcula '+money(currentOld)+' ud vendidas al precio anterior ('+
       money(input.dataset.bcJpcOldPrice)+' CUP) y '+money(Number(raw))+
-      ' ud quedarán al nuevo precio ('+money(input.dataset.bcJpcNewPrice)+' CUP).';
+      ' ud físicas que quedan al nuevo precio ('+money(input.dataset.bcJpcNewPrice)+' CUP).';
+    if(confirmWrap)confirmWrap.hidden=currentOld<=0;
+    if(confirmText)confirmText.textContent='Confirmo que las '+money(currentOld)+' unidad(es) faltantes fueron vendidas antes del cambio y deben liquidarse a '+money(input.dataset.bcJpcOldPrice)+' CUP. Si alguna fue rotura, merma o error de conteo, no confirmes: registra la incidencia o corrige el conteo primero.';
+    if(currentOld<=0&&confirmBox)confirmBox.checked=false;
   }
 
   async function confirmWorkerCount() {
@@ -538,13 +549,25 @@
     if (!currentGate || !button || workerBusy) return;
     const inputs = Array.from(document.querySelectorAll('#' + GATE_ID + ' [data-bc-jpc-count]'));
     const counts = inputs.map(function (input) {
-      return { producto_id: input.dataset.bcJpcCount, cantidad: input.value.trim() };
+      const row=input.closest('[data-bc-jpc-row]');
+      const confirmBox=row&&row.querySelector('[data-bc-jpc-confirm-old]');
+      return { producto_id: input.dataset.bcJpcCount, cantidad: input.value.trim(), confirmar_venta_precio_anterior: !!(confirmBox&&confirmBox.checked) };
     });
     if (counts.some(function (item) {
       return item.cantidad === '' || !Number.isFinite(Number(item.cantidad)) ||
         Number(item.cantidad) < 0 || !/^\d+(?:\.\d{1,3})?$/.test(item.cantidad);
     })) {
       if (status) { status.textContent = 'Falta contar uno o varios productos. Introduce cantidades físicas válidas, incluso 0 cuando no quede stock.'; status.className = 'bc-jpc-status error'; }
+      return;
+    }
+    const missingOldSaleConfirmation=inputs.some(function(input){
+      const currentOld=Math.max(0,Number(input.dataset.bcJpcStock||0)-Number(input.value)-Number(input.dataset.bcJpcPreviousOld||0));
+      const row=input.closest('[data-bc-jpc-row]');
+      const confirmBox=row&&row.querySelector('[data-bc-jpc-confirm-old]');
+      return currentOld>0&&!(confirmBox&&confirmBox.checked);
+    });
+    if(missingOldSaleConfirmation){
+      if(status){status.textContent='No se puede activar el precio: el conteo deja unidades faltantes. Confirma expresamente que fueron ventas al precio anterior; si fueron bajas, mermas o un error de conteo, registra o corrige eso antes.';status.className='bc-jpc-status error';}
       return;
     }
     workerBusy = true;
