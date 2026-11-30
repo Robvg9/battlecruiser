@@ -25,6 +25,7 @@
   let _selected = null;
   let _pendingSummaryMove = null;
   let _loading = false;
+  let _loadSequence = 0;
   let _lastError = null;
 
   const TIPO_META = {
@@ -723,6 +724,7 @@
 
   async function cargarMovimientos() {
     ensureShell();
+    const requestId = ++_loadSequence;
     prepararNavegacionDesdeResumen();
     const conn = document.getElementById('mov-conn-info');
     if (typeof window.tienePermiso === 'function' && !window.tienePermiso('reportes', 'ver')) {
@@ -760,6 +762,7 @@
             p_producto_id: null, p_almacen_id: f.almacen, p_desde: f.desde, p_hasta: f.hasta,
             p_tipo: f.tipo, p_limite: FETCH_LIMIT, p_offset: offset
           });
+          if (requestId !== _loadSequence) return;
           if (res.error) {
             if (typeof window.esRpcFaltante === 'function' && window.esRpcFaltante(res.error)) {
               _lastError = 'rpc_missing';
@@ -779,6 +782,7 @@
         const priceResult = await client.rpc('bc_movimientos_historial_cambios_precio', {
           p_almacen_id: f.almacen || null, p_desde: f.desde || null, p_hasta: f.hasta || null
         });
+        if (requestId !== _loadSequence) return;
         if (priceResult.error) throw priceResult.error;
         (Array.isArray(priceResult.data) ? priceResult.data : []).forEach(function (row) {
           collected.push({
@@ -800,6 +804,7 @@
       _allRows = collected.slice(0, maxRows);
       try {
         const summary = await cargarResumenVentanas(client);
+        if (requestId !== _loadSequence) return;
         _todayRows = summary.rows;
         _todaySummaryTruncated = summary.truncated;
         _todaySummaryLabel = summary.label;
@@ -810,6 +815,7 @@
       }
       _page = 0; applySearchAndPage(); seleccionarNavegacionDesdeResumen(); _loading = false; _lastError = null; paint();
     } catch (e) {
+      if (requestId !== _loadSequence) return;
       console.warn('[BattleCruiser] M51 movimientos_producto:', e);
       _lastError = String(e && e.message ? e.message : e);
       _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint();

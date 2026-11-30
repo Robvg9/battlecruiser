@@ -178,7 +178,7 @@ test("Paso 4: entrar en Historial conserva almacén y tipo, pero quita los lími
   warehouse.value = "alm-1";
   type.value = "compra";
   window.document.getElementById("mov-refrescar-btn").click();
-  assert.ok(await waitFor(() => visibleRows(window).length === 1), 'initial filter rows=' + JSON.stringify(visibleRows(window)) + ' rpc=' + JSON.stringify(rpcCalls));
+  assert.ok(await waitFor(() => visibleRows(window).length === 1));
   assert.match(visibleRows(window)[0], /Compra hoy La Cueva/);
 
   window.document.getElementById("mov-view-history").click();
