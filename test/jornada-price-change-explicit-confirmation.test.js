@@ -21,7 +21,7 @@ test("Price-change gate exposes a per-product old-price acknowledgement and send
   assert.match(ui, /missingOldSaleConfirmation/);
   assert.match(ui, /confirmar_venta_precio_anterior: !!\(confirmBox&&confirmBox\.checked\)/);
   assert.match(ui, /No se puede activar el precio: el conteo deja unidades faltantes/);
-  assert.match(ui, /Si corresponden a rotura, merma o error de conteo/);
+  assert.match(ui, /Si alguna fue rotura, merma o error de conteo/);
 });
 
 test("A new price cannot silently turn an unclassified stock difference into revenue", () => {
