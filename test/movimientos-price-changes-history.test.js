@@ -43,3 +43,9 @@ test("the Pastel correction reaches the pending successor handover without publi
  assert.match(migration,/nombre='Pastel de \$180' AND precio_normal=180/);
  assert.match(migration,/nombre='Galletas Picapau'/);
 });
+
+
+test("legacy price-change rows with missing costs remain visible",()=>{
+ assert.match(m51,/field\('Costo anterior', m\.costo_anterior == null \? 'No registrado'/);
+ assert.match(m51,/field\('Costo nuevo', m\.costo_nuevo == null \? 'No registrado'/);
+});
