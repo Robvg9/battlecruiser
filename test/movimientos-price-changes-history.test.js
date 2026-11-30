@@ -40,4 +40,6 @@ test("the Pastel correction reaches the pending successor handover without publi
  assert.match(migration,/v_pending_delivery_count IS DISTINCT FROM 1/);
  assert.match(migration,/d\.cantidad_efectiva IS NOT NULL/);
  assert.match(migration,/productos ajenos a Pastel/);
+ assert.match(migration,/nombre='Pastel de \$180' AND precio_normal=180/);
+ assert.match(migration,/nombre='Galletas Picapau'/);
 });
