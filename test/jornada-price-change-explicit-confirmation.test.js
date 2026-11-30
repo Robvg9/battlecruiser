@@ -30,3 +30,14 @@ test("A new price cannot silently turn an unclassified stock difference into rev
   assert.ok(handler.indexOf("missingOldSaleConfirmation") < handler.indexOf("workerBusy = true"));
   assert.ok(handler.indexOf("confirmar_venta_precio_anterior") < handler.indexOf("bc7_confirmar_cambios_precio_conteo"));
 });
+
+test("PostgreSQL 17 runner applies the guard before the existing live-shape price-change contract", () => {
+  const runner = fs.readFileSync("test/step7-jornada-postgres-windows-ci.js", "utf8");
+  const contract = fs.readFileSync("test/jornada-price-changes-contract.sql", "utf8");
+  const migrationAt = runner.indexOf('applySql("supabase/migrations/20261130140000_jornada_price_change_explicit_confirmation.sql")');
+  const contractAt = runner.indexOf('applySql("test/jornada-price-changes-contract.sql")', migrationAt);
+  assert.ok(migrationAt >= 0 && contractAt > migrationAt, "PostgreSQL 17 must apply the confirmation migration before exercising the contract");
+  assert.match(contract, /backend accepted missing old-price sale confirmation/);
+  assert.match(contract, /confirmar_venta_precio_anterior',true/);
+  assert.match(contract, /EXCEPTION WHEN check_violation/);
+});
