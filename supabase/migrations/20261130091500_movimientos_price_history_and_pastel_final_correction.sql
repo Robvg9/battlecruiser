@@ -120,8 +120,8 @@ BEGIN
     v_inserted_line:=true;
   END IF;
 
-  -- Reconcile the pending successor snapshot from the final line + active correction.
-  PERFORM public.bc7_sync_pending_handover_from_final_cut(v_cut_id,v_owner_id);
+  -- Scope the successor reconciliation to Pastel only; never rewrite other FINAL counts.
+  PERFORM public.bc7_sync_pending_handover_product_from_final(v_cut_id,v_product_id,v_owner_id);
 
   SELECT e.id,dl.cantidad_declarada
   INTO v_delivery_id,v_delivery_quantity
@@ -132,7 +132,7 @@ BEGIN
     AND e.estado='PENDIENTE_PROGRAMACION' AND e.destino_sesion_id IS NULL
   ORDER BY e.creado_en DESC,e.id DESC LIMIT 1;
 
-  IF v_delivery_id IS NOT NULL AND v_delivery_quantity IS DISTINCT FROM 23 THEN
+  IF v_delivery_id IS NULL OR v_delivery_quantity IS DISTINCT FROM 23 THEN
     RAISE EXCEPTION 'La entrega pendiente no refleja el conteo físico 23 para Pastel de $180; transacción cancelada.';
   END IF;
 
