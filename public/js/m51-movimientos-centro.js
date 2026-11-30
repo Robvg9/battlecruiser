@@ -420,14 +420,11 @@
   function applySearchAndPage() {
     const q = (_search || '').toLowerCase().trim();
     const typeFilter = normalizarTipo(leerFiltros().tipo);
-    function matchesType(row) {
-      const type = normalizarTipo(row && row.tipo);
-      if (!typeFilter) return true;
-      if (typeFilter === 'movimiento_interno') return type === 'transferencia_salida' || type === 'transferencia_entrada' || type === 'transferencia';
-      if (typeFilter === 'baja') return type === 'baja' || type === 'merma';
-      return type === typeFilter;
-    }
-    const candidates = _allRows.filter(matchesType);
+    // movimientos_producto already applies the selected operational type. Only
+    // cambio_precio is sourced from a separate RPC and needs a client-side filter.
+    const candidates = typeFilter === 'cambio_precio'
+      ? _allRows.filter(function (row) { return normalizarTipo(row && row.tipo) === 'cambio_precio'; })
+      : _allRows;
     if (!q) _filtered = candidates;
     else _filtered = candidates.filter(function (m) {
       const hay = [m.producto,m.usuario,m.tipo,m.almacen,m.operacion_id,metaTipo(m.tipo).label,
