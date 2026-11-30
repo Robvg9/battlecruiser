@@ -118,7 +118,7 @@ test("admin UI exposes the retroactive period opening workflow and only confirms
 
 
 test("Jornada reinvestments are applied atomically at capture without a second admin approval",()=>{
-  const current = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261129163000_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql"), "utf8");
+  const current = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261130010144_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql"), "utf8");
   const start=current.indexOf("CREATE OR REPLACE FUNCTION public.bc7_registrar_reinversion_jornada");
   const end=current.indexOf("REVOKE ALL ON FUNCTION public.bc7_registrar_reinversion_jornada",start);
   assert.ok(start>=0&&end>start,"the final Jornada reinvestment RPC must replace the legacy pending-approval implementation");
