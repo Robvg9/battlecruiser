@@ -588,7 +588,7 @@
     const priceFields = isPriceChange
       ? '<div class="bc-m51-section"><h5>Historial de precio</h5>' +
         field('Precio anterior', '$' + moneyFmt(m.precio_anterior) + ' CUP') + field('Precio nuevo', '$' + moneyFmt(m.precio_nuevo) + ' CUP') +
-        field('Costo anterior', m.costo_anterior == null ? '' : '$' + moneyFmt(m.costo_anterior) + ' CUP') + field('Costo nuevo', m.costo_nuevo == null ? '' : '$' + moneyFmt(m.costo_nuevo) + ' CUP') +
+        field('Costo anterior', m.costo_anterior == null ? 'No registrado' : '$' + moneyFmt(m.costo_anterior) + ' CUP') + field('Costo nuevo', m.costo_nuevo == null ? 'No registrado' : '$' + moneyFmt(m.costo_nuevo) + ' CUP') +
         field('Estado', m.estado || '—') + field('Stock del sistema al conteo', m.stock_sistema == null ? '' : fmtNumM51(m.stock_sistema)) +
         field('Conteo físico', m.stock_contado == null ? '' : fmtNumM51(m.stock_contado)) +
         field('Ventas al precio anterior', m.unidades_vendidas_precio_anterior == null ? '' : fmtNumM51(m.unidades_vendidas_precio_anterior)) +
