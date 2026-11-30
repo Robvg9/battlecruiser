@@ -37,4 +37,7 @@ test("the Pastel correction reaches the pending successor handover without publi
  assert.match(migration,/bc7_sync_pending_handover_product_from_final\(v_cut_id,v_product_id,v_owner_id\)/);
  assert.doesNotMatch(migration,/bc7_sync_pending_handover_from_final_cut\(v_cut_id,v_owner_id\)/);
  assert.match(migration,/v_delivery_id IS NULL OR v_delivery_quantity IS DISTINCT FROM 23/);
+ assert.match(migration,/v_pending_delivery_count IS DISTINCT FROM 1/);
+ assert.match(migration,/d\.cantidad_efectiva IS NOT NULL/);
+ assert.match(migration,/productos ajenos a Pastel/);
 });
