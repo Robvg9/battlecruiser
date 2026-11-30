@@ -36,4 +36,7 @@ test("the Pastel correction reaches the pending successor handover without publi
  assert.ok(correctionAt>=0 && lineAt>correctionAt,"correction must precede structural source line");
  assert.match(migration,/bc7_sync_pending_handover_from_final_cut\(v_cut_id,v_owner_id\)/);
  assert.match(migration,/v_delivery_quantity IS DISTINCT FROM 23/);
+ assert.match(migration,/bc7_sync_pending_handover_product_from_final\(v_cut_id,v_product_id,v_owner_id\)/);
+ assert.doesNotMatch(migration,/bc7_sync_pending_handover_from_final_cut\(v_cut_id,v_owner_id\)/);
+ assert.match(migration,/v_delivery_id IS NULL OR v_delivery_quantity IS DISTINCT FROM 23/);
 });
