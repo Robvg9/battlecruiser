@@ -24,3 +24,8 @@ test("PWA cache keys align with 9.5.183",()=>{
  assert.match(app,/m51-movimientos-centro\.js","51\.11"/);assert.match(sw,/m51-movimientos-centro\.js\?v=51\.11/);
  assert.match(app,/m76-movimientos-operaciones\.js","76\.4"/);assert.match(sw,/m76-movimientos-operaciones\.js\?v=76\.4/);
 });
+
+test("M51 ignores stale asynchronous movement refreshes",()=>{
+ assert.match(m51,/const requestId = \\+\\+_loadSequence/);
+ assert.match(m51,/requestId !== _loadSequence/);
+});
