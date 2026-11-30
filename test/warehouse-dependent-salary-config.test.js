@@ -91,9 +91,9 @@ test("PostgreSQL 17 runner applies and exercises the new production migration", 
 
 test("PWA shell and module cache versions are aligned for the new release", () => {
   assert.match(index, /v9\.5\.183 — BattleCruiser/);
-  assert.match(index, /app\.js\?v=9\.5\.182/);
+  assert.match(index, /app\.js\?v=9\.5\.183/);
   assert.match(index, /almacenes\.js\?v=20261126\.2/);
-  assert.match(sw, /BC_SW_VERSION = "9\.5\.182"/);
+  assert.match(sw, /BC_SW_VERSION = "9\.5\.183"/);
   assert.match(sw, /jornada-owner-review\.js\?v=1\.23/);
   assert.match(sw, /almacenes\.js\?v=20261126\.2/);
   assert.match(app, /\["bc7-jornada-ui\.js","7.79"\]/);
