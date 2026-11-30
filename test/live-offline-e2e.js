@@ -235,11 +235,14 @@ async function waitUntil(description, predicate, timeoutMs) {
 
   while (Date.now() < deadline) {
     attempts++;
-    const remainingMs = Math.max(1, deadline - Date.now());
+    const remainingMs = deadline - Date.now();
+    // Do not launch a final CDP evaluation with a 1–10 ms timeout: it cannot
+    // provide useful evidence and obscures the real last evaluation result.
+    if (remainingMs <= 100) break;
     // A single CDP evaluation must not consume the entire readiness window.
     // Short bounded polls let Chromium recover from a transient main-thread stall
     // while preserving the original total timeout for this readiness condition.
-    const pollTimeoutMs = Math.min(2500, remainingMs);
+    const pollTimeoutMs = Math.min(2500, remainingMs - 50);
     try {
       lastValue = await evaluate(
         "(async()=>(" + predicate + "))()",
@@ -1108,24 +1111,38 @@ async function main() {
     5000
   );
   report.evidence.operationsPrimaryClickSurface = gastoClickSurface;
-  const gastoPoint = await evaluate("(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {x:r.left+r.width/2,y:r.top+r.height/2,width:r.width,height:r.height,connected:b.isConnected,hitInsideButton:!!(hit&&(hit===b||b.contains(hit))),hitTarget:hit?{tag:hit.tagName,id:hit.id||null,className:typeof hit.className==='string'?hit.className:null,action:hit.getAttribute('data-op-action')}:null,sidebarOpen:!!(document.querySelector('#sidebar')&&document.querySelector('#sidebar').classList.contains('open')),backdropVisible:!!(document.querySelector('#sidebar-backdrop')&&document.querySelector('#sidebar-backdrop').classList.contains('visible')),onclickType:typeof b.onclick,canView:typeof tienePermiso==='function'?tienePermiso('gastos','ver'):null,canCreate:typeof tienePermiso==='function'?tienePermiso('gastos','crear'):null}})()");
-  report.evidence.operationsPrimaryTarget = gastoPoint;
-  assert(gastoPoint && gastoPoint.connected && gastoPoint.width > 0 && gastoPoint.height > 0 &&
-         gastoPoint.hitInsideButton,
-    "La acción primaria Agregar gasto no está recibiendo el clic físico dentro del botón: " + JSON.stringify(gastoPoint));
-  await evaluate("(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b)return false;b.addEventListener('click',()=>{window.__BC_E2E_GASTO_CLICK_RECEIVED__=true},{once:true});window.__BC_E2E_GASTO_CLICK_RECEIVED__=false;return true})()");
-  await cdpCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: gastoPoint.x, y: gastoPoint.y });
-  await cdpCommand("Input.dispatchMouseEvent", { type: "mousePressed", x: gastoPoint.x, y: gastoPoint.y, button: "left", clickCount: 1 });
-  await cdpCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x: gastoPoint.x, y: gastoPoint.y, button: "left", clickCount: 1 });
+  // Use a trusted touchscreen tap in mobile emulation rather than a desktop mouse
+  // event. The layout probe above emulates a phone; the primary action should be
+  // exercised with the same input path a mobile user uses.
+  report.evidence.phase = "operations_primary_first_touch";
+  await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  const gastoTapTarget = await evaluate("(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b){resolve(null);return;}b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);const input={pointerDown:false,pointerType:null,touchStart:false,click:false,clickTrusted:false};window.__BC_E2E_GASTO_INPUT__=input;b.addEventListener('pointerdown',e=>{input.pointerDown=true;input.pointerType=e.pointerType||null},{once:true});b.addEventListener('touchstart',()=>{input.touchStart=true},{once:true});b.addEventListener('click',e=>{input.click=true;input.clickTrusted===e.isTrusted;input.clickTrusted=e.isTrusted;window.__BC_E2E_GASTO_CLICK_RECEIVED__=true},{once:true});window.__BC_E2E_GASTO_CLICK_RECEIVED__=false;resolve({x,y,width:r.width,height:r.height,connected:b.isConnected,hitInsideButton:!!(hit&&(hit===b||b.contains(hit))),hitTarget:hit?{tag:hit.tagName,id:hit.id||null,className:typeof hit.className==='string'?hit.className:null}:null,onclickType:typeof b.onclick,canView:typeof tienePermiso==='function'?tienePermiso('gastos','ver'):null,canCreate:typeof tienePermiso==='function'?tienePermiso('gastos','crear'):null});}))))()");
+  report.evidence.operationsPrimaryTarget = gastoTapTarget;
+  assert(gastoTapTarget && gastoTapTarget.connected && gastoTapTarget.width > 0 &&
+         gastoTapTarget.height > 0 && gastoTapTarget.hitInsideButton,
+    "La acción Agregar gasto no está visible y alcanzable para una pulsación móvil: " + JSON.stringify(gastoTapTarget));
+  await cdpCommand("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: gastoTapTarget.x, y: gastoTapTarget.y, id: 0, radiusX: 3, radiusY: 3, force: 1 }],
+  });
+  await delay(80);
+  await cdpCommand("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await delay(100);
-  report.evidence.operationsPrimaryClickDispatch = await evaluate("(()=>({clickReceived:window.__BC_E2E_GASTO_CLICK_RECEIVED__===true,modalExists:!!document.querySelector('#bc-op-modal'),modalText:document.querySelector('#bc-op-modal')?(document.querySelector('#bc-op-modal').textContent||'').trim().slice(0,300):null,sidebarOpen:!!(document.querySelector('#sidebar')&&document.querySelector('#sidebar').classList.contains('open')),backdropVisible:!!(document.querySelector('#sidebar-backdrop')&&document.querySelector('#sidebar-backdrop').classList.contains('visible'))}))()");
+  report.evidence.operationsPrimaryClickDispatch = await evaluate("(()=>{const input=window.__BC_E2E_GASTO_INPUT__||{};const m=document.querySelector('#bc-op-modal');return {pointerDown:input.pointerDown===true,pointerType:input.pointerType||null,touchStart:input.touchStart===true,click:input.click===true,clickTrusted:input.clickTrusted===true,clickReceived:window.__BC_E2E_GASTO_CLICK_RECEIVED__===true,modalExists:!!m,modalVisible:!!(m&&getComputedStyle(m).display!=='none'),modalText:m?(m.textContent||'').trim().slice(0,300):null}})()");
+  assert(report.evidence.operationsPrimaryClickDispatch.pointerDown &&
+         report.evidence.operationsPrimaryClickDispatch.touchStart &&
+         report.evidence.operationsPrimaryClickDispatch.click &&
+         report.evidence.operationsPrimaryClickDispatch.clickTrusted,
+    "La pulsación táctil debe generar eventos confiables pointerdown/touchstart/click: " +
+      JSON.stringify(report.evidence.operationsPrimaryClickDispatch));
   const gastoFirstClick = await waitUntil(
-    "modal Agregar gasto después del primer clic real",
+    "modal Agregar gasto después de la primera pulsación táctil",
     "(()=>{const m=document.querySelector('#bc-op-modal');return !!(m&&/Registrar gasto/.test(m.textContent||'')&&getComputedStyle(m).display!=='none')})()",
     5000
   );
   report.evidence.operationsPrimaryFirstClick = gastoFirstClick;
-  assert(gastoFirstClick, "Agregar gasto debe abrir su modal con un único clic real en Chromium.");
+  assert(gastoFirstClick, "Agregar gasto debe abrir su modal con una única pulsación táctil confiable en Chromium.");
+  await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: false, maxTouchPoints: 1 });
   await evaluate("(()=>{const b=document.querySelector('#bc-op-modal .op-modal-x');if(b)b.click();return true})()");
   await waitUntil("cierre del modal Agregar gasto", "(()=>!document.querySelector('#bc-op-modal-backdrop'))()", 3000);
 
