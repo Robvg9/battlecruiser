@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.78 — compact period cards and touch-first planner refinements.
+// v7.79 — paid-status calendar, five-step final-count gate and immediate Jornada reinvestments.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
@@ -63,18 +63,23 @@
   function calendarStatus(row){
     const status=String(row&&(row.sesion_estado||row.estado)||'').toUpperCase();
     const master=String(row&&(row.turno_estado_maestro||row.turno_estado)||'').toUpperCase();
-    if(!row)return {kind:'other',short:'Programada',label:'Programada'};
+    const visual=String(row&&row.estado_visual||'').toUpperCase();
+    if(!row)return {kind:'scheduled',short:'Programada',label:'Programada'};
     if(row.trabaja===false||status==='DESCANSO')return {kind:'scheduled',short:'Programada',label:'Programada'};
-    if(status==='EN_CURSO')return {kind:'running',short:'En curso',label:'En curso'};
-    if(['COMPLETADA','CERRADA','CERRADO','CERRADA_OPERATIVAMENTE'].includes(status)&&master==='CERRADO')return {kind:'closed',short:'Aprobada',label:'Aprobada y cerrada por el Dueño'};
-    if(status==='CERRADA_OPERATIVAMENTE')return {kind:'sealed',short:'Pendiente de cuadre',label:'Pendiente de cuadre · cierre operativo realizado'};
-    if(['COMPLETADA','CERRADA','CERRADO'].includes(status)&&['EN_CURSO','PENDIENTE_APROBACION'].includes(master))return {kind:'review',short:'Pendiente de cierre',label:'Jornada completada · pendiente de revisión y cierre del Turno maestro'};
-    if((['COMPLETADA','CERRADA','CERRADO'].includes(status)&&master==='CERRADO')||['CANCELADA','CANCELADO'].includes(status))return {kind:'closed',short:'Archivada',label:humanStatus(status)};
+    if(visual==='PAGADO'||row.pago_pagado_en)return {kind:'paid',short:'Pagado',label:'Completado correctamente · pago confirmado en CuevaCoin'};
+    if(visual==='PENDIENTE_PAGO'||(master==='CERRADO'&&['COMPLETADA','CERRADA','CERRADO','CERRADA_OPERATIVAMENTE'].includes(status)))
+      return {kind:'awaiting-payment',short:'Pendiente de pago',label:'Jornada validada y cerrada · pago retenido hasta validación y aprobación del próximo turno'};
+    if(status==='EN_CURSO'||visual==='LIVE')return {kind:'running',short:'LIVE',label:'LIVE · cuadre actual'};
+    if(status==='CERRADA_OPERATIVAMENTE'||visual==='PENDIENTE_CUADRE')
+      return {kind:'review',short:'Pendiente de cuadre',label:'Pendiente de cuadre, validación, desglose o liquidación'};
+    if(['COMPLETADA','CERRADA','CERRADO'].includes(status)&&['EN_CURSO','PENDIENTE_APROBACION'].includes(master))
+      return {kind:'review',short:'Pendiente de validación',label:'Jornada completada · pendiente de revisión y aprobación del Dueño'};
     if(['PROGRAMADA','PROGRAMADO','PENDIENTE'].includes(status)){
-      if(row.trabaja!==false&&scheduledStartReached(row))return {kind:'review',short:'Inicio pendiente',label:'La hora programada ya pasó; revisa cierre maestro, recepción de inventario aceptada y corte inicial confirmado para completar el relevo'};
+      if(row.trabaja!==false&&scheduledStartReached(row))return {kind:'review',short:'Inicio pendiente',label:'La hora programada ya pasó; revisa la recepción y el inventario inicial para completar el relevo'};
       return {kind:'scheduled',short:'Programada',label:'Programada'};
     }
-    return {kind:'other',short:humanStatus(status),label:humanStatus(status)};
+    if(['CANCELADA','CANCELADO'].includes(status))return {kind:'archived',short:'Cancelada',label:'Jornada cancelada'};
+    return {kind:'archived',short:humanStatus(status),label:humanStatus(status)};
   }
   function jornadaRangeStart(row){return String(row&&row.fecha||'').slice(0,10);}
   function jornadaRangeEnd(row){const start=jornadaRangeStart(row),candidate=String(row&&(row.fecha_fin||row.fecha)||start).slice(0,10);return candidate>=start?candidate:start;}
@@ -544,7 +549,7 @@
   }
   function friendlyError(error,context){
     const raw=String(error&&error.message||error||'').trim();
-    const value=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const value=[raw,error&&error.details,error&&error.hint].filter(Boolean).join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     const code=String(error&&error.code||'').toUpperCase();
     if(context==='successor'&&raw&&code&&code!=='BC_AUTH_CONTEXT_NOT_READY') return raw;
     let message='';
@@ -571,6 +576,7 @@
     else if(context==='inventory'&&code==='23514') message='El servidor no pudo confirmar el corte físico por el estado actual de la jornada. Actualiza la pantalla y revisa el estado del inventario.';
     else if(code==='22023'||/rango.*invalido|patron incompleto|entrada invalida|debe tener una entrada/.test(value)) message='Hay algún dato de la programación que debemos corregir. Revisa las fechas, la duración y que cada día de trabajo tenga una persona asignada.';
     else if(context==='transfer'&&/motivo/.test(value)) message=raw;
+    else if(code==='23514'&&/bc_stock_minimum_required/.test(value)) message='Este producto todavía no tiene un stock mínimo válido en el almacén. Configúralo para continuar con la reinversión.';
     else if(code==='23514'||/no puede|no se puede|conflicto/.test(value)) message='La programación no cumple una regla de trabajo. Revisa la disponibilidad de la responsable y las fechas repetidas.';
     else if(/offline|sin conexion|failed to fetch|network|timeout|fetch failed|load failed|cliente supabase no disponible/.test(value)) message='No se pudo conectar con el servicio. Comprueba internet y vuelve a intentarlo.';
     else if(code==='P0002') message='No encontramos la configuración o la programación que necesitas. Revisa el almacén y vuelve a cargar la sección.';
@@ -664,6 +670,7 @@
       if(r&&r.error){
         const e=new Error(r.error.message||r.error.details||'La operación fue rechazada.');
         e.code=r.error.code;e.rpc=name;
+        e.details=r.error.details||null;e.hint=r.error.hint||null;e.status=r.status||null;
         const networkError=typeof esErrorDeRed==='function'&&esErrorDeRed(r.error);
         if(networkError){
           const snapshot=await readJornadaSnapshot(name,args);
@@ -824,11 +831,16 @@
         "@keyframes bc7-month-spin{to{transform:rotate(360deg)}}",
 
         "#tab-jornada .bc7-month-day-events{overflow:visible}",
-        "#tab-jornada .bc7-month-chip.is-running{border-color:rgba(95,174,127,.44);background:rgba(95,174,127,.10)}",
-        "#tab-jornada .bc7-month-chip.is-running .bc7-month-chip-dot{background:#7fc99a}",
-        "#tab-jornada .bc7-month-chip.is-scheduled{border-color:rgba(216,181,92,.48);background:rgba(216,181,92,.09)}",
-        "#tab-jornada .bc7-month-chip.is-closed,#tab-jornada .bc7-month-chip.is-sealed{border-color:rgba(197,105,105,.38);background:rgba(197,105,105,.08)}",
-        "#tab-jornada .bc7-month-chip.is-closed .bc7-month-chip-dot,#tab-jornada .bc7-month-chip.is-sealed .bc7-month-chip-dot{background:#ca7777}",
+        "#tab-jornada .bc7-month-chip.is-paid{border-color:rgba(79,190,129,.55);background:rgba(79,190,129,.15)}",
+        "#tab-jornada .bc7-month-chip.is-paid .bc7-month-chip-dot{background:#58c58b}",
+        "#tab-jornada .bc7-month-chip.is-awaiting-payment{border-color:rgba(232,146,65,.58);background:rgba(232,146,65,.16)}",
+        "#tab-jornada .bc7-month-chip.is-awaiting-payment .bc7-month-chip-dot{background:#ec9849}",
+        "#tab-jornada .bc7-month-chip.is-review{border-color:rgba(222,190,66,.58);background:rgba(222,190,66,.16)}",
+        "#tab-jornada .bc7-month-chip.is-review .bc7-month-chip-dot{background:#e2c642}",
+        "#tab-jornada .bc7-month-chip.is-running{border-color:rgba(219,80,80,.64);background:rgba(219,80,80,.17)}",
+        "#tab-jornada .bc7-month-chip.is-running .bc7-month-chip-dot{background:#e45c5c}",
+        "#tab-jornada .bc7-month-chip.is-scheduled{border-color:rgba(132,150,180,.35);background:rgba(132,150,180,.08)}",
+        "#tab-jornada .bc7-month-chip.is-archived{border-color:rgba(140,147,159,.25);background:rgba(140,147,159,.06)}",
         "#tab-jornada .bc7-month-more{justify-self:start;border:0;background:transparent;color:var(--gold);font-size:9px;cursor:pointer}",
         "#tab-jornada .bc7-month-empty{padding:2px 5px;color:var(--mist);font-size:10px;opacity:.4}",
         "#tab-jornada .bc7-calendar-detail{margin-top:12px;padding:10px;border:1px solid var(--gold-dim);border-radius:9px;background:rgba(255,255,255,.018)}",
@@ -871,9 +883,12 @@
         ".bc7-visual-calendar-main .bc7-month-chip{min-height:25px;border-radius:7px;border-color:rgba(120,151,221,.25);background:rgba(75,104,173,.12);color:#eaf0ff}",
         ".bc7-visual-calendar-main .bc7-month-chip-person{color:#edf2ff;font-size:10px}",
         ".bc7-visual-calendar-main .bc7-month-chip-status{color:#b7c6e5;font-size:8px}",
-        ".bc7-visual-calendar-main .bc7-month-chip.is-running{background:rgba(45,153,108,.17);border-color:rgba(69,197,141,.36)}",
-        ".bc7-visual-calendar-main .bc7-month-chip.is-scheduled{background:rgba(204,158,58,.15);border-color:rgba(226,183,89,.38)}",
-        ".bc7-visual-calendar-main .bc7-month-chip.is-closed,.bc7-visual-calendar-main .bc7-month-chip.is-sealed{background:rgba(173,76,104,.16);border-color:rgba(210,108,131,.34)}",
+        ".bc7-visual-calendar-main .bc7-month-chip.is-paid{background:rgba(79,190,129,.18);border-color:rgba(79,190,129,.5)}",
+        ".bc7-visual-calendar-main .bc7-month-chip.is-awaiting-payment{background:rgba(232,146,65,.18);border-color:rgba(232,146,65,.55)}",
+        ".bc7-visual-calendar-main .bc7-month-chip.is-review{background:rgba(222,190,66,.18);border-color:rgba(222,190,66,.55)}",
+        ".bc7-visual-calendar-main .bc7-month-chip.is-running{background:rgba(219,80,80,.20);border-color:rgba(219,80,80,.58)}",
+        ".bc7-visual-calendar-main .bc7-month-chip.is-scheduled{background:rgba(132,150,180,.08);border-color:rgba(132,150,180,.32)}",
+        ".bc7-visual-calendar-main .bc7-month-chip.is-archived{background:rgba(140,147,159,.06);border-color:rgba(140,147,159,.22)}",
         ".bc7-visual-calendar-side{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;padding:16px;border:1px solid rgba(137,126,196,.28);border-radius:16px;background:linear-gradient(180deg,rgba(59,60,112,.20),rgba(12,20,35,.9))}",
         ".bc7-visual-calendar-side-title>span{color:#a99ee5;font-size:9px;font-weight:800;letter-spacing:.16em}",
         ".bc7-visual-calendar-side-title h3{margin:5px 0;color:#f2f0ff;font-size:17px}",
@@ -889,9 +904,11 @@
         ".bc7-visual-calendar-legend{margin-top:auto;padding:13px;border:1px solid rgba(153,146,209,.22);border-radius:13px;background:rgba(4,10,21,.38)}",
         ".bc7-visual-calendar-legend-row{display:flex;align-items:center;gap:9px;margin-top:9px;color:#d8e0f3;font-size:11px}",
         ".bc7-visual-calendar-legend-row i{width:9px;height:9px;border-radius:50%;background:#c6a24d;box-shadow:0 0 12px currentColor}",
-        ".bc7-visual-calendar-legend-row i.is-running{background:#57c58d;color:#57c58d}",
-        ".bc7-visual-calendar-legend-row i.is-scheduled{background:#e3b95c;color:#e3b95c}",
-        ".bc7-visual-calendar-legend-row i.is-closed{background:#d7798d;color:#d7798d}",
+        ".bc7-visual-calendar-legend-row i.is-paid{background:#58c58b;color:#58c58b}",
+        ".bc7-visual-calendar-legend-row i.is-awaiting-payment{background:#ec9849;color:#ec9849}",
+        ".bc7-visual-calendar-legend-row i.is-review{background:#e2c642;color:#e2c642}",
+        ".bc7-visual-calendar-legend-row i.is-running{background:#e45c5c;color:#e45c5c}",
+        ".bc7-visual-calendar-legend-row i.is-scheduled{background:#8496b4;color:#8496b4}",
         ".bc7-visual-calendar-create{width:100%;min-height:44px;border:1px solid rgba(143,165,237,.42);background:linear-gradient(100deg,#536fca,#7653b5);color:#fff;font-weight:800}",
         "body.bc7-visual-calendar-open{overflow:hidden}",
         "@media(max-width:760px),(hover:none) and (pointer:coarse){#tab-jornada #bc7-schedule-list{display:grid!important}}",
@@ -979,7 +996,7 @@
       '<section id="bc7-calendar-detail" class="bc7-calendar-detail" aria-live="polite"><div class="bc7-empty">Selecciona un día del calendario para ver sus detalles.</div></section>'+
       '<section id="bc7-visual-activity" class="bc7-visual-activity" aria-live="polite"><div class="bc7-empty">La actividad real de la jornada aparecerá aquí.</div></section>'+
       '<section id="bc7-visual-history-panel" class="bc7-visual-history-panel" aria-live="polite"><div class="bc7-empty">El historial aparecerá aquí.</div></section>'+
-      '<div class="bc7-visual-calendar-legend"><div class="bc7-visual-calendar-side-title"><span>ESTADOS</span><h3>Leyenda</h3></div><div class="bc7-visual-calendar-legend-row"><i class="is-running"></i><span>En curso</span></div><div class="bc7-visual-calendar-legend-row"><i class="is-scheduled"></i><span>Programada</span></div><div class="bc7-visual-calendar-legend-row"><i class="is-closed"></i><span>Cerrada</span></div></div>'+
+      '<div class="bc7-visual-calendar-legend"><div class="bc7-visual-calendar-side-title"><span>ESTADOS</span><h3>Leyenda</h3></div><div class="bc7-visual-calendar-legend-row"><i class="is-paid"></i><span>Completada y pagada</span></div><div class="bc7-visual-calendar-legend-row"><i class="is-awaiting-payment"></i><span>Correcta · pendiente de pago</span></div><div class="bc7-visual-calendar-legend-row"><i class="is-review"></i><span>Pendiente de cuadre o validación</span></div><div class="bc7-visual-calendar-legend-row"><i class="is-running"></i><span>LIVE · cuadre actual</span></div><div class="bc7-visual-calendar-legend-row"><i class="is-scheduled"></i><span>Programada</span></div></div>'+
       '<button class="bc7-btn primary bc7-visual-calendar-create" type="button" data-bc7-open-planner>+ Programar jornada</button></aside></div></section></div>'+
       '<div id="bc7-schedule-list" class="bc7-list"><div class="bc7-empty">Cargando calendario…</div></div><details id="bc7-archived-schedule" class="bc7-archive" hidden><summary>Jornadas archivadas (<span id="bc7-archived-schedule-count">0</span>)</summary><div id="bc7-archived-schedule-list" class="bc7-list"></div></details><p class="bc7-msg" id="bc7-list-msg" role="status" aria-live="polite"></p></section>'+
       '<section id="bc7-workspace" class="bc7-card" hidden><div class="bc7-workspace-head"><div class="bc7-workspace-title-wrap"><button type="button" class="bc7-btn bc7-back" data-bc7-back-calendar>← Calendario</button><h3 id="bc7-workspace-title">Jornada</h3></div></div><div id="bc7-workspace-body"></div></section>'+
@@ -1460,8 +1477,10 @@
     let html='<section class="bc7-card" id="bc7-finance-section"><h4>Finanzas y liquidación de la jornada</h4>';
     if(isRetail){
       html+='<p class="bc7-muted">La Cueva calcula las unidades vendidas por diferencia entre inventarios y movimientos aprobados. No utiliza ventas individuales de POS ni reparte existencias por sabores.</p>';
-      if(String(status||'').toUpperCase()==='CERRADA_OPERATIVAMENTE'&&(createExpenses||createReinvestments))
-        html+='<div class="bc7-note"><b>Registro tardío de esta Jornada</b><p>Puedes añadir gastos o reinversiones que quedaron pendientes. Se guardarán con la fecha y el responsable de esta Jornada, quedarán sujetos a validación del servidor y aprobación del Dueño y no cambiarán caja ni inventario antes de aprobarse.</p></div>';
+      if(String(status||'').toUpperCase()==='CERRADA_OPERATIVAMENTE'&&createExpenses)
+        html+='<div class="bc7-note"><b>Registro tardío de gastos</b><p>Los gastos se guardarán con la fecha y responsable de esta Jornada y quedarán pendientes de aprobación administrativa.</p></div>';
+      if(String(status||'').toUpperCase()==='CERRADA_OPERATIVAMENTE'&&createReinvestments)
+        html+='<div class="bc7-note"><b>Registro tardío de reinversiones</b><p>La reinversión se aplicará inmediatamente al stock y al lote FIFO del almacén, y registrará la salida de caja en la misma transacción, siempre que el producto tenga un mínimo válido.</p></div>';
       if(showSettlement)html+='<div id="bc7-inventory-settlement"><div class="bc7-empty">Calculando liquidación por inventario…</div></div>';
     }else{
       html+='<p class="bc7-muted">Las ventas se muestran solo cuando están vinculadas al ID exacto de esta jornada. El efectivo declarado y contado se presenta por separado.</p>';
@@ -1488,7 +1507,7 @@
         '<div class="bc7-grid"><label class="bc7-field">Cantidad que entra al inventario<input data-bc7-reinvestment-quantity type="number" min="0.001" step="0.001" required inputmode="decimal"></label>'+
         '<label class="bc7-field">Costo unitario (CUP)<input data-bc7-reinvestment-unit-cost type="number" min="0.01" step="0.01" required inputmode="decimal" placeholder="Ej. 60.00"></label></div>'+
         '<p class="bc7-muted" data-bc7-reinvestment-estimate>Total calculado: introduce la cantidad y el costo unitario.</p>'+
-        '<label class="bc7-field">Proveedor (opcional)<input data-bc7-reinvestment-provider maxlength="180"></label><p class="bc7-muted">El sistema multiplica cantidad × costo unitario y envía el costo total calculado. La solicitud queda pendiente: no modifica stock ni caja hasta tu aprobación administrativa.</p>'+
+        '<label class="bc7-field">Proveedor (opcional)<input data-bc7-reinvestment-provider maxlength="180"></label><p class="bc7-muted">El sistema aplica inmediatamente la entrada al stock, crea el lote FIFO y registra la salida de caja dentro de la misma transacción. No requiere aprobación administrativa. El mínimo del producto y almacén debe ser mayor que cero.</p>'+
         '<div class="bc7-actions"><button class="bc7-btn" type="submit">Registrar reinversión</button></div><p class="bc7-msg" data-bc7-finance-msg></p></form></details>';
     }
     return html+'</section>';
@@ -2021,7 +2040,7 @@
       }
       if(createdId&&createdId.__bcOfflineQueued){
         form.reset();keyField.value='';
-        msg(message,'Guardado en este dispositivo para esta Jornada. Queda pendiente de sincronización y aprobación; no se ha aplicado a caja ni inventario. Referencia local: '+(createdId.queueId||'pendiente'),'ok');
+        msg(message,'Guardado en este dispositivo para esta Jornada. Queda pendiente de sincronización; todavía no se ha aplicado al stock ni a caja. Referencia local: '+(createdId.queueId||'pendiente'),'ok');
         setStatus('Gasto/reinversión pendiente de sincronización. No se confirmó ningún efecto real.','ok');
         return;
       }
@@ -2040,11 +2059,24 @@
       }
       form.reset();
       keyField.value='';
-      msg(message,type==='gasto'?'Gasto enviado y visible en la jornada; queda pendiente de aprobación.':'Reinversión enviada y visible en la jornada; no afecta stock ni caja hasta que la apruebes.','ok');
+      msg(message,type==='gasto'?'Gasto enviado y visible en la jornada; queda pendiente de aprobación.':'Reinversión aplicada: stock, lote FIFO y salida de caja actualizados. No requiere aprobación administrativa.','ok');
       await loadCalendar();
       setStatus('Operación financiera registrada y leída desde el servidor.','ok');
     }catch(e){
       msg(message,friendlyError(e,'create')+' La operación no quedó confirmada; no repitas el envío con otra clave.','error');
+      const rawDetails=String(e&&(e.details||e.hint)||'');
+      const target=rawDetails.match(/BC_STOCK_MINIMUM_REQUIRED;producto_id=([0-9a-f-]{36});almacen_id=([0-9a-f-]{36})/i);
+      if(target&&message){
+        const action=document.createElement('button');
+        action.type='button';action.className='bc7-btn';action.textContent='Configurar stock mínimo ahora';
+        action.addEventListener('click',async()=>{
+          try{
+            if(typeof window.bcAbrirInventarioProducto!=='function')throw new Error('No se pudo abrir el editor de inventario. Actualiza la aplicación.');
+            await window.bcAbrirInventarioProducto(target[1],target[2]);
+          }catch(openError){msg(message,'No se pudo abrir la configuración: '+(openError.message||openError),'error');}
+        });
+        message.appendChild(document.createTextNode(' '));message.appendChild(action);
+      }
     }finally{busy(btn,false);}
   }
 
@@ -2339,6 +2371,14 @@
     const sealedFinalCapture=sealedResponsibleCapture||sealedAdminCapture;
     const allowed=type==='INICIAL'?['PENDIENTE','PROGRAMADA'].includes(sessionStatus):(sessionStatus==='EN_CURSO'||sealedFinalCapture);
     if(!allowed)return '<div class="bc7-empty">El conteo '+(type==='INICIAL'?'inicial':'final')+' no se puede modificar en el estado actual ('+esc(humanStatus(session.estado))+').</div>';
+    if(type==='FINAL'&&session.es_minorista===true){
+      if(!detail.checklist){
+        return '<div class="bc7-note"><b>Inventario final bloqueado</b><p>El sistema está verificando los pasos 1–4. No se habilita el conteo hasta recibir la confirmación del servidor.</p></div>';
+      }
+      if(detail.checklist.lista_para_conteo!==true){
+        return '<div class="bc7-note"><b>Primero completa los pasos 1–4</b><p>Registra todas las entregas diarias de efectivo, gastos, reinversiones y bajas; después confirma cada bloque. El conteo final solo se habilitará cuando la responsable haya terminado esos registros y las reinversiones ya estén aplicadas al inventario.</p><div class="bc7-actions"><button type="button" class="bc7-btn primary" data-bc7-open-operation-checklist>Ir a Operación y liquidación</button></div></div>';
+      }
+    }
 
     // detail.productos is the server-derived FINAL period set, including products created during this Jornada.
     // The immutable INICIAL cut remains unchanged; the backend validates the full FINAL set.
@@ -2373,6 +2413,14 @@
     const captureAttribute=sealedAdminCapture?'data-bc7-sealed-final-capture="true"':(sealedResponsibleCapture?'data-bc7-sealed-final-capture="responsible"':'');
     return openingNote+sealedCaptureNote+'<p class="bc7-muted">Cuenta físicamente cada producto del listado. La referencia del día anterior es solo una ayuda; el nuevo corte requiere confirmación física explícita. El stock del sistema solo sirve como comparación y no se copia como conteo físico.</p><form data-bc7-count-form="'+type+'" '+captureAttribute+'>'+table+sealedCaptureFile+'<label class="bc7-field">Observación (opcional)<input data-bc7-count-note maxlength="1000" placeholder="Incidencia o aclaración del conteo"></label><div class="bc7-actions"><button class="bc7-btn primary" type="submit">Guardar y confirmar '+(type==='INICIAL'?'inventario inicial':'inventario final')+'</button></div><p class="bc7-msg" data-bc7-count-msg></p></form>';
   }
+  document.addEventListener('click',function(event){
+    const button=event.target&&event.target.closest?event.target.closest('[data-bc7-open-operation-checklist]'):null;
+    if(!button)return;
+    event.preventDefault();
+    activateWorkspaceTab('operacion');
+    const panel=document.querySelector('#bc7-workspace [data-bc7-workspace-panel="operacion"]');
+    if(panel)panel.scrollIntoView({behavior:'smooth',block:'start'});
+  });
   function renderMovementRows(rows,session){
     const day=Number(session&&session.numero_dia||0);
     const date=String(session&&session.fecha||'').slice(0,10);

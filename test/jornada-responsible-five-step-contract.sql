@@ -18,6 +18,9 @@ DECLARE
   v_read_count text:=pg_get_functiondef('public.bc7_estado_conteo_efectivo_jornada(uuid)'::regprocedure);
   v_approvals text:=pg_get_functiondef('public.listar_aprobaciones_admin()'::regprocedure);
   v_owner_review text:=pg_get_functiondef('public.bc7_obtener_revision_jornada(uuid)'::regprocedure);
+  v_responsible_validator text:=pg_get_functiondef('public.bc7_validar_tramo_responsable_jornada(uuid)'::regprocedure);
+  v_inventory_write text:=pg_get_functiondef('public.bc7_guardar_inventario_jornada(uuid,text,jsonb,text)'::regprocedure);
+  v_daily_entry text:=pg_get_functiondef('public.bc7_registrar_entrega_diaria_jornada(uuid,date,numeric,text,uuid)'::regprocedure);
   v_acl boolean;
 BEGIN
   IF v_confirm NOT LIKE '%bc7_validar_tramo_responsable_jornada%'
@@ -152,6 +155,39 @@ BEGIN
   END IF;
 
   -- Regression gate: daily cash is the only retail cash verification; historical count evidence remains intact but is not a close/review gate.
-  RAISE NOTICE 'PASS Jornada contract: five-step completion, daily-only cash handover, no redundant Owner recount, non-duplicated settlement, sealed transfer attribution and legacy evidence preserved.';
+  -- Every worker write must be tied to the authenticated current assignee and her exact tranche.
+  -- UI hiding is not an authorization boundary; these checks protect direct RPC calls too.
+  RAISE NOTICE 'Responsible gate diagnostics: owner=%, assignment=%, nonretired=%, tranche=%, inventory_table=%, inventory_assignment=%, inventory_owner=%, inventory_tranche=%, daily=%, expense=%, reinvestment=%, bajas=%, adjustment=%',
+    v_responsible_validator LIKE '%v_p.responsable_id IS DISTINCT FROM auth.uid()%',
+    v_responsible_validator LIKE '%a.usuario_id=auth.uid()%',
+    v_responsible_validator LIKE '%a.retirado_at IS NULL%',
+    v_responsible_validator LIKE '%usuario_id=auth.uid()%',
+    v_inventory_write LIKE '%turno_asignaciones%',
+    v_inventory_write LIKE '%a.usuario_id=v_uid%',
+    v_inventory_write LIKE '%v_p.responsable_id IS DISTINCT FROM v_uid%',
+    v_inventory_write LIKE '%bc7_validar_tramo_responsable_jornada(v_s.id)%',
+    v_daily_entry LIKE '%bc7_validar_tramo_responsable_jornada%',
+    v_gasto LIKE '%bc7_validar_tramo_responsable_jornada%',
+    v_reinversion LIKE '%bc7_validar_tramo_responsable_jornada%',
+    v_bajas LIKE '%bc7_validar_tramo_responsable_jornada%',
+    v_ajuste LIKE '%bc7_validar_tramo_responsable_jornada%';
+
+  IF v_responsible_validator NOT LIKE '%v_p.responsable_id IS DISTINCT FROM auth.uid()%'
+     OR v_responsible_validator NOT LIKE '%a.usuario_id=auth.uid()%'
+     OR v_responsible_validator NOT LIKE '%a.retirado_at IS NULL%'
+     OR v_responsible_validator NOT LIKE '%usuario_id=auth.uid()%'
+     OR v_inventory_write NOT LIKE '%turno_asignaciones%'
+     OR v_inventory_write NOT LIKE '%a.usuario_id=v_uid%'
+     OR v_inventory_write NOT LIKE '%v_p.responsable_id IS DISTINCT FROM v_uid%'
+     OR v_inventory_write NOT LIKE '%bc7_validar_tramo_responsable_jornada(v_s.id)%'
+     OR v_daily_entry NOT LIKE '%bc7_validar_tramo_responsable_jornada%'
+     OR v_gasto NOT LIKE '%bc7_validar_tramo_responsable_jornada%'
+     OR v_reinversion NOT LIKE '%bc7_validar_tramo_responsable_jornada%'
+     OR v_bajas NOT LIKE '%bc7_validar_tramo_responsable_jornada%'
+     OR v_ajuste NOT LIKE '%bc7_validar_tramo_responsable_jornada%' THEN
+    RAISE EXCEPTION 'FAIL: a different worker must not be able to submit cash, expense, reinvestment, Baja/Merma, or inventory forms for another worker''s Jornada.';
+  END IF;
+
+  RAISE NOTICE 'PASS Jornada contract: five-step completion, daily-only cash handover, no redundant Owner recount, exact responsible-only write gates, non-duplicated settlement, sealed transfer attribution and legacy evidence preserved.';
 END
 $responsible_five_step_contract$;

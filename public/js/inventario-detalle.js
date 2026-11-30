@@ -247,8 +247,8 @@
         const editable = hasIdentity && variants.length === 0 && !!getClient();
         const minimum = warehouse.minimo == null ? 0 : num(warehouse.minimo);
         const inputId = 'bc-inv-minimum-' + index;
-        const savedFeedback = feedback && String(feedback.almacenId) === String(warehouseId)
-          ? '<div class="bc-inv-minimum-feedback is-success" role="status">' + esc(feedback.message) + '</div>'
+        const savedFeedback = feedback && !feedback.variantId && String(feedback.almacenId) === String(warehouseId)
+          ? '<div class="bc-inv-minimum-feedback '+(feedback.repair?'is-warning':'is-success')+'" role="status">' + esc(feedback.message) + '</div>'
           : '';
         const editor = variants.length
           ? '<strong class="bc-inv-minimum-readonly">' + (warehouse.minimo == null ? 'Mínimo compuesto pendiente' : 'Mínimo compuesto: ' + esc(qtyFmt(minimum))) + '</strong>'
@@ -280,7 +280,7 @@
                 const variantMinimum = variant.minimo == null ? 0 : num(variant.minimo);
                 const variantState = variant.estado || (variantMinimum <= 0 ? 'sin_minimo' : (num(variant.cantidad) <= 0 ? 'agotado' : (num(variant.cantidad) <= variantMinimum ? 'bajo' : 'normal')));
                 const variantFeedback = feedback && String(feedback.variantId || '') === String(variantId) && String(feedback.almacenId || '') === String(warehouseId)
-                  ? '<div class="bc-inv-minimum-feedback is-success" role="status">' + esc(feedback.message) + '</div>' : '';
+                  ? '<div class="bc-inv-minimum-feedback '+(feedback.repair?'is-warning':'is-success')+'" role="status">' + esc(feedback.message) + '</div>' : '';
                 const variantEditor = variantId && warehouseId && getClient()
                   ? '<div class="bc-inv-variant-minimum"><label>Stock mínimo</label><input data-bc-variant-minimum-input type="number" min="0.001" step="any" required inputmode="decimal" value="' + esc(String(variantMinimum > 0 ? variantMinimum : '')) + '" aria-label="Stock mínimo de ' + esc(variant.nombre || 'variante') + '">' +
                     '<button type="button" class="bc-inv-minimum-save" data-bc-save-variant-minimum data-variant-id="' + esc(variantId) + '" data-warehouse-id="' + esc(warehouseId) + '">Guardar</button></div>'
@@ -327,6 +327,66 @@
     if (sequence !== modalSequence || !filaActual || String(filaActual.producto_id || filaActual.id) !== String(productId)) return;
     render(filaActual, meta, history.rows, history.error, feedback || null, false);
   }
+
+  window.bcAbrirInventarioProducto = async function(productId, warehouseId) {
+    const requestedId=String(productId||'').trim();
+    if(!requestedId)throw new Error('No se recibió el producto que necesita un mínimo.');
+    let rows=Array.isArray(window._invFilas)?window._invFilas:[];
+    let row=rows.find(item=>String(item.producto_id||item.id||'')===requestedId)
+      ||rows.find(item=>Array.isArray(item.variantes)&&item.variantes.some(variant=>String(variant.producto_id||variant.id||'')===requestedId));
+    if(!row&&typeof window.refrescarInventario==='function'){
+      await window.refrescarInventario();
+      rows=Array.isArray(window._invFilas)?window._invFilas:[];
+      row=rows.find(item=>String(item.producto_id||item.id||'')===requestedId)
+        ||rows.find(item=>Array.isArray(item.variantes)&&item.variantes.some(variant=>String(variant.producto_id||variant.id||'')===requestedId));
+    }
+    if(!row){
+      const product=await cargarDatosProducto(requestedId);
+      if(!product)throw new Error('No se encontró el producto en el catálogo de inventario.');
+      row=Object.assign({},product,{producto_id:requestedId});
+    }
+    const targetWarehouseId=warehouseId?String(warehouseId):'';
+    await abrirProducto(row,{
+      almacenId:targetWarehouseId||undefined,
+      repair:true,
+      variantId:requestedId,
+      message:'Configura un mínimo mayor que cero en este almacén para continuar con la reinversión.'
+    });
+    const modal=document.getElementById('bc-inv-producto-modal');
+    if(modal&&targetWarehouseId){
+      const warehouseSection=Array.from(modal.querySelectorAll('.bc-inv-warehouse-detail'))
+        .find(section=>String(section.dataset.warehouseId||'')===targetWarehouseId);
+      if(warehouseSection){
+        warehouseSection.scrollIntoView({behavior:'smooth',block:'center'});
+        const variantButton=Array.from(warehouseSection.querySelectorAll('[data-bc-save-variant-minimum]'))
+          .find(button=>String(button.dataset.variantId||'')===requestedId);
+        const variantRow=variantButton?.closest('.bc-inv-variant-row');
+        const editor=variantRow?.querySelector('[data-bc-variant-minimum-input]')
+          ||warehouseSection.querySelector('[data-bc-minimum-input]');
+        if(variantRow)variantRow.scrollIntoView({behavior:'smooth',block:'center'});
+        if(editor){editor.focus({preventScroll:true});editor.select?.();}
+      }else{
+        const addWarehouse=modal.querySelector('.bc-inv-add-warehouse');
+        const selector=addWarehouse?.querySelector('[data-bc-new-warehouse]');
+        const minimum=addWarehouse?.querySelector('[data-bc-new-warehouse-minimum]');
+        const option=selector&&Array.from(selector.options).find(item=>String(item.value)===targetWarehouseId);
+        if(selector&&option){
+          selector.value=targetWarehouseId;
+          if(addWarehouse)addWarehouse.scrollIntoView({behavior:'smooth',block:'center'});
+          if(minimum){minimum.focus({preventScroll:true});minimum.select?.();}
+        }else{
+          const variantButton=Array.from(modal.querySelectorAll('[data-bc-save-variant-minimum]'))
+            .find(button=>String(button.dataset.warehouseId||'')===targetWarehouseId&&String(button.dataset.variantId||'')===requestedId);
+          const variantRow=variantButton?.closest('.bc-inv-variant-row');
+          if(variantRow){
+            variantRow.scrollIntoView({behavior:'smooth',block:'center'});
+            variantRow.querySelector('[data-bc-variant-minimum-input]')?.focus({preventScroll:true});
+          }
+        }
+      }
+    }
+    return true;
+  };
 
   async function asignarAlmacenConMinimo(button) {
     if (!button || button.disabled) return;
@@ -548,7 +608,7 @@
       '.bc-inv-minimum-save{height:36px;padding:0 12px;border:0;border-radius:6px;background:linear-gradient(180deg,var(--gold-bright,#e0bd69),var(--gold,#c9a24d));color:#211605;font-weight:700;font-size:.75rem;cursor:pointer;white-space:nowrap}' +
       '.bc-inv-minimum-save:disabled{opacity:.55;cursor:wait}.bc-inv-minimum-readonly{color:var(--text,#eee);justify-self:end}' +
       '.bc-inv-minimum-feedback{grid-column:1/-1;min-height:1em;font-size:.7rem;color:var(--mist,#aaa)}' +
-      '.bc-inv-minimum-feedback.is-success{color:#9fc4ad}.bc-inv-minimum-feedback.is-error{color:#e88a96}' +
+      '.bc-inv-minimum-feedback.is-success{color:#9fc4ad}.bc-inv-minimum-feedback.is-warning{color:#e8c56a}.bc-inv-minimum-feedback.is-error{color:#e88a96}' +
       '.bc-inv-minimum-hint{grid-column:1/-1;margin:0;font-size:.67rem;color:var(--mist,#aaa)}.bc-inv-minimum-hint.is-warning{color:#e8c56a}' +
       '.bc-inv-add-warehouse{margin:10px 0;padding:10px;border:1px dashed rgba(201,162,77,.35);border-radius:8px;display:grid;gap:7px}' +
       '.bc-inv-add-warehouse>strong{font-size:.8rem;color:var(--gold,#c9a24d)}.bc-inv-add-warehouse>p{margin:0;font-size:.7rem;color:var(--mist,#aaa)}' +

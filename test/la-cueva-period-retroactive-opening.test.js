@@ -117,25 +117,30 @@ test("admin UI exposes the retroactive period opening workflow and only confirms
 });
 
 
-test("Jornada reinvestments remain pending until admin approval applies stock and cash",()=>{
-  const create = migration.slice(migration.indexOf("FUNCTION public.bc7_registrar_reinversion_jornada"), migration.indexOf("FUNCTION public.listar_aprobaciones_admin"));
-  const resolve = migration.slice(migration.indexOf("FUNCTION public.resolver_aprobacion_operativa"));
-  assert.ok(create.includes("'PENDIENTE'"));
-  assert.equal(/INSERT INTO public\\.stock|lotes_compra|registrar_movimiento_caja/.test(create), false);
-  assert.ok(migration.includes("'reinversion'::text"));
-  assert.ok(resolve.includes("v_reinversion.estado<>'PENDIENTE'"));
-  assert.ok(resolve.includes("INSERT INTO public.stock"));
-  assert.ok(resolve.includes("private.registrar_movimiento_caja"));
-  assert.ok(resolve.includes("'APROBADA' ELSE 'RECHAZADA'"));
+test("Jornada reinvestments are applied atomically at capture without a second admin approval",()=>{
+  const current = fs.readFileSync(path.join(__dirname, "../supabase/migrations/20261129163000_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql"), "utf8");
+  const start=current.indexOf("CREATE OR REPLACE FUNCTION public.bc7_registrar_reinversion_jornada");
+  const end=current.indexOf("REVOKE ALL ON FUNCTION public.bc7_registrar_reinversion_jornada",start);
+  assert.ok(start>=0&&end>start,"the final Jornada reinvestment RPC must replace the legacy pending-approval implementation");
+  const create=current.slice(start,end);
+  assert.match(create,/v_s\.id,v_t\.id,'APROBADA'/);
+  assert.match(create,/AUTOMATICA_RESPONSABLE/);
+  assert.match(create,/INSERT INTO public\.reinversiones_lineas/);
+  assert.match(create,/INSERT INTO public\.lotes_compra/);
+  assert.match(create,/UPDATE public\.stock/);
+  assert.match(create,/private\.registrar_movimiento_caja/);
+  assert.match(create,/REINVERSION_APLICADA_AUTOMATICA/);
+  assert.doesNotMatch(create,/estado='PENDIENTE'/);
 });
 
 
-test("dependienta can read only assigned jornada finance and reinvestment approval remains admin-gated",()=>{
+test("assigned worker can register reinvestments immediately while historical approval remains admin-only",()=>{
   const ui = fs.readFileSync(path.join(__dirname, "../public/js/bc7-jornada-ui.js"), "utf8");
   const approvals = fs.readFileSync(path.join(__dirname, "../public/js/aprobaciones-admin.js"), "utf8");
   assert.ok(ui.includes("const showReinvestments=state.admin||isAssigned;"));
   assert.ok(ui.includes("canReadThisType=state.admin||can('turnos','ver')"));
-  assert.ok(ui.includes("no afecta stock ni caja hasta que la apruebes"));
+  assert.ok(ui.includes("Reinversión aplicada: stock, lote FIFO y salida de caja actualizados. No requiere aprobación administrativa."));
+  assert.ok(!ui.includes("no afecta stock ni caja hasta que la apruebes"));
   assert.ok(approvals.includes("reinversiones','editar_any'"));
   assert.ok(approvals.includes("🛒 Reinversión ·"));
   assert.ok(approvals.includes("const isMoney=isExpense||type==='reinversion'||isDailyCash||isFinalCash;"));

@@ -27,7 +27,7 @@ test("Product review can switch between stock and financial columns",()=>{
 test("Review evidence is optional in collapsible panels",()=>{
   assert.match(REVIEW,/class="bcjr-detail"/);
   assert.match(REVIEW,/Entregas diarias de efectivo/);
-  assert.match(REVIEW,/Bajas y mermas para clasificar/);
+  assert.match(REVIEW,/Bajas y mermas pendientes de atribución/);
   assert.match(REVIEW,/Liquidación y desglose financiero/);
 });
 test("Historical product values are edited through an audited RPC and persist to future Jornadas",()=>{

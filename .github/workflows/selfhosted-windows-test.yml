@@ -4,7 +4,7 @@ name: BattleCruiser Windows Regression Test
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main, feat/jornada-planner-calendar-history-ux-20261127]
+    branches: [main, feat/jornada-planner-calendar-history-ux-20261127, fix/jornada-mobile-ux-polish-20261128]
     paths:
       - "public/**"
       - "test/**"

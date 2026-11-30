@@ -12,7 +12,7 @@
   if (!PREVIEW_ORIGINS.has(currentOrigin) && !PREVIEW_HOST_PATTERN.test(currentOrigin)) return;
 
   window.__BC_PREVIEW_READ_ONLY__ = true;
-  window.__BC_PREVIEW_GUARD_VERSION__ = "1.2";
+  window.__BC_PREVIEW_GUARD_VERSION__ = "1.3";
 
   // RPCs whose contracts are read-only. Every other PostgREST RPC is denied
   // in preview rather than risking a write to the single LIVE Supabase project.
@@ -32,6 +32,12 @@
     "tiene_permiso",
     "bc5_mis_jornadas",
     "bc7_movimientos_sesion",
+    // Read-only listing of completed transfers not yet attributed to a Jornada.
+    // Its server-side auth and responsible/admin checks remain authoritative.
+    "bc7_transferencias_pendientes_vinculo_jornada",
+    // Read-only warehouse windows and movement history; both enforce report permission server-side.
+    "bc_movimientos_resumen_ventanas",
+    "movimientos_producto",
     "listar_receptores_transferencia",
     "obtener_transferencia_compartir",
     "listar_movimientos_caja",
