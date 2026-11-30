@@ -93,7 +93,7 @@
       '.bc-jpc-count-row input{width:100%;background:var(--input-bg,#101215);border:1px solid var(--line,rgba(255,255,255,.18));border-radius:7px;color:var(--text,#f2eee5);padding:10px;font-size:16px}',
       '.bc-jpc-count-preview{display:block;color:#e4bf7e;font-size:10.5px;line-height:1.45;margin-top:5px}',
       '.bc-jpc-old-confirm{display:flex;align-items:flex-start;gap:8px;margin-top:9px;padding:9px 10px;border:1px solid rgba(228,191,126,.45);border-radius:8px;background:rgba(180,150,90,.09);font-size:11px;line-height:1.45;color:var(--text,#f2eee5)}',
-      '.bc-jpc-old-confirm input{width:17px;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:var(--gold,#bd9a5c)}'
+      '.bc-jpc-old-confirm input{width:17px;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:var(--gold,#bd9a5c)}',
       '.bc-jpc-count-reference{display:block;color:var(--muted,#aaa);font-size:10px;line-height:1.4;margin-top:3px}',
       '.bc-jpc-required{font-size:11px;color:#e4bf7e;margin:8px 0 0}',
       '@media(max-width:560px){.bc-jpc-product-fields{grid-template-columns:minmax(0,1fr)}.bc-jpc-count-row{grid-template-columns:minmax(0,1fr) 108px}.bc-jpc-body{padding:12px}.bc-jpc-actions{padding:10px 12px}.bc-jpc-actions button{flex:1 1 100%}.bc-jpc-select-list{max-height:44vh}}'
