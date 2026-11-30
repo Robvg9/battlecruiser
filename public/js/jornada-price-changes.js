@@ -577,7 +577,7 @@
     try {
       await rpc('bc7_confirmar_cambios_precio_conteo', {
         p_turno_sesion_id: currentGate.sesion_id,
-        p_conteos: counts.map(function (item) { return { producto_id: item.producto_id, cantidad: Number(item.cantidad) }; })
+        p_conteos: counts.map(function (item) { return { producto_id: item.producto_id, cantidad: Number(item.cantidad), confirmar_venta_precio_anterior: item.confirmar_venta_precio_anterior }; })
       });
       if (status) { status.textContent = 'Conteo confirmado. Los nuevos valores ya están activos.'; status.className = 'bc-jpc-status success'; }
       const completedSessionId = currentGate.sesion_id;
