@@ -20,6 +20,7 @@ test("Price-change gate exposes a per-product old-price acknowledgement and send
   assert.match(ui, /Confirmo que las /);
   assert.match(ui, /missingOldSaleConfirmation/);
   assert.match(ui, /confirmar_venta_precio_anterior: !!\(confirmBox&&confirmBox\.checked\)/);
+  assert.match(ui, /p_conteos: counts\.map\(function \(item\) \{ return \{ producto_id: item\.producto_id, cantidad: Number\(item\.cantidad\), confirmar_venta_precio_anterior: item\.confirmar_venta_precio_anterior \}; \}\)/);
   assert.match(ui, /No se puede activar el precio: el conteo deja unidades faltantes/);
   assert.match(ui, /Si alguna fue rotura, merma o error de conteo/);
 });
