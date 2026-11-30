@@ -68,6 +68,12 @@ BEGIN
     WHERE s.id=v_session_id AND s.fecha='2026-11-25'
       AND a.nombre='Cafeteria La Cueva' AND u.nombre='Dahiana'
   ) THEN RAISE EXCEPTION 'La Jornada objetivo no coincide con Dahiana/Cafetería La Cueva.'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.productos
+    WHERE id=v_product_id AND nombre='Pastel de $180' AND precio_normal=180)
+  THEN RAISE EXCEPTION 'El producto objetivo ya no es Pastel de $180; corrección detenida.'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.productos
+    WHERE id=v_picapau_id AND nombre='Galletas Picapau')
+  THEN RAISE EXCEPTION 'El producto de protección Picapau no coincide; corrección detenida.'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.turno_jornada_inventario_cortes
     WHERE id=v_cut_id AND turno_sesion_id=v_session_id AND tipo='FINAL' AND estado='CONFIRMADO')
   THEN RAISE EXCEPTION 'No se encontró el corte FINAL confirmado esperado.'; END IF;
