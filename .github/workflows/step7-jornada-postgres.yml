@@ -149,7 +149,7 @@ on:
       - 'test/payroll-mapping-eligibility-contract.sql'
       - 'test/jornada-successor-receipt-safe-reconciliation.test.js'
       - 'test/active-user-header.test.js'
-      - 'supabase/migrations/20261129163000_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql'
+      - 'supabase/migrations/20261130010144_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql'
   workflow_dispatch:
 concurrency:
   group: battlecruiser-step7-${{ github.event.pull_request.number || github.ref }}

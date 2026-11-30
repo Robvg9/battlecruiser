@@ -446,7 +446,7 @@ function applySql(file) {
     applySql("supabase/migrations/20261127232000_jornada_parent_period_metadata.sql");
     applySql("test/jornada-parent-period-metadata-contract.sql");
     log("\r\n=== Apply final Jornada reconciliation safeguards and validate responsible-only writes ===");
-    applySql("supabase/migrations/20261129163000_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql");
+    applySql("supabase/migrations/20261130010144_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql");
     applySql("test/jornada-responsible-five-step-contract.sql");
     log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");

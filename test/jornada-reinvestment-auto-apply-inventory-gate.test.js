@@ -5,7 +5,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const root=path.join(__dirname,"..");
 const read=file=>fs.readFileSync(path.join(root,file),"utf8");
-const migration=read("supabase/migrations/20261129163000_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql");
+const migration=read("supabase/migrations/20261130010144_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql");
 const ui=read("public/js/bc7-jornada-ui.js");
 const inventory=read("public/js/inventario-detalle.js");
 const approvals=read("public/js/aprobaciones-admin.js");
