@@ -149,7 +149,7 @@ BEGIN
     'ventas_anteriores_conservan_precio',true
   );
 END;
-$function$
+$function$;
 
 COMMENT ON FUNCTION public.bc7_confirmar_cambios_precio_conteo(uuid,jsonb) IS 'Jornada price change: requires explicit worker confirmation when stock shortfall is valued as pre-change sales.';
 COMMIT;
