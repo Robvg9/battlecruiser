@@ -57,6 +57,7 @@ DECLARE
   v_correction_id uuid;
   v_delivery_id uuid;
   v_delivery_quantity numeric;
+  v_pending_delivery_count integer;
   v_inserted_line boolean:=false;
 BEGIN
   IF NOT EXISTS(
@@ -70,6 +71,68 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM public.turno_jornada_inventario_cortes
     WHERE id=v_cut_id AND turno_sesion_id=v_session_id AND tipo='FINAL' AND estado='CONFIRMADO')
   THEN RAISE EXCEPTION 'No se encontró el corte FINAL confirmado esperado.'; END IF;
+
+  -- The correction triggers also invoke the general handover reconciler.
+  -- Abort unless its only possible changes are for the authorized Pastel row.
+  SELECT count(*) INTO v_pending_delivery_count
+  FROM public.turno_jornada_inventario_entregas e
+  WHERE e.origen_sesion_id=v_session_id
+    AND e.estado='PENDIENTE_PROGRAMACION'
+    AND e.destino_sesion_id IS NULL;
+  IF v_pending_delivery_count IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'La sesión no tiene exactamente una entrega pendiente; corrección detenida.';
+  END IF;
+
+  SELECT e.id INTO v_delivery_id
+  FROM public.turno_jornada_inventario_entregas e
+  WHERE e.origen_sesion_id=v_session_id
+    AND e.origen_corte_id=v_cut_id
+    AND e.estado='PENDIENTE_PROGRAMACION'
+    AND e.destino_sesion_id IS NULL
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'No existe la entrega pendiente exacta del corte FINAL; corrección detenida.';
+  END IF;
+
+  PERFORM 1 FROM public.turno_jornada_inventario_entrega_lineas
+    WHERE entrega_id=v_delivery_id FOR UPDATE;
+  PERFORM 1 FROM public.turno_jornada_inventario_lineas
+    WHERE corte_id=v_cut_id FOR UPDATE;
+  PERFORM 1 FROM public.turno_jornada_inventario_correcciones
+    WHERE turno_sesion_id=v_session_id AND tipo='FINAL' FOR UPDATE;
+
+  IF EXISTS (
+    WITH product_ids AS (
+      SELECT dl.producto_id FROM public.turno_jornada_inventario_entrega_lineas dl WHERE dl.entrega_id=v_delivery_id
+      UNION
+      SELECT l.producto_id FROM public.turno_jornada_inventario_lineas l WHERE l.corte_id=v_cut_id
+      UNION
+      SELECT cc.producto_id FROM public.turno_jornada_inventario_correcciones cc
+      WHERE cc.turno_sesion_id=v_session_id AND cc.tipo='FINAL' AND cc.vigente
+    ),
+    effective AS (
+      SELECT i.producto_id,coalesce(
+        (SELECT cc.cantidad_corregida FROM public.turno_jornada_inventario_correcciones cc
+         WHERE cc.turno_sesion_id=v_session_id AND cc.tipo='FINAL'
+           AND cc.producto_id=i.producto_id AND cc.vigente
+         ORDER BY cc.creado_en DESC,cc.id DESC LIMIT 1),
+        (SELECT l.cantidad_contada FROM public.turno_jornada_inventario_lineas l
+         WHERE l.corte_id=v_cut_id AND l.producto_id=i.producto_id LIMIT 1)
+      ) qty
+      FROM product_ids i
+    ),
+    delivery AS (
+      SELECT dl.producto_id,dl.cantidad_declarada,dl.cantidad_efectiva
+      FROM public.turno_jornada_inventario_entrega_lineas dl WHERE dl.entrega_id=v_delivery_id
+    )
+    SELECT 1 FROM effective e LEFT JOIN delivery d USING(producto_id)
+    WHERE e.producto_id<>v_product_id
+      AND (e.qty IS NULL OR d.cantidad_declarada IS NULL
+        OR e.qty IS DISTINCT FROM d.cantidad_declarada
+        OR d.cantidad_efectiva IS NOT NULL)
+  ) THEN
+    RAISE EXCEPTION 'Hay diferencias de entrega en productos ajenos a Pastel; corrección detenida.';
+  END IF;
 
   SELECT coalesce(c.cantidad_corregida,l.cantidad_contada) INTO v_effective
   FROM public.turno_jornada_inventario_lineas l
