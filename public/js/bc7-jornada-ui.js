@@ -1407,9 +1407,9 @@
     }
     if(state.calendarLoading){renderWorkerDashboardState('Cargando tus jornadas…','Estamos consultando tus asignaciones y el estado de tu jornada.');return;}
     const today=dateHavana();
-    const ownRows=(state.rows||[]).filter(row=>
+    const ownRows=groupJornadaPeriods((state.rows||[]).filter(row=>
       row&&String(row.responsable_id||'')===String(user.id||'')&&row.trabaja!==false
-    );
+    ));
     const activeRows=ownRows.filter(row=>
       row.sesion_id&&(String(row.sesion_estado||'').toUpperCase()==='EN_CURSO'||(String(row.sesion_estado||'').toUpperCase()==='CERRADA_OPERATIVAMENTE'&&String(row.turno_estado_maestro||row.turno_estado||'').toUpperCase()!=='CERRADO'))
     ).sort((a,b)=>{
