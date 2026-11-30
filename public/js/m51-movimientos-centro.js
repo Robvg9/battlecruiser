@@ -36,7 +36,8 @@
     baja: { label: 'Baja', badge: 'salida', short: 'Baja' },
     venta: { label: 'Venta', badge: 'salida', short: 'Venta' },
     vale: { label: 'Vale de salida', badge: 'vale', short: 'Vale' },
-    ajuste: { label: 'Ajuste', badge: 'ajuste', short: 'Ajuste' }
+    ajuste: { label: 'Ajuste', badge: 'ajuste', short: 'Ajuste' },
+    cambio_precio: { label: 'Cambio de precio', badge: 'ajuste', short: 'Precio' }
   };
 
   function esc(v) {
@@ -253,7 +254,7 @@
       }
       const tipo = document.getElementById('mov-filtro-tipo') || document.createElement('select');
       tipo.id = 'mov-filtro-tipo';
-      tipo.innerHTML = '<option value="">Todas las operaciones</option><option value="compra">Compras</option><option value="reinversion">Reinversiones</option><option value="baja">Bajas</option><option value="movimiento_interno">Movimientos internos entre almacenes</option>';
+      tipo.innerHTML = '<option value="">Todas las operaciones</option><option value="compra">Compras</option><option value="reinversion">Reinversiones</option><option value="baja">Bajas</option><option value="movimiento_interno">Movimientos internos entre almacenes</option><option value="cambio_precio">Cambios de precio</option>';
 
       const buscar = document.createElement('input');
       buscar.type = 'search'; buscar.id = 'mov-buscar';
@@ -418,14 +419,23 @@
 
   function applySearchAndPage() {
     const q = (_search || '').toLowerCase().trim();
-    if (!q) _filtered = _allRows.slice();
-    else {
-      _filtered = _allRows.filter(function (m) {
-        const hay = [m.producto, m.usuario, m.tipo, m.almacen, m.operacion_id, metaTipo(m.tipo).label]
-          .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
-        return hay.indexOf(q) !== -1;
-      });
+    const typeFilter = normalizarTipo(leerFiltros().tipo);
+    function matchesType(row) {
+      const type = normalizarTipo(row && row.tipo);
+      if (!typeFilter) return true;
+      if (typeFilter === 'movimiento_interno') return type === 'transferencia_salida' || type === 'transferencia_entrada' || type === 'transferencia';
+      if (typeFilter === 'baja') return type === 'baja' || type === 'merma';
+      return type === typeFilter;
     }
+    const candidates = _allRows.filter(matchesType);
+    if (!q) _filtered = candidates;
+    else _filtered = candidates.filter(function (m) {
+      const hay = [m.producto,m.usuario,m.tipo,m.almacen,m.operacion_id,metaTipo(m.tipo).label,
+        m.estado,m.precio_anterior,m.precio_nuevo,m.costo_anterior,m.costo_nuevo,m.comentario,
+        m.responsable,m.solicitado_por,m.aplicado_por,m.jornada_fecha,m.jornada_fecha_fin]
+        .map(function (x) { return String(x == null ? '' : x).toLowerCase(); }).join(' ');
+      return hay.indexOf(q) !== -1;
+    });
     const maxPage = Math.max(0, Math.ceil(_filtered.length / PAGE_SIZE) - 1);
     if (_page > maxPage) _page = maxPage;
   }
@@ -517,14 +527,19 @@
           fmtNumM51(warehouse.items.length) + ' movimiento' + (warehouse.items.length === 1 ? '' : 's') + '</span></div>';
         warehouse.items.forEach(function (entry) {
           const m = entry.m; const meta = metaTipo(m.tipo); const cant = absCant(m.cantidad); const cantTxt = fmtNumM51(cant);
+          const isPriceChange = normalizarTipo(m.tipo) === 'cambio_precio';
+          const priceSummary = isPriceChange
+            ? (Number(m.precio_anterior) !== Number(m.precio_nuevo)
+              ? '$' + moneyFmt(m.precio_anterior) + ' → $' + moneyFmt(m.precio_nuevo) + ' CUP'
+              : 'Costo $' + moneyFmt(m.costo_anterior) + ' → $' + moneyFmt(m.costo_nuevo) + ' CUP') : '';
           const sel = _selected && _selected.operacion_id === m.operacion_id && _selected.tipo === m.tipo &&
             String(_selected.fecha) === String(m.fecha) && _selected.producto === m.producto;
           html += '<article class="bc-m51-card' + (sel ? ' is-selected' : '') + '" data-idx="' + entry.globalIdx +
             '" role="button" tabindex="0"><div><h4 class="bc-m51-card-title">' + esc(m.producto || '—') +
             '</h4><div class="bc-m51-card-tipo"><span class="bc-m51-badge bc-m51-badge-' + esc(meta.badge) + '">' + esc(meta.short) +
             '</span></div><div class="bc-m51-card-meta">' + esc(m.almacen || '—') + ' · ' + fechaHoraFmt(m.fecha) +
-            '</div></div><div class="bc-m51-card-side"><div class="bc-m51-card-qty">' + fmtNumM51(cant) +
-            ' u</div><div class="bc-m51-card-user">' + esc(m.usuario || '—') +
+            '</div></div><div class="bc-m51-card-side"><div class="bc-m51-card-qty">' + (isPriceChange ? priceSummary : fmtNumM51(cant) + ' u') +
+            '</div><div class="bc-m51-card-user">' + esc(m.usuario || '—') +
             ' <span class="bc-m51-card-chev">›</span></div></div></article>';
         });
         html += '</section>';
@@ -569,6 +584,18 @@
       return '<div class="bc-m51-field"><span class="bc-m51-field-label">' + esc(label) +
         '</span><span class="bc-m51-field-value">' + esc(String(value)) + '</span></div>';
     }
+    const isPriceChange = normalizarTipo(m.tipo) === 'cambio_precio';
+    const priceFields = isPriceChange
+      ? '<div class="bc-m51-section"><h5>Historial de precio</h5>' +
+        field('Precio anterior', '$' + moneyFmt(m.precio_anterior) + ' CUP') + field('Precio nuevo', '$' + moneyFmt(m.precio_nuevo) + ' CUP') +
+        field('Costo anterior', m.costo_anterior == null ? '' : '$' + moneyFmt(m.costo_anterior) + ' CUP') + field('Costo nuevo', m.costo_nuevo == null ? '' : '$' + moneyFmt(m.costo_nuevo) + ' CUP') +
+        field('Estado', m.estado || '—') + field('Stock del sistema al conteo', m.stock_sistema == null ? '' : fmtNumM51(m.stock_sistema)) +
+        field('Conteo físico', m.stock_contado == null ? '' : fmtNumM51(m.stock_contado)) +
+        field('Ventas al precio anterior', m.unidades_vendidas_precio_anterior == null ? '' : fmtNumM51(m.unidades_vendidas_precio_anterior)) +
+        field('Solicitado por', m.solicitado_por || '') + field('Aplicado por', m.aplicado_por || '') +
+        field('Fecha de solicitud', m.creado_en ? fechaHoraFmt(m.creado_en) : '') + field('Fecha de aplicación', m.confirmado_en ? fechaHoraFmt(m.confirmado_en) : '') +
+        field('Jornada', m.jornada_fecha ? (m.jornada_fecha + (m.jornada_fecha_fin && m.jornada_fecha_fin !== m.jornada_fecha ? ' – ' + m.jornada_fecha_fin : '')) : '') +
+        field('Responsable de Jornada', m.responsable || '') + field('Motivo', m.comentario || '') + '</div>' : '';
     let costos = '';
     if (m.costo_unitario != null && m.costo_unitario !== '') {
       costos = '<div class="bc-m51-section"><h5>Costos</h5>' +
@@ -580,7 +607,7 @@
       field('Cantidad', fmtNumM51(cant) + ' unidades') + field('Fecha/hora', fechaHoraFmt(m.fecha)) +
       field('Usuario', m.usuario || '—') + '</div>' +
       '<div class="bc-m51-section"><h5>Ubicación</h5>' + field('Almacén', m.almacen || '—') + '</div>' +
-      costos +
+      priceFields + costos +
       '<div class="bc-m51-section"><h5>Referencia</h5>' +
       field('ID operación', m.operacion_id || '—') + '</div>';
   }
@@ -728,29 +755,49 @@
       const collected = [];
       let offset = 0;
       const maxRows = HISTORY_MAX_ROWS;
-      while (true) {
-        const res = await client.rpc('movimientos_producto', {
-          p_producto_id: null, p_almacen_id: f.almacen, p_desde: f.desde, p_hasta: f.hasta,
-          p_tipo: f.tipo, p_limite: FETCH_LIMIT, p_offset: offset
-        });
-        if (res.error) {
-          if (typeof window.esRpcFaltante === 'function' && window.esRpcFaltante(res.error)) {
-            _lastError = 'rpc_missing';
-            const el = document.getElementById('mov-detalle');
-            if (el) el.innerHTML = '<div class="bc-m51-error">Falta aplicar función movimientos_producto en Supabase.</div>';
-          } else {
-            _lastError = String(res.error.message || res.error.code || res.error);
+      const priceOnly = normalizarTipo(f.tipo) === 'cambio_precio';
+      if (!priceOnly) {
+        while (true) {
+          const res = await client.rpc('movimientos_producto', {
+            p_producto_id: null, p_almacen_id: f.almacen, p_desde: f.desde, p_hasta: f.hasta,
+            p_tipo: f.tipo, p_limite: FETCH_LIMIT, p_offset: offset
+          });
+          if (res.error) {
+            if (typeof window.esRpcFaltante === 'function' && window.esRpcFaltante(res.error)) {
+              _lastError = 'rpc_missing';
+              const el = document.getElementById('mov-detalle');
+              if (el) el.innerHTML = '<div class="bc-m51-error">Falta aplicar función movimientos_producto en Supabase.</div>';
+            } else _lastError = String(res.error.message || res.error.code || res.error);
+            _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint(); return;
           }
-          _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint(); return;
+          const pageRows = Array.isArray(res.data) ? res.data : [];
+          collected.push.apply(collected, pageRows);
+          if (pageRows.length < FETCH_LIMIT) break;
+          if (collected.length >= maxRows) { _historyTruncated = true; break; }
+          offset += pageRows.length;
         }
-        const pageRows = Array.isArray(res.data) ? res.data : [];
-        collected.push.apply(collected, pageRows);
-        if (pageRows.length < FETCH_LIMIT) break;
-        if (collected.length >= maxRows) {
-          _historyTruncated = true;
-          break;
-        }
-        offset += pageRows.length;
+      }
+      if (!f.tipo || priceOnly) {
+        const priceResult = await client.rpc('bc_movimientos_historial_cambios_precio', {
+          p_almacen_id: f.almacen || null, p_desde: f.desde || null, p_hasta: f.hasta || null
+        });
+        if (priceResult.error) throw priceResult.error;
+        (Array.isArray(priceResult.data) ? priceResult.data : []).forEach(function (row) {
+          collected.push({
+            id: row.id, fecha: row.fecha, tipo: 'cambio_precio', cantidad: 0,
+            producto_id: row.producto_id, producto: row.producto, almacen_id: row.almacen_id, almacen: row.almacen,
+            usuario_id: row.usuario_id, usuario: row.usuario, operacion_id: row.operacion_id,
+            precio_anterior: row.precio_anterior, precio_nuevo: row.precio_nuevo,
+            costo_anterior: row.costo_anterior, costo_nuevo: row.costo_nuevo,
+            estado: row.estado, stock_sistema: row.stock_sistema, stock_contado: row.stock_contado,
+            unidades_vendidas_precio_anterior: row.unidades_vendidas_precio_anterior,
+            comentario: row.comentario, turno_sesion_id: row.turno_sesion_id,
+            jornada_fecha: row.jornada_fecha, jornada_fecha_fin: row.jornada_fecha_fin,
+            jornada_dia: row.jornada_dia, responsable: row.responsable,
+            solicitado_por: row.solicitado_por, aplicado_por: row.aplicado_por,
+            creado_en: row.creado_en, confirmado_en: row.confirmado_en
+          });
+        });
       }
       _allRows = collected.slice(0, maxRows);
       try {
