@@ -420,12 +420,13 @@
   function applySearchAndPage() {
     const q = (_search || '').toLowerCase().trim();
     const typeFilter = normalizarTipo(leerFiltros().tipo);
-    // movimientos_producto already applies the selected operational type. Only
-    // cambio_precio is sourced from a separate RPC and needs a client-side filter.
+    // movimientos_producto already filters operational rows; only the price RPC
+    // needs client-side type selection. Keep a copy to preserve the previous
+    // immutable filtering/render behavior.
     const candidates = typeFilter === 'cambio_precio'
       ? _allRows.filter(function (row) { return normalizarTipo(row && row.tipo) === 'cambio_precio'; })
-      : _allRows;
-    if (!q) _filtered = candidates;
+      : _allRows.slice();
+    if (!q) _filtered = candidates.slice();
     else _filtered = candidates.filter(function (m) {
       const hay = [m.producto,m.usuario,m.tipo,m.almacen,m.operacion_id,metaTipo(m.tipo).label,
         m.estado,m.precio_anterior,m.precio_nuevo,m.costo_anterior,m.costo_nuevo,m.comentario,
