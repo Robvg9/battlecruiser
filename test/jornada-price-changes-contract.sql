@@ -125,12 +125,30 @@ BEGIN
     RAISE EXCEPTION 'FAIL: the active assigned worker did not receive the pending price gate';
   END IF;
 
-  -- The current assigned worker must physically count 8 units. The 2 missing units
-  -- are sold at the previous price; one further unit will be sold after the change.
+  -- A shortage cannot be classified as old-price sales without explicit confirmation.
   PERFORM set_config('request.jwt.claim.sub',v_worker::text,false);
+  v_error:=false;
+  BEGIN
+    PERFORM public.bc7_confirmar_cambios_precio_conteo(
+      v_sesion,
+      jsonb_build_array(jsonb_build_object('producto_id',v_pan,'cantidad',8))
+    );
+  EXCEPTION WHEN check_violation THEN
+    v_error:=true;
+  END;
+  IF NOT v_error THEN
+    RAISE EXCEPTION 'FAIL: backend accepted missing old-price sale confirmation';
+  END IF;
+  IF (SELECT estado FROM public.turno_jornada_cambios_precio
+      WHERE turno_sesion_id=v_sesion AND producto_id=v_pan)<>'PENDIENTE_CONTEO'
+     OR (SELECT precio_normal FROM public.productos WHERE id=v_pan)<>v_old_price THEN
+    RAISE EXCEPTION 'FAIL: rejected unconfirmed count modified the price-change state or catalogue';
+  END IF;
+
+  -- The assigned worker now confirms that both missing units were sales at the old price.
   v_result:=public.bc7_confirmar_cambios_precio_conteo(
     v_sesion,
-    jsonb_build_array(jsonb_build_object('producto_id',v_pan,'cantidad',8))
+    jsonb_build_array(jsonb_build_object('producto_id',v_pan,'cantidad',8,'confirmar_venta_precio_anterior',true))
   );
 
   IF v_result->>'ok'<>'true' OR (v_result->>'productos_aplicados')::integer<>1 THEN
