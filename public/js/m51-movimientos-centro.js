@@ -25,6 +25,7 @@
   let _selected = null;
   let _pendingSummaryMove = null;
   let _loading = false;
+  // Monotonic refresh token: stale asynchronous RPC responses must not overwrite newer filters.
   let _loadSequence = 0;
   let _lastError = null;
 
