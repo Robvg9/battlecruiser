@@ -21,6 +21,7 @@
     const type = normalize(row && row.tipo);
     if (type === 'transferencia' || type === 'transferencia_salida' || type === 'transferencia_entrada') return 'transferencia';
     if (type === 'baja' || type === 'merma') return 'baja';
+    if (type === 'cambio_precio') return 'cambio_precio';
     return type || 'otro';
   }
   function typeLabel(kind) {
@@ -31,7 +32,8 @@
       transferencia: 'Movimiento interno',
       venta: 'Venta',
       vale: 'Vale de salida',
-      ajuste: 'Ajuste'
+      ajuste: 'Ajuste',
+      cambio_precio: 'Cambio de precio'
     })[kind] || 'Operación';
   }
   function referenceOf(row) {
@@ -118,6 +120,7 @@
         if (placeName && !line.ubicaciones.includes(placeName)) line.ubicaciones.push(placeName);
       });
       op.lineItems = Array.from(lineMap.values());
+      op.priceChange = op.kind === 'cambio_precio' ? (op.rows[0] || null) : null;
       op.productCount = op.lineItems.length;
       op.totalUnits = op.lineItems.reduce((total, line) => total + line.cantidad, 0);
       const outRow = outgoing[0] || op.rows[0] || {};
@@ -132,7 +135,9 @@
       op.badge = op.kind === 'transferencia' ? 'transf' : (op.kind === 'baja' ? 'salida' : (op.kind === 'compra' || op.kind === 'reinversion' ? 'entrada' : 'otro'));
       op.searchText = (op.rows.map(row => [
         row.producto, row.producto_nombre, row.usuario, row.usuario_nombre, row.tipo,
-        warehouseOf(row), row.operacion_id, row.transaccion_id, row.referencia_id, row.id
+        warehouseOf(row), row.operacion_id, row.transaccion_id, row.referencia_id, row.id,
+        row.precio_anterior, row.precio_nuevo, row.costo_anterior, row.costo_nuevo,
+        row.estado, row.comentario, row.responsable, row.solicitado_por, row.aplicado_por
       ].join(' ')).join(' ') + ' ' + [op.label, op.almacen, op.reference].join(' ')).toLowerCase();
       result.push(op);
     });
@@ -217,7 +222,7 @@
       '#tab-movimientos .bc-m76-filter-advanced{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:7px;align-items:end;padding-top:7px;border-top:1px solid rgba(212,176,92,.1)}',
       '#tab-movimientos .bc-m76-filter-advanced[hidden]{display:none!important}',
       '#tab-movimientos .bc-m76-filter-advanced .bc-m51-filter input,#tab-movimientos .bc-m76-filter-advanced .bc-m51-filter select{height:34px!important}',
-      '#tab-movimientos .bc-m76-category-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;overflow:visible;width:100%;min-width:0;padding:2px 0 7px}',
+      '#tab-movimientos .bc-m76-category-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;overflow:visible;width:100%;min-width:0;padding:2px 0 7px}',
       '#tab-movimientos .bc-m76-category{display:flex;align-items:center;justify-content:center;width:100%;min-width:0;min-height:38px;padding:5px 3px;border:1px solid rgba(212,176,92,.18);border-radius:999px;background:rgba(18,42,36,.55);color:var(--mist);font-size:.68rem;font-weight:600;line-height:1.12;text-align:center;white-space:normal;overflow-wrap:anywhere}',
       '#tab-movimientos .bc-m76-category[aria-pressed="true"]{background:rgba(212,176,92,.14);border-color:var(--gold);color:var(--gold-bright)}',
       '#tab-movimientos .bc-m51-metrics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px!important;margin-bottom:7px!important}',
@@ -252,7 +257,7 @@
       '.bc-m76-icon-only{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 38px;width:38px;min-width:38px;height:38px;min-height:38px;padding:0!important;border-radius:50%!important;line-height:1;white-space:nowrap}',
       '.bc-m76-icon-only svg{display:block;width:18px;height:18px}.bc-m76-sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}',
       '@media(max-width:980px){#tab-movimientos .bc-m76-filter-advanced{grid-template-columns:repeat(2,minmax(0,1fr))}}',
-      '@media(max-width:640px){#tab-movimientos .bc-m76-filter-advanced{grid-template-columns:repeat(2,minmax(0,1fr))}#tab-movimientos .bc-m76-category-tabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}#tab-movimientos .bc-m76-category{min-height:40px;padding:5px 1px;font-size:.58rem;letter-spacing:-.015em}#tab-movimientos .bc-m51-metric{padding:7px 3px!important}#tab-movimientos .bc-m51-metric-label{font-size:.56rem!important}#tab-movimientos .bc-m51-metric-value{font-size:.95rem!important}#tab-movimientos .bc-m76-op-card{grid-template-columns:minmax(0,1fr) auto;padding:9px}#tab-movimientos .bc-m76-modal-card{max-height:93vh;padding:11px}.bc-m76-modal{padding:8px}}'
+      '@media(max-width:640px){#tab-movimientos .bc-m76-filter-advanced{grid-template-columns:repeat(2,minmax(0,1fr))}#tab-movimientos .bc-m76-category-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}#tab-movimientos .bc-m76-category{min-height:40px;padding:5px 1px;font-size:.58rem;letter-spacing:-.015em}#tab-movimientos .bc-m51-metric{padding:7px 3px!important}#tab-movimientos .bc-m51-metric-label{font-size:.56rem!important}#tab-movimientos .bc-m51-metric-value{font-size:.95rem!important}#tab-movimientos .bc-m76-op-card{grid-template-columns:minmax(0,1fr) auto;padding:9px}#tab-movimientos .bc-m76-modal-card{max-height:93vh;padding:11px}.bc-m76-modal{padding:8px}}'
     ].join('');
     document.head.appendChild(style);
   }
@@ -290,15 +295,30 @@
     state.trigger = trigger || null;
     const title = modal.querySelector('#bc-m76-modal-title');
     const body = modal.querySelector('#bc-m76-modal-body');
-    if (title) title.textContent = op.kind === 'transferencia'
-      ? 'Movimiento interno · ' + (op.almacen || 'Almacenes')
-      : (op.kind === 'compra' ? 'Compra · ' + (op.almacen || 'Almacén') : 'Detalle · ' + op.label);
+    if (title) title.textContent = op.kind === 'cambio_precio'
+      ? 'Cambio de precio · ' + (op.priceChange && op.priceChange.producto || 'Producto')
+      : (op.kind === 'transferencia'
+        ? 'Movimiento interno · ' + (op.almacen || 'Almacenes')
+        : (op.kind === 'compra' ? 'Compra · ' + (op.almacen || 'Almacén') : 'Detalle · ' + op.label));
     const general = field('Operación', op.label) + field('Fecha y hora', timeLabel(op.fecha)) +
       field('Responsable', op.usuario || '—') + field('Referencia', op.reference || '—');
     const location = op.kind === 'transferencia'
       ? field('Almacén de origen', op.origen || '—') + field('Almacén de destino', op.destino || '—') +
         (!op.origen && !op.destino ? field('Almacenes', op.almacen || '—') : '')
       : field('Almacén', op.almacen || '—');
+    const price = op.priceChange;
+    function priceMoney(value) { return value == null || value === '' ? '—' : '$' + number(value).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' CUP'; }
+    const priceDetails = price ? '<section class="bc-m76-detail-section"><h4>Detalle del cambio de precio</h4>' +
+      field('Precio anterior',priceMoney(price.precio_anterior)) + field('Precio nuevo',priceMoney(price.precio_nuevo)) +
+      field('Costo anterior',priceMoney(price.costo_anterior)) + field('Costo nuevo',priceMoney(price.costo_nuevo)) +
+      field('Estado',price.estado || '—') + field('Solicitado por',price.solicitado_por || '') +
+      field('Aplicado por',price.aplicado_por || '') + field('Fecha de solicitud',price.creado_en ? timeLabel(price.creado_en) : '') +
+      field('Fecha de aplicación',price.confirmado_en ? timeLabel(price.confirmado_en) : '') +
+      field('Stock del sistema al conteo',price.stock_sistema == null ? '' : number(price.stock_sistema).toLocaleString('es-ES')) +
+      field('Conteo físico',price.stock_contado == null ? '' : number(price.stock_contado).toLocaleString('es-ES')) +
+      field('Unidades vendidas al precio anterior',price.unidades_vendidas_precio_anterior == null ? '' : number(price.unidades_vendidas_precio_anterior).toLocaleString('es-ES')) +
+      field('Jornada',price.jornada_fecha ? price.jornada_fecha + (price.jornada_fecha_fin && price.jornada_fecha_fin !== price.jornada_fecha ? ' – ' + price.jornada_fecha_fin : '') : '') +
+      field('Responsable de Jornada',price.responsable || '') + field('Motivo',price.comentario || '') + '</section>' : '';
     const lines = op.lineItems.map(function (line) {
       const locationInfo = line.ubicaciones.length ? '<small>' + esc(line.ubicaciones.join(' · ')) + '</small>' : '';
       const costInfo = line.costo_unitario != null ? '<small>Costo unitario: $' + esc(number(line.costo_unitario).toFixed(2)) + '</small>' : '';
@@ -307,9 +327,9 @@
     }).join('');
     body.innerHTML = '<section class="bc-m76-detail-section"><h4>Información general</h4>' + general + '</section>' +
       '<section class="bc-m76-detail-section"><h4>Ubicación</h4>' + location + '</section>' +
-      '<section class="bc-m76-detail-section"><h4>Productos · ' + esc(op.productCount) + '</h4>' +
+      (priceDetails || ('<section class="bc-m76-detail-section"><h4>Productos · ' + esc(op.productCount) + '</h4>' +
       (lines || '<p class="muted">No hay líneas de productos disponibles.</p>') +
-      '<div class="bc-m76-product-total"><span>Total de unidades</span><span>' + esc(number(op.totalUnits).toLocaleString('es-ES')) + ' u</span></div></section>';
+      '<div class="bc-m76-product-total"><span>Total de unidades</span><span>' + esc(number(op.totalUnits).toLocaleString('es-ES')) + ' u</span></div></section>'));
     modal.hidden = false;
     const card = modal.querySelector('.bc-m76-modal-card');
     if (card) card.focus();
@@ -357,11 +377,16 @@
     if (heading) heading.textContent = isHistory ? 'Historial de movimientos' : 'Historial de hoy';
     const cardHtml = function (op, index) {
       const label = op.kind === 'transferencia' ? 'Movimiento interno' : op.label;
+      const price = op.priceChange;
+      const priceSummary = price ? (Number(price.precio_anterior) !== Number(price.precio_nuevo)
+        ? '$' + number(price.precio_anterior).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' → $' + number(price.precio_nuevo).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' CUP'
+        : 'Costo $' + number(price.costo_anterior).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' → $' + number(price.costo_nuevo).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' CUP') : '';
+      const priceStatus = price ? ' · ' + (price.estado || 'estado desconocido') : '';
       return '<button type="button" class="bc-m76-op-card" data-bc-m76-op="' + index + '">' +
         '<span><span class="bc-m76-op-name">' + esc(label) + '</span>' +
-        '<span class="bc-m76-op-products">' + esc(op.productCount) + ' producto' + (op.productCount === 1 ? '' : 's') + '</span>' +
-        '<span class="bc-m76-op-meta">' + esc(op.almacen || 'Ubicación no identificada') + ' · ' + esc(timeLabel(op.fecha)) + '</span></span>' +
-        '<span><span class="bc-m76-op-total">' + esc(number(op.totalUnits).toLocaleString('es-ES')) + ' u</span>' +
+        '<span class="bc-m76-op-products">' + (price ? esc(priceSummary) : esc(op.productCount) + ' producto' + (op.productCount === 1 ? '' : 's')) + '</span>' +
+        '<span class="bc-m76-op-meta">' + esc(op.almacen || 'Ubicación no identificada') + ' · ' + esc(timeLabel(op.fecha)) + esc(priceStatus) + '</span></span>' +
+        '<span><span class="bc-m76-op-total">' + esc(price ? (price.estado || 'Cambio') : number(op.totalUnits).toLocaleString('es-ES') + ' u') + '</span>' +
         '<span class="bc-m76-op-user">' + esc(op.usuario || '—') + '　›</span></span></button>';
     };
     if (!pageItems.length) {
@@ -455,7 +480,8 @@
       { type: 'compra', label: 'Compras' },
       { type: 'reinversion', label: 'Reinversiones' },
       { type: 'baja', label: 'Bajas' },
-      { type: 'movimiento_interno', label: 'Movimientos internos' }
+      { type: 'movimiento_interno', label: 'Movimientos internos' },
+      { type: 'cambio_precio', label: 'Precios' }
     ];
     categories.forEach(function (category) {
       const button = document.createElement('button');

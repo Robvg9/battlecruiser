@@ -247,7 +247,7 @@ test("Paso 4 movimientos: la Dependienta ve cuatro categorías operativas y no c
   assert.ok(await waitFor(() => visibleRows(window).length === fixtures.length));
   const tipoSelect = window.document.getElementById("mov-filtro-tipo");
   const availableTypes = Array.from(tipoSelect.options).map((option) => option.value);
-  assert.deepEqual(availableTypes, ["", "compra", "reinversion", "baja", "movimiento_interno"]);
+  assert.deepEqual(availableTypes, ["", "compra", "reinversion", "baja", "movimiento_interno", "cambio_precio"]);
   assert.doesNotMatch(tipoSelect.textContent, /Venta|Vale|Transferencia de salida|Transferencia de entrada/);
 
   const initialSummary = window.document.getElementById("mov-resumen-m51").textContent;
