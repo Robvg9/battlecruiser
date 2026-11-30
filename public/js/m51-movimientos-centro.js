@@ -588,7 +588,1419 @@
     const priceFields = isPriceChange
       ? '<div class="bc-m51-section"><h5>Historial de precio</h5>' +
         field('Precio anterior', '$' + moneyFmt(m.precio_anterior) + ' CUP') + field('Precio nuevo', '$' + moneyFmt(m.precio_nuevo) + ' CUP') +
-        field('Costo anterior', m.costo_anterior == null ? '' : '$' + moneyFmt(m.costo_anterior) + ' CUP') + field('Costo nuevo', m.costo_nuevo == null ? '' : '$' + moneyFmt(m.costo_nuevo) + ' CUP') +
+        field('Costo anterior', m.costo_anterior == null ? 'No registrado' : ' + field('Costo nuevo', m.costo_nuevo == null ? 'No registrado' : ' +
+        field('Estado', m.estado || '—') + field('Stock del sistema al conteo', m.stock_sistema == null ? '' : fmtNumM51(m.stock_sistema)) +
+        field('Conteo físico', m.stock_contado == null ? '' : fmtNumM51(m.stock_contado)) +
+        field('Ventas al precio anterior', m.unidades_vendidas_precio_anterior == null ? '' : fmtNumM51(m.unidades_vendidas_precio_anterior)) +
+        field('Solicitado por', m.solicitado_por || '') + field('Aplicado por', m.aplicado_por || '') +
+        field('Fecha de solicitud', m.creado_en ? fechaHoraFmt(m.creado_en) : '') + field('Fecha de aplicación', m.confirmado_en ? fechaHoraFmt(m.confirmado_en) : '') +
+        field('Jornada', m.jornada_fecha ? (m.jornada_fecha + (m.jornada_fecha_fin && m.jornada_fecha_fin !== m.jornada_fecha ? ' – ' + m.jornada_fecha_fin : '')) : '') +
+        field('Responsable de Jornada', m.responsable || '') + field('Motivo', m.comentario || '') + '</div>' : '';
+    let costos = '';
+    if (m.costo_unitario != null && m.costo_unitario !== '') {
+      costos = '<div class="bc-m51-section"><h5>Costos</h5>' +
+        field('Costo unitario', '$' + moneyFmt(m.costo_unitario)) +
+        field('Costo total', '$' + moneyFmt(num(m.costo_unitario) * cant)) + '</div>';
+    }
+    body.innerHTML = '<div class="bc-m51-section"><h5>Información general</h5>' +
+      field('Producto', m.producto || '—') + field('Tipo', meta.label) + field('Dirección', dir) +
+      field('Cantidad', fmtNumM51(cant) + ' unidades') + field('Fecha/hora', fechaHoraFmt(m.fecha)) +
+      field('Usuario', m.usuario || '—') + '</div>' +
+      '<div class="bc-m51-section"><h5>Ubicación</h5>' + field('Almacén', m.almacen || '—') + '</div>' +
+      priceFields + costos +
+      '<div class="bc-m51-section"><h5>Referencia</h5>' +
+      field('ID operación', m.operacion_id || '—') + '</div>';
+  }
+
+  function paint() {
+    ensureShell(); renderChips(); renderResumen(); renderLista(); renderDrawer();
+    // Publish the complete, paginated result assembled by movimientos_producto.
+    // M76 renders operation-level cards from this snapshot, never from one RPC page.
+    window.__BC_M51_ROWS__ = _allRows.slice();
+    window.__BC_M51_TODAY_ROWS__ = Array.isArray(_todayRows) ? _todayRows.slice() : null;
+    window.__BC_M51_TODAY_SUMMARY_ERROR__ = !!_todaySummaryError;
+    window.__BC_M51_TODAY_SUMMARY_TRUNCATED__ = !!_todaySummaryTruncated;
+    window.__BC_M51_TODAY_SUMMARY_LABEL__ = _todaySummaryLabel;
+    window.__BC_M51_HISTORY_TRUNCATED__ = !!_historyTruncated;
+    try {
+      window.dispatchEvent(new CustomEvent('bc:m51-rows', {
+        detail: { rows: window.__BC_M51_ROWS__, todayRows: window.__BC_M51_TODAY_ROWS__, todaySummaryError: window.__BC_M51_TODAY_SUMMARY_ERROR__, todaySummaryTruncated: window.__BC_M51_TODAY_SUMMARY_TRUNCATED__, todaySummaryLabel: window.__BC_M51_TODAY_SUMMARY_LABEL__, historyTruncated: window.__BC_M51_HISTORY_TRUNCATED__ }
+      }));
+    } catch (_) {}
+  }
+
+  function prepararNavegacionDesdeResumen() {
+    const pending = window.__BC_M51_PENDING_SUMMARY_MOVE;
+    if (!pending || !pending.id) return;
+    _pendingSummaryMove = { id: String(pending.id), tipo: normalizarTipo(pending.tipo) };
+    window.__BC_M51_PENDING_SUMMARY_MOVE = null;
+
+    // La navegación desde el resumen abre Historial sin filtros heredados.
+    _viewMode = 'history';
+    ['mov-filtro-desde', 'mov-filtro-hasta', 'mov-filtro-almacen'].forEach(function (id) {
+      const input = document.getElementById(id);
+      if (input) input.value = '';
+    });
+    const tipo = document.getElementById('mov-filtro-tipo');
+    if (tipo) {
+      const pendingType = _pendingSummaryMove.tipo;
+      const isInternal = pendingType === 'transferencia' || pendingType === 'transferencia_salida' || pendingType === 'transferencia_entrada';
+      const isWriteOff = pendingType === 'baja' || pendingType === 'merma';
+      tipo.value = isInternal ? 'movimiento_interno' : (isWriteOff ? 'baja' : (pendingType === 'compra' || pendingType === 'reinversion' ? pendingType : ''));
+    }
+    const buscar = document.getElementById('mov-buscar');
+    if (buscar) buscar.value = _pendingSummaryMove.id;
+    _search = _pendingSummaryMove.id;
+    _page = 0;
+    _selected = null;
+    syncViewSwitch();
+  }
+
+  function seleccionarNavegacionDesdeResumen() {
+    if (!_pendingSummaryMove) return;
+    const pending = _pendingSummaryMove;
+    const index = _filtered.findIndex(function (m) {
+      if (String(m.operacion_id || m.id || '') !== pending.id) return false;
+      const tipo = normalizarTipo(m.tipo);
+      if (pending.tipo === 'transferencia') {
+        return tipo === 'transferencia_salida' || tipo === 'transferencia_entrada';
+      }
+      return tipo === pending.tipo;
+    });
+    if (index >= 0) {
+      _page = Math.floor(index / PAGE_SIZE);
+      _selected = _filtered[index];
+    }
+    // Keep the exact ID in search even if no matching row exists in the current data.
+    _pendingSummaryMove = null;
+  }
+
+  async function cargarResumenVentanas(client) {
+    const response = await client.rpc('bc_movimientos_resumen_ventanas', {});
+    if (response.error) throw response.error;
+    const windows = Array.isArray(response.data) ? response.data : [];
+    const rows = [];
+    let scanned = 0;
+    let truncated = false;
+    const labels = [];
+
+    for (const item of windows) {
+      if (!item || !item.almacen_id || !item.desde || !item.hasta) continue;
+      const desde = fechaGrupoKey(item.desde);
+      const hasta = fechaGrupoKey(item.hasta);
+      const inicioMs = new Date(item.desde).getTime();
+      const finMs = new Date(item.hasta).getTime();
+      if (!desde || !hasta || desde === 'sin-fecha' || hasta === 'sin-fecha' ||
+          !Number.isFinite(inicioMs) || !Number.isFinite(finMs) || finMs < inicioMs) continue;
+
+      const modo = String(item.modo || '').toUpperCase();
+      let detalleModo = 'día calendario';
+      if (modo === 'JORNADA_ACTIVA') detalleModo = 'jornada en curso';
+      else if (modo === 'ULTIMA_JORNADA') detalleModo = 'última jornada';
+      else if (modo === 'DIARIO_SIN_JORNADA') detalleModo = 'día calendario (hasta abrir la primera jornada)';
+      labels.push(String(item.almacen || 'Almacén') + ': ' + detalleModo);
+
+      let offset = 0;
+      while (true) {
+        const result = await client.rpc('movimientos_producto', {
+          p_producto_id: null, p_almacen_id: item.almacen_id, p_desde: desde, p_hasta: hasta,
+          p_tipo: null, p_limite: FETCH_LIMIT, p_offset: offset
+        });
+        if (result.error) throw result.error;
+        const pageRows = Array.isArray(result.data) ? result.data : [];
+        scanned += pageRows.length;
+        pageRows.forEach(function (row) {
+          const timestamp = new Date(row && row.fecha).getTime();
+          if (Number.isFinite(timestamp) && timestamp >= inicioMs && timestamp <= finMs) rows.push(row);
+        });
+        if (pageRows.length < FETCH_LIMIT) break;
+        if (scanned >= HISTORY_MAX_ROWS) { truncated = true; break; }
+        offset += pageRows.length;
+      }
+      if (truncated) break;
+    }
+
+    return { rows: rows.slice(0, HISTORY_MAX_ROWS), truncated: truncated || rows.length > HISTORY_MAX_ROWS, label: labels.join(' · ') };
+  }
+
+  async function cargarMovimientos() {
+    ensureShell();
+    const requestId = ++_loadSequence;
+    prepararNavegacionDesdeResumen();
+    const conn = document.getElementById('mov-conn-info');
+    if (typeof window.tienePermiso === 'function' && !window.tienePermiso('reportes', 'ver')) {
+      _allRows = []; _todayRows = []; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _lastError = null; _loading = false;
+      const el = document.getElementById('mov-detalle');
+      if (el) el.innerHTML = '<div class="bc-m51-empty">No tenés permiso para ver movimientos.</div>';
+      const metrics = document.getElementById('mov-resumen-m51');
+      if (metrics) metrics.innerHTML = '';
+      return;
+    }
+    if (!navigator.onLine) {
+      if (conn) conn.textContent = '⚪ Sin conexión — datos no disponibles';
+      _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryTruncated = false; _todaySummaryLabel = ''; _filtered = []; _lastError = null; _loading = false;
+      const el = document.getElementById('mov-detalle');
+      if (el) el.innerHTML = '<div class="bc-m51-empty">⚪ Sin conexión — los movimientos requieren datos de Supabase.</div>';
+      return;
+    }
+    if (conn) conn.textContent = '🟢 Datos de Supabase';
+    if (typeof window.poblarSelectAlmacenes === 'function') {
+      window.poblarSelectAlmacenes(document.getElementById('mov-filtro-almacen'));
+    }
+    _loading = true; _lastError = null; _historyTruncated = false; _selected = null; paint();
+    const f = leerFiltros();
+    try {
+      const client = window.client;
+      if (!client) throw new Error('Cliente Supabase no disponible');
+      const today = fechaHoyNegocio();
+      const collected = [];
+      let offset = 0;
+      const maxRows = HISTORY_MAX_ROWS;
+      const priceOnly = normalizarTipo(f.tipo) === 'cambio_precio';
+      if (!priceOnly) {
+        while (true) {
+          const res = await client.rpc('movimientos_producto', {
+            p_producto_id: null, p_almacen_id: f.almacen, p_desde: f.desde, p_hasta: f.hasta,
+            p_tipo: f.tipo, p_limite: FETCH_LIMIT, p_offset: offset
+          });
+          if (requestId !== _loadSequence) return;
+          if (res.error) {
+            if (typeof window.esRpcFaltante === 'function' && window.esRpcFaltante(res.error)) {
+              _lastError = 'rpc_missing';
+              const el = document.getElementById('mov-detalle');
+              if (el) el.innerHTML = '<div class="bc-m51-error">Falta aplicar función movimientos_producto en Supabase.</div>';
+            } else _lastError = String(res.error.message || res.error.code || res.error);
+            _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint(); return;
+          }
+          const pageRows = Array.isArray(res.data) ? res.data : [];
+          collected.push.apply(collected, pageRows);
+          if (pageRows.length < FETCH_LIMIT) break;
+          if (collected.length >= maxRows) { _historyTruncated = true; break; }
+          offset += pageRows.length;
+        }
+      }
+      if (!f.tipo || priceOnly) {
+        const priceResult = await client.rpc('bc_movimientos_historial_cambios_precio', {
+          p_almacen_id: f.almacen || null, p_desde: f.desde || null, p_hasta: f.hasta || null
+        });
+        if (requestId !== _loadSequence) return;
+        if (priceResult.error) throw priceResult.error;
+        (Array.isArray(priceResult.data) ? priceResult.data : []).forEach(function (row) {
+          collected.push({
+            id: row.id, fecha: row.fecha, tipo: 'cambio_precio', cantidad: 0,
+            producto_id: row.producto_id, producto: row.producto, almacen_id: row.almacen_id, almacen: row.almacen,
+            usuario_id: row.usuario_id, usuario: row.usuario, operacion_id: row.operacion_id,
+            precio_anterior: row.precio_anterior, precio_nuevo: row.precio_nuevo,
+            costo_anterior: row.costo_anterior, costo_nuevo: row.costo_nuevo,
+            estado: row.estado, stock_sistema: row.stock_sistema, stock_contado: row.stock_contado,
+            unidades_vendidas_precio_anterior: row.unidades_vendidas_precio_anterior,
+            comentario: row.comentario, turno_sesion_id: row.turno_sesion_id,
+            jornada_fecha: row.jornada_fecha, jornada_fecha_fin: row.jornada_fecha_fin,
+            jornada_dia: row.jornada_dia, responsable: row.responsable,
+            solicitado_por: row.solicitado_por, aplicado_por: row.aplicado_por,
+            creado_en: row.creado_en, confirmado_en: row.confirmado_en
+          });
+        });
+      }
+      _allRows = collected.slice(0, maxRows);
+      try {
+        const summary = await cargarResumenVentanas(client);
+        if (requestId !== _loadSequence) return;
+        _todayRows = summary.rows;
+        _todaySummaryTruncated = summary.truncated;
+        _todaySummaryLabel = summary.label;
+        _todaySummaryError = false;
+      } catch (summaryError) {
+        console.warn('[BattleCruiser] No se pudo cargar el resumen por almacén:', summaryError);
+        _todayRows = null; _todaySummaryTruncated = false; _todaySummaryLabel = ''; _todaySummaryError = true;
+      }
+      _page = 0; applySearchAndPage(); seleccionarNavegacionDesdeResumen(); _loading = false; _lastError = null; paint();
+    } catch (e) {
+      if (requestId !== _loadSequence) return;
+      console.warn('[BattleCruiser] M51 movimientos_producto:', e);
+      _lastError = String(e && e.message ? e.message : e);
+      _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint();
+    }
+  }
+
+  function installHooks() {
+    window.refrescarMovimientos = function () { return cargarMovimientos(); };
+    window.refrescarMovimientos.__m51 = true;
+    window.renderMovimientos = function (filas) {
+      _allRows = Array.isArray(filas) ? filas : [];
+      _page = 0; applySearchAndPage(); _loading = false; _lastError = null; paint();
+    };
+  }
+
+  function bindEvents() {
+    const tab = document.getElementById('tab-movimientos');
+    if (!tab || tab.dataset.m51Bound) return;
+    tab.dataset.m51Bound = '1';
+    if (!window.__BC_M51_DATA_CHANGE_BOUND__) {
+      window.__BC_M51_DATA_CHANGE_BOUND__ = true;
+      let movementRefreshTimer = null;
+      window.addEventListener('bc:data-changed', function (event) {
+        const domains = event.detail && event.detail.domains || [];
+        if (event.detail && event.detail.offline) return;
+        if (!['stock', 'movements', 'transfers', 'vales'].some(function (domain) { return domains.indexOf(domain) >= 0; })) return;
+        const movementsTab = document.getElementById('tab-movimientos');
+        if (!movementsTab || !movementsTab.classList.contains('visible')) return;
+        window.clearTimeout(movementRefreshTimer);
+        movementRefreshTimer = window.setTimeout(function () {
+          Promise.resolve(cargarMovimientos()).catch(function (error) {
+            console.warn('[BattleCruiser] No se pudo actualizar Movimientos tras un cambio:', error);
+          });
+        }, 180);
+      });
+    }
+    tab.addEventListener('toggle', function (e) {
+      const group = e.target;
+      if (!group || !group.matches || !group.matches('.bc-m51-group-collapsible')) return;
+      const day = group.getAttribute('data-day');
+      if (!day) return;
+      if (group.open) _expandedHistoryDays.add(day);
+      else _expandedHistoryDays.delete(day);
+    }, true);
+    ['today','history'].forEach(function (mode) {
+      const button = tab.querySelector(mode === 'today' ? '#mov-view-today' : '#mov-view-history');
+      if (button && !button.dataset.m51ViewBound) {
+        button.dataset.m51ViewBound = '1';
+        button.addEventListener('click', function (event) {
+          event.preventDefault(); event.stopPropagation(); cambiarVista(mode);
+        });
+      }
+    });
+    tab.addEventListener('click', function (e) {
+      if (e.target.closest('#mov-view-today, #mov-view-history')) return;
+      if (e.target.closest('#mov-retry-btn, #mov-empty-clear')) {
+        if (e.target.closest('#mov-empty-clear')) limpiarFiltrosUI();
+        cargarMovimientos(); return;
+      }
+      if (e.target.closest('#mov-chips-clear')) { limpiarFiltrosUI(); cargarMovimientos(); return; }
+      const chipBtn = e.target.closest('.bc-m51-chip button');
+      if (chipBtn) {
+        const chip = chipBtn.closest('.bc-m51-chip');
+        const key = chip && chip.getAttribute('data-chip');
+        if (key === 'fecha') {
+          const d = document.getElementById('mov-filtro-desde'); const h = document.getElementById('mov-filtro-hasta');
+          if (d) d.value = ''; if (h) h.value = '';
+        } else if (key === 'almacen') { const a = document.getElementById('mov-filtro-almacen'); if (a) a.value = ''; }
+        else if (key === 'tipo') { const t = document.getElementById('mov-filtro-tipo'); if (t) t.value = ''; }
+        else if (key === 'search') { const b = document.getElementById('mov-buscar'); if (b) b.value = ''; _search = ''; }
+        _page = 0;
+        if (key === 'search') { applySearchAndPage(); paint(); } else cargarMovimientos();
+        return;
+      }
+      if (e.target.closest('#mov-drawer-close')) { _selected = null; renderDrawer(); renderLista(); return; }
+      if (e.target.closest('#mov-refrescar-btn')) {
+        _page = 0;
+        const b = document.getElementById('mov-buscar');
+        _search = b ? b.value.trim() : '';
+        cargarMovimientos(); return;
+      }
+      if (e.target.closest('#mov-limpiar-btn')) { limpiarFiltrosUI(); cargarMovimientos(); return; }
+      const card = e.target.closest('.bc-m51-card[data-idx]');
+      if (card) {
+        const idx = Number(card.getAttribute('data-idx'));
+        _selected = _filtered[idx] || null;
+        renderLista(); renderDrawer();
+      }
+    });
+    tab.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('.bc-m51-card[data-idx]');
+      if (!card) return;
+      e.preventDefault();
+      const idx = Number(card.getAttribute('data-idx'));
+      _selected = _filtered[idx] || null;
+      renderLista(); renderDrawer();
+    });
+    tab.addEventListener('change', function (e) {
+      if (e.target && (e.target.id === 'mov-filtro-desde' || e.target.id === 'mov-filtro-hasta')) {
+        const from = document.getElementById('mov-filtro-desde');
+        const to = document.getElementById('mov-filtro-hasta');
+        const today = fechaHoyNegocio();
+        _viewMode = from && to && from.value === today && to.value === today ? 'today' : 'history';
+        syncViewSwitch();
+      }
+    });
+    tab.addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'mov-buscar') {
+        _search = e.target.value.trim(); _page = 0; applySearchAndPage(); paint();
+      }
+    });
+  }
+
+  function boot() {
+    ensureShell(); installHooks(); bindEvents();
+    const tab = document.getElementById('tab-movimientos');
+    if (tab && tab.classList.contains('visible')) cargarMovimientos();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  setTimeout(function () { ensureShell(); installHooks(); bindEvents(); }, 400);
+  setTimeout(function () { installHooks(); }, 1200);
+})();
+ + moneyFmt(m.costo_anterior) + ' CUP') + field('Costo nuevo', m.costo_nuevo == null ? '' : '$' + moneyFmt(m.costo_nuevo) + ' CUP') +
+        field('Estado', m.estado || '—') + field('Stock del sistema al conteo', m.stock_sistema == null ? '' : fmtNumM51(m.stock_sistema)) +
+        field('Conteo físico', m.stock_contado == null ? '' : fmtNumM51(m.stock_contado)) +
+        field('Ventas al precio anterior', m.unidades_vendidas_precio_anterior == null ? '' : fmtNumM51(m.unidades_vendidas_precio_anterior)) +
+        field('Solicitado por', m.solicitado_por || '') + field('Aplicado por', m.aplicado_por || '') +
+        field('Fecha de solicitud', m.creado_en ? fechaHoraFmt(m.creado_en) : '') + field('Fecha de aplicación', m.confirmado_en ? fechaHoraFmt(m.confirmado_en) : '') +
+        field('Jornada', m.jornada_fecha ? (m.jornada_fecha + (m.jornada_fecha_fin && m.jornada_fecha_fin !== m.jornada_fecha ? ' – ' + m.jornada_fecha_fin : '')) : '') +
+        field('Responsable de Jornada', m.responsable || '') + field('Motivo', m.comentario || '') + '</div>' : '';
+    let costos = '';
+    if (m.costo_unitario != null && m.costo_unitario !== '') {
+      costos = '<div class="bc-m51-section"><h5>Costos</h5>' +
+        field('Costo unitario', '$' + moneyFmt(m.costo_unitario)) +
+        field('Costo total', '$' + moneyFmt(num(m.costo_unitario) * cant)) + '</div>';
+    }
+    body.innerHTML = '<div class="bc-m51-section"><h5>Información general</h5>' +
+      field('Producto', m.producto || '—') + field('Tipo', meta.label) + field('Dirección', dir) +
+      field('Cantidad', fmtNumM51(cant) + ' unidades') + field('Fecha/hora', fechaHoraFmt(m.fecha)) +
+      field('Usuario', m.usuario || '—') + '</div>' +
+      '<div class="bc-m51-section"><h5>Ubicación</h5>' + field('Almacén', m.almacen || '—') + '</div>' +
+      priceFields + costos +
+      '<div class="bc-m51-section"><h5>Referencia</h5>' +
+      field('ID operación', m.operacion_id || '—') + '</div>';
+  }
+
+  function paint() {
+    ensureShell(); renderChips(); renderResumen(); renderLista(); renderDrawer();
+    // Publish the complete, paginated result assembled by movimientos_producto.
+    // M76 renders operation-level cards from this snapshot, never from one RPC page.
+    window.__BC_M51_ROWS__ = _allRows.slice();
+    window.__BC_M51_TODAY_ROWS__ = Array.isArray(_todayRows) ? _todayRows.slice() : null;
+    window.__BC_M51_TODAY_SUMMARY_ERROR__ = !!_todaySummaryError;
+    window.__BC_M51_TODAY_SUMMARY_TRUNCATED__ = !!_todaySummaryTruncated;
+    window.__BC_M51_TODAY_SUMMARY_LABEL__ = _todaySummaryLabel;
+    window.__BC_M51_HISTORY_TRUNCATED__ = !!_historyTruncated;
+    try {
+      window.dispatchEvent(new CustomEvent('bc:m51-rows', {
+        detail: { rows: window.__BC_M51_ROWS__, todayRows: window.__BC_M51_TODAY_ROWS__, todaySummaryError: window.__BC_M51_TODAY_SUMMARY_ERROR__, todaySummaryTruncated: window.__BC_M51_TODAY_SUMMARY_TRUNCATED__, todaySummaryLabel: window.__BC_M51_TODAY_SUMMARY_LABEL__, historyTruncated: window.__BC_M51_HISTORY_TRUNCATED__ }
+      }));
+    } catch (_) {}
+  }
+
+  function prepararNavegacionDesdeResumen() {
+    const pending = window.__BC_M51_PENDING_SUMMARY_MOVE;
+    if (!pending || !pending.id) return;
+    _pendingSummaryMove = { id: String(pending.id), tipo: normalizarTipo(pending.tipo) };
+    window.__BC_M51_PENDING_SUMMARY_MOVE = null;
+
+    // La navegación desde el resumen abre Historial sin filtros heredados.
+    _viewMode = 'history';
+    ['mov-filtro-desde', 'mov-filtro-hasta', 'mov-filtro-almacen'].forEach(function (id) {
+      const input = document.getElementById(id);
+      if (input) input.value = '';
+    });
+    const tipo = document.getElementById('mov-filtro-tipo');
+    if (tipo) {
+      const pendingType = _pendingSummaryMove.tipo;
+      const isInternal = pendingType === 'transferencia' || pendingType === 'transferencia_salida' || pendingType === 'transferencia_entrada';
+      const isWriteOff = pendingType === 'baja' || pendingType === 'merma';
+      tipo.value = isInternal ? 'movimiento_interno' : (isWriteOff ? 'baja' : (pendingType === 'compra' || pendingType === 'reinversion' ? pendingType : ''));
+    }
+    const buscar = document.getElementById('mov-buscar');
+    if (buscar) buscar.value = _pendingSummaryMove.id;
+    _search = _pendingSummaryMove.id;
+    _page = 0;
+    _selected = null;
+    syncViewSwitch();
+  }
+
+  function seleccionarNavegacionDesdeResumen() {
+    if (!_pendingSummaryMove) return;
+    const pending = _pendingSummaryMove;
+    const index = _filtered.findIndex(function (m) {
+      if (String(m.operacion_id || m.id || '') !== pending.id) return false;
+      const tipo = normalizarTipo(m.tipo);
+      if (pending.tipo === 'transferencia') {
+        return tipo === 'transferencia_salida' || tipo === 'transferencia_entrada';
+      }
+      return tipo === pending.tipo;
+    });
+    if (index >= 0) {
+      _page = Math.floor(index / PAGE_SIZE);
+      _selected = _filtered[index];
+    }
+    // Keep the exact ID in search even if no matching row exists in the current data.
+    _pendingSummaryMove = null;
+  }
+
+  async function cargarResumenVentanas(client) {
+    const response = await client.rpc('bc_movimientos_resumen_ventanas', {});
+    if (response.error) throw response.error;
+    const windows = Array.isArray(response.data) ? response.data : [];
+    const rows = [];
+    let scanned = 0;
+    let truncated = false;
+    const labels = [];
+
+    for (const item of windows) {
+      if (!item || !item.almacen_id || !item.desde || !item.hasta) continue;
+      const desde = fechaGrupoKey(item.desde);
+      const hasta = fechaGrupoKey(item.hasta);
+      const inicioMs = new Date(item.desde).getTime();
+      const finMs = new Date(item.hasta).getTime();
+      if (!desde || !hasta || desde === 'sin-fecha' || hasta === 'sin-fecha' ||
+          !Number.isFinite(inicioMs) || !Number.isFinite(finMs) || finMs < inicioMs) continue;
+
+      const modo = String(item.modo || '').toUpperCase();
+      let detalleModo = 'día calendario';
+      if (modo === 'JORNADA_ACTIVA') detalleModo = 'jornada en curso';
+      else if (modo === 'ULTIMA_JORNADA') detalleModo = 'última jornada';
+      else if (modo === 'DIARIO_SIN_JORNADA') detalleModo = 'día calendario (hasta abrir la primera jornada)';
+      labels.push(String(item.almacen || 'Almacén') + ': ' + detalleModo);
+
+      let offset = 0;
+      while (true) {
+        const result = await client.rpc('movimientos_producto', {
+          p_producto_id: null, p_almacen_id: item.almacen_id, p_desde: desde, p_hasta: hasta,
+          p_tipo: null, p_limite: FETCH_LIMIT, p_offset: offset
+        });
+        if (result.error) throw result.error;
+        const pageRows = Array.isArray(result.data) ? result.data : [];
+        scanned += pageRows.length;
+        pageRows.forEach(function (row) {
+          const timestamp = new Date(row && row.fecha).getTime();
+          if (Number.isFinite(timestamp) && timestamp >= inicioMs && timestamp <= finMs) rows.push(row);
+        });
+        if (pageRows.length < FETCH_LIMIT) break;
+        if (scanned >= HISTORY_MAX_ROWS) { truncated = true; break; }
+        offset += pageRows.length;
+      }
+      if (truncated) break;
+    }
+
+    return { rows: rows.slice(0, HISTORY_MAX_ROWS), truncated: truncated || rows.length > HISTORY_MAX_ROWS, label: labels.join(' · ') };
+  }
+
+  async function cargarMovimientos() {
+    ensureShell();
+    const requestId = ++_loadSequence;
+    prepararNavegacionDesdeResumen();
+    const conn = document.getElementById('mov-conn-info');
+    if (typeof window.tienePermiso === 'function' && !window.tienePermiso('reportes', 'ver')) {
+      _allRows = []; _todayRows = []; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _lastError = null; _loading = false;
+      const el = document.getElementById('mov-detalle');
+      if (el) el.innerHTML = '<div class="bc-m51-empty">No tenés permiso para ver movimientos.</div>';
+      const metrics = document.getElementById('mov-resumen-m51');
+      if (metrics) metrics.innerHTML = '';
+      return;
+    }
+    if (!navigator.onLine) {
+      if (conn) conn.textContent = '⚪ Sin conexión — datos no disponibles';
+      _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryTruncated = false; _todaySummaryLabel = ''; _filtered = []; _lastError = null; _loading = false;
+      const el = document.getElementById('mov-detalle');
+      if (el) el.innerHTML = '<div class="bc-m51-empty">⚪ Sin conexión — los movimientos requieren datos de Supabase.</div>';
+      return;
+    }
+    if (conn) conn.textContent = '🟢 Datos de Supabase';
+    if (typeof window.poblarSelectAlmacenes === 'function') {
+      window.poblarSelectAlmacenes(document.getElementById('mov-filtro-almacen'));
+    }
+    _loading = true; _lastError = null; _historyTruncated = false; _selected = null; paint();
+    const f = leerFiltros();
+    try {
+      const client = window.client;
+      if (!client) throw new Error('Cliente Supabase no disponible');
+      const today = fechaHoyNegocio();
+      const collected = [];
+      let offset = 0;
+      const maxRows = HISTORY_MAX_ROWS;
+      const priceOnly = normalizarTipo(f.tipo) === 'cambio_precio';
+      if (!priceOnly) {
+        while (true) {
+          const res = await client.rpc('movimientos_producto', {
+            p_producto_id: null, p_almacen_id: f.almacen, p_desde: f.desde, p_hasta: f.hasta,
+            p_tipo: f.tipo, p_limite: FETCH_LIMIT, p_offset: offset
+          });
+          if (requestId !== _loadSequence) return;
+          if (res.error) {
+            if (typeof window.esRpcFaltante === 'function' && window.esRpcFaltante(res.error)) {
+              _lastError = 'rpc_missing';
+              const el = document.getElementById('mov-detalle');
+              if (el) el.innerHTML = '<div class="bc-m51-error">Falta aplicar función movimientos_producto en Supabase.</div>';
+            } else _lastError = String(res.error.message || res.error.code || res.error);
+            _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint(); return;
+          }
+          const pageRows = Array.isArray(res.data) ? res.data : [];
+          collected.push.apply(collected, pageRows);
+          if (pageRows.length < FETCH_LIMIT) break;
+          if (collected.length >= maxRows) { _historyTruncated = true; break; }
+          offset += pageRows.length;
+        }
+      }
+      if (!f.tipo || priceOnly) {
+        const priceResult = await client.rpc('bc_movimientos_historial_cambios_precio', {
+          p_almacen_id: f.almacen || null, p_desde: f.desde || null, p_hasta: f.hasta || null
+        });
+        if (requestId !== _loadSequence) return;
+        if (priceResult.error) throw priceResult.error;
+        (Array.isArray(priceResult.data) ? priceResult.data : []).forEach(function (row) {
+          collected.push({
+            id: row.id, fecha: row.fecha, tipo: 'cambio_precio', cantidad: 0,
+            producto_id: row.producto_id, producto: row.producto, almacen_id: row.almacen_id, almacen: row.almacen,
+            usuario_id: row.usuario_id, usuario: row.usuario, operacion_id: row.operacion_id,
+            precio_anterior: row.precio_anterior, precio_nuevo: row.precio_nuevo,
+            costo_anterior: row.costo_anterior, costo_nuevo: row.costo_nuevo,
+            estado: row.estado, stock_sistema: row.stock_sistema, stock_contado: row.stock_contado,
+            unidades_vendidas_precio_anterior: row.unidades_vendidas_precio_anterior,
+            comentario: row.comentario, turno_sesion_id: row.turno_sesion_id,
+            jornada_fecha: row.jornada_fecha, jornada_fecha_fin: row.jornada_fecha_fin,
+            jornada_dia: row.jornada_dia, responsable: row.responsable,
+            solicitado_por: row.solicitado_por, aplicado_por: row.aplicado_por,
+            creado_en: row.creado_en, confirmado_en: row.confirmado_en
+          });
+        });
+      }
+      _allRows = collected.slice(0, maxRows);
+      try {
+        const summary = await cargarResumenVentanas(client);
+        if (requestId !== _loadSequence) return;
+        _todayRows = summary.rows;
+        _todaySummaryTruncated = summary.truncated;
+        _todaySummaryLabel = summary.label;
+        _todaySummaryError = false;
+      } catch (summaryError) {
+        console.warn('[BattleCruiser] No se pudo cargar el resumen por almacén:', summaryError);
+        _todayRows = null; _todaySummaryTruncated = false; _todaySummaryLabel = ''; _todaySummaryError = true;
+      }
+      _page = 0; applySearchAndPage(); seleccionarNavegacionDesdeResumen(); _loading = false; _lastError = null; paint();
+    } catch (e) {
+      if (requestId !== _loadSequence) return;
+      console.warn('[BattleCruiser] M51 movimientos_producto:', e);
+      _lastError = String(e && e.message ? e.message : e);
+      _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint();
+    }
+  }
+
+  function installHooks() {
+    window.refrescarMovimientos = function () { return cargarMovimientos(); };
+    window.refrescarMovimientos.__m51 = true;
+    window.renderMovimientos = function (filas) {
+      _allRows = Array.isArray(filas) ? filas : [];
+      _page = 0; applySearchAndPage(); _loading = false; _lastError = null; paint();
+    };
+  }
+
+  function bindEvents() {
+    const tab = document.getElementById('tab-movimientos');
+    if (!tab || tab.dataset.m51Bound) return;
+    tab.dataset.m51Bound = '1';
+    if (!window.__BC_M51_DATA_CHANGE_BOUND__) {
+      window.__BC_M51_DATA_CHANGE_BOUND__ = true;
+      let movementRefreshTimer = null;
+      window.addEventListener('bc:data-changed', function (event) {
+        const domains = event.detail && event.detail.domains || [];
+        if (event.detail && event.detail.offline) return;
+        if (!['stock', 'movements', 'transfers', 'vales'].some(function (domain) { return domains.indexOf(domain) >= 0; })) return;
+        const movementsTab = document.getElementById('tab-movimientos');
+        if (!movementsTab || !movementsTab.classList.contains('visible')) return;
+        window.clearTimeout(movementRefreshTimer);
+        movementRefreshTimer = window.setTimeout(function () {
+          Promise.resolve(cargarMovimientos()).catch(function (error) {
+            console.warn('[BattleCruiser] No se pudo actualizar Movimientos tras un cambio:', error);
+          });
+        }, 180);
+      });
+    }
+    tab.addEventListener('toggle', function (e) {
+      const group = e.target;
+      if (!group || !group.matches || !group.matches('.bc-m51-group-collapsible')) return;
+      const day = group.getAttribute('data-day');
+      if (!day) return;
+      if (group.open) _expandedHistoryDays.add(day);
+      else _expandedHistoryDays.delete(day);
+    }, true);
+    ['today','history'].forEach(function (mode) {
+      const button = tab.querySelector(mode === 'today' ? '#mov-view-today' : '#mov-view-history');
+      if (button && !button.dataset.m51ViewBound) {
+        button.dataset.m51ViewBound = '1';
+        button.addEventListener('click', function (event) {
+          event.preventDefault(); event.stopPropagation(); cambiarVista(mode);
+        });
+      }
+    });
+    tab.addEventListener('click', function (e) {
+      if (e.target.closest('#mov-view-today, #mov-view-history')) return;
+      if (e.target.closest('#mov-retry-btn, #mov-empty-clear')) {
+        if (e.target.closest('#mov-empty-clear')) limpiarFiltrosUI();
+        cargarMovimientos(); return;
+      }
+      if (e.target.closest('#mov-chips-clear')) { limpiarFiltrosUI(); cargarMovimientos(); return; }
+      const chipBtn = e.target.closest('.bc-m51-chip button');
+      if (chipBtn) {
+        const chip = chipBtn.closest('.bc-m51-chip');
+        const key = chip && chip.getAttribute('data-chip');
+        if (key === 'fecha') {
+          const d = document.getElementById('mov-filtro-desde'); const h = document.getElementById('mov-filtro-hasta');
+          if (d) d.value = ''; if (h) h.value = '';
+        } else if (key === 'almacen') { const a = document.getElementById('mov-filtro-almacen'); if (a) a.value = ''; }
+        else if (key === 'tipo') { const t = document.getElementById('mov-filtro-tipo'); if (t) t.value = ''; }
+        else if (key === 'search') { const b = document.getElementById('mov-buscar'); if (b) b.value = ''; _search = ''; }
+        _page = 0;
+        if (key === 'search') { applySearchAndPage(); paint(); } else cargarMovimientos();
+        return;
+      }
+      if (e.target.closest('#mov-drawer-close')) { _selected = null; renderDrawer(); renderLista(); return; }
+      if (e.target.closest('#mov-refrescar-btn')) {
+        _page = 0;
+        const b = document.getElementById('mov-buscar');
+        _search = b ? b.value.trim() : '';
+        cargarMovimientos(); return;
+      }
+      if (e.target.closest('#mov-limpiar-btn')) { limpiarFiltrosUI(); cargarMovimientos(); return; }
+      const card = e.target.closest('.bc-m51-card[data-idx]');
+      if (card) {
+        const idx = Number(card.getAttribute('data-idx'));
+        _selected = _filtered[idx] || null;
+        renderLista(); renderDrawer();
+      }
+    });
+    tab.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('.bc-m51-card[data-idx]');
+      if (!card) return;
+      e.preventDefault();
+      const idx = Number(card.getAttribute('data-idx'));
+      _selected = _filtered[idx] || null;
+      renderLista(); renderDrawer();
+    });
+    tab.addEventListener('change', function (e) {
+      if (e.target && (e.target.id === 'mov-filtro-desde' || e.target.id === 'mov-filtro-hasta')) {
+        const from = document.getElementById('mov-filtro-desde');
+        const to = document.getElementById('mov-filtro-hasta');
+        const today = fechaHoyNegocio();
+        _viewMode = from && to && from.value === today && to.value === today ? 'today' : 'history';
+        syncViewSwitch();
+      }
+    });
+    tab.addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'mov-buscar') {
+        _search = e.target.value.trim(); _page = 0; applySearchAndPage(); paint();
+      }
+    });
+  }
+
+  function boot() {
+    ensureShell(); installHooks(); bindEvents();
+    const tab = document.getElementById('tab-movimientos');
+    if (tab && tab.classList.contains('visible')) cargarMovimientos();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  setTimeout(function () { ensureShell(); installHooks(); bindEvents(); }, 400);
+  setTimeout(function () { installHooks(); }, 1200);
+})();
+ + moneyFmt(m.costo_nuevo) + ' CUP') +
+        field('Estado', m.estado || '—') + field('Stock del sistema al conteo', m.stock_sistema == null ? '' : fmtNumM51(m.stock_sistema)) +
+        field('Conteo físico', m.stock_contado == null ? '' : fmtNumM51(m.stock_contado)) +
+        field('Ventas al precio anterior', m.unidades_vendidas_precio_anterior == null ? '' : fmtNumM51(m.unidades_vendidas_precio_anterior)) +
+        field('Solicitado por', m.solicitado_por || '') + field('Aplicado por', m.aplicado_por || '') +
+        field('Fecha de solicitud', m.creado_en ? fechaHoraFmt(m.creado_en) : '') + field('Fecha de aplicación', m.confirmado_en ? fechaHoraFmt(m.confirmado_en) : '') +
+        field('Jornada', m.jornada_fecha ? (m.jornada_fecha + (m.jornada_fecha_fin && m.jornada_fecha_fin !== m.jornada_fecha ? ' – ' + m.jornada_fecha_fin : '')) : '') +
+        field('Responsable de Jornada', m.responsable || '') + field('Motivo', m.comentario || '') + '</div>' : '';
+    let costos = '';
+    if (m.costo_unitario != null && m.costo_unitario !== '') {
+      costos = '<div class="bc-m51-section"><h5>Costos</h5>' +
+        field('Costo unitario', '$' + moneyFmt(m.costo_unitario)) +
+        field('Costo total', '$' + moneyFmt(num(m.costo_unitario) * cant)) + '</div>';
+    }
+    body.innerHTML = '<div class="bc-m51-section"><h5>Información general</h5>' +
+      field('Producto', m.producto || '—') + field('Tipo', meta.label) + field('Dirección', dir) +
+      field('Cantidad', fmtNumM51(cant) + ' unidades') + field('Fecha/hora', fechaHoraFmt(m.fecha)) +
+      field('Usuario', m.usuario || '—') + '</div>' +
+      '<div class="bc-m51-section"><h5>Ubicación</h5>' + field('Almacén', m.almacen || '—') + '</div>' +
+      priceFields + costos +
+      '<div class="bc-m51-section"><h5>Referencia</h5>' +
+      field('ID operación', m.operacion_id || '—') + '</div>';
+  }
+
+  function paint() {
+    ensureShell(); renderChips(); renderResumen(); renderLista(); renderDrawer();
+    // Publish the complete, paginated result assembled by movimientos_producto.
+    // M76 renders operation-level cards from this snapshot, never from one RPC page.
+    window.__BC_M51_ROWS__ = _allRows.slice();
+    window.__BC_M51_TODAY_ROWS__ = Array.isArray(_todayRows) ? _todayRows.slice() : null;
+    window.__BC_M51_TODAY_SUMMARY_ERROR__ = !!_todaySummaryError;
+    window.__BC_M51_TODAY_SUMMARY_TRUNCATED__ = !!_todaySummaryTruncated;
+    window.__BC_M51_TODAY_SUMMARY_LABEL__ = _todaySummaryLabel;
+    window.__BC_M51_HISTORY_TRUNCATED__ = !!_historyTruncated;
+    try {
+      window.dispatchEvent(new CustomEvent('bc:m51-rows', {
+        detail: { rows: window.__BC_M51_ROWS__, todayRows: window.__BC_M51_TODAY_ROWS__, todaySummaryError: window.__BC_M51_TODAY_SUMMARY_ERROR__, todaySummaryTruncated: window.__BC_M51_TODAY_SUMMARY_TRUNCATED__, todaySummaryLabel: window.__BC_M51_TODAY_SUMMARY_LABEL__, historyTruncated: window.__BC_M51_HISTORY_TRUNCATED__ }
+      }));
+    } catch (_) {}
+  }
+
+  function prepararNavegacionDesdeResumen() {
+    const pending = window.__BC_M51_PENDING_SUMMARY_MOVE;
+    if (!pending || !pending.id) return;
+    _pendingSummaryMove = { id: String(pending.id), tipo: normalizarTipo(pending.tipo) };
+    window.__BC_M51_PENDING_SUMMARY_MOVE = null;
+
+    // La navegación desde el resumen abre Historial sin filtros heredados.
+    _viewMode = 'history';
+    ['mov-filtro-desde', 'mov-filtro-hasta', 'mov-filtro-almacen'].forEach(function (id) {
+      const input = document.getElementById(id);
+      if (input) input.value = '';
+    });
+    const tipo = document.getElementById('mov-filtro-tipo');
+    if (tipo) {
+      const pendingType = _pendingSummaryMove.tipo;
+      const isInternal = pendingType === 'transferencia' || pendingType === 'transferencia_salida' || pendingType === 'transferencia_entrada';
+      const isWriteOff = pendingType === 'baja' || pendingType === 'merma';
+      tipo.value = isInternal ? 'movimiento_interno' : (isWriteOff ? 'baja' : (pendingType === 'compra' || pendingType === 'reinversion' ? pendingType : ''));
+    }
+    const buscar = document.getElementById('mov-buscar');
+    if (buscar) buscar.value = _pendingSummaryMove.id;
+    _search = _pendingSummaryMove.id;
+    _page = 0;
+    _selected = null;
+    syncViewSwitch();
+  }
+
+  function seleccionarNavegacionDesdeResumen() {
+    if (!_pendingSummaryMove) return;
+    const pending = _pendingSummaryMove;
+    const index = _filtered.findIndex(function (m) {
+      if (String(m.operacion_id || m.id || '') !== pending.id) return false;
+      const tipo = normalizarTipo(m.tipo);
+      if (pending.tipo === 'transferencia') {
+        return tipo === 'transferencia_salida' || tipo === 'transferencia_entrada';
+      }
+      return tipo === pending.tipo;
+    });
+    if (index >= 0) {
+      _page = Math.floor(index / PAGE_SIZE);
+      _selected = _filtered[index];
+    }
+    // Keep the exact ID in search even if no matching row exists in the current data.
+    _pendingSummaryMove = null;
+  }
+
+  async function cargarResumenVentanas(client) {
+    const response = await client.rpc('bc_movimientos_resumen_ventanas', {});
+    if (response.error) throw response.error;
+    const windows = Array.isArray(response.data) ? response.data : [];
+    const rows = [];
+    let scanned = 0;
+    let truncated = false;
+    const labels = [];
+
+    for (const item of windows) {
+      if (!item || !item.almacen_id || !item.desde || !item.hasta) continue;
+      const desde = fechaGrupoKey(item.desde);
+      const hasta = fechaGrupoKey(item.hasta);
+      const inicioMs = new Date(item.desde).getTime();
+      const finMs = new Date(item.hasta).getTime();
+      if (!desde || !hasta || desde === 'sin-fecha' || hasta === 'sin-fecha' ||
+          !Number.isFinite(inicioMs) || !Number.isFinite(finMs) || finMs < inicioMs) continue;
+
+      const modo = String(item.modo || '').toUpperCase();
+      let detalleModo = 'día calendario';
+      if (modo === 'JORNADA_ACTIVA') detalleModo = 'jornada en curso';
+      else if (modo === 'ULTIMA_JORNADA') detalleModo = 'última jornada';
+      else if (modo === 'DIARIO_SIN_JORNADA') detalleModo = 'día calendario (hasta abrir la primera jornada)';
+      labels.push(String(item.almacen || 'Almacén') + ': ' + detalleModo);
+
+      let offset = 0;
+      while (true) {
+        const result = await client.rpc('movimientos_producto', {
+          p_producto_id: null, p_almacen_id: item.almacen_id, p_desde: desde, p_hasta: hasta,
+          p_tipo: null, p_limite: FETCH_LIMIT, p_offset: offset
+        });
+        if (result.error) throw result.error;
+        const pageRows = Array.isArray(result.data) ? result.data : [];
+        scanned += pageRows.length;
+        pageRows.forEach(function (row) {
+          const timestamp = new Date(row && row.fecha).getTime();
+          if (Number.isFinite(timestamp) && timestamp >= inicioMs && timestamp <= finMs) rows.push(row);
+        });
+        if (pageRows.length < FETCH_LIMIT) break;
+        if (scanned >= HISTORY_MAX_ROWS) { truncated = true; break; }
+        offset += pageRows.length;
+      }
+      if (truncated) break;
+    }
+
+    return { rows: rows.slice(0, HISTORY_MAX_ROWS), truncated: truncated || rows.length > HISTORY_MAX_ROWS, label: labels.join(' · ') };
+  }
+
+  async function cargarMovimientos() {
+    ensureShell();
+    const requestId = ++_loadSequence;
+    prepararNavegacionDesdeResumen();
+    const conn = document.getElementById('mov-conn-info');
+    if (typeof window.tienePermiso === 'function' && !window.tienePermiso('reportes', 'ver')) {
+      _allRows = []; _todayRows = []; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _lastError = null; _loading = false;
+      const el = document.getElementById('mov-detalle');
+      if (el) el.innerHTML = '<div class="bc-m51-empty">No tenés permiso para ver movimientos.</div>';
+      const metrics = document.getElementById('mov-resumen-m51');
+      if (metrics) metrics.innerHTML = '';
+      return;
+    }
+    if (!navigator.onLine) {
+      if (conn) conn.textContent = '⚪ Sin conexión — datos no disponibles';
+      _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryTruncated = false; _todaySummaryLabel = ''; _filtered = []; _lastError = null; _loading = false;
+      const el = document.getElementById('mov-detalle');
+      if (el) el.innerHTML = '<div class="bc-m51-empty">⚪ Sin conexión — los movimientos requieren datos de Supabase.</div>';
+      return;
+    }
+    if (conn) conn.textContent = '🟢 Datos de Supabase';
+    if (typeof window.poblarSelectAlmacenes === 'function') {
+      window.poblarSelectAlmacenes(document.getElementById('mov-filtro-almacen'));
+    }
+    _loading = true; _lastError = null; _historyTruncated = false; _selected = null; paint();
+    const f = leerFiltros();
+    try {
+      const client = window.client;
+      if (!client) throw new Error('Cliente Supabase no disponible');
+      const today = fechaHoyNegocio();
+      const collected = [];
+      let offset = 0;
+      const maxRows = HISTORY_MAX_ROWS;
+      const priceOnly = normalizarTipo(f.tipo) === 'cambio_precio';
+      if (!priceOnly) {
+        while (true) {
+          const res = await client.rpc('movimientos_producto', {
+            p_producto_id: null, p_almacen_id: f.almacen, p_desde: f.desde, p_hasta: f.hasta,
+            p_tipo: f.tipo, p_limite: FETCH_LIMIT, p_offset: offset
+          });
+          if (requestId !== _loadSequence) return;
+          if (res.error) {
+            if (typeof window.esRpcFaltante === 'function' && window.esRpcFaltante(res.error)) {
+              _lastError = 'rpc_missing';
+              const el = document.getElementById('mov-detalle');
+              if (el) el.innerHTML = '<div class="bc-m51-error">Falta aplicar función movimientos_producto en Supabase.</div>';
+            } else _lastError = String(res.error.message || res.error.code || res.error);
+            _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint(); return;
+          }
+          const pageRows = Array.isArray(res.data) ? res.data : [];
+          collected.push.apply(collected, pageRows);
+          if (pageRows.length < FETCH_LIMIT) break;
+          if (collected.length >= maxRows) { _historyTruncated = true; break; }
+          offset += pageRows.length;
+        }
+      }
+      if (!f.tipo || priceOnly) {
+        const priceResult = await client.rpc('bc_movimientos_historial_cambios_precio', {
+          p_almacen_id: f.almacen || null, p_desde: f.desde || null, p_hasta: f.hasta || null
+        });
+        if (requestId !== _loadSequence) return;
+        if (priceResult.error) throw priceResult.error;
+        (Array.isArray(priceResult.data) ? priceResult.data : []).forEach(function (row) {
+          collected.push({
+            id: row.id, fecha: row.fecha, tipo: 'cambio_precio', cantidad: 0,
+            producto_id: row.producto_id, producto: row.producto, almacen_id: row.almacen_id, almacen: row.almacen,
+            usuario_id: row.usuario_id, usuario: row.usuario, operacion_id: row.operacion_id,
+            precio_anterior: row.precio_anterior, precio_nuevo: row.precio_nuevo,
+            costo_anterior: row.costo_anterior, costo_nuevo: row.costo_nuevo,
+            estado: row.estado, stock_sistema: row.stock_sistema, stock_contado: row.stock_contado,
+            unidades_vendidas_precio_anterior: row.unidades_vendidas_precio_anterior,
+            comentario: row.comentario, turno_sesion_id: row.turno_sesion_id,
+            jornada_fecha: row.jornada_fecha, jornada_fecha_fin: row.jornada_fecha_fin,
+            jornada_dia: row.jornada_dia, responsable: row.responsable,
+            solicitado_por: row.solicitado_por, aplicado_por: row.aplicado_por,
+            creado_en: row.creado_en, confirmado_en: row.confirmado_en
+          });
+        });
+      }
+      _allRows = collected.slice(0, maxRows);
+      try {
+        const summary = await cargarResumenVentanas(client);
+        if (requestId !== _loadSequence) return;
+        _todayRows = summary.rows;
+        _todaySummaryTruncated = summary.truncated;
+        _todaySummaryLabel = summary.label;
+        _todaySummaryError = false;
+      } catch (summaryError) {
+        console.warn('[BattleCruiser] No se pudo cargar el resumen por almacén:', summaryError);
+        _todayRows = null; _todaySummaryTruncated = false; _todaySummaryLabel = ''; _todaySummaryError = true;
+      }
+      _page = 0; applySearchAndPage(); seleccionarNavegacionDesdeResumen(); _loading = false; _lastError = null; paint();
+    } catch (e) {
+      if (requestId !== _loadSequence) return;
+      console.warn('[BattleCruiser] M51 movimientos_producto:', e);
+      _lastError = String(e && e.message ? e.message : e);
+      _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint();
+    }
+  }
+
+  function installHooks() {
+    window.refrescarMovimientos = function () { return cargarMovimientos(); };
+    window.refrescarMovimientos.__m51 = true;
+    window.renderMovimientos = function (filas) {
+      _allRows = Array.isArray(filas) ? filas : [];
+      _page = 0; applySearchAndPage(); _loading = false; _lastError = null; paint();
+    };
+  }
+
+  function bindEvents() {
+    const tab = document.getElementById('tab-movimientos');
+    if (!tab || tab.dataset.m51Bound) return;
+    tab.dataset.m51Bound = '1';
+    if (!window.__BC_M51_DATA_CHANGE_BOUND__) {
+      window.__BC_M51_DATA_CHANGE_BOUND__ = true;
+      let movementRefreshTimer = null;
+      window.addEventListener('bc:data-changed', function (event) {
+        const domains = event.detail && event.detail.domains || [];
+        if (event.detail && event.detail.offline) return;
+        if (!['stock', 'movements', 'transfers', 'vales'].some(function (domain) { return domains.indexOf(domain) >= 0; })) return;
+        const movementsTab = document.getElementById('tab-movimientos');
+        if (!movementsTab || !movementsTab.classList.contains('visible')) return;
+        window.clearTimeout(movementRefreshTimer);
+        movementRefreshTimer = window.setTimeout(function () {
+          Promise.resolve(cargarMovimientos()).catch(function (error) {
+            console.warn('[BattleCruiser] No se pudo actualizar Movimientos tras un cambio:', error);
+          });
+        }, 180);
+      });
+    }
+    tab.addEventListener('toggle', function (e) {
+      const group = e.target;
+      if (!group || !group.matches || !group.matches('.bc-m51-group-collapsible')) return;
+      const day = group.getAttribute('data-day');
+      if (!day) return;
+      if (group.open) _expandedHistoryDays.add(day);
+      else _expandedHistoryDays.delete(day);
+    }, true);
+    ['today','history'].forEach(function (mode) {
+      const button = tab.querySelector(mode === 'today' ? '#mov-view-today' : '#mov-view-history');
+      if (button && !button.dataset.m51ViewBound) {
+        button.dataset.m51ViewBound = '1';
+        button.addEventListener('click', function (event) {
+          event.preventDefault(); event.stopPropagation(); cambiarVista(mode);
+        });
+      }
+    });
+    tab.addEventListener('click', function (e) {
+      if (e.target.closest('#mov-view-today, #mov-view-history')) return;
+      if (e.target.closest('#mov-retry-btn, #mov-empty-clear')) {
+        if (e.target.closest('#mov-empty-clear')) limpiarFiltrosUI();
+        cargarMovimientos(); return;
+      }
+      if (e.target.closest('#mov-chips-clear')) { limpiarFiltrosUI(); cargarMovimientos(); return; }
+      const chipBtn = e.target.closest('.bc-m51-chip button');
+      if (chipBtn) {
+        const chip = chipBtn.closest('.bc-m51-chip');
+        const key = chip && chip.getAttribute('data-chip');
+        if (key === 'fecha') {
+          const d = document.getElementById('mov-filtro-desde'); const h = document.getElementById('mov-filtro-hasta');
+          if (d) d.value = ''; if (h) h.value = '';
+        } else if (key === 'almacen') { const a = document.getElementById('mov-filtro-almacen'); if (a) a.value = ''; }
+        else if (key === 'tipo') { const t = document.getElementById('mov-filtro-tipo'); if (t) t.value = ''; }
+        else if (key === 'search') { const b = document.getElementById('mov-buscar'); if (b) b.value = ''; _search = ''; }
+        _page = 0;
+        if (key === 'search') { applySearchAndPage(); paint(); } else cargarMovimientos();
+        return;
+      }
+      if (e.target.closest('#mov-drawer-close')) { _selected = null; renderDrawer(); renderLista(); return; }
+      if (e.target.closest('#mov-refrescar-btn')) {
+        _page = 0;
+        const b = document.getElementById('mov-buscar');
+        _search = b ? b.value.trim() : '';
+        cargarMovimientos(); return;
+      }
+      if (e.target.closest('#mov-limpiar-btn')) { limpiarFiltrosUI(); cargarMovimientos(); return; }
+      const card = e.target.closest('.bc-m51-card[data-idx]');
+      if (card) {
+        const idx = Number(card.getAttribute('data-idx'));
+        _selected = _filtered[idx] || null;
+        renderLista(); renderDrawer();
+      }
+    });
+    tab.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('.bc-m51-card[data-idx]');
+      if (!card) return;
+      e.preventDefault();
+      const idx = Number(card.getAttribute('data-idx'));
+      _selected = _filtered[idx] || null;
+      renderLista(); renderDrawer();
+    });
+    tab.addEventListener('change', function (e) {
+      if (e.target && (e.target.id === 'mov-filtro-desde' || e.target.id === 'mov-filtro-hasta')) {
+        const from = document.getElementById('mov-filtro-desde');
+        const to = document.getElementById('mov-filtro-hasta');
+        const today = fechaHoyNegocio();
+        _viewMode = from && to && from.value === today && to.value === today ? 'today' : 'history';
+        syncViewSwitch();
+      }
+    });
+    tab.addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'mov-buscar') {
+        _search = e.target.value.trim(); _page = 0; applySearchAndPage(); paint();
+      }
+    });
+  }
+
+  function boot() {
+    ensureShell(); installHooks(); bindEvents();
+    const tab = document.getElementById('tab-movimientos');
+    if (tab && tab.classList.contains('visible')) cargarMovimientos();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  setTimeout(function () { ensureShell(); installHooks(); bindEvents(); }, 400);
+  setTimeout(function () { installHooks(); }, 1200);
+})();
+ + moneyFmt(m.costo_anterior) + ' CUP') + field('Costo nuevo', m.costo_nuevo == null ? 'No registrado' : ' +
+        field('Estado', m.estado || '—') + field('Stock del sistema al conteo', m.stock_sistema == null ? '' : fmtNumM51(m.stock_sistema)) +
+        field('Conteo físico', m.stock_contado == null ? '' : fmtNumM51(m.stock_contado)) +
+        field('Ventas al precio anterior', m.unidades_vendidas_precio_anterior == null ? '' : fmtNumM51(m.unidades_vendidas_precio_anterior)) +
+        field('Solicitado por', m.solicitado_por || '') + field('Aplicado por', m.aplicado_por || '') +
+        field('Fecha de solicitud', m.creado_en ? fechaHoraFmt(m.creado_en) : '') + field('Fecha de aplicación', m.confirmado_en ? fechaHoraFmt(m.confirmado_en) : '') +
+        field('Jornada', m.jornada_fecha ? (m.jornada_fecha + (m.jornada_fecha_fin && m.jornada_fecha_fin !== m.jornada_fecha ? ' – ' + m.jornada_fecha_fin : '')) : '') +
+        field('Responsable de Jornada', m.responsable || '') + field('Motivo', m.comentario || '') + '</div>' : '';
+    let costos = '';
+    if (m.costo_unitario != null && m.costo_unitario !== '') {
+      costos = '<div class="bc-m51-section"><h5>Costos</h5>' +
+        field('Costo unitario', '$' + moneyFmt(m.costo_unitario)) +
+        field('Costo total', '$' + moneyFmt(num(m.costo_unitario) * cant)) + '</div>';
+    }
+    body.innerHTML = '<div class="bc-m51-section"><h5>Información general</h5>' +
+      field('Producto', m.producto || '—') + field('Tipo', meta.label) + field('Dirección', dir) +
+      field('Cantidad', fmtNumM51(cant) + ' unidades') + field('Fecha/hora', fechaHoraFmt(m.fecha)) +
+      field('Usuario', m.usuario || '—') + '</div>' +
+      '<div class="bc-m51-section"><h5>Ubicación</h5>' + field('Almacén', m.almacen || '—') + '</div>' +
+      priceFields + costos +
+      '<div class="bc-m51-section"><h5>Referencia</h5>' +
+      field('ID operación', m.operacion_id || '—') + '</div>';
+  }
+
+  function paint() {
+    ensureShell(); renderChips(); renderResumen(); renderLista(); renderDrawer();
+    // Publish the complete, paginated result assembled by movimientos_producto.
+    // M76 renders operation-level cards from this snapshot, never from one RPC page.
+    window.__BC_M51_ROWS__ = _allRows.slice();
+    window.__BC_M51_TODAY_ROWS__ = Array.isArray(_todayRows) ? _todayRows.slice() : null;
+    window.__BC_M51_TODAY_SUMMARY_ERROR__ = !!_todaySummaryError;
+    window.__BC_M51_TODAY_SUMMARY_TRUNCATED__ = !!_todaySummaryTruncated;
+    window.__BC_M51_TODAY_SUMMARY_LABEL__ = _todaySummaryLabel;
+    window.__BC_M51_HISTORY_TRUNCATED__ = !!_historyTruncated;
+    try {
+      window.dispatchEvent(new CustomEvent('bc:m51-rows', {
+        detail: { rows: window.__BC_M51_ROWS__, todayRows: window.__BC_M51_TODAY_ROWS__, todaySummaryError: window.__BC_M51_TODAY_SUMMARY_ERROR__, todaySummaryTruncated: window.__BC_M51_TODAY_SUMMARY_TRUNCATED__, todaySummaryLabel: window.__BC_M51_TODAY_SUMMARY_LABEL__, historyTruncated: window.__BC_M51_HISTORY_TRUNCATED__ }
+      }));
+    } catch (_) {}
+  }
+
+  function prepararNavegacionDesdeResumen() {
+    const pending = window.__BC_M51_PENDING_SUMMARY_MOVE;
+    if (!pending || !pending.id) return;
+    _pendingSummaryMove = { id: String(pending.id), tipo: normalizarTipo(pending.tipo) };
+    window.__BC_M51_PENDING_SUMMARY_MOVE = null;
+
+    // La navegación desde el resumen abre Historial sin filtros heredados.
+    _viewMode = 'history';
+    ['mov-filtro-desde', 'mov-filtro-hasta', 'mov-filtro-almacen'].forEach(function (id) {
+      const input = document.getElementById(id);
+      if (input) input.value = '';
+    });
+    const tipo = document.getElementById('mov-filtro-tipo');
+    if (tipo) {
+      const pendingType = _pendingSummaryMove.tipo;
+      const isInternal = pendingType === 'transferencia' || pendingType === 'transferencia_salida' || pendingType === 'transferencia_entrada';
+      const isWriteOff = pendingType === 'baja' || pendingType === 'merma';
+      tipo.value = isInternal ? 'movimiento_interno' : (isWriteOff ? 'baja' : (pendingType === 'compra' || pendingType === 'reinversion' ? pendingType : ''));
+    }
+    const buscar = document.getElementById('mov-buscar');
+    if (buscar) buscar.value = _pendingSummaryMove.id;
+    _search = _pendingSummaryMove.id;
+    _page = 0;
+    _selected = null;
+    syncViewSwitch();
+  }
+
+  function seleccionarNavegacionDesdeResumen() {
+    if (!_pendingSummaryMove) return;
+    const pending = _pendingSummaryMove;
+    const index = _filtered.findIndex(function (m) {
+      if (String(m.operacion_id || m.id || '') !== pending.id) return false;
+      const tipo = normalizarTipo(m.tipo);
+      if (pending.tipo === 'transferencia') {
+        return tipo === 'transferencia_salida' || tipo === 'transferencia_entrada';
+      }
+      return tipo === pending.tipo;
+    });
+    if (index >= 0) {
+      _page = Math.floor(index / PAGE_SIZE);
+      _selected = _filtered[index];
+    }
+    // Keep the exact ID in search even if no matching row exists in the current data.
+    _pendingSummaryMove = null;
+  }
+
+  async function cargarResumenVentanas(client) {
+    const response = await client.rpc('bc_movimientos_resumen_ventanas', {});
+    if (response.error) throw response.error;
+    const windows = Array.isArray(response.data) ? response.data : [];
+    const rows = [];
+    let scanned = 0;
+    let truncated = false;
+    const labels = [];
+
+    for (const item of windows) {
+      if (!item || !item.almacen_id || !item.desde || !item.hasta) continue;
+      const desde = fechaGrupoKey(item.desde);
+      const hasta = fechaGrupoKey(item.hasta);
+      const inicioMs = new Date(item.desde).getTime();
+      const finMs = new Date(item.hasta).getTime();
+      if (!desde || !hasta || desde === 'sin-fecha' || hasta === 'sin-fecha' ||
+          !Number.isFinite(inicioMs) || !Number.isFinite(finMs) || finMs < inicioMs) continue;
+
+      const modo = String(item.modo || '').toUpperCase();
+      let detalleModo = 'día calendario';
+      if (modo === 'JORNADA_ACTIVA') detalleModo = 'jornada en curso';
+      else if (modo === 'ULTIMA_JORNADA') detalleModo = 'última jornada';
+      else if (modo === 'DIARIO_SIN_JORNADA') detalleModo = 'día calendario (hasta abrir la primera jornada)';
+      labels.push(String(item.almacen || 'Almacén') + ': ' + detalleModo);
+
+      let offset = 0;
+      while (true) {
+        const result = await client.rpc('movimientos_producto', {
+          p_producto_id: null, p_almacen_id: item.almacen_id, p_desde: desde, p_hasta: hasta,
+          p_tipo: null, p_limite: FETCH_LIMIT, p_offset: offset
+        });
+        if (result.error) throw result.error;
+        const pageRows = Array.isArray(result.data) ? result.data : [];
+        scanned += pageRows.length;
+        pageRows.forEach(function (row) {
+          const timestamp = new Date(row && row.fecha).getTime();
+          if (Number.isFinite(timestamp) && timestamp >= inicioMs && timestamp <= finMs) rows.push(row);
+        });
+        if (pageRows.length < FETCH_LIMIT) break;
+        if (scanned >= HISTORY_MAX_ROWS) { truncated = true; break; }
+        offset += pageRows.length;
+      }
+      if (truncated) break;
+    }
+
+    return { rows: rows.slice(0, HISTORY_MAX_ROWS), truncated: truncated || rows.length > HISTORY_MAX_ROWS, label: labels.join(' · ') };
+  }
+
+  async function cargarMovimientos() {
+    ensureShell();
+    const requestId = ++_loadSequence;
+    prepararNavegacionDesdeResumen();
+    const conn = document.getElementById('mov-conn-info');
+    if (typeof window.tienePermiso === 'function' && !window.tienePermiso('reportes', 'ver')) {
+      _allRows = []; _todayRows = []; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _lastError = null; _loading = false;
+      const el = document.getElementById('mov-detalle');
+      if (el) el.innerHTML = '<div class="bc-m51-empty">No tenés permiso para ver movimientos.</div>';
+      const metrics = document.getElementById('mov-resumen-m51');
+      if (metrics) metrics.innerHTML = '';
+      return;
+    }
+    if (!navigator.onLine) {
+      if (conn) conn.textContent = '⚪ Sin conexión — datos no disponibles';
+      _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryTruncated = false; _todaySummaryLabel = ''; _filtered = []; _lastError = null; _loading = false;
+      const el = document.getElementById('mov-detalle');
+      if (el) el.innerHTML = '<div class="bc-m51-empty">⚪ Sin conexión — los movimientos requieren datos de Supabase.</div>';
+      return;
+    }
+    if (conn) conn.textContent = '🟢 Datos de Supabase';
+    if (typeof window.poblarSelectAlmacenes === 'function') {
+      window.poblarSelectAlmacenes(document.getElementById('mov-filtro-almacen'));
+    }
+    _loading = true; _lastError = null; _historyTruncated = false; _selected = null; paint();
+    const f = leerFiltros();
+    try {
+      const client = window.client;
+      if (!client) throw new Error('Cliente Supabase no disponible');
+      const today = fechaHoyNegocio();
+      const collected = [];
+      let offset = 0;
+      const maxRows = HISTORY_MAX_ROWS;
+      const priceOnly = normalizarTipo(f.tipo) === 'cambio_precio';
+      if (!priceOnly) {
+        while (true) {
+          const res = await client.rpc('movimientos_producto', {
+            p_producto_id: null, p_almacen_id: f.almacen, p_desde: f.desde, p_hasta: f.hasta,
+            p_tipo: f.tipo, p_limite: FETCH_LIMIT, p_offset: offset
+          });
+          if (requestId !== _loadSequence) return;
+          if (res.error) {
+            if (typeof window.esRpcFaltante === 'function' && window.esRpcFaltante(res.error)) {
+              _lastError = 'rpc_missing';
+              const el = document.getElementById('mov-detalle');
+              if (el) el.innerHTML = '<div class="bc-m51-error">Falta aplicar función movimientos_producto en Supabase.</div>';
+            } else _lastError = String(res.error.message || res.error.code || res.error);
+            _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint(); return;
+          }
+          const pageRows = Array.isArray(res.data) ? res.data : [];
+          collected.push.apply(collected, pageRows);
+          if (pageRows.length < FETCH_LIMIT) break;
+          if (collected.length >= maxRows) { _historyTruncated = true; break; }
+          offset += pageRows.length;
+        }
+      }
+      if (!f.tipo || priceOnly) {
+        const priceResult = await client.rpc('bc_movimientos_historial_cambios_precio', {
+          p_almacen_id: f.almacen || null, p_desde: f.desde || null, p_hasta: f.hasta || null
+        });
+        if (requestId !== _loadSequence) return;
+        if (priceResult.error) throw priceResult.error;
+        (Array.isArray(priceResult.data) ? priceResult.data : []).forEach(function (row) {
+          collected.push({
+            id: row.id, fecha: row.fecha, tipo: 'cambio_precio', cantidad: 0,
+            producto_id: row.producto_id, producto: row.producto, almacen_id: row.almacen_id, almacen: row.almacen,
+            usuario_id: row.usuario_id, usuario: row.usuario, operacion_id: row.operacion_id,
+            precio_anterior: row.precio_anterior, precio_nuevo: row.precio_nuevo,
+            costo_anterior: row.costo_anterior, costo_nuevo: row.costo_nuevo,
+            estado: row.estado, stock_sistema: row.stock_sistema, stock_contado: row.stock_contado,
+            unidades_vendidas_precio_anterior: row.unidades_vendidas_precio_anterior,
+            comentario: row.comentario, turno_sesion_id: row.turno_sesion_id,
+            jornada_fecha: row.jornada_fecha, jornada_fecha_fin: row.jornada_fecha_fin,
+            jornada_dia: row.jornada_dia, responsable: row.responsable,
+            solicitado_por: row.solicitado_por, aplicado_por: row.aplicado_por,
+            creado_en: row.creado_en, confirmado_en: row.confirmado_en
+          });
+        });
+      }
+      _allRows = collected.slice(0, maxRows);
+      try {
+        const summary = await cargarResumenVentanas(client);
+        if (requestId !== _loadSequence) return;
+        _todayRows = summary.rows;
+        _todaySummaryTruncated = summary.truncated;
+        _todaySummaryLabel = summary.label;
+        _todaySummaryError = false;
+      } catch (summaryError) {
+        console.warn('[BattleCruiser] No se pudo cargar el resumen por almacén:', summaryError);
+        _todayRows = null; _todaySummaryTruncated = false; _todaySummaryLabel = ''; _todaySummaryError = true;
+      }
+      _page = 0; applySearchAndPage(); seleccionarNavegacionDesdeResumen(); _loading = false; _lastError = null; paint();
+    } catch (e) {
+      if (requestId !== _loadSequence) return;
+      console.warn('[BattleCruiser] M51 movimientos_producto:', e);
+      _lastError = String(e && e.message ? e.message : e);
+      _allRows = []; _todayRows = null; _todaySummaryError = true; _todaySummaryLabel = ''; _filtered = []; _loading = false; paint();
+    }
+  }
+
+  function installHooks() {
+    window.refrescarMovimientos = function () { return cargarMovimientos(); };
+    window.refrescarMovimientos.__m51 = true;
+    window.renderMovimientos = function (filas) {
+      _allRows = Array.isArray(filas) ? filas : [];
+      _page = 0; applySearchAndPage(); _loading = false; _lastError = null; paint();
+    };
+  }
+
+  function bindEvents() {
+    const tab = document.getElementById('tab-movimientos');
+    if (!tab || tab.dataset.m51Bound) return;
+    tab.dataset.m51Bound = '1';
+    if (!window.__BC_M51_DATA_CHANGE_BOUND__) {
+      window.__BC_M51_DATA_CHANGE_BOUND__ = true;
+      let movementRefreshTimer = null;
+      window.addEventListener('bc:data-changed', function (event) {
+        const domains = event.detail && event.detail.domains || [];
+        if (event.detail && event.detail.offline) return;
+        if (!['stock', 'movements', 'transfers', 'vales'].some(function (domain) { return domains.indexOf(domain) >= 0; })) return;
+        const movementsTab = document.getElementById('tab-movimientos');
+        if (!movementsTab || !movementsTab.classList.contains('visible')) return;
+        window.clearTimeout(movementRefreshTimer);
+        movementRefreshTimer = window.setTimeout(function () {
+          Promise.resolve(cargarMovimientos()).catch(function (error) {
+            console.warn('[BattleCruiser] No se pudo actualizar Movimientos tras un cambio:', error);
+          });
+        }, 180);
+      });
+    }
+    tab.addEventListener('toggle', function (e) {
+      const group = e.target;
+      if (!group || !group.matches || !group.matches('.bc-m51-group-collapsible')) return;
+      const day = group.getAttribute('data-day');
+      if (!day) return;
+      if (group.open) _expandedHistoryDays.add(day);
+      else _expandedHistoryDays.delete(day);
+    }, true);
+    ['today','history'].forEach(function (mode) {
+      const button = tab.querySelector(mode === 'today' ? '#mov-view-today' : '#mov-view-history');
+      if (button && !button.dataset.m51ViewBound) {
+        button.dataset.m51ViewBound = '1';
+        button.addEventListener('click', function (event) {
+          event.preventDefault(); event.stopPropagation(); cambiarVista(mode);
+        });
+      }
+    });
+    tab.addEventListener('click', function (e) {
+      if (e.target.closest('#mov-view-today, #mov-view-history')) return;
+      if (e.target.closest('#mov-retry-btn, #mov-empty-clear')) {
+        if (e.target.closest('#mov-empty-clear')) limpiarFiltrosUI();
+        cargarMovimientos(); return;
+      }
+      if (e.target.closest('#mov-chips-clear')) { limpiarFiltrosUI(); cargarMovimientos(); return; }
+      const chipBtn = e.target.closest('.bc-m51-chip button');
+      if (chipBtn) {
+        const chip = chipBtn.closest('.bc-m51-chip');
+        const key = chip && chip.getAttribute('data-chip');
+        if (key === 'fecha') {
+          const d = document.getElementById('mov-filtro-desde'); const h = document.getElementById('mov-filtro-hasta');
+          if (d) d.value = ''; if (h) h.value = '';
+        } else if (key === 'almacen') { const a = document.getElementById('mov-filtro-almacen'); if (a) a.value = ''; }
+        else if (key === 'tipo') { const t = document.getElementById('mov-filtro-tipo'); if (t) t.value = ''; }
+        else if (key === 'search') { const b = document.getElementById('mov-buscar'); if (b) b.value = ''; _search = ''; }
+        _page = 0;
+        if (key === 'search') { applySearchAndPage(); paint(); } else cargarMovimientos();
+        return;
+      }
+      if (e.target.closest('#mov-drawer-close')) { _selected = null; renderDrawer(); renderLista(); return; }
+      if (e.target.closest('#mov-refrescar-btn')) {
+        _page = 0;
+        const b = document.getElementById('mov-buscar');
+        _search = b ? b.value.trim() : '';
+        cargarMovimientos(); return;
+      }
+      if (e.target.closest('#mov-limpiar-btn')) { limpiarFiltrosUI(); cargarMovimientos(); return; }
+      const card = e.target.closest('.bc-m51-card[data-idx]');
+      if (card) {
+        const idx = Number(card.getAttribute('data-idx'));
+        _selected = _filtered[idx] || null;
+        renderLista(); renderDrawer();
+      }
+    });
+    tab.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const card = e.target.closest('.bc-m51-card[data-idx]');
+      if (!card) return;
+      e.preventDefault();
+      const idx = Number(card.getAttribute('data-idx'));
+      _selected = _filtered[idx] || null;
+      renderLista(); renderDrawer();
+    });
+    tab.addEventListener('change', function (e) {
+      if (e.target && (e.target.id === 'mov-filtro-desde' || e.target.id === 'mov-filtro-hasta')) {
+        const from = document.getElementById('mov-filtro-desde');
+        const to = document.getElementById('mov-filtro-hasta');
+        const today = fechaHoyNegocio();
+        _viewMode = from && to && from.value === today && to.value === today ? 'today' : 'history';
+        syncViewSwitch();
+      }
+    });
+    tab.addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'mov-buscar') {
+        _search = e.target.value.trim(); _page = 0; applySearchAndPage(); paint();
+      }
+    });
+  }
+
+  function boot() {
+    ensureShell(); installHooks(); bindEvents();
+    const tab = document.getElementById('tab-movimientos');
+    if (tab && tab.classList.contains('visible')) cargarMovimientos();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+  setTimeout(function () { ensureShell(); installHooks(); bindEvents(); }, 400);
+  setTimeout(function () { installHooks(); }, 1200);
+})();
+ + moneyFmt(m.costo_nuevo) + ' CUP') +
         field('Estado', m.estado || '—') + field('Stock del sistema al conteo', m.stock_sistema == null ? '' : fmtNumM51(m.stock_sistema)) +
         field('Conteo físico', m.stock_contado == null ? '' : fmtNumM51(m.stock_contado)) +
         field('Ventas al precio anterior', m.unidades_vendidas_precio_anterior == null ? '' : fmtNumM51(m.unidades_vendidas_precio_anterior)) +
