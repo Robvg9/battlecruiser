@@ -29,3 +29,11 @@ test("M51 ignores stale asynchronous movement refreshes",()=>{
  assert.match(m51,/const requestId = \+\+_loadSequence/);
  assert.match(m51,/requestId !== _loadSequence/);
 });
+
+test("the Pastel correction reaches the pending successor handover without publishing the structural zero",()=>{
+ const correctionAt=migration.indexOf("INSERT INTO public.turno_jornada_inventario_correcciones(");
+ const lineAt=migration.indexOf("INSERT INTO public.turno_jornada_inventario_lineas(");
+ assert.ok(correctionAt>=0 && lineAt>correctionAt,"correction must precede structural source line");
+ assert.match(migration,/bc7_sync_pending_handover_from_final_cut\(v_cut_id,v_owner_id\)/);
+ assert.match(migration,/v_delivery_quantity IS DISTINCT FROM 23/);
+});

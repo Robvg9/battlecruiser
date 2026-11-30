@@ -55,6 +55,8 @@ DECLARE
   v_effective numeric;
   v_system numeric;
   v_correction_id uuid;
+  v_delivery_id uuid;
+  v_delivery_quantity numeric;
   v_inserted_line boolean:=false;
 BEGIN
   IF NOT EXISTS(
@@ -81,6 +83,36 @@ BEGIN
   WHERE producto_id=v_product_id;
   IF v_system IS DISTINCT FROM 100 THEN RAISE EXCEPTION 'Saldo operativo de Pastel cambió; corrección detenida.'; END IF;
 
+  -- Create the correction overlay before the structural source line. The existing
+  -- correction trigger synchronizes the pending handover directly to 23, never
+  -- transiently publishing the structural placeholder 0 as a physical count.
+  SELECT coalesce(
+    (SELECT cc.cantidad_corregida
+     FROM public.turno_jornada_inventario_correcciones cc
+     WHERE cc.turno_sesion_id=v_session_id AND cc.tipo='FINAL'
+       AND cc.producto_id=v_product_id AND cc.vigente
+     ORDER BY cc.creado_en DESC,cc.id DESC LIMIT 1),
+    (SELECT l.cantidad_contada
+     FROM public.turno_jornada_inventario_lineas l
+     WHERE l.corte_id=v_cut_id AND l.producto_id=v_product_id LIMIT 1)
+  ) INTO v_effective;
+
+  SELECT id INTO v_correction_id
+  FROM public.turno_jornada_inventario_correcciones
+  WHERE turno_sesion_id=v_session_id AND tipo='FINAL'
+    AND producto_id=v_product_id AND vigente
+  ORDER BY creado_en DESC,id DESC LIMIT 1;
+
+  IF v_effective IS DISTINCT FROM 23 OR v_correction_id IS NULL THEN
+    UPDATE public.turno_jornada_inventario_correcciones SET vigente=false
+    WHERE turno_sesion_id=v_session_id AND tipo='FINAL' AND producto_id=v_product_id AND vigente;
+    INSERT INTO public.turno_jornada_inventario_correcciones(
+      turno_sesion_id,tipo,producto_id,cantidad_original,cantidad_corregida,comentario,creado_por
+    ) VALUES(v_session_id,'FINAL',v_product_id,coalesce(v_effective,0),23,
+      'Rectificación auditada por el Dueño: Pastel de $180 fue omitido del FINAL confirmado. Conteo físico confirmado: 23. La línea estructural 0 representa solo una fila técnica añadida; el valor físico y de entrega vigente es 23.',
+      v_owner_id) RETURNING id INTO v_correction_id;
+  END IF;
+
   IF NOT EXISTS(SELECT 1 FROM public.turno_jornada_inventario_lineas
     WHERE corte_id=v_cut_id AND producto_id=v_product_id) THEN
     INSERT INTO public.turno_jornada_inventario_lineas(corte_id,producto_id,cantidad_contada,stock_sistema)
@@ -88,25 +120,20 @@ BEGIN
     v_inserted_line:=true;
   END IF;
 
-  SELECT coalesce(c.cantidad_corregida,l.cantidad_contada) INTO v_effective
-  FROM public.turno_jornada_inventario_lineas l
-  LEFT JOIN LATERAL (SELECT cc.cantidad_corregida FROM public.turno_jornada_inventario_correcciones cc
-    WHERE cc.turno_sesion_id=v_session_id AND cc.tipo='FINAL' AND cc.producto_id=l.producto_id AND cc.vigente
-    ORDER BY cc.creado_en DESC LIMIT 1) c ON true
-  WHERE l.corte_id=v_cut_id AND l.producto_id=v_product_id;
+  -- Reconcile the pending successor snapshot from the final line + active correction.
+  PERFORM public.bc7_sync_pending_handover_from_final_cut(v_cut_id,v_owner_id);
 
-  IF v_effective IS DISTINCT FROM 23 THEN
-    UPDATE public.turno_jornada_inventario_correcciones SET vigente=false
-    WHERE turno_sesion_id=v_session_id AND tipo='FINAL' AND producto_id=v_product_id AND vigente;
-    INSERT INTO public.turno_jornada_inventario_correcciones(
-      turno_sesion_id,tipo,producto_id,cantidad_original,cantidad_corregida,comentario,creado_por
-    ) VALUES(v_session_id,'FINAL',v_product_id,v_effective,23,
-      'Rectificación auditada por el Dueño: Pastel de $180 fue omitido del FINAL confirmado. Conteo físico confirmado: 23. La línea estructural 0 no representa el conteo físico original; la corrección vigente representa 23.',
-      v_owner_id) RETURNING id INTO v_correction_id;
-  ELSE
-    SELECT id INTO v_correction_id FROM public.turno_jornada_inventario_correcciones
-    WHERE turno_sesion_id=v_session_id AND tipo='FINAL' AND producto_id=v_product_id AND vigente
-    ORDER BY creado_en DESC LIMIT 1;
+  SELECT e.id,dl.cantidad_declarada
+  INTO v_delivery_id,v_delivery_quantity
+  FROM public.turno_jornada_inventario_entregas e
+  LEFT JOIN public.turno_jornada_inventario_entrega_lineas dl
+    ON dl.entrega_id=e.id AND dl.producto_id=v_product_id
+  WHERE e.origen_sesion_id=v_session_id AND e.origen_corte_id=v_cut_id
+    AND e.estado='PENDIENTE_PROGRAMACION' AND e.destino_sesion_id IS NULL
+  ORDER BY e.creado_en DESC,e.id DESC LIMIT 1;
+
+  IF v_delivery_id IS NOT NULL AND v_delivery_quantity IS DISTINCT FROM 23 THEN
+    RAISE EXCEPTION 'La entrega pendiente no refleja el conteo físico 23 para Pastel de $180; transacción cancelada.';
   END IF;
 
   IF NOT EXISTS(
@@ -122,7 +149,8 @@ BEGIN
       'Pastel de $180: conteo físico FINAL confirmado por el Dueño; producto omitido incorporado mediante corrección auditada.',
       jsonb_build_object('sesion_id',v_session_id,'corte_id',v_cut_id,'producto_omitido',true,'cantidad_original_en_corte',null),
       jsonb_build_object('sesion_id',v_session_id,'corte_id',v_cut_id,'producto_id',v_product_id,
-        'correccion_id',v_correction_id,'cantidad_final_fisica',23,'linea_estructural_agregada',v_inserted_line)
+        'correccion_id',v_correction_id,'cantidad_final_fisica',23,'linea_estructural_agregada',v_inserted_line,
+        'entrega_id',v_delivery_id,'cantidad_declarada_entrega',v_delivery_quantity)
     FROM public.turno_sesiones s WHERE s.id=v_session_id;
   END IF;
 END;
