@@ -381,6 +381,8 @@ function applySql(file) {
     applySql("supabase/migrations/20261119133401_jornada_persist_historical_product_values.sql");
     applySql("test/jornada-persistent-historical-values-contract.sql");
     applySql("supabase/migrations/20261119193000_jornada_price_change_optional_cost.sql");
+    applySql("supabase/migrations/20261130140000_jornada_price_change_explicit_confirmation.sql");
+    applySql("test/jornada-price-changes-contract.sql");
     log("\r\n=== Apply post-close operational attribution in migration timestamp order ===");
     applySql("supabase/migrations/20261121193906_jornada_operational_close_and_transfer_attribution.sql");
     log("\r\n=== Apply atomic future Jornada period movement and verify its PostgreSQL 17 contract ===");
@@ -447,8 +449,6 @@ function applySql(file) {
     log("\r\n=== Apply final Jornada reconciliation safeguards and validate responsible-only writes ===");
     applySql("supabase/migrations/20261130010144_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql");
     applySql("test/jornada-responsible-five-step-contract.sql");
-    applySql("supabase/migrations/20261130140000_jornada_price_change_explicit_confirmation.sql");
-    applySql("test/jornada-price-changes-contract.sql");
     log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");
     log("\r\nPASS Jornada period rescheduling: overlapping shifts, conflicts, inventory/activity freeze, audit, idempotency and RBAC.");
