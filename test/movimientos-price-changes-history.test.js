@@ -14,7 +14,7 @@ test("Movimientos merges price events without fake stock and exposes filter/deta
  for(const s of ["cambio_precio: 'Cambio de precio'","priceChange","Precio anterior","Precio nuevo","Fecha de aplicación","Responsable de Jornada","Conteo físico"])assert.ok(m76.includes(s),s);
 });
 test("Pastel correction is audit-overlaid and Picapau 48 is guarded",()=>{
- assert.match(migration,/Pastel de \$180 fue omitido/);assert.match(migration,/v_effective,23/);
+ assert.match(migration,/Pastel de \$180 fue omitido/);assert.match(migration,/coalesce\(v_effective,0\),23/);
  assert.match(migration,/IS DISTINCT FROM 48/);assert.match(migration,/INVENTARIO_FINAL_CORREGIDO/);
  assert.match(migration,/cantidad_final_fisica',23/);assert.match(migration,/v_system IS DISTINCT FROM 100/);
 });
