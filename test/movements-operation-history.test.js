@@ -125,12 +125,13 @@ test("M76 muestra una sola tarjeta por operación comercial, no una por producto
   assert.equal(operations.find(op => op.reference === "TR-4").productCount, 4);
   assert.equal(operations.find(op => op.reference === "TR-12").productCount, 12);
   assert.equal(window.document.querySelectorAll(".bc-m76-op-card").length, 6);
-  assert.equal(window.document.querySelectorAll(".bc-m76-category").length, 5);
+  assert.equal(window.document.querySelectorAll(".bc-m76-category").length, 6);
   const categories = Array.from(window.document.querySelectorAll(".bc-m76-category")).map(button => button.textContent.trim());
   assert.ok(categories.includes("Compras"));
   assert.ok(categories.includes("Reinversiones"));
   assert.ok(categories.includes("Bajas"));
   assert.ok(categories.includes("Movimientos internos"));
+  assert.ok(categories.includes("Precios"));
   assert.ok(!categories.includes("Movimientos"), "no queda un filtro genérico de movimientos");
   assert.doesNotMatch(window.document.getElementById("mov-resumen-m51").textContent, /Operaciones/);
   assert.deepEqual(Array.from(window.document.querySelectorAll("#mov-resumen-m51 .bc-m51-metric-label")).map(el => el.textContent.trim()),
