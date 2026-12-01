@@ -23,7 +23,7 @@ CI uses the already configured PR preview URL. After a successful production dep
 
 ## Evidence
 
-The JSON artifact `test-results/battlecruiser-startup-benchmark.json` stores all six samples, profile/cache conditions, app version, Service Worker control, response statuses, failed requests with CDP initiator stack traces, Supabase client RPC/table call-site stacks (method and name only; no parameters or credentials), repeated network pathnames, external script parse events from CDP Debugger, duplicate script pathnames, JavaScript transfer and encoded bytes, long-task support/counts, Service Worker registration/control state, navigation milestones, and median/min/max aggregates.
+The JSON artifact `test-results/battlecruiser-startup-benchmark.json` stores all six samples, profile/cache conditions, app version, Service Worker control, response statuses, failed requests with CDP initiator stack traces, Supabase client RPC/table call-site stacks (method and name only; no parameters or credentials), repeated network pathnames, external script parse events from CDP Debugger, duplicate script pathnames, JavaScript transfer and encoded bytes, long-task observer support/counts (unsupported browsers are marked unavailable, never as zero), Service Worker registration/control state, navigation milestones, and median/min/max aggregates.
 
 Cold-versus-warm is a descriptive comparison, not a before/after claim. A performance improvement must compare reports from the same browser, runner class, URL/release, and network conditions. Authenticated dashboard/RPC timing remains a separate gate until an isolated, non-business test fixture exists.
 
@@ -32,3 +32,6 @@ The cold first-visit sample may not be controlled by the Service Worker because 
 
 
 The API probe wraps the in-memory Supabase client immediately after `createClient`, recording only `rpc` or `from` plus its JavaScript call stack. Query parameters, payloads, auth tokens, user identifiers, and returned rows are deliberately not captured. Both client methods must be wrapped for the sample to pass.
+
+
+Long tasks are collected by a `PerformanceObserver` installed before application scripts. If the browser does not advertise `longtask` support, each sample stores `longTaskSupported=false` and `longTaskCount=null`; the aggregate reports supported/unsupported sample counts and does not imply that no long tasks occurred.
