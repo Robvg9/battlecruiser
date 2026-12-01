@@ -16,7 +16,7 @@ CI uses the already configured PR preview URL. After a successful production dep
 ## Sampling contract
 
 - Cold: three separate Chromium processes, each with a new temporary user-data directory. HTTP cache is disabled and Service Worker is not bypassed.
-- Warm: three other independent Chromium processes and profiles. Each profile performs one complete cache-populating navigation, then the measured navigation is a normal reload with HTTP cache enabled and Service Worker enabled.
+- Warm: three other independent Chromium processes and profiles. Each profile performs one complete cache-populating navigation, waits for the Service Worker to activate, and, when the page is not yet controlled, performs a separate unmeasured control-establishing reload. The measured navigation is a subsequent normal reload with HTTP cache enabled and active Service Worker control.
 - No profile or browser process is shared between sample indexes or between the cold and warm groups.
 - Each measured navigation records both `__BC_UI_READY_RESOLVED__` (core shell) and `background.pending === false` (all registered background modules settled). A degraded module state fails the sample rather than being counted as ready.
 - CDP `Debugger.scriptParsed` events are grouped by external `.js` pathname. Repeated parses of the same external script pathname fail the sample; the raw events and script hashes remain in the artifact.
@@ -28,7 +28,7 @@ The JSON artifact `test-results/battlecruiser-startup-benchmark.json` stores all
 Cold-versus-warm is a descriptive comparison, not a before/after claim. A performance improvement must compare reports from the same browser, runner class, URL/release, and network conditions. Authenticated dashboard/RPC timing remains a separate gate until an isolated, non-business test fixture exists.
 
 
-The cold first-visit sample may not be controlled by the Service Worker because registration and activation occur during that navigation. The warm measured reload must be controlled by the active Service Worker; otherwise the sample fails. The report distinguishes active, waiting, and installing states. Request initiator stacks are retained to identify modules responsible for startup API calls without changing application runtime code.
+The cold first-visit sample may not be controlled by the Service Worker because registration and activation occur during that navigation. The warm measured reload must be controlled by the active Service Worker; otherwise the sample fails. If activation finishes after the first warm-up page, the harness records a separate control-establishing navigation before measuring. The report distinguishes active, waiting, and installing states. Request initiator stacks are retained to identify modules responsible for startup API calls without changing application runtime code.
 
 
 The API probe wraps the in-memory Supabase client immediately after `createClient`, recording only `rpc` or `from` plus its JavaScript call stack. Query parameters, payloads, auth tokens, user identifiers, and returned rows are deliberately not captured. Both client methods must be wrapped for the sample to pass.
