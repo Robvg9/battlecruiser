@@ -8,7 +8,9 @@ const ASSETS = [
   {
     file: "bc7-jornada-ui.js",
     source: "public/js/bc7-jornada-ui.js",
-    versionPattern: /^\\/\\/\\s*v(\\d+(?:\\.\\d+)+)\\s+[—-]/m
+    versionPattern: /^\/\/\s*v(\d+(?:\.\d+)+)\s+[—-]/m,
+    appPattern: /(\["bc7-jornada-ui\.js",")([^"]+)("])/,
+    swPattern: /(\.\/js\/bc7-jornada-ui\.js\?v=)([^'"\s]+)/
   }
 ];
 
@@ -28,15 +30,11 @@ function write(relativePath, value) {
   fs.writeFileSync(path.join(ROOT, relativePath), value, "utf8");
 }
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\\\$&");
-}
-
 function walk(directory) {
   const absolute = path.join(ROOT, directory);
   if (!fs.existsSync(absolute)) return [];
   return fs.readdirSync(absolute, { withFileTypes: true }).flatMap((entry) => {
-    const relative = path.join(directory, entry.name).replace(/\\\\/g, "/");
+    const relative = directory + "/" + entry.name;
     if (entry.isDirectory()) return walk(relative);
     return entry.isFile() && entry.name.endsWith(".test.js") ? [relative] : [];
   });
@@ -49,31 +47,31 @@ function extractVersion(content, pattern, label) {
 }
 
 function versionTokenPattern() {
-  // Also matches escaped dots inside regex literals: 7\\.79.
-  return /(\\bv?)(\\d+(?:\\\\?\\.\\d+)+)/g;
+  // Also matches escaped dots inside regex literals: 7\.79.
+  return /(\bv?)(\d+(?:\\?\.\d+)+)/g;
 }
 
 function normalizeVersion(value) {
-  return value.replace(/\\\\/g, "");
+  return value.replace(/\\/g, "");
 }
 
 function versionForReplacement(version, escapedDot) {
   return version.split(".").map((part, index) => {
     if (index === 0) return part;
-    return (escapedDot ? "\\\\." : ".") + part;
+    return (escapedDot ? "\\." : ".") + part;
   }).join("");
 }
 
 function isNegativeVersionAssertion(line) {
-  return /assert\\.(?:doesNotMatch|notEqual)\\s*\\(/.test(line)
-    || /,\\s*false\\s*\\)/.test(line);
+  return /assert\.(?:doesNotMatch|notEqual)\s*\(/.test(line)
+    || /,\s*false\s*\)/.test(line);
 }
 
 function isVersionAssertionLine(line, fileText, asset) {
   if (line.includes(asset.file) || line.includes(asset.source)) return true;
-  if (/\\b(?:ui|moduleVersion|jornadaUi)\\b/.test(line)) return true;
-  return /^\\s*test\\s*\\(/.test(line)
-    && /\\bv?\\d+(?:\\\\?\\.\\d+)/.test(line)
+  if (/\b(?:ui|moduleVersion|jornadaUi)\b/.test(line)) return true;
+  return /^\s*test\s*\(/.test(line)
+    && /\bv?\d+(?:\\?\.\d+)/.test(line)
     && fileText.includes(asset.file);
 }
 
@@ -81,7 +79,8 @@ function alignTestFile(relativePath, asset, currentVersion, apply) {
   const original = read(relativePath);
   if (!original.includes(asset.file) && !original.includes(asset.source)) return null;
 
-  const lines = original.split(/\\r?\\n/);
+  const newline = original.includes("\r\n") ? "\r\n" : "\n";
+  const lines = original.split(/\r?\n/);
   const problems = [];
   let changed = false;
   const nextLines = lines.map((line, index) => {
@@ -94,7 +93,7 @@ function alignTestFile(relativePath, asset, currentVersion, apply) {
       if (major !== currentVersion.split(".")[0] || normalized === currentVersion) return whole;
       mismatch = normalized;
       if (!apply) return whole;
-      return prefix + versionForReplacement(currentVersion, token.includes("\\\\."));
+      return prefix + versionForReplacement(currentVersion, token.includes("\\."));
     });
 
     if (mismatch && !apply) problems.push(relativePath + ":" + (index + 1) + " pins " + mismatch);
@@ -102,7 +101,7 @@ function alignTestFile(relativePath, asset, currentVersion, apply) {
     return next;
   });
 
-  if (changed && apply) write(relativePath, nextLines.join("\\n"));
+  if (changed && apply) write(relativePath, nextLines.join(newline));
   return { changed, problems };
 }
 
@@ -123,24 +122,20 @@ function main() {
   for (const asset of ASSETS) {
     const source = read(asset.source);
     const version = extractVersion(source, asset.versionPattern, asset.source);
-    const filePattern = escapeRegExp(asset.file);
 
     const appPath = "public/app.js";
     const swPath = "public/service-worker.js";
     let app = read(appPath);
     let sw = read(swPath);
 
-    const appPattern = new RegExp('(\\\\["' + filePattern + '","?)([^"]+)("\\\\])');
-    const swPattern = new RegExp('(\\\\.\\\\/js\\\\/' + filePattern + '\\\\?v=)([^'"\\\\s]+)');
-
     if (mode === "fix") {
-      const appResult = updateCapture(app, appPattern, version, appPath + " loader entry");
-      const swResult = updateCapture(sw, swPattern, version, swPath + " precache entry");
+      const appResult = updateCapture(app, asset.appPattern, version, appPath + " loader entry");
+      const swResult = updateCapture(sw, asset.swPattern, version, swPath + " precache entry");
       if (appResult.changed) { app = appResult.content; write(appPath, app); changes.push(appPath); }
       if (swResult.changed) { sw = swResult.content; write(swPath, sw); changes.push(swPath); }
     } else {
-      const appMatch = app.match(appPattern);
-      const swMatch = sw.match(swPattern);
+      const appMatch = app.match(asset.appPattern);
+      const swMatch = sw.match(asset.swPattern);
       if (!appMatch) failures.push("Missing app loader entry for " + asset.file);
       else if (appMatch[2] !== version) failures.push(appPath + " has " + appMatch[2] + "; source has " + version);
       if (!swMatch) failures.push("Missing Service Worker precache entry for " + asset.file);
