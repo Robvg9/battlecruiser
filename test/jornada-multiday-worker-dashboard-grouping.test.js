@@ -107,7 +107,7 @@ test("one multi-day card keeps an open action for every daily session", () => {
   const helper = source.slice(helperStart, helperEnd);
   const renderActions = new Function(
     "arr", "esc", "fmtDateHuman",
-    helper + "\\nreturn workerJornadaSessionActionsHtml;"
+    helper + "\nreturn workerJornadaSessionActionsHtml;"
   )(
     value => Array.isArray(value) ? value : [],
     value => String(value == null ? "" : value).replace(/&/g,"&amp;").replace(/"/g,"&quot;"),

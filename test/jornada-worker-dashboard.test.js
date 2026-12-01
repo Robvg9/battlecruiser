@@ -71,8 +71,8 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
   assert.match(render, /const period=fmtDateHuman\(item\.fecha\)[\s\S]*?item\.fecha_fin&&item\.fecha_fin!==item\.fecha/);
   assert.match(render, /sorted\.map\(item=>/);
   assert.match(render, /data-bc7-open=/);
-  assert.match(render, /const action=workerJornadaSessionActionsHtml\\(item\\)/);
-  assert.match(jornada, /function workerJornadaSessionActionsHtml\\(item\\)/);
+  assert.ok(render.includes("const action=workerJornadaSessionActionsHtml(item);"));
+  assert.ok(jornada.includes("function workerJornadaSessionActionsHtml(item){"));
   assert.match(render, /data-bc7-worker-shortcut=/);
   assert.match(render, /No hay jornadas asignadas/);
   assert.match(jornada, /if\(t\.hasAttribute\('data-bc7-open'\)\)\{navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\);return;\}/);
