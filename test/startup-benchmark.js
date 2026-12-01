@@ -40,6 +40,7 @@ function summarizeGroup(samples) {
       javascriptTransferBytes: stat((sample) => sample.resources && sample.resources.javascriptTransferBytes),
       javascriptEncodedBytes: stat((sample) => sample.resources && sample.resources.javascriptEncodedBytes),
       longTaskCount: stat((sample) => sample.resources && sample.resources.longTaskCount),
+      duplicateExternalScriptCount: stat((sample) => sample.network && Array.isArray(sample.network.duplicateScriptParsedPathnames) ? sample.network.duplicateScriptParsedPathnames.length : null),
     },
     samples,
   };
@@ -90,6 +91,7 @@ function createCdpClient(socket) {
   const responses = [];
   const requests = new Map();
   const requestEvents = [];
+  const scriptEvents = [];
   const failedRequests = [];
   let phase = "boot";
 
@@ -106,7 +108,17 @@ function createCdpClient(socket) {
       return;
     }
     const params = message.params || {};
-    if (message.method === "Network.requestWillBeSent") {
+    if (message.method === "Debugger.scriptParsed") {
+      scriptEvents.push({
+        phase,
+        url: params.url || "",
+        scriptId: params.scriptId || null,
+        hash: params.hash || null,
+        executionContextId: Number.isInteger(params.executionContextId) ? params.executionContextId : null,
+        isModule: Boolean(params.isModule),
+        hasSourceURL: Boolean(params.hasSourceURL),
+      });
+    } else if (message.method === "Network.requestWillBeSent") {
       const initiator = params.initiator || {};
       const stack = initiator.stack || {};
       const item = {
@@ -156,6 +168,7 @@ function createCdpClient(socket) {
   return {
     responses,
     requests: requestEvents,
+    scriptEvents,
     failedRequests,
     setPhase(value) { phase = value; },
     command(method, params = {}, timeoutMs = 15000) {
@@ -308,6 +321,7 @@ async function runSample(kind, index, browserPath) {
     const cdp = createCdpClient(socket);
     await cdp.command("Page.enable");
     await cdp.command("Runtime.enable");
+    await cdp.command("Debugger.enable");
     await cdp.command("Network.enable");
     await cdp.command("Network.setCacheDisabled", { cacheDisabled: kind === "cold" });
     await cdp.command("Network.setBypassServiceWorker", { bypass: false });
@@ -328,6 +342,22 @@ async function runSample(kind, index, browserPath) {
     assert(snapshot && snapshot.uiReady && snapshot.moduleStatus, "Missing app readiness evidence.");
     const measuredRequests = cdp.requests.filter((item) => item.phase === kind);
     const measuredResponses = cdp.responses.filter((item) => item.phase === kind);
+    const parsedExternalScripts = cdp.scriptEvents.filter((item) => {
+      if (item.phase !== kind || !item.url) return false;
+      try { return new URL(item.url).pathname.endsWith(".js"); } catch (_) { return false; }
+    });
+    const parsedScriptsByPath = new Map();
+    for (const item of parsedExternalScripts) {
+      try {
+        const pathname = new URL(item.url).pathname;
+        const list = parsedScriptsByPath.get(pathname) || [];
+        list.push(item);
+        parsedScriptsByPath.set(pathname, list);
+      } catch (_) {}
+    }
+    const duplicateScriptParsedPathnames = Array.from(parsedScriptsByPath.entries())
+      .filter(([, items]) => items.length > 1)
+      .map(([pathname, items]) => ({ pathname, scripts: items }));
     const byPath = new Map();
     for (const item of measuredResponses) {
       try {
@@ -348,7 +378,8 @@ async function runSample(kind, index, browserPath) {
     assert(rootResponse, "No HTTP 200 document response observed for the measured navigation.");
 
     const healthy = snapshot.moduleStatus === "ready" && !measured.coreDegraded &&
-      (kind !== "warm" || Boolean(snapshot.serviceWorker && snapshot.serviceWorker.controlled));
+      (kind !== "warm" || Boolean(snapshot.serviceWorker && snapshot.serviceWorker.controlled)) &&
+      duplicateScriptParsedPathnames.length === 0;
     return {
       kind,
       index,
@@ -376,6 +407,8 @@ async function runSample(kind, index, browserPath) {
         httpErrorCount: httpErrors.length,
         httpErrors,
         repeatedPathnames,
+        parsedExternalScripts,
+        duplicateScriptParsedPathnames,
         responses: measuredResponses,
       },
       resources: snapshot.resources,
