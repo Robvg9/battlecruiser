@@ -47,7 +47,7 @@ function extractVersion(content, pattern, label) {
 }
 
 function versionTokenPattern() {
-  // Also matches escaped dots inside regex literals: 7\.79.
+  // Supports normal versions and escaped dots inside regex literals: 7\.79.
   return /(\bv?)(\d+(?:\\?\.\d+)+)/g;
 }
 
@@ -64,46 +64,99 @@ function versionForReplacement(version, escapedDot) {
 
 function isNegativeVersionAssertion(line) {
   return line.includes("asset-version-sync:ignore")
-    || /assert\.(?:doesNotMatch|notEqual)\s*\(/.test(line)
-    || /,\s*false\s*\)/.test(line);
+    || /assert\.(?:doesNotMatch|notEqual)\\s*\\(/.test(line)
+    || /,\\s*false\\s*\\)/.test(line);
 }
 
-function isVersionAssertionLine(line, fileText, asset) {
-  if (line.includes(asset.file) || line.includes(asset.source)) return true;
-  if (/\b(?:ui|moduleVersion|jornadaUi)\b/.test(line)) return true;
-  return /^\s*test\s*\(/.test(line)
-    && /\bv?\d+(?:\\?\.\d+)/.test(line)
-    && fileText.includes(asset.file);
+function escapedAssetNames(file) {
+  const dotted = file.replace(".", "\\\\.");
+  return [...new Set([file, dotted])];
 }
 
-function alignTestFile(relativePath, asset, currentVersion, apply) {
-  const original = read(relativePath);
-  if (!original.includes(asset.file) && !original.includes(asset.source)) return null;
+function findAssetAliases(fileText, asset) {
+  const aliases = new Set();
+  const names = escapedAssetNames(asset.file).map(name => name.replace(/[.*+?^\${}()|[\]\\]/g, "\\\\$&"));
+  const filePattern = names.join("|");
+  const assignment = new RegExp(
+    "\\\\b(?:const|let|var)\\\\s+([A-Za-z_$][\\\\w$]*)\\\\s*=\\\\s*[^;\\\\n]*?(?:readFileSync|read)\\\\s*\\\\([^;\\\\n]*?(?:" + filePattern + ")",
+    "g"
+  );
+  let match;
+  while ((match = assignment.exec(fileText))) aliases.add(match[1]);
+  return aliases;
+}
 
-  const newline = original.includes("\r\n") ? "\r\n" : "\n";
-  const lines = original.split(/\r?\n/);
+function assetReferenceStart(line, asset) {
+  for (const name of escapedAssetNames(asset.file)) {
+    const index = line.indexOf(name);
+    if (index >= 0) return index + name.length;
+  }
+  return -1;
+}
+
+function firstOutdatedVersion(line, currentVersion, startAt) {
+  const pattern = versionTokenPattern();
+  pattern.lastIndex = Math.max(0, startAt || 0);
+  let match;
+  while ((match = pattern.exec(line))) {
+    const normalized = normalizeVersion(match[2]);
+    if (normalized === currentVersion) continue;
+    if (normalized.split(".")[0] !== currentVersion.split(".")[0]) continue;
+    return {
+      index: match.index,
+      length: match[0].length,
+      replacement: match[1] + versionForReplacement(currentVersion, match[2].includes("\\\\.")),
+      found: normalized
+    };
+  }
+  return null;
+}
+
+function updateOneVersion(line, currentVersion, startAt) {
+  const found = firstOutdatedVersion(line, currentVersion, startAt);
+  if (!found) return { line, mismatch: null };
+  return {
+    line: line.slice(0, found.index) + found.replacement + line.slice(found.index + found.length),
+    mismatch: found.found
+  };
+}
+
+function alignTestSource(relativePath, original, asset, currentVersion, apply) {
+  const aliases = findAssetAliases(original, asset);
+  const moduleVersionAssertion = /\\bassert\\.[A-Za-z]+\\s*\\([^\\n]*\\bmoduleVersion\\b/;
+  const aliasAssertion = new RegExp(
+    "\\\\bassert\\\\.[A-Za-z]+\\\\s*\\\\([^\\\\n]*\\\\b(?:" +
+      [...aliases].map(name => name.replace(/[.*+?^\${}()|[\]\\]/g, "\\\\$&")).join("|") +
+      ")\\\\b"
+  );
+  const newline = original.includes("\\r\\n") ? "\\r\\n" : "\\n";
+  const lines = original.split(/\\r?\\n/);
   const problems = [];
   let changed = false;
+
   const nextLines = lines.map((line, index) => {
-    if (!isVersionAssertionLine(line, original, asset) || isNegativeVersionAssertion(line)) return line;
+    if (isNegativeVersionAssertion(line)) return line;
+    const directStart = assetReferenceStart(line, asset);
+    const isDirect = directStart >= 0;
+    const isAlias = aliasAssertion.test(line);
+    const isModuleVersion = moduleVersionAssertion.test(line);
+    if (!isDirect && !isAlias && !isModuleVersion) return line;
 
-    let mismatch = null;
-    const next = line.replace(versionTokenPattern(), (whole, prefix, token) => {
-      const normalized = normalizeVersion(token);
-      const major = normalized.split(".")[0];
-      if (major !== currentVersion.split(".")[0] || normalized === currentVersion) return whole;
-      mismatch = normalized;
-      if (!apply) return whole;
-      return prefix + versionForReplacement(currentVersion, token.includes("\\."));
-    });
-
-    if (mismatch && !apply) problems.push(relativePath + ":" + (index + 1) + " pins " + mismatch);
-    if (next !== line) changed = true;
-    return next;
+    const updated = updateOneVersion(line, currentVersion, isDirect ? directStart : 0);
+    if (!updated.mismatch) return line;
+    if (!apply) {
+      problems.push(relativePath + ":" + (index + 1) + " pins " + updated.mismatch);
+      return line;
+    }
+    changed = true;
+    return updated.line;
   });
 
-  if (changed && apply) write(relativePath, nextLines.join(newline));
-  return { changed, problems };
+  return {
+    content: changed ? nextLines.join(newline) : original,
+    changed,
+    problems
+  };
 }
 
 function updateCapture(content, pattern, version, label) {
@@ -123,7 +176,6 @@ function main() {
   for (const asset of ASSETS) {
     const source = read(asset.source);
     const version = extractVersion(source, asset.versionPattern, asset.source);
-
     const appPath = "public/app.js";
     const swPath = "public/service-worker.js";
     let app = read(appPath);
@@ -144,9 +196,13 @@ function main() {
     }
 
     for (const testFile of walk("test")) {
-      const result = alignTestFile(testFile, asset, version, mode === "fix");
-      if (!result) continue;
-      if (result.changed) changes.push(testFile);
+      const original = read(testFile);
+      if (!original.includes(asset.file) && !original.includes(asset.file.replace(".js", "\\\\.js"))) continue;
+      const result = alignTestSource(testFile, original, asset, version, mode === "fix");
+      if (result.changed) {
+        write(testFile, result.content);
+        changes.push(testFile);
+      }
       failures.push(...result.problems);
     }
 
@@ -166,9 +222,17 @@ function main() {
   }
 }
 
-try {
-  main();
-} catch (error) {
-  console.error("[ASSET] " + (error && error.message ? error.message : error));
-  process.exitCode = 1;
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error("[ASSET] " + (error && error.message ? error.message : error));
+    process.exitCode = 1;
+  }
 }
+
+module.exports = {
+  alignTestSource,
+  findAssetAliases,
+  ASSETS
+};
