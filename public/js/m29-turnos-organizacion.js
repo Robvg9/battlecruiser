@@ -1,7 +1,7 @@
 // BattleCruiser - M29 Organización Turnos
 // ÚNICO OWNER de la HOME de Turnos (contrato congelado).
 // RPC: bc_listar_turnos_maestros_home vía TurnoAPI.listarTurnosMaestros
-// v29.11 — CREAR TURNO solo ADMIN real (no ciclos.crear de dependienta)
+// v29.12 — no privileged reads before authentication; clear history on logout
 (function () {
   'use strict';
   function fmtNumM29(v) { return typeof window.numberFmt === 'function' ? window.numberFmt(v) : String(v == null ? 0 : v); }
@@ -762,7 +762,8 @@
       } else {
         state.isAdmin = false; state.turnos = []; state.loadOk = false; state.errorMsg = '';
         window.__BC_M29_STAFF_CACHE__ = []; window.__BC_M29_STAFF_CACHE_LOADED__ = false;
-        renderHome();
+        var loggedOutRoot = root();
+        if (loggedOutRoot) { loggedOutRoot.setAttribute(HOME_MARK, '1'); loggedOutRoot.innerHTML = '<div class="m29-wrap"><div class="m29-empty">Inicia sesión para consultar el historial de turnos.</div></div>'; }
       }
     });
   }
