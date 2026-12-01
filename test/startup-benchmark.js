@@ -377,6 +377,8 @@ async function runSample(kind, index, browserPath) {
     const startupApiCalls = await cdp.evaluate("window.__BC_E2E_API_CALLS__ || []");
     const apiProbeState = await cdp.evaluate("window.__BC_E2E_API_PROBE_STATE__ || null");
     assert(snapshot && snapshot.uiReady && snapshot.moduleStatus, "Missing app readiness evidence.");
+    assert(apiProbeState && apiProbeState.clientWrapped && apiProbeState.methods.includes("rpc") && apiProbeState.methods.includes("from"),
+      "Could not instrument Supabase client.rpc/client.from call sites: " + JSON.stringify(apiProbeState));
     const measuredRequests = cdp.requests.filter((item) => item.phase === kind);
     const measuredResponses = cdp.responses.filter((item) => item.phase === kind);
     const parsedExternalScripts = cdp.scriptEvents.filter((item) => {
