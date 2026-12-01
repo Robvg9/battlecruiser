@@ -10,11 +10,12 @@
   window.__BC_TURNOS_HOME_OWNER = 'm29';
   window.__BC_M29_VIEW = 'home';
   var ROOT_ID = 'ciclos-m18-root';
-  var VERSION = '29.22';
+  var VERSION = '29.23';
   var HOME_MARK = 'data-m29-home';
   // New jornadas are created only from BC7; M29 remains the legacy history reader.
   var LEGACY_CREATION_ENABLED = false;
 
+  function authReady() { var guard = window.__BC_AUTH_REQUEST_GUARD__; return !!(guard && guard.isAuthenticated()); }
   function API() { return window.BattleCruiserTurnoAPI; }
   function esc(v) {
     return typeof escHtml === 'function'
@@ -297,6 +298,15 @@
   async function renderHome() {
     var el = root();
     if (!el || window.__BC_M29_RENDERING) return;
+    if (!authReady()) {
+      state.isAdmin = false; state.turnos = []; state.loadOk = false; state.errorMsg = '';
+      window.__BC_M29_VIEW = 'home';
+      el.setAttribute(HOME_MARK, '1');
+      el.innerHTML = '<div class="m29-wrap"><div class="m29-empty">Inicia sesión para consultar el historial de turnos.</div></div>';
+      return;
+    }
+    var authGuard = window.__BC_AUTH_REQUEST_GUARD__;
+    var authRevision = authGuard ? authGuard.getRevision() : -1;
     if (window.__BC7_LEGACY_ARCHIVE_ONLY__ === true) {
       window.__BC_M29_VIEW = 'closed-history';
       await openClosedHistory();
@@ -310,7 +320,9 @@
       el.setAttribute(HOME_MARK, '1');
       el.innerHTML = '<div class="m29-wrap"><div class="m29-empty"><p>Cargando turnos...</p></div></div>';
       await resolveAdmin();
+      if (!authReady() || (authGuard && authGuard.getRevision() !== authRevision)) return;
       await loadTurnos();
+      if (!authReady() || (authGuard && authGuard.getRevision() !== authRevision)) return;
       el.querySelectorAll('#m24-asig-panel,#m22-sesiones-panel,.m33-home,.tm-wrap').forEach(function (n) { n.remove(); });
       // BC7 exclusively owns new jornada scheduling and creation.
       var btnHtml = '';
@@ -489,6 +501,7 @@
     });
   }
   async function ensureEligibleStaff(forceRefresh) {
+    if (!authReady()) throw new Error('Inicia sesión para consultar los responsables.');
     var people = eligibleStaff();
     if (people.length && !forceRefresh) return people;
     if (offlineNow()) {
@@ -740,6 +753,18 @@
     setTimeout(function () { claimHomeOwnership(); guardForeignHome(); }, 800);
     setTimeout(function () { claimHomeOwnership(); guardForeignHome(); }, 2000);
     setInterval(function () { claimHomeOwnership(); guardForeignHome(); }, 3000);
+    window.addEventListener('bc:auth-session-state', function (event) {
+      if (event && event.detail && event.detail.authenticated) {
+        window.setTimeout(function () {
+          var panelNow = document.getElementById('tab-ciclos');
+          if (panelNow && panelNow.classList.contains('visible')) renderHome();
+        }, 350);
+      } else {
+        state.isAdmin = false; state.turnos = []; state.loadOk = false; state.errorMsg = '';
+        window.__BC_M29_STAFF_CACHE__ = []; window.__BC_M29_STAFF_CACHE_LOADED__ = false;
+        renderHome();
+      }
+    });
   }
   window.__BC_M29__ = {
     version: VERSION,
