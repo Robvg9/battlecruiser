@@ -69,6 +69,18 @@ test("worker Mis jornadas groups day rows by turno_id into one period card", () 
   assert.equal(grouped[0]._responsibleLabel, "Adriana");
 });
 
+test("single-day periods remain a single card with an unchanged date range", () => {
+  const single = groupJornadaPeriods([
+    row("single-day", "turno-one-day", "2026-11-28", 1, 1)
+  ]);
+  assert.equal(single.length, 1);
+  assert.equal(single[0].turno_id, "turno-one-day");
+  assert.equal(single[0].fecha, "2026-11-28");
+  assert.equal(single[0].fecha_fin, "2026-11-28");
+  assert.equal(single[0].dias_turno, 1);
+  assert.equal(single[0]._periodRows.length, 1);
+});
+
 test("three-day periods remain one card and different turno_id values stay separate", () => {
   const threeDays = groupJornadaPeriods([
     row("d1", "turno-3-days", "2026-11-28", 1, 3),
