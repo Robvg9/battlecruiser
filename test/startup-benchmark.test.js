@@ -1,0 +1,38 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { median, summarizeGroup } = require("./startup-benchmark.js");
+
+test("median sorts values and handles odd/even sample counts", () => {
+  assert.equal(median([9, 1, 5]), 5);
+  assert.equal(median([10, 2, 8, 4]), 6);
+  assert.equal(median([]), null);
+  assert.equal(median([2, Number.NaN, 4]), 3);
+});
+
+test("summary requires three successful independent samples for PASS", () => {
+  const samples = [
+    { status: "PASS", timings: { coreReadyMs: 100, backgroundReadyMs: 800, domContentLoadedMs: 50, loadEventEndMs: 70 }, network: { requestCount: 20 }, resources: { javascriptTransferBytes: 4000, longTaskCount: 2 } },
+    { status: "PASS", timings: { coreReadyMs: 120, backgroundReadyMs: 900, domContentLoadedMs: 55, loadEventEndMs: 75 }, network: { requestCount: 22 }, resources: { javascriptTransferBytes: 4200, longTaskCount: 3 } },
+    { status: "PASS", timings: { coreReadyMs: 110, backgroundReadyMs: 850, domContentLoadedMs: 52, loadEventEndMs: 72 }, network: { requestCount: 21 }, resources: { javascriptTransferBytes: 4100, longTaskCount: 1 } },
+  ];
+  const summary = summarizeGroup(samples);
+  assert.equal(summary.status, "PASS");
+  assert.equal(summary.completedSamples, 3);
+  assert.deepEqual(summary.metrics.coreReadyMs, { median: 110, min: 100, max: 120, count: 3 });
+  assert.deepEqual(summary.metrics.backgroundReadyMs, { median: 850, min: 800, max: 900, count: 3 });
+  assert.deepEqual(summary.metrics.requestCount, { median: 21, min: 20, max: 22, count: 3 });
+});
+
+test("summary fails closed when any sample is absent or failed", () => {
+  const samples = [
+    { status: "PASS", timings: { coreReadyMs: 100, backgroundReadyMs: 800 }, network: { requestCount: 20 }, resources: { javascriptTransferBytes: 4000, longTaskCount: 2 } },
+    { status: "FAIL", error: "browser did not start" },
+  ];
+  const summary = summarizeGroup(samples);
+  assert.equal(summary.status, "FAIL");
+  assert.equal(summary.expectedSamples, 3);
+  assert.equal(summary.completedSamples, 1);
+  assert.equal(summary.metrics.coreReadyMs.count, 1);
+});
