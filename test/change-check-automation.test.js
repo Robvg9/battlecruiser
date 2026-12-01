@@ -115,9 +115,9 @@ test("base/head validation checks real Git refs and fails closed on empty or inv
     const head = git("rev-parse", "HEAD");
 
     const changed = getChangedFiles({ base, head }, root);
-    assert.ok(changed.includes("A\\tadded.js"));
-    assert.ok(changed.includes("M\\tbaseline.js"));
-    assert.ok(changed.includes("D\\tremoved.js"));
+    assert.ok(changed.includes("A\tadded.js"));
+    assert.ok(changed.includes("M\tbaseline.js"));
+    assert.ok(changed.includes("D\tremoved.js"));
     assert.throws(
       () => getChangedFiles({ base: head, head }, root),
       /Base\/head diff is empty; refusing/
