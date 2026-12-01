@@ -51,16 +51,20 @@ function installBCAuthRequestGuard(dbClient, target) {
     return proxy;
   }
 
-  var originalRpc = dbClient.rpc.bind(dbClient);
-  var originalFrom = dbClient.from.bind(dbClient);
-  dbClient.rpc = function (name) {
-    if (status !== "authenticated") return Promise.resolve({ data: null, error: authError(name, "rpc") });
-    return originalRpc.apply(dbClient, arguments);
-  };
-  dbClient.from = function (table) {
-    if (status !== "authenticated") return blockedQuery(authError(table, "from"));
-    return originalFrom.apply(dbClient, arguments);
-  };
+  var originalRpc = typeof dbClient.rpc === "function" ? dbClient.rpc.bind(dbClient) : null;
+  var originalFrom = typeof dbClient.from === "function" ? dbClient.from.bind(dbClient) : null;
+  if (originalRpc) {
+    dbClient.rpc = function (name) {
+      if (status !== "authenticated") return Promise.resolve({ data: null, error: authError(name, "rpc") });
+      return originalRpc.apply(dbClient, arguments);
+    };
+  }
+  if (originalFrom) {
+    dbClient.from = function (table) {
+      if (status !== "authenticated") return blockedQuery(authError(table, "from"));
+      return originalFrom.apply(dbClient, arguments);
+    };
+  }
 
   var subscription = null;
   if (dbClient.auth && typeof dbClient.auth.onAuthStateChange === "function") {
