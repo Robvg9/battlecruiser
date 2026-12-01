@@ -132,7 +132,9 @@ test("startup modules gate every previously observed protected read behind auth"
     ["m73-reportes-ux-modal.js", /async function fetchRanking\([\s\S]*?if \(!authReady\(\)/],
     ["jornada-price-changes.js", /async function refreshPending\(\)\s*\{\s*if \(!authReady\(\)/],
     ["m29-turnos-organizacion.js", /async function renderHome\(\)\s*\{[\s\S]*?if \(!authReady\(\)\)/],
-    ["m27-3-fe-cierre-entrega.js", /async function listarDeclaradas\(\)\s*\{\s*if \(!authReady\(\)/]
+    ["m27-3-fe-cierre-entrega.js", /async function listarDeclaradas\(\)\s*\{\s*if \(!authReady\(\)/],
+    ["hotfix-pulido-20260903c.js", /function load\(\)\s*\{\s*if\(!authReady\(\)\)/],
+    ["usuarios-permisos-rest.js", /async function refrescarRoles\(incluirInactivos\)\s*\{\s*if \(!authReadyForAdminReads\(\)/]
   ];
   for (const [name, pattern] of contracts) {
     const source = read(name);
