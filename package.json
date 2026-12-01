@@ -2,7 +2,8 @@
   "name": "battlecruiser",
   "private": true,
   "scripts": {
-    "test": "node test/run-suite.js"
+    "test": "node test/run-suite.js",
+    "check:change": "node scripts/validate-change.cjs"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.5",
