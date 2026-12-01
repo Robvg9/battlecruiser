@@ -39,7 +39,11 @@ function summarizeGroup(samples) {
       requestCount: stat((sample) => sample.network && sample.network.requestCount),
       javascriptTransferBytes: stat((sample) => sample.resources && sample.resources.javascriptTransferBytes),
       javascriptEncodedBytes: stat((sample) => sample.resources && sample.resources.javascriptEncodedBytes),
-      longTaskCount: stat((sample) => sample.resources && sample.resources.longTaskCount),
+      longTaskCount: stat((sample) => sample.resources && sample.resources.longTaskSupported ? sample.resources.longTaskCount : null),
+      longTaskSupport: {
+        supportedSamples: valid.filter((sample) => sample.resources && sample.resources.longTaskSupported).length,
+        unsupportedSamples: valid.filter((sample) => !(sample.resources && sample.resources.longTaskSupported)).length,
+      },
       duplicateExternalScriptCount: stat((sample) => sample.network && Array.isArray(sample.network.duplicateScriptParsedPathnames) ? sample.network.duplicateScriptParsedPathnames.length : null),
       startupApiCallCount: stat((sample) => sample.network && Array.isArray(sample.network.startupApiCalls) ? sample.network.startupApiCalls.length : null),
     },
@@ -199,6 +203,9 @@ function apiInstrumentationSource() {
     "window.__BC_E2E_API_PROBE_INSTALLED__=true;",
     "window.__BC_E2E_API_CALLS__=[];",
     "window.__BC_E2E_API_PROBE_STATE__={installed:true,clientWrapped:false,methods:[],error:null};",
+    "window.__BC_LONG_TASKS__=[];",
+    "window.__BC_LONG_TASK_PROBE__={supported:false,error:null};",
+    "try{if(typeof PerformanceObserver!=='undefined'&&Array.isArray(PerformanceObserver.supportedEntryTypes)&&PerformanceObserver.supportedEntryTypes.includes('longtask')){const observer=new PerformanceObserver(function(list){for(const entry of list.getEntries()){window.__BC_LONG_TASKS__.push({startMs:Math.round(entry.startTime*10)/10,durationMs:Math.round(entry.duration*10)/10,name:entry.name||null,attribution:(entry.attribution||[]).slice(0,3).map(function(a){return {name:a.name||null,entryType:a.entryType||null,containerType:a.containerType||null,containerName:a.containerName||null,containerId:a.containerId||null};})});}});observer.observe({type:'longtask',buffered:true});window.__BC_LONG_TASK_PROBE__.supported=true;window.__BC_LONG_TASK_PROBE__.observer=observer;}}catch(error){window.__BC_LONG_TASK_PROBE__.error=String(error&&error.message||error);}",
     "let nextId=0;",
     "function record(kind,name,stack){window.__BC_E2E_API_CALLS__.push({id:++nextId,kind,name:String(name==null?'':name).slice(0,120),atMs:Math.round(performance.now()*10)/10,stack:String(stack||'').slice(0,5000)});}",
     "function wrapClient(client){",
@@ -248,9 +255,10 @@ const METRICS_EXPRESSION = [
   "const paths=new Map();",
   "for(const entry of scripts){try{const url=new URL(entry.name,location.href);const list=paths.get(url.pathname)||[];list.push({url:entry.name,durationMs:Math.round(entry.duration*10)/10,transferSize:entry.transferSize||0,encodedBodySize:entry.encodedBodySize||0});paths.set(url.pathname,list);}catch(_){}}",
   "const duplicates=Array.from(paths.entries()).filter(([,items])=>items.length>1).map(([pathname,items])=>({pathname,requests:items}));",
-  "const longTasks=performance.getEntriesByType('longtask').map(item=>({startMs:Math.round(item.startTime*10)/10,durationMs:Math.round(item.duration*10)/10}));",
+  "const longTaskProbe=window.__BC_LONG_TASK_PROBE__||{supported:false,error:'probe unavailable'};",
+  "const longTasks=Array.isArray(window.__BC_LONG_TASKS__)?window.__BC_LONG_TASKS__:[];",
   "const state=window.__BC_MODULE_LOAD_STATE__||{};",
-  "return {capturedAt:new Date().toISOString(),elapsedMs:Math.round(performance.now()*10)/10,documentTimeOrigin:performance.timeOrigin,readyState:document.readyState,appVersion:window.__BC_VERSION__||null,uiReady:window.__BC_UI_READY_RESOLVED__===true,uiReadyDegraded:Boolean(window.__BC_UI_READY_DEGRADED__),moduleStatus:state.status||null,core:state.core||null,background:state.background||null,serviceWorker:{supported:'serviceWorker' in navigator,controlled:Boolean(navigator.serviceWorker&&navigator.serviceWorker.controller),controllerUrl:navigator.serviceWorker&&navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL:null},navigation:nav?{responseStartMs:Math.round(nav.responseStart*10)/10,domInteractiveMs:Math.round(nav.domInteractive*10)/10,domContentLoadedMs:Math.round(nav.domContentLoadedEventEnd*10)/10,loadEventEndMs:Math.round(nav.loadEventEnd*10)/10,transferSize:nav.transferSize||0,encodedBodySize:nav.encodedBodySize||0}:null,resources:{total:resources.length,javascriptRequests:scripts.length,javascriptTransferBytes:scripts.reduce((sum,item)=>sum+(item.transferSize||0),0),javascriptEncodedBytes:scripts.reduce((sum,item)=>sum+(item.encodedBodySize||0),0),duplicateScriptPathnames:duplicates,longTaskCount:longTasks.length,longTasks}};",
+  "return {capturedAt:new Date().toISOString(),elapsedMs:Math.round(performance.now()*10)/10,documentTimeOrigin:performance.timeOrigin,readyState:document.readyState,appVersion:window.__BC_VERSION__||null,uiReady:window.__BC_UI_READY_RESOLVED__===true,uiReadyDegraded:Boolean(window.__BC_UI_READY_DEGRADED__),moduleStatus:state.status||null,core:state.core||null,background:state.background||null,serviceWorker:{supported:'serviceWorker' in navigator,controlled:Boolean(navigator.serviceWorker&&navigator.serviceWorker.controller),controllerUrl:navigator.serviceWorker&&navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL:null},navigation:nav?{responseStartMs:Math.round(nav.responseStart*10)/10,domInteractiveMs:Math.round(nav.domInteractive*10)/10,domContentLoadedMs:Math.round(nav.domContentLoadedEventEnd*10)/10,loadEventEndMs:Math.round(nav.loadEventEnd*10)/10,transferSize:nav.transferSize||0,encodedBodySize:nav.encodedBodySize||0}:null,resources:{total:resources.length,javascriptRequests:scripts.length,javascriptTransferBytes:scripts.reduce((sum,item)=>sum+(item.transferSize||0),0),javascriptEncodedBytes:scripts.reduce((sum,item)=>sum+(item.encodedBodySize||0),0),duplicateScriptPathnames:duplicates,longTaskCount:longTaskProbe.supported?longTasks.length:null,longTaskSupported:Boolean(longTaskProbe.supported),longTaskProbe:{supported:Boolean(longTaskProbe.supported),error:longTaskProbe.error||null},longTasks}};",
   "})()"
 ].join("");
 
@@ -300,7 +308,6 @@ async function awaitNavigation(cdp, url, previousTimeOrigin) {
   await new Promise((resolve) => setTimeout(resolve, 400));
   const metrics = await cdp.evaluate(METRICS_EXPRESSION);
   metrics.serviceWorker = await cdp.evaluate("(async()=>{if(!('serviceWorker' in navigator))return {supported:false,controlled:false};const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;return {supported:true,controlled:Boolean(c),controllerUrl:c&&c.scriptURL||null,scope:r&&r.scope||null,activeState:r&&r.active&&r.active.state||null,waitingState:r&&r.waiting&&r.waiting.state||null,installingState:r&&r.installing&&r.installing.state||null}})()");
-  metrics.resources.longTaskSupported = typeof PerformanceObserver !== "undefined" && Array.isArray(PerformanceObserver.supportedEntryTypes) && PerformanceObserver.supportedEntryTypes.includes("longtask");
   return {
     coreReadyMs: core.elapsedMs,
     coreDegraded: core.degraded,
@@ -520,14 +527,15 @@ async function main() {
     conditions: {
       sampleCountPerGroup: SAMPLE_COUNT,
       cold: "each sample launches a fresh temporary profile; HTTP cache disabled; Service Worker not bypassed",
-      warm: "each sample launches a different fresh profile; one full warm-up navigation, then one normal reload with HTTP cache and Service Worker enabled",
+      warm: "each sample launches a different fresh profile; one full cache-warmup navigation, wait for activated Service Worker, optional unmeasured control-establishing reload, then one measured normal reload with HTTP cache and Service Worker control",
       authentication: "not attempted; only unauthenticated public shell is measured",
       comparability: "all six samples share runner, source, URL, browser binary, and execution window",
     },
     cold: null, warm: null, summary: null, status: "RUNNING",
     notes: [
       "Cold and warm samples never share a browser process or profile across sample indexes.",
-      "Warm samples measure the second navigation only; the first navigation is cache warm-up.",
+      "Warm samples measure the final normal reload; the first navigation populates cache and a separate unmeasured reload may establish Service Worker control.",
+      "Long-task counts are null when the browser lacks PerformanceObserver longtask support; unsupported is never reported as zero.",
       "UI core readiness and background module readiness are measured as separate milestones.",
       "Performance samples are descriptive; without a matched baseline commit they are not a before/after improvement claim.",
       "Authenticated dashboard RPC timing is excluded unless an isolated non-business fixture is configured in a separate test."
