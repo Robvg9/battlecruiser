@@ -70,7 +70,10 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
   assert.match(render, /const ownRows=groupJornadaPeriods\(\(state\.rows\|\|\[\]\)\.filter/);
   assert.match(render, /const period=fmtDateHuman\(item\.fecha\)[\s\S]*?item\.fecha_fin&&item\.fecha_fin!==item\.fecha/);
   assert.match(render, /sorted\.map\(item=>/);
-  assert.match(render, /data-bc7-open=/);
+  const actionHelperStart = jornada.indexOf("function workerJornadaSessionActionsHtml(item){");
+  const actionHelperEnd = jornada.indexOf("function renderWorkerDashboard()", actionHelperStart);
+  assert.ok(actionHelperStart >= 0 && actionHelperEnd > actionHelperStart);
+  assert.match(jornada.slice(actionHelperStart, actionHelperEnd), /data-bc7-open=/);
   assert.ok(render.includes("const action=workerJornadaSessionActionsHtml(item);"));
   assert.ok(jornada.includes("function workerJornadaSessionActionsHtml(item){"));
   assert.match(render, /data-bc7-worker-shortcut=/);
