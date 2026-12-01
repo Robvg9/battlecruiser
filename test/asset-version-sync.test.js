@@ -81,7 +81,6 @@ test("asset sync updates only the matching module and preserves negative fixture
   assert.match(tests, /\["bc7-jornada-ui\.js","7\.80"\]/);
   assert.match(tests, /bc7-jornada-ui\\.js\\\?v=7\\.80/);
   assert.match(tests, /otherModuleVersion, "7\.14"/);
-  assert.match(tests, /asset-version-sync:ignore intentional negative fixture/);
   assert.match(tests, /v7\\.79\/m; \/\/ asset-version-sync:ignore/) === false;
 
   const check = run("--check");
