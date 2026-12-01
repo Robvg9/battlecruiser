@@ -378,10 +378,34 @@ async function runSample(kind, index, browserPath) {
         '(async()=>{if(!("serviceWorker" in navigator))return null;const r=await navigator.serviceWorker.getRegistration();return r&&r.active&&r.active.state==="activated"?{scope:r.scope,activeState:r.active.state,scriptURL:r.active.scriptURL}:null})()',
         20000
       );
+      let warmupControlNavigation = null;
+      const warmupController = await cdp.evaluate("navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : null");
+      if (!warmupController) {
+        const beforeControlNavigation = await cdp.evaluate("performance.timeOrigin");
+        cdp.setPhase("warmup-control");
+        const reloadFallback = await runNavigationCommand(cdp, "Page.reload", { ignoreCache: false }, "window.location.reload()");
+        await waitForValue(
+          cdp,
+          "new document while establishing Service Worker control",
+          "document.readyState !== 'loading' && performance.timeOrigin !== " + JSON.stringify(beforeControlNavigation) + " ? true : null",
+          30000
+        );
+        const controlUrl = await waitForValue(
+          cdp,
+          "Service Worker control after activation navigation",
+          "navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.scriptURL.endsWith('/service-worker.js') ? navigator.serviceWorker.controller.scriptURL : null",
+          20000
+        );
+        await waitForValue(cdp, "document complete after Service Worker control", "document.readyState === 'complete' ? true : null", 30000);
+        warmupControlNavigation = { performed: true, reloadFallback, controllerUrl: controlUrl };
+      } else {
+        warmupControlNavigation = { performed: false, controllerUrl: warmupController };
+      }
       const previousTimeOrigin = await cdp.evaluate("performance.timeOrigin");
       cdp.setPhase("warm");
       measured = await awaitNavigation(cdp, null, previousTimeOrigin);
       measured.warmupServiceWorker = warmupServiceWorker;
+      measured.warmupControlNavigation = warmupControlNavigation;
     }
 
     const snapshot = measured.metrics;
