@@ -75,6 +75,11 @@ jobs:
           node --check public/service-worker.js
           node --check public/js/bc7-jornada-ui.js
           node --check scripts/validate-change.cjs
+          node --check scripts/sync-asset-versions.js
+
+      - name: Verify module asset versions
+        shell: cmd
+        run: npm run assets:check
 
       - name: Isolated offline queue diagnostic
         shell: cmd
