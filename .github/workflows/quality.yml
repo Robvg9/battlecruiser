@@ -88,6 +88,11 @@ jobs:
           node --check test/pwa-startup-coherence.test.js
           node --check test/release-provenance.test.js
           node --check scripts/write-release-manifest.js
+          node --check scripts/sync-asset-versions.js
+
+      - name: Verify module asset versions
+        shell: cmd
+        run: npm run assets:check
 
       - name: Focused B2.3
         shell: cmd
