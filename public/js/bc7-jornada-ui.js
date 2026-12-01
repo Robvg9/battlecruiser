@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.79 — paid-status calendar, five-step final-count gate and immediate Jornada reinvestments.
+// v7.80 — multi-day personal Jornada grouping and paid-status calendar.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
