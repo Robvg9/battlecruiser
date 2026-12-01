@@ -169,7 +169,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(sw, /\.\/js\/hotfix-pulido-20260903b\.js\?v=20261105\.2/);
   assert.match(sw, /\.\/js\/section-scope-fix\.js\?v=20261030\.1/);
   assert.doesNotMatch(app, /\["ui-ajustes-panel\.js","96\.2"\]/, "legacy settings drawer must not load with the Preferences tab");
-  assert.match(app, /\["hotfix-configuracion-20260902\.js","20261020\.4"\]/);
+  assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
   assert.match(app, /\["configuracion\.js","20261104\.1"\]/, "connectivity panel must bypass stale cached layout");
   assert.ok(index.includes('<script src="js/navegacion.js?v=9.5.65"></script>'), "canonical Jornada navigation needs a cache-busted script");
   assert.match(index, /<script src="js\/operacion-humana\.js\?v=9\.5\.65"><\/script>/, "Turnos history must load the fixed warehouse-filter script");
@@ -240,17 +240,17 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(config, /cfg-backend-probe-note/);
   assert.match(config, /await sondearBackend\(\)/);
   assert.match(config, /no incluye credenciales ni tokens/);
-  assert.ok(m68.includes("const VER = String(window.__BC_VERSION__ || '9.5.185');"));
+  assert.ok(m68.includes("const VER = String(window.__BC_VERSION__ || '9.5.186');"));
 });
 
 
 test("Jornada POS payments, exact session provenance and offline queue are version aligned", () => {
-  assert.ok(app.includes('["venta-turno-ui.js","9.4.46"]'));
+  assert.ok(index.includes('<script src="js/venta-turno-ui.js?v=9.4.46"></script>'));
   assert.ok(app.includes('["m27-6b-venta-payload-pres.js","27.6b2"]'));
   assert.ok(sw.includes("./js/venta-turno-ui.js?v=9.4.46"));
   assert.ok(sw.includes("./js/m27-6b-venta-payload-pres.js?v=27.6b2"));
   assert.ok(sw.includes("./js/ventas.js?v=20261105.2"));
-  assert.ok(sw.includes("./js/m68-ventas-pos-definitivo.js?v=9.5.185"));
+  assert.ok(sw.includes("./js/m68-ventas-pos-definitivo.js?v=9.5.186"));
   assert.ok(index.includes('id="venta-metodo-pago"'));
   assert.ok(index.includes('id="venta-jornada-payment-wrap"'));
 });
@@ -318,11 +318,11 @@ test('Administration UI modules refresh their cache keys', () => {
 
 
 test('Light theme cache is pinned and low-glare styles do not use white surfaces', () => {
-  assert.match(app, /\["m27-5-theme-dark-reset\.js","27\.5a3"\]/);
+  assert.match(index, /<script src="js\/m27-5-theme-dark-reset\.js\?v=27\.5a3"><\/script>/);
   assert.ok(sw.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(index.includes('js/core.js?v=9.5.117'));
+  assert.ok(index.includes('js/core.js?v=9.5.118'));
   assert.ok(index.includes('js/auth.js?v=9.5.175-auth-preview-origin-20261129'));
-  assert.ok(sw.includes('./js/core.js?v=9.5.117'));
+  assert.ok(sw.includes('./js/core.js?v=9.5.118'));
   assert.ok(sw.includes('./js/auth.js?v=9.5.175-auth-preview-origin-20261129'));
   assert.ok(theme.includes('--stone:#efede5;'));
   assert.ok(theme.includes('--stone-2:#e2ded3;'));
