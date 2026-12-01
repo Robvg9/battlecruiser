@@ -519,6 +519,6 @@
   else boot();
   window.addEventListener('bc:auth-session-state', function (event) {
     if (!event || !event.detail || !event.detail.authenticated) return;
-    window.setTimeout(function () { refreshReports(); refreshTopProducts(true); }, 350);
+    window.setTimeout(function () { refreshReports(); if (typeof window.refrescarReportes !== 'function') refreshTopProducts(true); }, 350);
   });
 })();
