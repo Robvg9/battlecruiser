@@ -375,7 +375,7 @@ async function runSample(kind, index, browserPath) {
       const warmupServiceWorker = await waitForValue(
         cdp,
         "Service Worker activated after warm-up navigation",
-        "(async()=>{if(!(\\"serviceWorker\\" in navigator))return null;const r=await navigator.serviceWorker.getRegistration();return r&&r.active&&r.active.state===\\"activated\\"?{scope:r.scope,activeState:r.active.state,scriptURL:r.active.scriptURL}:null})()",
+        '(async()=>{if(!("serviceWorker" in navigator))return null;const r=await navigator.serviceWorker.getRegistration();return r&&r.active&&r.active.state==="activated"?{scope:r.scope,activeState:r.active.state,scriptURL:r.active.scriptURL}:null})()',
         20000
       );
       const previousTimeOrigin = await cdp.evaluate("performance.timeOrigin");
