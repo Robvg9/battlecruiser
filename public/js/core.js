@@ -27,7 +27,16 @@ function installBCAuthRequestGuard(dbClient, target) {
   function blockedQuery(error) {
     var result = Promise.resolve({ data: null, error: error });
     var chain = {};
-    if (typeof Proxy === "undefined") return result;
+    if (typeof Proxy === "undefined") {
+      ["select", "eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "is", "in", "contains", "containedBy", "overlaps", "order", "limit", "range", "match", "not", "or", "filter", "single", "maybeSingle", "abortSignal", "setHeader"].forEach(function (method) {
+        chain[method] = function () { return chain; };
+      });
+      chain.then = result.then.bind(result);
+      chain.catch = result.catch.bind(result);
+      chain.finally = result.finally.bind(result);
+      chain.throwOnError = function () { return Promise.reject(error); };
+      return chain;
+    }
     var proxy = new Proxy(chain, {
       get: function (_target, property) {
         if (property === "then") return result.then.bind(result);
