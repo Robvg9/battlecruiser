@@ -32,10 +32,10 @@ function classifyChangedFiles(input) {
   const files = [...new Set((input || []).map((file) => String(file).replace(/\\/g, "/").replace(/^\.\/+/, "")))];
 
   for (const raw of files) {
-    const statusMatch = raw.match(/^([DRC])\\t(.*)$/);
+    const statusMatch = raw.match(/^([DRC])\t(.*)$/);
     const status = statusMatch ? statusMatch[1] : "M";
     const file = statusMatch ? statusMatch[2] : raw;
-    if (!file || /^(docs|documentation)\\//i.test(file) || /\\.(md|txt|rst)$/i.test(file)) {
+    if (!file || /^(docs|documentation)\//i.test(file) || /\.(md|txt|rst)$/i.test(file)) {
       ignored.push(file);
       continue;
     }
@@ -174,18 +174,18 @@ function parseArgs(argv) {
 
 function parseNameStatus(output) {
   const entries = [];
-  const lines = String(output || "").split(/\\r?\\n/).filter(Boolean);
+  const lines = String(output || "").split(/\r?\n/).filter(Boolean);
   for (const line of lines) {
-    const fields = line.split("\\t");
+    const fields = line.split("\t");
     const status = fields[0][0];
     if (status === "R" || status === "C") {
       if (fields.length < 3 || !fields[1] || !fields[2]) {
         throw new Error("Malformed git rename/copy status: " + line);
       }
-      entries.push(status + "\\t" + fields[1], status + "\\t" + fields[2]);
+      entries.push(status + "\t" + fields[1], status + "\t" + fields[2]);
     } else {
       if (fields.length < 2 || !fields[1]) throw new Error("Malformed git name-status entry: " + line);
-      entries.push(status + "\\t" + fields[1]);
+      entries.push(status + "\t" + fields[1]);
     }
   }
   return entries;
@@ -203,7 +203,7 @@ function getChangedFiles(options) {
   const tracked = parseNameStatus(git(["diff", "--name-status", "-M", "HEAD"], true));
   const staged = parseNameStatus(git(["diff", "--cached", "--name-status", "-M"], true));
   const untracked = git(["ls-files", "--others", "--exclude-standard"], true)
-    .split(/\\r?\\n/).filter(Boolean).map((file) => "A\\t" + file);
+    .split(/\r?\n/).filter(Boolean).map((file) => "A\t" + file);
   return [...new Set([...tracked, ...staged, ...untracked])];
 }
 
