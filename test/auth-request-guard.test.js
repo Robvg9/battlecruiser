@@ -121,3 +121,28 @@ test("core guard is installed before any application module can call RPC or tabl
   const firstApplicationModule = core.indexOf("(function cargarEstilosHistoriales");
   assert.ok(creation >= 0 && install > creation && firstApplicationModule > install);
 });
+
+test("startup modules gate every previously observed protected read behind auth", () => {
+  const read = (name) => fs.readFileSync(path.join(__dirname, "../public/js", name), "utf8");
+  const contracts = [
+    ["m18-ciclos-ux.js", /async function home\(\)\{if\(!authReady\(\)\)/],
+    ["turno-cash-handover-ui.js", /async function refresh\(\)\s*\{\s*if \(!authReady\(\)/],
+    ["m35-turnos-asignaciones-fix.js", /async function cargarUsuarios\(\)\s*\{\s*if\(!authReady\(\)/],
+    ["hotfix-pulido-20260903.js", /async function preloadStock\(force\)\s*\{\s*if\(!authReady\(\)\)/],
+    ["m73-reportes-ux-modal.js", /async function fetchRanking\([\s\S]*?if \(!authReady\(\)/],
+    ["jornada-price-changes.js", /async function refreshPending\(\)\s*\{\s*if \(!authReady\(\)/],
+    ["m29-turnos-organizacion.js", /async function renderHome\(\)\s*\{[\s\S]*?if \(!authReady\(\)\)/],
+    ["m27-3-fe-cierre-entrega.js", /async function listarDeclaradas\(\)\s*\{\s*if \(!authReady\(\)/]
+  ];
+  for (const [name, pattern] of contracts) {
+    const source = read(name);
+    assert.match(source, pattern, name + " must suppress its protected startup read before a session");
+    assert.ok(source.includes("bc:auth-session-state"), name + " must resume or clear its view after session changes");
+  }
+});
+
+test("anonymous calls are filtered centrally for both RPC and PostgREST table queries", () => {
+  assert.match(core, /dbClient\.rpc = function \(name\)[\s\S]*?status !== "authenticated"/);
+  assert.match(core, /dbClient\.from = function \(table\)[\s\S]*?status !== "authenticated"/);
+  assert.match(core, /code = "BC_AUTH_REQUIRED"/);
+});
