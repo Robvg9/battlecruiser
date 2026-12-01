@@ -22,7 +22,7 @@ on:
       - ".github/workflows/selfhosted-windows-test.yml"
 
 concurrency:
-  group: battlecruiser-selfhosted-windows-\${{ github.ref }}
+  group: battlecruiser-selfhosted-windows-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
