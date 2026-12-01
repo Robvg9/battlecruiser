@@ -88,6 +88,7 @@ function createCdpClient(socket) {
   const pending = new Map();
   const responses = [];
   const requests = new Map();
+  const requestEvents = [];
   const failedRequests = [];
   let phase = "boot";
 
@@ -105,16 +106,18 @@ function createCdpClient(socket) {
     }
     const params = message.params || {};
     if (message.method === "Network.requestWillBeSent") {
-      requests.set(params.requestId, {
+      const item = {
         url: params.request && params.request.url || "",
         type: params.type || null,
         method: params.request && params.request.method || "GET",
         phase,
-      });
+      };
+      requests.set(params.requestId, item);
+      requestEvents.push(item);
     } else if (message.method === "Network.responseReceived") {
       const request = requests.get(params.requestId) || {};
       responses.push({
-        phase,
+        phase: request.phase || phase,
         url: params.response && params.response.url || request.url || "",
         type: params.type || request.type || null,
         status: Number(params.response && params.response.status || 0),
@@ -124,7 +127,7 @@ function createCdpClient(socket) {
       });
     } else if (message.method === "Network.loadingFailed") {
       const request = requests.get(params.requestId) || {};
-      failedRequests.push({ phase, url: request.url || "", type: request.type || null, errorText: params.errorText || "", canceled: Boolean(params.canceled) });
+      failedRequests.push({ phase: request.phase || phase, url: request.url || "", type: request.type || null, errorText: params.errorText || "", canceled: Boolean(params.canceled) });
     }
   });
 
@@ -138,6 +141,7 @@ function createCdpClient(socket) {
 
   return {
     responses,
+    requests: requestEvents,
     failedRequests,
     setPhase(value) { phase = value; },
     command(method, params = {}, timeoutMs = 15000) {
@@ -276,6 +280,7 @@ async function runSample(kind, index, browserPath) {
 
     const snapshot = measured.metrics;
     assert(snapshot && snapshot.uiReady && snapshot.moduleStatus, "Missing app readiness evidence.");
+    const measuredRequests = cdp.requests.filter((item) => item.phase === kind);
     const measuredResponses = cdp.responses.filter((item) => item.phase === kind);
     const byPath = new Map();
     for (const item of measuredResponses) {
@@ -316,7 +321,8 @@ async function runSample(kind, index, browserPath) {
       coreDegraded: measured.coreDegraded,
       serviceWorker: snapshot.serviceWorker,
       network: {
-        requestCount: measuredResponses.length,
+        requestCount: measuredRequests.length,
+        requests: measuredRequests,
         failedRequestCount: networkFailures.length,
         failedRequests: networkFailures,
         httpErrorCount: httpErrors.length,
