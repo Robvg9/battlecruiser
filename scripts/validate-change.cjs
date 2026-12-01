@@ -40,7 +40,7 @@ function classifyChangedFiles(input) {
       continue;
     }
     if (status !== "A" && status !== "M") {
-      fullReasons.push(file + " has Git change status " + status + "; review both sides and run the complete suite");
+      fullReasons.push(file + " was " + ({ D: "deleted", R: "renamed", C: "copied" }[status] || ("changed with status " + status)) + "; review both sides and run the complete suite");
       continue;
     }
     if (file === "public/js/bc7-jornada-ui.js") {
