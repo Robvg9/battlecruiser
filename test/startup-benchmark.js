@@ -368,9 +368,20 @@ async function runSample(kind, index, browserPath) {
     } else {
       cdp.setPhase("warmup");
       await awaitNavigation(cdp, BASE_URL + "/", null);
+      // A fresh Chromium profile can finish rendering before the Service Worker
+      // finishes activation. Starting the measured reload too early creates a
+      // false "warm" sample that is still uncontrolled. Wait for an activated
+      // worker in scope before starting the measured navigation.
+      const warmupServiceWorker = await waitForValue(
+        cdp,
+        "Service Worker activated after warm-up navigation",
+        "(async()=>{if(!(\\"serviceWorker\\" in navigator))return null;const r=await navigator.serviceWorker.getRegistration();return r&&r.active&&r.active.state===\\"activated\\"?{scope:r.scope,activeState:r.active.state,scriptURL:r.active.scriptURL}:null})()",
+        20000
+      );
       const previousTimeOrigin = await cdp.evaluate("performance.timeOrigin");
       cdp.setPhase("warm");
       measured = await awaitNavigation(cdp, null, previousTimeOrigin);
+      measured.warmupServiceWorker = warmupServiceWorker;
     }
 
     const snapshot = measured.metrics;
@@ -437,6 +448,7 @@ async function runSample(kind, index, browserPath) {
       moduleStatus: snapshot.moduleStatus,
       coreDegraded: measured.coreDegraded,
       navigationFallbacks: measured.navigationFallbacks,
+      warmupServiceWorker: measured.warmupServiceWorker || null,
       serviceWorker: snapshot.serviceWorker,
       network: {
         requestCount: measuredRequests.length,
