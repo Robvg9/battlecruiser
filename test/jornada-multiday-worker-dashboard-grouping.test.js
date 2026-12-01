@@ -44,7 +44,7 @@ const row = (id, turnoId, date, day, days = 2) => ({
   trabaja: true,
   estado: "PROGRAMADA",
   sesion_estado: "PROGRAMADA",
-  sesion_id: null
+  sesion_id: "session-" + id
 });
 
 test("worker Mis jornadas groups day rows by turno_id into one period card", () => {
@@ -97,4 +97,31 @@ test("three-day periods remain one card and different turno_id values stay separ
     row("b1", "turno-b", "2026-11-29", 1)
   ]);
   assert.equal(separate.length, 2);
+});
+
+test("one multi-day card keeps an open action for every daily session", () => {
+  const helperStart = source.indexOf("function workerJornadaSessionActionsHtml(item){");
+  const helperEnd = source.indexOf("function renderWorkerDashboard()", helperStart);
+  assert.notEqual(helperStart, -1, "personal session action renderer must exist");
+  assert.ok(helperEnd > helperStart, "personal session action renderer boundary must exist");
+  const helper = source.slice(helperStart, helperEnd);
+  const renderActions = new Function(
+    "arr", "esc", "fmtDateHuman",
+    helper + "\\nreturn workerJornadaSessionActionsHtml;"
+  )(
+    value => Array.isArray(value) ? value : [],
+    value => String(value == null ? "" : value).replace(/&/g,"&amp;").replace(/"/g,"&quot;"),
+    value => String(value)
+  );
+  const grouped = groupJornadaPeriods([
+    row("day-1", "turno-adriana-28-29", "2026-11-28", 1),
+    row("day-2", "turno-adriana-28-29", "2026-11-29", 2)
+  ]);
+  assert.equal(grouped.length, 1, "the two days remain one Jornada period");
+  const actions = renderActions(grouped[0]);
+  assert.equal((actions.match(/data-bc7-open=/g) || []).length, 2);
+  assert.match(actions, /Día 1 · 2026-11-28/);
+  assert.match(actions, /Día 2 · 2026-11-29/);
+  assert.match(actions, /session-day-1/);
+  assert.match(actions, /session-day-2/);
 });

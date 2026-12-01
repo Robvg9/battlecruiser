@@ -1399,6 +1399,15 @@
     }
     return opened;
   }
+  function workerJornadaSessionActionsHtml(item){
+    const sessions=arr(item&&item._periodRows).filter(row=>row&&row.trabaja!==false&&row.sesion_id)
+      .sort((a,b)=>Number(a.numero_dia||0)-Number(b.numero_dia||0));
+    if(!sessions.length)return '<span class="bc-worker-jornada-pending">Sesión aún no iniciada</span>';
+    return sessions.map((row,index)=>{
+      const label=sessions.length===1?'Abrir jornada':'Día '+Number(row.numero_dia||index+1)+' · '+fmtDateHuman(row.fecha);
+      return '<button type="button" class="bc-worker-jornada-open" data-bc7-open="'+esc(row.sesion_id)+'" aria-label="Abrir '+esc(label)+'">'+esc(label)+'</button>';
+    }).join('');
+  }
   function renderWorkerDashboard(){
     const host=$('bc-worker-dashboard');if(!host)return;
     const user=currentUser()||{},role=roleOf(user);
@@ -1439,9 +1448,7 @@
       ?'<section class="bc-worker-jornada-history"><div class="bc-worker-jornada-history-head"><h4>Mis jornadas</h4><span>'+sorted.length+' registro(s)</span></div><div class="bc-worker-jornada-list">'+sorted.map(item=>{
         const status=calendarStatus(item);
         const period=fmtDateHuman(item.fecha)+(item.fecha_fin&&item.fecha_fin!==item.fecha?' – '+fmtDateHuman(item.fecha_fin):'');
-        const action=item.sesion_id
-          ?'<button type="button" class="bc-worker-jornada-open" data-bc7-open="'+esc(item.sesion_id)+'">Abrir jornada</button>'
-          :'<span class="bc-worker-jornada-pending">Sesión aún no iniciada</span>';
+        const action=workerJornadaSessionActionsHtml(item);
         return '<article class="bc-worker-jornada-card"><div class="bc-worker-jornada-copy"><b>'+esc(period)+'</b><span>'+esc(warehouseName(item.almacen_id))+'</span><small>'+esc(status.label)+'</small></div><div class="bc-worker-jornada-actions">'+action+'</div></article>';
       }).join('')+'</div></section>'
       :'<div class="bc-worker-jornada-empty"><span aria-hidden="true">🗓️</span><b>No hay jornadas asignadas en este mes</b><p>Cuando Administración te asigne una jornada, aparecerá aquí con su estado y acceso directo.</p></div>';
