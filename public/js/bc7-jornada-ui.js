@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.79 — paid-status calendar, five-step final-count gate and immediate Jornada reinvestments.
+// v7.80 — multi-day personal Jornada grouping and paid-status calendar.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
@@ -183,8 +183,9 @@
         const daily=period._periodRows.find(item=>jornadaRangeStart(item)===iso)||period._displayStatusRow||period;
         const stateInfo=calendarStatus(daily),person=period._responsibleLabel||'Sin asignar';
         const rangeStart=jornadaRangeStart(period),rangeEnd=jornadaRangeEnd(period),multiDay=rangeEnd>rangeStart;
-        const weekContinuation=multiDay&&iso>rangeStart&&new Date(iso+'T12:00:00Z').getUTCDay()===1;
-        const segmentStart=iso===rangeStart||weekContinuation,segmentEnd=iso===rangeEnd,chipClasses=['bc7-month-chip','is-'+stateInfo.kind];
+        const segmentEnd=iso===rangeEnd;
+        const weekContinuation=multiDay&&iso>rangeStart&&!segmentEnd&&new Date(iso+'T12:00:00Z').getUTCDay()===1;
+        const segmentStart=iso===rangeStart||weekContinuation,chipClasses=['bc7-month-chip','is-'+stateInfo.kind];
         if(multiDay)chipClasses.push('is-multi-day',segmentStart?'is-range-start':(segmentEnd?'is-range-end':'is-range-middle'));
         if(weekContinuation)chipClasses.push('is-range-week-continuation');
         const periodLabel=fmtDateHuman(rangeStart)+(multiDay?' — '+fmtDateHuman(rangeEnd):''),responsibleTitle=period._responsibleRedacted?'Responsable asignada; su identidad no se muestra en esta vista por los permisos de consulta.':person,title=periodLabel+' · '+responsibleTitle+' · '+stateInfo.label+' · '+period._periodDays+' día(s)';
@@ -1398,6 +1399,15 @@
     }
     return opened;
   }
+  function workerJornadaSessionActionsHtml(item){
+    const sessions=arr(item&&item._periodRows).filter(row=>row&&row.trabaja!==false&&row.sesion_id)
+      .sort((a,b)=>Number(a.numero_dia||0)-Number(b.numero_dia||0));
+    if(!sessions.length)return '<span class="bc-worker-jornada-pending">Sesión aún no iniciada</span>';
+    return sessions.map((row,index)=>{
+      const label=sessions.length===1?'Abrir jornada':'Día '+Number(row.numero_dia||index+1)+' · '+fmtDateHuman(row.fecha);
+      return '<button type="button" class="bc-worker-jornada-open" data-bc7-open="'+esc(row.sesion_id)+'" aria-label="Abrir '+esc(label)+'">'+esc(label)+'</button>';
+    }).join('');
+  }
   function renderWorkerDashboard(){
     const host=$('bc-worker-dashboard');if(!host)return;
     const user=currentUser()||{},role=roleOf(user);
@@ -1407,9 +1417,9 @@
     }
     if(state.calendarLoading){renderWorkerDashboardState('Cargando tus jornadas…','Estamos consultando tus asignaciones y el estado de tu jornada.');return;}
     const today=dateHavana();
-    const ownRows=(state.rows||[]).filter(row=>
+    const ownRows=groupJornadaPeriods((state.rows||[]).filter(row=>
       row&&String(row.responsable_id||'')===String(user.id||'')&&row.trabaja!==false
-    );
+    ));
     const activeRows=ownRows.filter(row=>
       row.sesion_id&&(String(row.sesion_estado||'').toUpperCase()==='EN_CURSO'||(String(row.sesion_estado||'').toUpperCase()==='CERRADA_OPERATIVAMENTE'&&String(row.turno_estado_maestro||row.turno_estado||'').toUpperCase()!=='CERRADO'))
     ).sort((a,b)=>{
@@ -1438,9 +1448,7 @@
       ?'<section class="bc-worker-jornada-history"><div class="bc-worker-jornada-history-head"><h4>Mis jornadas</h4><span>'+sorted.length+' registro(s)</span></div><div class="bc-worker-jornada-list">'+sorted.map(item=>{
         const status=calendarStatus(item);
         const period=fmtDateHuman(item.fecha)+(item.fecha_fin&&item.fecha_fin!==item.fecha?' – '+fmtDateHuman(item.fecha_fin):'');
-        const action=item.sesion_id
-          ?'<button type="button" class="bc-worker-jornada-open" data-bc7-open="'+esc(item.sesion_id)+'">Abrir jornada</button>'
-          :'<span class="bc-worker-jornada-pending">Sesión aún no iniciada</span>';
+        const action=workerJornadaSessionActionsHtml(item);
         return '<article class="bc-worker-jornada-card"><div class="bc-worker-jornada-copy"><b>'+esc(period)+'</b><span>'+esc(warehouseName(item.almacen_id))+'</span><small>'+esc(status.label)+'</small></div><div class="bc-worker-jornada-actions">'+action+'</div></article>';
       }).join('')+'</div></section>'
       :'<div class="bc-worker-jornada-empty"><span aria-hidden="true">🗓️</span><b>No hay jornadas asignadas en este mes</b><p>Cuando Administración te asigne una jornada, aparecerá aquí con su estado y acceso directo.</p></div>';

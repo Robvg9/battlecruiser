@@ -1,5 +1,6 @@
-name: BattleCruiser Windows Regression Test
-# Full Windows regression on a standard hosted runner; local runner health is separate.
+name: BattleCruiser Windows Smoke & Fase C Regression
+# Fast Windows-specific diagnostics. The full suite is owned by quality.yml to avoid
+# running the same 200+ test files twice for every pull request.
 
 on:
   workflow_dispatch:
@@ -30,7 +31,7 @@ permissions:
 jobs:
   selfhosted-windows:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -72,6 +73,13 @@ jobs:
         run: |
           node --check public/app.js
           node --check public/service-worker.js
+          node --check public/js/bc7-jornada-ui.js
+          node --check scripts/validate-change.cjs
+          node --check scripts/sync-asset-versions.js
+
+      - name: Verify module asset versions
+        shell: cmd
+        run: npm run assets:check
 
       - name: Isolated offline queue diagnostic
         shell: cmd
@@ -81,11 +89,13 @@ jobs:
         shell: cmd
         run: node -r ./test/node-global-compat.js test/diag-fase-c-modules.js
 
-      - name: Focused B2.3 diagnostics
+      - name: Focused B2.3 diagnostics (manual only)
+        if: github.event_name == 'workflow_dispatch'
         shell: cmd
         run: node -r ./test/node-global-compat.js -r ./test/b23-sync-harness.js --test --test-force-exit --test-timeout=120000 test/b2.3-centro-control.test.js
 
-      - name: Focused B3 diagnostics
+      - name: Focused B3 diagnostics (manual only)
+        if: github.event_name == 'workflow_dispatch'
         shell: cmd
         run: node -r ./test/node-global-compat.js --test --test-force-exit --test-timeout=120000 test/b3-usuarios-permisos.test.js
 
@@ -98,7 +108,10 @@ jobs:
           node test/diag-fase-c-bootstrap.js fase-c-regresion.test.js
           if errorlevel 1 exit /b 1
 
-      - name: Full automated suite
+      # B2.3, B3 and the complete test suite run once in quality.yml.
+      # Keep a manual full-suite escape hatch for explicit workflow_dispatch runs.
+      - name: Full automated suite (manual dispatch only)
+        if: github.event_name == 'workflow_dispatch'
         shell: cmd
         run: |
           set "NODE_OPTIONS=--require=./test/node-global-compat.js"
@@ -108,5 +121,3 @@ jobs:
 
       # Exact LIVE SHA verification is serialized in quality.yml's workflow_run,
       # after Deploy BattleCruiser PWA has finished and uploaded its verified manifest.
-      # This push-triggered self-hosted workflow runs in parallel with deploy and must
-      # not race production's release asset publication.
