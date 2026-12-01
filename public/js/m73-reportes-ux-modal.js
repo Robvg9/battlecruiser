@@ -11,6 +11,7 @@
   var reportBodyObserver = null;
   var topProductsObserver = null;
 
+  function authReady() { var guard = window.__BC_AUTH_REQUEST_GUARD__; return !!(guard && guard.isAuthenticated()); }
   function safeText(v) { return String(v == null ? '' : v); }
   function esc(v) {
     return safeText(v).replace(/[&<>"']/g, function (c) {
@@ -304,6 +305,7 @@
     return getFilters();
   }
   function refreshReports() {
+    if (!authReady()) return Promise.resolve();
     if (typeof window.refrescarReportes === 'function') return window.refrescarReportes();
     if (typeof window.refrescarSubReporte === 'function') return window.refrescarSubReporte();
     return Promise.resolve();
@@ -319,6 +321,7 @@
     })[order] || 'Más unidades vendidas';
   }
   async function fetchRanking(order, limit, target, note) {
+    if (!authReady()) { if (target) target.innerHTML = '<div class="bc-m73-empty">Inicia sesión para consultar los reportes.</div>'; return; }
     var filters = currentReportFilters();
     var thisKey = JSON.stringify([filters.desde, filters.hasta, filters.almacen, order, limit]);
     target.dataset.queryKey = thisKey;
@@ -398,6 +401,7 @@
     ensurePeriodControls();
   }
   function refreshTopProducts(force) {
+    if (!authReady()) return Promise.resolve();
     var tab = reportTab();
     var list = tab && tab.querySelector('#bc-m42-top-products');
     var note = tab && tab.querySelector('#bc-m42-top-note');
@@ -420,6 +424,7 @@
     if (window.refrescarReportes && !window.refrescarReportes.__bcM73Wrapped) {
       var original = window.refrescarReportes;
       var wrapped = async function () {
+        if (!authReady()) return;
         var result = await original.apply(this, arguments);
         await refreshTopProducts(true);
         return result;
@@ -512,4 +517,8 @@
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
   else boot();
+  window.addEventListener('bc:auth-session-state', function (event) {
+    if (!event || !event.detail || !event.detail.authenticated) return;
+    window.setTimeout(function () { refreshReports(); refreshTopProducts(true); }, 350);
+  });
 })();
