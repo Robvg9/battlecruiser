@@ -1,7 +1,9 @@
 // Continuación B3 admin — se carga tras usuarios-permisos.js
-// v9.2.60 — M12-FE.5: catálogo sin bajas ni vales_salida
+// v9.2.61 — authenticated boundary for admin roles and users
+function authReadyForAdminReads() { var guard = window.__BC_AUTH_REQUEST_GUARD__; return !!(guard && guard.isAuthenticated()); }
+
 async function usuarioPuedeOperar() {
-  if (!_usuarioActual) return false;
+  if (!authReadyForAdminReads() || !_usuarioActual) return false;
   if (!contextoB3Disponible()) return true;
   if (!navigator.onLine) return _usuarioActual.activo !== false;
   try {
@@ -24,6 +26,7 @@ let _usuariosCache = [];
 let _rolesCache = [];
 
 async function refrescarUsuarios() {
+  if (!authReadyForAdminReads()) { setEmpty("lista-usuarios", "Inicia sesión para consultar los usuarios."); return; }
   if (!tienePermiso("usuarios", "ver")) {
     setEmpty("lista-usuarios", "No tenés permiso para ver usuarios.");
     return;
@@ -80,6 +83,7 @@ function renderizarUsuarios(usuarios) {
 }
 
 async function refrescarRoles(incluirInactivos) {
+  if (!authReadyForAdminReads()) { _rolesCache = []; return; }
   try {
     const { data, error } = await client.rpc("listar_roles_admin", { p_incluir_inactivos: !!incluirInactivos });
     if (error) { _rolesCache = []; return; }
@@ -150,6 +154,7 @@ let _rolExpandidoId = null;
 let _permisosRolActual = [];
 
 async function refrescarRolesAdmin() {
+  if (!authReadyForAdminReads()) { setEmpty("lista-roles", "Inicia sesión para consultar los roles."); return; }
   if (!tienePermiso("usuarios", "ver")) {
     setEmpty("lista-roles", "No tenés permiso para ver roles.");
     return;
