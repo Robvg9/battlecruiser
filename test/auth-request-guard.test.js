@@ -148,3 +148,26 @@ test("anonymous calls are filtered centrally for both RPC and PostgREST table qu
   assert.match(core, /dbClient\.from = function \(table\)[\s\S]*?status !== "authenticated"/);
   assert.match(core, /code = "BC_AUTH_REQUIRED"/);
 });
+
+test("guard installs safely when a focused UI fixture omits RPC and table methods", () => {
+  const window = {
+    CustomEvent: function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; },
+    setTimeout,
+    dispatchEvent() {}
+  };
+  const client = {
+    auth: {
+      onAuthStateChange() {
+        return { data: { subscription: { unsubscribe() {} } } };
+      }
+    }
+  };
+  const start = core.indexOf("function installBCAuthRequestGuard(");
+  const marker = "window.__BC_AUTH_REQUEST_GUARD__ = installBCAuthRequestGuard(client, window);";
+  const end = core.indexOf(marker, start);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotThrow(() => vm.runInNewContext(core.slice(start, end + marker.length), { client, window }));
+  assert.equal(window.__BC_AUTH_REQUEST_GUARD__.isAuthenticated(), false);
+  assert.equal(typeof client.rpc, "undefined");
+  assert.equal(typeof client.from, "undefined");
+});
