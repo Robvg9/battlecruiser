@@ -35,3 +35,9 @@ The API probe wraps the in-memory Supabase client immediately after `createClien
 
 
 Long tasks are collected by a `PerformanceObserver` installed before application scripts. If the browser does not advertise `longtask` support, each sample stores `longTaskSupported=false` and `longTaskCount=null`; the aggregate reports supported/unsupported sample counts and does not imply that no long tasks occurred.
+
+## Authentication boundary (Issue #334)
+
+`public/js/core.js` installs an in-memory request guard immediately after the single Supabase client is created. Until Auth reports a session with a user ID, calls to `client.rpc()` and `client.from()` are resolved locally with `BC_AUTH_REQUIRED`; neither method reaches the network. The guard changes state synchronously inside the Auth callback, then dispatches `bc:auth-session-state` on a later task so listeners do not re-enter Supabase Auth from its callback. A `SIGNED_OUT` event immediately blocks subsequent reads again. The guard does not wrap Auth endpoints such as sign-in, refresh, or `getSession()`.
+
+The modules previously observed issuing protected reads before login now check the guard before their read path and resume or clear their view on `bc:auth-session-state`. A deterministic fake-session contract test verifies anonymous suppression, authenticated reads, logout suppression, query-builder chaining, and delayed event dispatch. This is not a login to a live business account; no Supabase user, permission, schema, or business record is created or modified.
