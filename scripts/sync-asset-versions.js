@@ -198,6 +198,7 @@ function main() {
     }
 
     for (const testFile of walk("test")) {
+      if (testFile.endsWith("asset-version-sync.test.js")) continue;
       const original = read(testFile);
       const escapedName = asset.file.replace(".", "\\.");
       if (!original.includes(asset.file) && !original.includes(escapedName)) continue;
