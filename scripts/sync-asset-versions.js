@@ -166,7 +166,7 @@ function updateCapture(content, pattern, version, label) {
   if (!match) throw new Error("Cannot locate " + label);
   if (match[2] === version) return { content, changed: false };
   return {
-    content: content.replace(match[0], match[1] + version + match[3]),
+    content: content.replace(match[0], match[1] + version + (match[3] || "")),
     changed: true
   };
 }
