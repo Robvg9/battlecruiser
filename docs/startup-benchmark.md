@@ -1,0 +1,27 @@
+# Startup benchmark (Issue #334)
+
+The benchmark complements the functional offline E2E. It measures the public, unauthenticated application shell only; it does not sign in, call business workflows intentionally, mutate business data, or use Supabase credentials.
+
+## Run
+
+Set the target explicitly and run on a machine with Node.js 24 and Chrome or Edge:
+
+```powershell
+$env:BC_STARTUP_BENCHMARK_URL = "https://bc-pr-224-battlecruiser.robvg9.workers.dev"
+npm run benchmark:startup
+```
+
+CI uses the already configured PR preview URL. After a successful production deployment, the post-deploy quality workflow uses the exact Cloudflare Worker Version URL selected by the deploy provenance artifact. The script has no implicit production URL fallback.
+
+## Sampling contract
+
+- Cold: three separate Chromium processes, each with a new temporary user-data directory. HTTP cache is disabled and Service Worker is not bypassed.
+- Warm: three other independent Chromium processes and profiles. Each profile performs one complete cache-populating navigation, then the measured navigation is a normal reload with HTTP cache enabled and Service Worker enabled.
+- No profile or browser process is shared between sample indexes or between the cold and warm groups.
+- Each measured navigation records both `__BC_UI_READY_RESOLVED__` (core shell) and `background.pending === false` (all registered background modules settled). A degraded module state fails the sample rather than being counted as ready.
+
+## Evidence
+
+The JSON artifact `test-results/battlecruiser-startup-benchmark.json` stores all six samples, profile/cache conditions, app version, Service Worker control, response statuses, failed requests, repeated script pathnames, JS resource bytes, long tasks, navigation milestones, and median/min/max aggregates.
+
+Cold-versus-warm is a descriptive comparison, not a before/after claim. A performance improvement must compare reports from the same browser, runner class, URL/release, and network conditions. Authenticated dashboard/RPC timing remains a separate gate until an isolated, non-business test fixture exists.
