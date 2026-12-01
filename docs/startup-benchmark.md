@@ -19,10 +19,11 @@ CI uses the already configured PR preview URL. After a successful production dep
 - Warm: three other independent Chromium processes and profiles. Each profile performs one complete cache-populating navigation, then the measured navigation is a normal reload with HTTP cache enabled and Service Worker enabled.
 - No profile or browser process is shared between sample indexes or between the cold and warm groups.
 - Each measured navigation records both `__BC_UI_READY_RESOLVED__` (core shell) and `background.pending === false` (all registered background modules settled). A degraded module state fails the sample rather than being counted as ready.
+- CDP `Debugger.scriptParsed` events are grouped by external `.js` pathname. Repeated parses of the same external script pathname fail the sample; the raw events and script hashes remain in the artifact.
 
 ## Evidence
 
-The JSON artifact `test-results/battlecruiser-startup-benchmark.json` stores all six samples, profile/cache conditions, app version, Service Worker control, response statuses, failed requests with CDP initiator stack traces, repeated script pathnames, JavaScript transfer and encoded bytes, long-task support/counts, Service Worker registration/control state, navigation milestones, and median/min/max aggregates.
+The JSON artifact `test-results/battlecruiser-startup-benchmark.json` stores all six samples, profile/cache conditions, app version, Service Worker control, response statuses, failed requests with CDP initiator stack traces, repeated network pathnames, external script parse events from CDP Debugger, duplicate script pathnames, JavaScript transfer and encoded bytes, long-task support/counts, Service Worker registration/control state, navigation milestones, and median/min/max aggregates.
 
 Cold-versus-warm is a descriptive comparison, not a before/after claim. A performance improvement must compare reports from the same browser, runner class, URL/release, and network conditions. Authenticated dashboard/RPC timing remains a separate gate until an isolated, non-business test fixture exists.
 
