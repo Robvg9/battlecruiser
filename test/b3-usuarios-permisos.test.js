@@ -59,12 +59,28 @@ async function esperarContextoYPermisos(window, timeoutMs = 5000) {
 // Construye un mock de cliente Supabase configurable.
 function mockCliente({ perfil, permisos, usuarios, roles } = {}) {
   const rpcCalls = [];
+  const authListeners = [];
+  const emitAuthState = (event, session) => authListeners.slice().forEach((callback) => callback(event, session));
   const client = {
     auth: {
       getSession: async () => ({ data: { session: { user: { id: "u-test", email: "roberto@cueva.test" } } } }),
-      onAuthStateChange: () => {},
+      onAuthStateChange: (callback) => {
+        if (typeof callback === "function") {
+          authListeners.push(callback);
+          queueMicrotask(() => callback("INITIAL_SESSION", {
+            user: { id: "u-test", email: "roberto@cueva.test" },
+          }));
+        }
+        return {
+          data: { subscription: { unsubscribe: () => {
+            const index = authListeners.indexOf(callback);
+            if (index >= 0) authListeners.splice(index, 1);
+          } } },
+          error: null,
+        };
+      },
       signInWithPassword: async () => ({ error: null }),
-      signOut: async () => ({ error: null }),
+      signOut: async () => { emitAuthState("SIGNED_OUT", null); return { error: null }; },
       updateUser: async () => ({ data: { user: {} }, error: null }),
     },
     rpc: async (nombre, params) => {
@@ -82,6 +98,7 @@ function mockCliente({ perfil, permisos, usuarios, roles } = {}) {
       select: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) }),
     }),
     __rpcCalls: rpcCalls,
+    __emitAuthState: emitAuthState,
   };
   return client;
 }
@@ -219,13 +236,17 @@ test("B3.18/B3.19: cambio de usuario — no hay contaminación de permisos A -> 
   await esperarContextoYPermisos(window);
   assert.strictEqual(window.tienePermiso("productos", "ver"), true);
 
-  // Logout: limpiar contexto.
+  // Logout: limpiar contexto y emitir el evento real de Supabase.
   window.limpiarContextoUsuario();
+  await client.auth.signOut();
   assert.strictEqual(window._usuarioActual(), null, "contexto limpiado tras logout");
+  assert.strictEqual(window.__BC_AUTH_REQUEST_GUARD__.isAuthenticated(), false, "el guard bloquea tras SIGNED_OUT");
   assert.strictEqual(window.tienePermiso("productos", "ver"), false, "sin sesión no hay permisos");
 
   // Usuario B entra: solo permiso de ventas, NO productos.
   client.__perfilB = [{ id: "u-b", nombre: "B", activo: true, role_id: "r2", rol: "Dependiente" }];
+  client.__emitAuthState("SIGNED_IN", { user: { id: "u-b", email: "b@cueva.test" } });
+  assert.strictEqual(window.__BC_AUTH_REQUEST_GUARD__.isAuthenticated(), true, "el guard permite al nuevo usuario autenticado");
   client.rpc = async (nombre) => {
     if (nombre === "perfil_usuario_actual") return { data: client.__perfilB, error: null };
     if (nombre === "permisos_usuario_actual") return { data: [{ seccion: "ventas", accion: "ver" }], error: null };
