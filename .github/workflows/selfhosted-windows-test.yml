@@ -72,6 +72,11 @@ jobs:
         run: |
           node --check public/app.js
           node --check public/service-worker.js
+          node --check scripts/sync-asset-versions.js
+
+      - name: Verify module asset versions
+        shell: cmd
+        run: npm run assets:check
 
       - name: Isolated offline queue diagnostic
         shell: cmd
@@ -98,7 +103,10 @@ jobs:
           node test/diag-fase-c-bootstrap.js fase-c-regresion.test.js
           if errorlevel 1 exit /b 1
 
+      # Quality runs the full PR suite and preview E2E. Keep this workflow focused
+      # on Windows diagnostics for PRs; run the full suite on main and manual dispatch.
       - name: Full automated suite
+        if: github.event_name != 'pull_request'
         shell: cmd
         run: |
           set "NODE_OPTIONS=--require=./test/node-global-compat.js"
