@@ -193,13 +193,41 @@ const METRICS_EXPRESSION = [
   "})()"
 ].join("");
 
+async function runNavigationCommand(cdp, method, params, fallbackExpression) {
+  try {
+    const result = await cdp.command(method, params, 15000);
+    if (result.errorText) throw new Error(method + ": " + result.errorText);
+    return null;
+  } catch (error) {
+    if (!String(error && error.message || error).includes("CDP timeout: " + method)) throw error;
+    const fallback = await cdp.command("Runtime.evaluate", {
+      expression: fallbackExpression,
+      awaitPromise: false,
+      returnByValue: true,
+      userGesture: true,
+    }, 15000);
+    if (fallback.exceptionDetails) {
+      const detail = fallback.exceptionDetails.exception && fallback.exceptionDetails.exception.description;
+      throw new Error("Runtime.evaluate fallback for " + method + " failed: " + (detail || fallback.exceptionDetails.text || "unknown"));
+    }
+    return { method, reason: error.message, fallback: "Runtime.evaluate" };
+  }
+}
+
 async function awaitNavigation(cdp, url, previousTimeOrigin) {
+  const navigationFallbacks = [];
   if (previousTimeOrigin === null) {
-    const navigation = await cdp.command("Page.navigate", { url });
-    if (navigation.errorText) throw new Error("Page.navigate: " + navigation.errorText);
+    const fallback = await runNavigationCommand(
+      cdp,
+      "Page.navigate",
+      { url },
+      "window.location.assign(" + JSON.stringify(url) + ")"
+    );
+    if (fallback) navigationFallbacks.push(fallback);
     await waitForValue(cdp, "documento inicial", "document.readyState !== 'loading' ? {readyState:document.readyState,timeOrigin:performance.timeOrigin} : null");
   } else {
-    await cdp.command("Page.reload", { ignoreCache: false });
+    const fallback = await runNavigationCommand(cdp, "Page.reload", { ignoreCache: false }, "window.location.reload()");
+    if (fallback) navigationFallbacks.push(fallback);
     await waitForValue(cdp, "nuevo documento tras reload", "document.readyState !== 'loading' && performance.timeOrigin !== " + JSON.stringify(previousTimeOrigin) + " ? {readyState:document.readyState,timeOrigin:performance.timeOrigin} : null");
   }
 
@@ -214,6 +242,7 @@ async function awaitNavigation(cdp, url, previousTimeOrigin) {
     coreDegraded: core.degraded,
     backgroundReadyMs: background.elapsedMs,
     moduleStatus: background.status,
+    navigationFallbacks,
     metrics: await cdp.evaluate(METRICS_EXPRESSION),
   };
 }
@@ -319,6 +348,7 @@ async function runSample(kind, index, browserPath) {
       version: snapshot.appVersion,
       moduleStatus: snapshot.moduleStatus,
       coreDegraded: measured.coreDegraded,
+      navigationFallbacks: measured.navigationFallbacks,
       serviceWorker: snapshot.serviceWorker,
       network: {
         requestCount: measuredRequests.length,
