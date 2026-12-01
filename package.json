@@ -3,7 +3,9 @@
   "private": true,
   "scripts": {
     "test": "node test/run-suite.js",
-    "check:change": "node scripts/validate-change.cjs"
+    "check:change": "npm run assets:check && node scripts/validate-change.cjs",
+    "assets:sync": "node scripts/sync-asset-versions.js --fix",
+    "assets:check": "node scripts/sync-asset-versions.js --check"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.5",
