@@ -31,9 +31,16 @@ function classifyChangedFiles(input) {
   const fullReasons = [];
   const files = [...new Set((input || []).map((file) => String(file).replace(/\\/g, "/").replace(/^\.\/+/, "")))];
 
-  for (const file of files) {
+  for (const raw of files) {
+    const statusMatch = raw.match(/^([A-Z])\t(.*)$/);
+    const status = statusMatch ? statusMatch[1] : "M";
+    const file = statusMatch ? statusMatch[2] : raw;
     if (!file || /^(docs|documentation)\//i.test(file) || /\.(md|txt|rst)$/i.test(file)) {
       ignored.push(file);
+      continue;
+    }
+    if (status !== "A" && status !== "M") {
+      fullReasons.push(file + " was " + ({ D: "deleted", R: "renamed", C: "copied" }[status] || ("changed with status " + status)) + "; review both sides and run the complete suite");
       continue;
     }
     if (file === "public/js/bc7-jornada-ui.js") {
@@ -138,8 +145,8 @@ function readReleaseFiles(root = ROOT) {
   });
 }
 
-function git(args, allowFailure = false) {
-  const result = spawnSync("git", args, { cwd: ROOT, encoding: "utf8", windowsHide: true });
+function git(args, allowFailure = false, cwd = ROOT) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true });
   if (result.error) throw result.error;
   if (result.status !== 0 && !allowFailure) {
     throw new Error((result.stderr || result.stdout || "git command failed").trim());
@@ -165,17 +172,38 @@ function parseArgs(argv) {
   return options;
 }
 
-function getChangedFiles(options) {
-  if (options.base) {
-    return git(["diff", "--name-only", "--diff-filter=ACMRT", options.base + "..." + options.head])
-      .split(/\r?\n/).filter(Boolean);
+function parseNameStatus(output) {
+  const entries = [];
+  const lines = String(output || "").split(/\r?\n/).filter(Boolean);
+  for (const line of lines) {
+    const fields = line.split("\t");
+    const status = fields[0][0];
+    if (status === "R" || status === "C") {
+      if (fields.length < 3 || !fields[1] || !fields[2]) {
+        throw new Error("Malformed git rename/copy status: " + line);
+      }
+      entries.push(status + "\t" + fields[1], status + "\t" + fields[2]);
+    } else {
+      if (fields.length < 2 || !fields[1]) throw new Error("Malformed git name-status entry: " + line);
+      entries.push(status + "\t" + fields[1]);
+    }
   }
-  const tracked = git(["diff", "--name-only", "--diff-filter=ACMRT", "HEAD"], true)
-    .split(/\r?\n/).filter(Boolean);
-  const staged = git(["diff", "--cached", "--name-only", "--diff-filter=ACMRT"], true)
-    .split(/\r?\n/).filter(Boolean);
-  const untracked = git(["ls-files", "--others", "--exclude-standard"], true)
-    .split(/\r?\n/).filter(Boolean);
+  return entries;
+}
+
+function getChangedFiles(options, cwd = ROOT) {
+  if (options.base) {
+    git(["rev-parse", "--verify", options.base + "^{commit}"], false, cwd);
+    git(["rev-parse", "--verify", options.head + "^{commit}"], false, cwd);
+    git(["merge-base", options.base, options.head], false, cwd);
+    const output = git(["diff", "--name-status", "-M", options.base + "..." + options.head], false, cwd);
+    if (!output) throw new Error("Base/head diff is empty; refusing to treat an unavailable or unexpected PR diff as PASS.");
+    return parseNameStatus(output);
+  }
+  const tracked = parseNameStatus(git(["diff", "--name-status", "-M", "HEAD"], true, cwd));
+  const staged = parseNameStatus(git(["diff", "--cached", "--name-status", "-M"], true, cwd));
+  const untracked = git(["ls-files", "--others", "--exclude-standard"], true, cwd)
+    .split(/\r?\n/).filter(Boolean).map((file) => "A\t" + file);
   return [...new Set([...tracked, ...staged, ...untracked])];
 }
 
@@ -271,4 +299,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { classifyChangedFiles, validateReleaseTexts };
+module.exports = { classifyChangedFiles, validateReleaseTexts, parseNameStatus, getChangedFiles };

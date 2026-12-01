@@ -23,7 +23,7 @@ npm run assets:check
 
 `assets:sync` treats the source marker as the authority and synchronizes the dynamic loader in `public/app.js`, the offline precache in `public/service-worker.js`, and positive test assertions that pin the module's version. It preserves negative assertions that intentionally verify an old version is absent.
 
-`assets:check` is read-only. It is part of `check:change` and both CI workflows, so an inconsistent cache key or stale positive test assertion is reported before the longer test suite.
+`assets:check` is read-only. It is included in the local `check:change` command and also runs as an independent step in both CI workflows, so an inconsistent cache key or stale positive test assertion is reported before the longer test suite.
 
 The synchronizer is initially scoped to `bc7-jornada-ui.js`; expand its asset list only after auditing each module's version convention.
 
@@ -33,7 +33,13 @@ The synchronizer is initially scoped to `bc7-jornada-ui.js`; expand its asset li
 npm run check:change
 ```
 
-The validator classifies changed files, checks release coherence, syntax-checks changed JavaScript, and runs the mapped focused tests. Database migrations, dependency/runtime configuration, workflow changes, and unclassified code still require the complete suite.
+The validator is a local-only fast feedback tool. It classifies changed files, checks release coherence, syntax-checks changed JavaScript, and runs the mapped focused tests. Database migrations, dependency/runtime configuration, workflow changes, unclassified code, deletions, and renames require the complete suite. When `--base`/`--head` are supplied, both commits and their merge-base must exist; an unexpectedly empty diff fails closed rather than passing.
+
+## CI ownership decision
+
+`check:change` remains local-only and is intentionally not invoked by either PR workflow. Quality is the single CI owner of the complete PR suite and isolated preview E2E. Windows Smoke owns only its Windows/offline diagnostics. Running the focused validator inside either workflow would duplicate checks already covered by Quality, and changes to CI configuration would force the full suite in the validator anyway.
+
+Both workflows independently run `assets:check`; this is not the same as running `check:change`.
 
 ## 4. Run the complete suite before release
 
