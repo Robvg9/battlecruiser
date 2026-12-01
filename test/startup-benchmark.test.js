@@ -13,9 +13,9 @@ test("median sorts values and handles odd/even sample counts", () => {
 
 test("summary requires three successful independent samples for PASS", () => {
   const samples = [
-    { status: "PASS", timings: { coreReadyMs: 100, backgroundReadyMs: 800, domContentLoadedMs: 50, loadEventEndMs: 70 }, network: { requestCount: 20 }, resources: { javascriptTransferBytes: 4000, javascriptEncodedBytes: 4200, longTaskCount: 2 } },
-    { status: "PASS", timings: { coreReadyMs: 120, backgroundReadyMs: 900, domContentLoadedMs: 55, loadEventEndMs: 75 }, network: { requestCount: 22 }, resources: { javascriptTransferBytes: 4200, javascriptEncodedBytes: 4400, longTaskCount: 3 } },
-    { status: "PASS", timings: { coreReadyMs: 110, backgroundReadyMs: 850, domContentLoadedMs: 52, loadEventEndMs: 72 }, network: { requestCount: 21 }, resources: { javascriptTransferBytes: 4100, javascriptEncodedBytes: 4300, longTaskCount: 1 } },
+    { status: "PASS", timings: { coreReadyMs: 100, backgroundReadyMs: 800, domContentLoadedMs: 50, loadEventEndMs: 70 }, network: { requestCount: 20, duplicateScriptParsedPathnames: [] }, resources: { javascriptTransferBytes: 4000, javascriptEncodedBytes: 4200, longTaskCount: 2 } },
+    { status: "PASS", timings: { coreReadyMs: 120, backgroundReadyMs: 900, domContentLoadedMs: 55, loadEventEndMs: 75 }, network: { requestCount: 22, duplicateScriptParsedPathnames: [] }, resources: { javascriptTransferBytes: 4200, javascriptEncodedBytes: 4400, longTaskCount: 3 } },
+    { status: "PASS", timings: { coreReadyMs: 110, backgroundReadyMs: 850, domContentLoadedMs: 52, loadEventEndMs: 72 }, network: { requestCount: 21, duplicateScriptParsedPathnames: [] }, resources: { javascriptTransferBytes: 4100, javascriptEncodedBytes: 4300, longTaskCount: 1 } },
   ];
   const summary = summarizeGroup(samples);
   assert.equal(summary.status, "PASS");
@@ -24,6 +24,7 @@ test("summary requires three successful independent samples for PASS", () => {
   assert.deepEqual(summary.metrics.backgroundReadyMs, { median: 850, min: 800, max: 900, count: 3 });
   assert.deepEqual(summary.metrics.requestCount, { median: 21, min: 20, max: 22, count: 3 });
   assert.deepEqual(summary.metrics.javascriptEncodedBytes, { median: 4300, min: 4200, max: 4400, count: 3 });
+  assert.deepEqual(summary.metrics.duplicateExternalScriptCount, { median: 0, min: 0, max: 0, count: 3 });
 });
 
 test("summary fails closed when any sample is absent or failed", () => {
