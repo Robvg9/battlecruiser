@@ -67,6 +67,9 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
   assert.match(render, /row\.responsable_id[\s\S]*?user\.id/);
   assert.doesNotMatch(render, /role\.includes\('dependienta'\)\s*\|\|\s*state\.admin/);
   assert.match(render, /Mis jornadas/);
+  assert.match(render, /const ownRows=groupJornadaPeriods\(\(state\.rows\|\|\[\]\)\.filter/);
+  assert.match(render, /const period=fmtDateHuman\(item\.fecha\)[\s\S]*?item\.fecha_fin&&item\.fecha_fin!==item\.fecha/);
+  assert.match(render, /sorted\.map\(item=>/);
   assert.match(render, /data-bc7-open=/);
   assert.match(render, /data-bc7-worker-shortcut=/);
   assert.match(render, /No hay jornadas asignadas/);
