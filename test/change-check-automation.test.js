@@ -4,7 +4,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { classifyChangedFiles, validateReleaseTexts, parseNameStatus } = require("../scripts/validate-change.cjs");
+const os = require("node:os");
+const { execFileSync } = require("node:child_process");
+const { classifyChangedFiles, validateReleaseTexts, parseNameStatus, getChangedFiles } = require("../scripts/validate-change.cjs");
 
 test("Jornada UI changes select the calendar, worker and idempotency regressions", () => {
   const plan = classifyChangedFiles(["public/js/bc7-jornada-ui.js"]);
@@ -92,9 +94,37 @@ test("CI contract keeps the full suite exclusive to Quality and fast lane local"
   assert.match(docs, /Quality is the single CI owner of the complete PR suite/i);
 });
 
-test("base/head validation fails closed when the diff is unexpectedly empty", () => {
-  const source = fs.readFileSync(path.join(__dirname, "../scripts/validate-change.cjs"), "utf8");
-  assert.ok(source.includes("Base/head diff is empty; refusing"));
-  assert.ok(source.includes("Base/head diff is empty; refusing"));
-  assert.ok(source.includes("Base/head diff is empty; refusing"));
+test("base/head validation checks real Git refs and fails closed on empty or invalid diffs", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bc-change-check-git-"));
+  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe" }).toString().trim();
+  try {
+    git("init", "-q");
+    git("config", "user.name", "BattleCruiser Test");
+    git("config", "user.email", "battlecruiser-test@example.invalid");
+    fs.writeFileSync(path.join(root, "baseline.js"), "const baseline = true;\\n");
+    fs.writeFileSync(path.join(root, "removed.js"), "const removed = true;\\n");
+    git("add", "-A");
+    git("commit", "-qm", "baseline");
+    const base = git("rev-parse", "HEAD");
+
+    fs.writeFileSync(path.join(root, "baseline.js"), "const baseline = false;\\n");
+    fs.writeFileSync(path.join(root, "added.js"), "const added = true;\\n");
+    fs.rmSync(path.join(root, "removed.js"));
+    git("add", "-A");
+    git("commit", "-qm", "change");
+    const head = git("rev-parse", "HEAD");
+
+    const changed = getChangedFiles({ base, head }, root);
+    assert.ok(changed.includes("A\\tadded.js"));
+    assert.ok(changed.includes("M\\tbaseline.js"));
+    assert.ok(changed.includes("D\\tremoved.js"));
+    assert.throws(
+      () => getChangedFiles({ base: head, head }, root),
+      /Base\\/head diff is empty; refusing/
+    );
+    assert.throws(() => getChangedFiles({ base: "missing-base", head }, root));
+    assert.throws(() => getChangedFiles({ base, head: "missing-head" }, root));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
