@@ -74,6 +74,7 @@ jobs:
           node --check public/app.js
           node --check public/service-worker.js
           node --check public/js/bc7-jornada-ui.js
+          node --check scripts/validate-change.cjs
 
       - name: Isolated offline queue diagnostic
         shell: cmd
@@ -82,6 +83,16 @@ jobs:
       - name: Fase C module-by-module appendChild probe
         shell: cmd
         run: node -r ./test/node-global-compat.js test/diag-fase-c-modules.js
+
+      - name: Focused B2.3 diagnostics (manual only)
+        if: github.event_name == 'workflow_dispatch'
+        shell: cmd
+        run: node -r ./test/node-global-compat.js -r ./test/b23-sync-harness.js --test --test-force-exit --test-timeout=120000 test/b2.3-centro-control.test.js
+
+      - name: Focused B3 diagnostics (manual only)
+        if: github.event_name == 'workflow_dispatch'
+        shell: cmd
+        run: node -r ./test/node-global-compat.js --test --test-force-exit --test-timeout=120000 test/b3-usuarios-permisos.test.js
 
       - name: Focused Fase C isolation bootstrap diagnostic
         shell: cmd

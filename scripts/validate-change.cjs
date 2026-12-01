@@ -185,6 +185,7 @@ function run(command, args, label) {
     cwd: ROOT,
     stdio: "inherit",
     windowsHide: false,
+    shell: process.platform === "win32" && command === "npm",
     env: { ...process.env, NODE_OPTIONS: "" }
   });
   if (result.error) {
@@ -234,6 +235,10 @@ function main() {
 
   if (plan.full) {
     console.log("\n[CHANGE-CHECK] Full suite required:");
+    if (options.list) {
+      plan.fullReasons.forEach((reason) => console.log("  - " + reason));
+      return;
+    }
     plan.fullReasons.forEach((reason) => console.log("  - " + reason));
     process.exitCode = run("npm", ["test"], "complete test suite") ? 0 : 1;
     return;
