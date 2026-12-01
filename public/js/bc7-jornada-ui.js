@@ -183,8 +183,9 @@
         const daily=period._periodRows.find(item=>jornadaRangeStart(item)===iso)||period._displayStatusRow||period;
         const stateInfo=calendarStatus(daily),person=period._responsibleLabel||'Sin asignar';
         const rangeStart=jornadaRangeStart(period),rangeEnd=jornadaRangeEnd(period),multiDay=rangeEnd>rangeStart;
-        const weekContinuation=multiDay&&iso>rangeStart&&new Date(iso+'T12:00:00Z').getUTCDay()===1;
-        const segmentStart=iso===rangeStart||weekContinuation,segmentEnd=iso===rangeEnd,chipClasses=['bc7-month-chip','is-'+stateInfo.kind];
+        const segmentEnd=iso===rangeEnd;
+        const weekContinuation=multiDay&&iso>rangeStart&&!segmentEnd&&new Date(iso+'T12:00:00Z').getUTCDay()===1;
+        const segmentStart=iso===rangeStart||weekContinuation,chipClasses=['bc7-month-chip','is-'+stateInfo.kind];
         if(multiDay)chipClasses.push('is-multi-day',segmentStart?'is-range-start':(segmentEnd?'is-range-end':'is-range-middle'));
         if(weekContinuation)chipClasses.push('is-range-week-continuation');
         const periodLabel=fmtDateHuman(rangeStart)+(multiDay?' — '+fmtDateHuman(rangeEnd):''),responsibleTitle=period._responsibleRedacted?'Responsable asignada; su identidad no se muestra en esta vista por los permisos de consulta.':person,title=periodLabel+' · '+responsibleTitle+' · '+stateInfo.label+' · '+period._periodDays+' día(s)';
