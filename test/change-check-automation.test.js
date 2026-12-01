@@ -120,7 +120,7 @@ test("base/head validation checks real Git refs and fails closed on empty or inv
     assert.ok(changed.includes("D\\tremoved.js"));
     assert.throws(
       () => getChangedFiles({ base: head, head }, root),
-      /Base\\/head diff is empty; refusing/
+      /Base\/head diff is empty; refusing/
     );
     assert.throws(() => getChangedFiles({ base: "missing-base", head }, root));
     assert.throws(() => getChangedFiles({ base, head: "missing-head" }, root));
