@@ -38,6 +38,7 @@ function summarizeGroup(samples) {
       loadEventEndMs: stat((sample) => sample.timings && sample.timings.loadEventEndMs),
       requestCount: stat((sample) => sample.network && sample.network.requestCount),
       javascriptTransferBytes: stat((sample) => sample.resources && sample.resources.javascriptTransferBytes),
+      javascriptEncodedBytes: stat((sample) => sample.resources && sample.resources.javascriptEncodedBytes),
       longTaskCount: stat((sample) => sample.resources && sample.resources.longTaskCount),
     },
     samples,
@@ -106,11 +107,24 @@ function createCdpClient(socket) {
     }
     const params = message.params || {};
     if (message.method === "Network.requestWillBeSent") {
+      const initiator = params.initiator || {};
+      const stack = initiator.stack || {};
       const item = {
         url: params.request && params.request.url || "",
         type: params.type || null,
         method: params.request && params.request.method || "GET",
         phase,
+        initiator: {
+          type: initiator.type || null,
+          url: initiator.url || null,
+          lineNumber: Number.isInteger(initiator.lineNumber) ? initiator.lineNumber : null,
+          stackTrace: (stack.callFrames || []).slice(0, 8).map((frame) => ({
+            functionName: frame.functionName || null,
+            url: frame.url || null,
+            lineNumber: Number.isInteger(frame.lineNumber) ? frame.lineNumber + 1 : null,
+            columnNumber: Number.isInteger(frame.columnNumber) ? frame.columnNumber + 1 : null,
+          })),
+        },
       };
       requests.set(params.requestId, item);
       requestEvents.push(item);
@@ -237,13 +251,16 @@ async function awaitNavigation(cdp, url, previousTimeOrigin) {
     "(()=>{const s=window.__BC_MODULE_LOAD_STATE__;return window.__BC_UI_READY_RESOLVED__===true&&s&&s.background&&s.background.pending===false?{elapsedMs:Math.round(performance.now()*10)/10,status:s.status,state:s}:null})()");
   await waitForValue(cdp, "document complete", "document.readyState === 'complete' ? true : null", 30000);
   await new Promise((resolve) => setTimeout(resolve, 400));
+  const metrics = await cdp.evaluate(METRICS_EXPRESSION);
+  metrics.serviceWorker = await cdp.evaluate("(async()=>{if(!('serviceWorker' in navigator))return {supported:false,controlled:false};const r=await navigator.serviceWorker.getRegistration();const c=navigator.serviceWorker.controller;return {supported:true,controlled:Boolean(c),controllerUrl:c&&c.scriptURL||null,scope:r&&r.scope||null,activeState:r&&r.active&&r.active.state||null,waitingState:r&&r.waiting&&r.waiting.state||null,installingState:r&&r.installing&&r.installing.state||null}})()");
+  metrics.resources.longTaskSupported = typeof PerformanceObserver !== "undefined" && Array.isArray(PerformanceObserver.supportedEntryTypes) && PerformanceObserver.supportedEntryTypes.includes("longtask");
   return {
     coreReadyMs: core.elapsedMs,
     coreDegraded: core.degraded,
     backgroundReadyMs: background.elapsedMs,
     moduleStatus: background.status,
     navigationFallbacks,
-    metrics: await cdp.evaluate(METRICS_EXPRESSION),
+    metrics,
   };
 }
 
