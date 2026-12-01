@@ -82,7 +82,7 @@ test("worker dashboard and owner review release versions are aligned with the pr
   assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=7.80/);
   assert.match(serviceWorker, /jornada-owner-review\.js\?v=1.23/);
   assert.match(index, /style\.css\?v=9\.5\.185/);
-  assert.match(index, /app\.js\?v=9\.5\.185/);
+  assert.match(index, /app\.js\?v=9\.5\.186/);
 });
 
 test("Mis jornadas shows an explicit state while session and calendar startup are pending or failing", () => {
