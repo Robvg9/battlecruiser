@@ -22,6 +22,9 @@ CI uses the already configured PR preview URL. After a successful production dep
 
 ## Evidence
 
-The JSON artifact `test-results/battlecruiser-startup-benchmark.json` stores all six samples, profile/cache conditions, app version, Service Worker control, response statuses, failed requests, repeated script pathnames, JS resource bytes, long tasks, navigation milestones, and median/min/max aggregates.
+The JSON artifact `test-results/battlecruiser-startup-benchmark.json` stores all six samples, profile/cache conditions, app version, Service Worker control, response statuses, failed requests with CDP initiator stack traces, repeated script pathnames, JavaScript transfer and encoded bytes, long-task support/counts, Service Worker registration/control state, navigation milestones, and median/min/max aggregates.
 
 Cold-versus-warm is a descriptive comparison, not a before/after claim. A performance improvement must compare reports from the same browser, runner class, URL/release, and network conditions. Authenticated dashboard/RPC timing remains a separate gate until an isolated, non-business test fixture exists.
+
+
+The cold first-visit sample may not be controlled by the Service Worker because registration and activation occur during that navigation. The warm measured reload must be controlled by the active Service Worker; otherwise the sample fails. The report distinguishes active, waiting, and installing states. Request initiator stacks are retained to identify modules responsible for startup API calls without changing application runtime code.
