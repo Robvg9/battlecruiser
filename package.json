@@ -2,7 +2,10 @@
   "name": "battlecruiser",
   "private": true,
   "scripts": {
-    "test": "node test/run-suite.js"
+    "test": "node test/run-suite.js",
+    "assets:sync": "node scripts/sync-asset-versions.js --fix",
+    "assets:check": "node scripts/sync-asset-versions.js --check",
+    "test:fast-jornada": "node -r ./test/node-global-compat.js --test --test-force-exit --test-timeout=120000 test/jornada-worker-dashboard.test.js test/bc7-month-calendar.test.js test/step7-jornada-ui-contract.test.js test/version-alignment.test.js"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.5",
