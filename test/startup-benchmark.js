@@ -347,7 +347,8 @@ async function runSample(kind, index, browserPath) {
     });
     assert(rootResponse, "No HTTP 200 document response observed for the measured navigation.");
 
-    const healthy = snapshot.moduleStatus === "ready" && !measured.coreDegraded;
+    const healthy = snapshot.moduleStatus === "ready" && !measured.coreDegraded &&
+      (kind !== "warm" || Boolean(snapshot.serviceWorker && snapshot.serviceWorker.controlled));
     return {
       kind,
       index,
