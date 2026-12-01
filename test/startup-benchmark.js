@@ -41,6 +41,7 @@ function summarizeGroup(samples) {
       javascriptEncodedBytes: stat((sample) => sample.resources && sample.resources.javascriptEncodedBytes),
       longTaskCount: stat((sample) => sample.resources && sample.resources.longTaskCount),
       duplicateExternalScriptCount: stat((sample) => sample.network && Array.isArray(sample.network.duplicateScriptParsedPathnames) ? sample.network.duplicateScriptParsedPathnames.length : null),
+      startupApiCallCount: stat((sample) => sample.network && Array.isArray(sample.network.startupApiCalls) ? sample.network.startupApiCalls.length : null),
     },
     samples,
   };
@@ -191,6 +192,39 @@ function createCdpClient(socket) {
   };
 }
 
+function apiInstrumentationSource() {
+  return [
+    "(function(){",
+    "if(window.__BC_E2E_API_PROBE_INSTALLED__)return;",
+    "window.__BC_E2E_API_PROBE_INSTALLED__=true;",
+    "window.__BC_E2E_API_CALLS__=[];",
+    "window.__BC_E2E_API_PROBE_STATE__={installed:true,clientWrapped:false,methods:[],error:null};",
+    "let nextId=0;",
+    "function record(kind,name,stack){window.__BC_E2E_API_CALLS__.push({id:++nextId,kind,name:String(name==null?'':name).slice(0,120),atMs:Math.round(performance.now()*10)/10,stack:String(stack||'').slice(0,5000)});}",
+    "function wrapClient(client){",
+    "if(!client||client.__BC_E2E_API_WRAPPED__)return;",
+    "try{Object.defineProperty(client,'__BC_E2E_API_WRAPPED__',{value:true,configurable:false});}catch(_){}",
+    "const wrapped=[];",
+    "['rpc','from'].forEach(function(method){",
+    "const original=client[method];if(typeof original!=='function')return;",
+    "try{client[method]=function(){const args=Array.prototype.slice.call(arguments);record(method,args[0],(new Error('BattleCruiser startup '+method+' '+String(args[0]||''))).stack);return original.apply(this,args);};if(client[method]!==original)wrapped.push(method);}catch(error){window.__BC_E2E_API_PROBE_STATE__.error=String(error&&error.message||error);}",
+    "});",
+    "window.__BC_E2E_API_PROBE_STATE__.clientWrapped=wrapped.length>0;",
+    "window.__BC_E2E_API_PROBE_STATE__.methods=wrapped;",
+    "}",
+    "function wrapSupabase(value){",
+    "if(!value||typeof value.createClient!=='function'||value.__BC_E2E_API_CREATE_WRAPPED__)return;",
+    "const original=value.createClient;",
+    "try{Object.defineProperty(value,'__BC_E2E_API_CREATE_WRAPPED__',{value:true,configurable:false});}catch(_){}",
+    "try{value.createClient=function(){const client=original.apply(this,arguments);wrapClient(client);return client;};}catch(error){window.__BC_E2E_API_PROBE_STATE__.error=String(error&&error.message||error);}",
+    "}",
+    "let current;",
+    "try{current=window.supabase;Object.defineProperty(window,'supabase',{configurable:true,enumerable:true,get:function(){return current;},set:function(value){current=value;wrapSupabase(value);}});wrapSupabase(current);}",
+    "catch(error){window.__BC_E2E_API_PROBE_STATE__.error=String(error&&error.message||error);}",
+    "})();"
+  ].join("\n");
+}
+
 async function waitForValue(cdp, description, expression, timeoutMs = TIMEOUT_MS) {
   const deadline = Date.now() + timeoutMs;
   let lastError = null;
@@ -320,6 +354,7 @@ async function runSample(kind, index, browserPath) {
 
     const cdp = createCdpClient(socket);
     await cdp.command("Page.enable");
+    await cdp.command("Page.addScriptToEvaluateOnNewDocument", { source: apiInstrumentationSource() });
     await cdp.command("Runtime.enable");
     await cdp.command("Debugger.enable");
     await cdp.command("Network.enable");
@@ -339,6 +374,8 @@ async function runSample(kind, index, browserPath) {
     }
 
     const snapshot = measured.metrics;
+    const startupApiCalls = await cdp.evaluate("window.__BC_E2E_API_CALLS__ || []");
+    const apiProbeState = await cdp.evaluate("window.__BC_E2E_API_PROBE_STATE__ || null");
     assert(snapshot && snapshot.uiReady && snapshot.moduleStatus, "Missing app readiness evidence.");
     const measuredRequests = cdp.requests.filter((item) => item.phase === kind);
     const measuredResponses = cdp.responses.filter((item) => item.phase === kind);
@@ -402,6 +439,8 @@ async function runSample(kind, index, browserPath) {
       network: {
         requestCount: measuredRequests.length,
         requests: measuredRequests,
+        startupApiCalls,
+        apiProbeState,
         failedRequestCount: networkFailures.length,
         failedRequests: networkFailures,
         httpErrorCount: httpErrors.length,
