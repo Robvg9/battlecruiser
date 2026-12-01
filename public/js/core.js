@@ -9,6 +9,79 @@ const SUPABASE_ANON_KEY = "sb_publishable_pczHaS1JDPGrEA31vdbOLg_1l2qFhbm";
 
 const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+function installBCAuthRequestGuard(dbClient, target) {
+  var status = "unknown";
+  var revision = 0;
+
+  function authError(resource, kind) {
+    var error = new Error("Authenticated session required; request suppressed before network.");
+    error.name = "BCAuthRequiredError";
+    error.code = "BC_AUTH_REQUIRED";
+    error.status = 401;
+    error.bcAuthRequestBlocked = true;
+    error.resource = String(resource || "").slice(0, 120);
+    error.kind = kind;
+    return error;
+  }
+
+  function blockedQuery(error) {
+    var result = Promise.resolve({ data: null, error: error });
+    var chain = {};
+    if (typeof Proxy === "undefined") return result;
+    var proxy = new Proxy(chain, {
+      get: function (_target, property) {
+        if (property === "then") return result.then.bind(result);
+        if (property === "catch") return result.catch.bind(result);
+        if (property === "finally") return result.finally.bind(result);
+        if (property === "throwOnError") return function () { return Promise.reject(error); };
+        if (property === Symbol.toStringTag) return "Promise";
+        if (property === "toString") return function () { return "[Blocked Supabase query]"; };
+        return function () { return proxy; };
+      }
+    });
+    return proxy;
+  }
+
+  var originalRpc = dbClient.rpc.bind(dbClient);
+  var originalFrom = dbClient.from.bind(dbClient);
+  dbClient.rpc = function (name) {
+    if (status !== "authenticated") return Promise.resolve({ data: null, error: authError(name, "rpc") });
+    return originalRpc.apply(dbClient, arguments);
+  };
+  dbClient.from = function (table) {
+    if (status !== "authenticated") return blockedQuery(authError(table, "from"));
+    return originalFrom.apply(dbClient, arguments);
+  };
+
+  var subscription = null;
+  if (dbClient.auth && typeof dbClient.auth.onAuthStateChange === "function") {
+    subscription = dbClient.auth.onAuthStateChange(function (event, session) {
+      status = session && session.user && session.user.id ? "authenticated" : "anonymous";
+      revision += 1;
+      var detail = {
+        authenticated: status === "authenticated",
+        status: status,
+        event: String(event || "UNKNOWN"),
+        revision: revision
+      };
+      // Supabase Auth callbacks must not re-enter the Auth client. Dispatch only
+      // after the callback returns so consumers can safely resume their reads.
+      target.setTimeout(function () {
+        target.dispatchEvent(new target.CustomEvent("bc:auth-session-state", { detail: detail }));
+      }, 0);
+    });
+  }
+
+  return {
+    isAuthenticated: function () { return status === "authenticated"; },
+    getStatus: function () { return status; },
+    getRevision: function () { return revision; },
+    subscription: subscription
+  };
+}
+window.__BC_AUTH_REQUEST_GUARD__ = installBCAuthRequestGuard(client, window);
+
+
 // Controller changes are coordinated by app.js after the user accepts an update.
 // Never claim a new worker while this document may still be booting.
 // index.html owns historial-detalle.js?v=h1.2. core.js only adds its stylesheet,
