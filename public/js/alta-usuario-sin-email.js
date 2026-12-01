@@ -153,6 +153,8 @@
   }
 
   async function asegurarRoles() {
+    var guard = window.__BC_AUTH_REQUEST_GUARD__;
+    if (!guard || !guard.isAuthenticated()) return;
     if (typeof refrescarRoles === 'function') {
       try { await refrescarRoles(false); } catch (_) {}
     } else if (typeof refrescarRolesAdmin === 'function') {
@@ -265,6 +267,11 @@
       }
     }, true);
   }
+
+  window.addEventListener('bc:auth-session-state', function (event) {
+    if (event && event.detail && event.detail.authenticated) window.setTimeout(asegurarRoles, 150);
+    else { var select = document.getElementById('nuevo-usuario-rol'); if (select) select.innerHTML = '<option value="">Inicia sesión para cargar roles</option>'; }
+  });
 
   function run() {
     injectCss();
