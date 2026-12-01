@@ -26,6 +26,7 @@
     const d = new Date(value + (String(value).length === 10 ? 'T12:00:00' : ''));
     return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleDateString('es-ES');
   }
+  function authReady() { var guard = window.__BC_AUTH_REQUEST_GUARD__; return !!(guard && guard.isAuthenticated()); }
   function rpc(name, args) {
     // core.js exposes Supabase as a top-level lexical const shared by classic scripts.
     if (typeof client === 'undefined' || !client || typeof client.rpc !== 'function') {
@@ -168,7 +169,7 @@
     state.firstLoad = false;
   }
   async function refresh() {
-    if (state.loading || navigator.onLine === false || document.visibilityState === 'hidden') return;
+    if (!authReady() || state.loading || navigator.onLine === false || document.visibilityState === 'hidden') return;
     state.loading = true;
     try {
       const [legacyRows,jornadaRows]=await Promise.all([
@@ -248,6 +249,11 @@
       state.busy.delete(id);
     }
   }
+  function clearForLogout() {
+    state.rows = []; state.previous.clear(); state.firstLoad = true;
+    const host = document.getElementById(PANEL_ID);
+    if (host) { host.classList.remove('visible'); host.replaceChildren(); }
+  }
   function boot() {
     injectStyle();
     panel();
@@ -258,7 +264,11 @@
     });
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('online', refresh);
-    refresh();
+    if (authReady()) window.setTimeout(refresh, 250);
+    window.addEventListener('bc:auth-session-state', function (event) {
+      if (event && event.detail && event.detail.authenticated) window.setTimeout(refresh, 250);
+      else clearForLogout();
+    });
     window.setInterval(refresh, 45000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
