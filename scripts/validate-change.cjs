@@ -145,8 +145,8 @@ function readReleaseFiles(root = ROOT) {
   });
 }
 
-function git(args, allowFailure = false) {
-  const result = spawnSync("git", args, { cwd: ROOT, encoding: "utf8", windowsHide: true });
+function git(args, allowFailure = false, cwd = ROOT) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true });
   if (result.error) throw result.error;
   if (result.status !== 0 && !allowFailure) {
     throw new Error((result.stderr || result.stdout || "git command failed").trim());
@@ -191,18 +191,18 @@ function parseNameStatus(output) {
   return entries;
 }
 
-function getChangedFiles(options) {
+function getChangedFiles(options, cwd = ROOT) {
   if (options.base) {
-    git(["rev-parse", "--verify", options.base + "^{commit}"]);
-    git(["rev-parse", "--verify", options.head + "^{commit}"]);
-    git(["merge-base", options.base, options.head]);
-    const output = git(["diff", "--name-status", "-M", options.base + "..." + options.head]);
+    git(["rev-parse", "--verify", options.base + "^{commit}"], false, cwd);
+    git(["rev-parse", "--verify", options.head + "^{commit}"], false, cwd);
+    git(["merge-base", options.base, options.head], false, cwd);
+    const output = git(["diff", "--name-status", "-M", options.base + "..." + options.head], false, cwd);
     if (!output) throw new Error("Base/head diff is empty; refusing to treat an unavailable or unexpected PR diff as PASS.");
     return parseNameStatus(output);
   }
-  const tracked = parseNameStatus(git(["diff", "--name-status", "-M", "HEAD"], true));
-  const staged = parseNameStatus(git(["diff", "--cached", "--name-status", "-M"], true));
-  const untracked = git(["ls-files", "--others", "--exclude-standard"], true)
+  const tracked = parseNameStatus(git(["diff", "--name-status", "-M", "HEAD"], true, cwd));
+  const staged = parseNameStatus(git(["diff", "--cached", "--name-status", "-M"], true, cwd));
+  const untracked = git(["ls-files", "--others", "--exclude-standard"], true, cwd)
     .split(/\r?\n/).filter(Boolean).map((file) => "A\t" + file);
   return [...new Set([...tracked, ...staged, ...untracked])];
 }
@@ -299,4 +299,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { classifyChangedFiles, validateReleaseTexts, parseNameStatus };
+module.exports = { classifyChangedFiles, validateReleaseTexts, parseNameStatus, getChangedFiles };
