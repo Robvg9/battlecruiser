@@ -47,7 +47,6 @@ function extractVersion(content, pattern, label) {
 }
 
 function versionTokenPattern() {
-  // Supports normal versions and escaped dots inside regex literals: 7\.79.
   return /(\bv?)(\d+(?:\\?\.\d+)+)/g;
 }
 
@@ -62,23 +61,26 @@ function versionForReplacement(version, escapedDot) {
   }).join("");
 }
 
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^\${}()|[\]\\]/g, "\\$&");
+}
+
 function isNegativeVersionAssertion(line) {
   return line.includes("asset-version-sync:ignore")
-    || /assert\.(?:doesNotMatch|notEqual)\\s*\\(/.test(line)
-    || /,\\s*false\\s*\\)/.test(line);
+    || /assert\.(?:doesNotMatch|notEqual)\s*\(/.test(line)
+    || /,\s*false\s*\)/.test(line);
 }
 
 function escapedAssetNames(file) {
-  const dotted = file.replace(".", "\\\\.");
-  return [...new Set([file, dotted])];
+  return [...new Set([file, file.replace(".", "\\.")])];
 }
 
 function findAssetAliases(fileText, asset) {
   const aliases = new Set();
-  const names = escapedAssetNames(asset.file).map(name => name.replace(/[.*+?^\${}()|[\]\\]/g, "\\\\$&"));
-  const filePattern = names.join("|");
   const assignment = new RegExp(
-    "\\\\b(?:const|let|var)\\\\s+([A-Za-z_$][\\\\w$]*)\\\\s*=\\\\s*[^;\\\\n]*?(?:readFileSync|read)\\\\s*\\\\([^;\\\\n]*?(?:" + filePattern + ")",
+    "\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*[^;\\n]*?(?:readFileSync|read)\\s*\\([^;\\n]*?" +
+      escapeRegExp(asset.file) +
+      "[^;\\n]*\\)",
     "g"
   );
   let match;
@@ -105,7 +107,7 @@ function firstOutdatedVersion(line, currentVersion, startAt) {
     return {
       index: match.index,
       length: match[0].length,
-      replacement: match[1] + versionForReplacement(currentVersion, match[2].includes("\\\\.")),
+      replacement: match[1] + versionForReplacement(currentVersion, match[2].includes("\\.")),
       found: normalized
     };
   }
@@ -123,14 +125,14 @@ function updateOneVersion(line, currentVersion, startAt) {
 
 function alignTestSource(relativePath, original, asset, currentVersion, apply) {
   const aliases = findAssetAliases(original, asset);
-  const moduleVersionAssertion = /\\bassert\\.[A-Za-z]+\\s*\\([^\\n]*\\bmoduleVersion\\b/;
-  const aliasAssertion = new RegExp(
-    "\\\\bassert\\\\.[A-Za-z]+\\\\s*\\\\([^\\\\n]*\\\\b(?:" +
-      [...aliases].map(name => name.replace(/[.*+?^\${}()|[\]\\]/g, "\\\\$&")).join("|") +
-      ")\\\\b"
-  );
-  const newline = original.includes("\\r\\n") ? "\\r\\n" : "\\n";
-  const lines = original.split(/\\r?\\n/);
+  const moduleVersionAssertion = /\bassert\.[A-Za-z]+\s*\([^\n]*\bmoduleVersion\b/;
+  const aliasNames = [...aliases].map(escapeRegExp);
+  const aliasAssertion = aliasNames.length
+    ? new RegExp("\\bassert\\.[A-Za-z]+\\s*\\([^\n]*\\b(?:" + aliasNames.join("|") + ")\\b")
+    : null;
+
+  const newline = original.includes("\r\n") ? "\r\n" : "\n";
+  const lines = original.split(/\r?\n/);
   const problems = [];
   let changed = false;
 
@@ -138,7 +140,7 @@ function alignTestSource(relativePath, original, asset, currentVersion, apply) {
     if (isNegativeVersionAssertion(line)) return line;
     const directStart = assetReferenceStart(line, asset);
     const isDirect = directStart >= 0;
-    const isAlias = aliasAssertion.test(line);
+    const isAlias = aliasAssertion ? aliasAssertion.test(line) : false;
     const isModuleVersion = moduleVersionAssertion.test(line);
     if (!isDirect && !isAlias && !isModuleVersion) return line;
 
@@ -197,7 +199,8 @@ function main() {
 
     for (const testFile of walk("test")) {
       const original = read(testFile);
-      if (!original.includes(asset.file) && !original.includes(asset.file.replace(".js", "\\\\.js"))) continue;
+      const escapedName = asset.file.replace(".", "\\.");
+      if (!original.includes(asset.file) && !original.includes(escapedName)) continue;
       const result = alignTestSource(testFile, original, asset, version, mode === "fix");
       if (result.changed) {
         write(testFile, result.content);
