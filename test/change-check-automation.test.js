@@ -89,7 +89,7 @@ test("CI contract keeps the full suite exclusive to Quality and fast lane local"
   assert.doesNotMatch(windows, /npm run check:change/);
   assert.doesNotMatch(quality, /npm run check:change/);
   assert.match(docs, /local-only/i);
-  assert.match(docs, /Quality remains the only CI owner of the complete PR suite/i);
+  assert.match(docs, /Quality is the single CI owner of the complete PR suite/i);
 });
 
 test("base/head validation fails closed when the diff is unexpectedly empty", () => {
