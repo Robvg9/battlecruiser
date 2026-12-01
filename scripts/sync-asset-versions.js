@@ -63,7 +63,8 @@ function versionForReplacement(version, escapedDot) {
 }
 
 function isNegativeVersionAssertion(line) {
-  return /assert\.(?:doesNotMatch|notEqual)\s*\(/.test(line)
+  return line.includes("asset-version-sync:ignore")
+    || /assert\.(?:doesNotMatch|notEqual)\s*\(/.test(line)
     || /,\s*false\s*\)/.test(line);
 }
 
