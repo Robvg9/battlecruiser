@@ -78,7 +78,7 @@ function setup(t) {
     ]
   };
   window.__bcUser = { rol: "dueño" };
-  window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true };
+  window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true, getRevision: () => 1 };
   window.tienePermiso = () => true;
   const masterListCalls = [];
   const legacyListCalls = [];
@@ -162,7 +162,7 @@ test("Paso 4: el archivo M29 se inicializa dentro de Jornada y solo expone exped
   Object.defineProperty(window.document, "readyState", { value: "complete", configurable: true });
   window._cache = { almacenes: [{ id: "alm-1", nombre: "Principal", activo: true }] };
   window.__bcUser = { rol: "dueño" };
-  window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true };
+  window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true, getRevision: () => 1 };
   window.tienePermiso = () => true;
   const turns = [
     { id:"active",almacen_id:"alm-1",almacen_nombre:"Principal",estado_maestro:"EN_CURSO",fecha_inicio:"2026-11-09" },
