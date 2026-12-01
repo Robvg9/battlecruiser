@@ -60,6 +60,13 @@ test("PWA loader: app.js has one authoritative version per module", () => {
     "compra-multiple.js": "27.17",
     "movimiento-multiple.js": "20261121.2",
     "inventario-detalle.js": "73",
+    "m27-3-fe-cierre-entrega.js": "m27-3b11",
+    "turno-cash-handover-ui.js": "1.5",
+    "m35-turnos-asignaciones-fix.js": "35.3",
+    "hotfix-pulido-20260903.js": "20261105.5",
+    "m73-reportes-ux-modal.js": "73.3",
+    "jornada-price-changes.js": "1.0.9",
+    "m29-turnos-organizacion.js": "29.23",
   };
   for (const [name, version] of Object.entries(expected)) {
     const matches = modules.filter((item) => item.name === name);
@@ -90,7 +97,7 @@ test("PWA shell, app loader and Service Worker use one cache-isolated release ve
 
 test("PWA loader: static HTML and dynamic registry have one owner per script", () => {
   const modules = new Set(appModules().map((item) => item.name));
-  const directScripts = [...indexHtml.matchAll(/<script\\s+src=["']([^"']+)["']/gi)].map((match) => match[1]);
+  const directScripts = [...indexHtml.matchAll(/<script\s+src=["']([^"']+)["']/gi)].map((match) => match[1]);
   const localScripts = directScripts.map((src) => new URL(src, "https://battlecruiser.invalid/"))
     .filter((url) => url.origin === "https://battlecruiser.invalid" && url.pathname.startsWith("/js/"));
   const overlaps = localScripts.map((url) => url.pathname.split("/").pop()).filter((name) => modules.has(name));
@@ -104,7 +111,7 @@ test("PWA loader: static HTML and dynamic registry have one owner per script", (
   for (const name of ["venta-turno-ui.js", "m27-5-theme-dark-reset.js", "hotfix-configuracion-20260902.js", "bc-modal-manager.js", "mi-cuenta.js"]) {
     assert.ok(directScripts.some((src) => src.includes(name)), name + " must remain in the synchronous boot list");
   }
-  assert.match(app, /url\\.pathname===expectedPath/,
+  assert.match(app, /url\.pathname===expectedPath/,
     "existing scripts must be matched by exact pathname, not substring");
 });
 
