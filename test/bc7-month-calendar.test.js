@@ -432,7 +432,13 @@ test("a multi-day Jornada spans every covered date and appears in the inspector 
     sesion_estado: "EN_CURSO", es_responsable: false
   };
   const { window } = setup(t, { admin: true, rows: [row] });
-  await waitFor(() => window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + start + '"]'));
+  const segmentsLoaded = await waitFor(() => {
+    const first = window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + start + '"].is-range-start');
+    const second = window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + middle + '"].is-range-middle');
+    const third = window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + end + '"].is-range-end');
+    return Boolean(first && second && third);
+  });
+  assert.ok(segmentsLoaded, "all three rendered calendar segments should exist before they are inspected");
   const first = window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + start + '"].is-range-start');
   const second = window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + middle + '"].is-range-middle');
   const third = window.document.querySelector('#bc7-month-board [data-bc7-calendar-select="' + end + '"].is-range-end');
