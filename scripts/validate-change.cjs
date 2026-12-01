@@ -32,15 +32,15 @@ function classifyChangedFiles(input) {
   const files = [...new Set((input || []).map((file) => String(file).replace(/\\/g, "/").replace(/^\.\/+/, "")))];
 
   for (const raw of files) {
-    const statusMatch = raw.match(/^([DRC])\t(.*)$/);
+    const statusMatch = raw.match(/^([A-Z])\t(.*)$/);
     const status = statusMatch ? statusMatch[1] : "M";
     const file = statusMatch ? statusMatch[2] : raw;
     if (!file || /^(docs|documentation)\//i.test(file) || /\.(md|txt|rst)$/i.test(file)) {
       ignored.push(file);
       continue;
     }
-    if (status === "D" || status === "R" || status === "C") {
-      fullReasons.push(file + " was " + ({ D: "deleted", R: "renamed", C: "copied" }[status]) + "; review both sides and run the complete suite");
+    if (status !== "A" && status !== "M") {
+      fullReasons.push(file + " has Git change status " + status + "; review both sides and run the complete suite");
       continue;
     }
     if (file === "public/js/bc7-jornada-ui.js") {
