@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.81 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.82 — bounded Jornada reads; connection, price-action and loading stability.
 // v7.81 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -668,7 +668,12 @@
     }
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente Supabase no disponible.');
     try{
-      const r=await client.rpc(name,args);
+      // Jornada detail/catalogue RPCs are read-only and must never leave the
+      // workspace loader open forever on a stalled mobile connection.
+      const request=()=>client.rpc(name,args);
+      const r=OFFLINE_JORNADA_READS.has(name)&&typeof window.withNetworkTimeout==='function'
+        ?await window.withNetworkTimeout(request,12000,'jornada.rpc:'+name)
+        :await request();
       if(r&&r.error){
         const e=new Error(r.error.message||r.error.details||'La operación fue rechazada.');
         e.code=r.error.code;e.rpc=name;
