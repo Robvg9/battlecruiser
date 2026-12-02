@@ -8,11 +8,11 @@
   if (window.__bcOnlineOfflineGuardF1) return;
   window.__bcOnlineOfflineGuardF1 = true;
 
-  var UMBRAL_SONDEO_MS = 30000;
+  // network-core.js owns the backend health probe and its retry hysteresis.
+  // This guard only requests that shared probe on resume/connectivity changes.
   var UMBRAL_VISIBILIDAD_MS = 15000;
   var ultimoSondeo = 0;
   var sondeoEnCurso = false;
-  var timer = null;
 
   function errorEsRed(error) {
     if (typeof esErrorTimeout === "function" && esErrorTimeout(error)) return true;
@@ -38,31 +38,19 @@
     if (sondeoEnCurso) return typeof _conectividadReal !== "undefined" && _conectividadReal === "online";
     sondeoEnCurso = true;
     try {
-      if (typeof client === "undefined" || !client || !client.auth) {
-        return false;
+      if (typeof window.sondearBackend !== "function") {
+        // Do not replace the authoritative state with a weaker Auth /user probe.
+        return typeof _conectividadReal !== "undefined" && _conectividadReal === "online";
       }
-      var resultado;
-      if (typeof withNetworkTimeout === "function") {
-        resultado = await withNetworkTimeout(function () {
-          return client.auth.getUser();
-        }, Math.min(typeof BC_NETWORK_TIMEOUT_MS === "number" ? BC_NETWORK_TIMEOUT_MS : 12000, 8000), "guard.sondeo");
-      } else {
-        resultado = await client.auth.getUser();
-      }
-      var error = resultado && resultado.error;
-      if (error && window.esErrorDeRed(error)) {
-        if (typeof marcarConectividadReal === "function") marcarConectividadReal("offline");
-        return false;
-      }
-      if (typeof marcarConectividadReal === "function") marcarConectividadReal("online");
-      return true;
+      // Share the single health check that requires three consecutive failures
+      // before declaring a backend outage. Transient Auth hiccups do not fight
+      // the centralized connectivity state.
+      return (await window.sondearBackend()) === true;
     } catch (e) {
-      if (window.esErrorDeRed(e)) {
-        if (typeof marcarConectividadReal === "function") marcarConectividadReal("offline");
-        return false;
+      if (!navigator.onLine && typeof marcarConectividadReal === "function") {
+        marcarConectividadReal("offline");
       }
-      if (typeof marcarConectividadReal === "function") marcarConectividadReal("online");
-      return true;
+      return false;
     } finally {
       sondeoEnCurso = false;
       ultimoSondeo = Date.now();
@@ -82,16 +70,10 @@
       if (typeof marcarConectividadReal === "function") marcarConectividadReal("offline");
       return;
     }
-    var online = await comprobarBackendReal();
-    if (online && typeof sincronizarCola === "function" && typeof usuarioIdParaCola === "function" && usuarioIdParaCola()) {
-      try {
-        await sincronizarCola();
-      } catch (e) {
-        if (window.esErrorDeRed(e)) {
-          if (typeof marcarConectividadReal === "function") marcarConectividadReal("offline");
-        }
-      }
-    }
+    // network-core.js emits bc:backend-reconnected on a confirmed recovery;
+    // offline.js owns the single queue-drain path. Do not start an extra
+    // synchronization pass on every status poll.
+    await comprobarBackendReal();
   }
 
   window.addEventListener("offline", function () {
@@ -99,7 +81,8 @@
   });
 
   window.addEventListener("online", function () {
-    if (typeof marcarConectividadReal === "function") marcarConectividadReal(null);
+    // Keep the last confirmed state until the shared health check succeeds.
+    // Clearing it here creates a false checking/online/offline status flash.
     setTimeout(recuperarYComprobar, 250);
   });
 
@@ -109,10 +92,7 @@
     }
   });
 
-  timer = setInterval(function () {
-    if (document.visibilityState === "hidden") return;
-    if (Date.now() - ultimoSondeo >= UMBRAL_SONDEO_MS) recuperarYComprobar();
-  }, UMBRAL_SONDEO_MS);
-
+  // network-core.js already owns the 60-second health watchdog. Avoid a
+  // second independent poller that can contradict its connectivity result.
   setTimeout(recuperarYComprobar, 800);
 })();

@@ -104,7 +104,8 @@ test("Administrator quick access includes price changes and follows the same ser
   assert.match(quickActions, /key: 'price-changes', label: 'Cambios de precio'/);
   assert.match(quickActions, /api\.canOpenOwnerModal\(\)/);
   assert.match(quickActions, /bc:price-changes-availability/);
-  assert.match(priceChanges, /ownerActionAvailable = isAdmin === true/);
+  assert.match(priceChanges, /const nextAvailable = isAdmin === true/);
+  assert.match(priceChanges, /ownerActionAvailable = nextAvailable/);
   assert.match(priceChanges, /canOpenOwnerModal: function \(\) \{ return ownerActionAvailable; \}/);
   assert.match(priceChanges, /rpc\('bc_actor_is_admin', \{\}\)/);
   assert.match(quickActions, /repeat\(6,minmax\(0,1fr\)\)/);

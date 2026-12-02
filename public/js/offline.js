@@ -1445,13 +1445,16 @@ async function procesarColaSincronizacion() {
   _sincronizando = true;
   sincronizandoGlobal(true);
   _refrescosPendientes = new Set();
-  actualizarIndicadorConexion("sincronizando");
   try {
-    // FIFO and one at a time. Abort a stale snapshot if identity changed while
-    // IndexedDB was being read.
+    // Check the queue before changing the visible connection state. A healthy
+    // empty queue is already synchronized; it must not flash "Sincronizando".
     const operaciones = await obtenerOperacionesPorEstado("PENDIENTE");
     if (usuarioIdParaCola() !== usuarioIdSincronizacion) return;
+    if (!operaciones.length) return;
+    actualizarIndicadorConexion("sincronizando");
 
+    // FIFO and one at a time. Abort a stale snapshot if identity changed while
+    // IndexedDB was being read.
     for (const op of operaciones) {
       if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true || window.__BC_PREVIEW_READ_ONLY__ === true) break;
       if (usuarioIdParaCola() !== usuarioIdSincronizacion) break;

@@ -1111,13 +1111,13 @@ async function main() {
     5000
   );
   report.evidence.operationsPrimaryClickSurface = gastoClickSurface;
-  // Exercise the action through Chromium's native mobile-touch input path.
-  // The page remains in a 360x800 mobile viewport; do not disable touch emulation
-  // and do not substitute HTMLElement.click(), which would produce an untrusted event.
+  // Exercise the action through Chromium's native CDP touch input path.
+  // Capture events before application listeners and require isTrusted + pointerType=touch.
+  // Wait for touchstart/pointerdown before touchEnd; never use HTMLElement.click().
   report.evidence.phase = "operations_primary_first_trusted_click";
   await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await cdpCommand("Page.bringToFront");
-  const gastoClickTarget = await evaluate("(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b){resolve(null);return;}b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);const input={pointerDown:false,pointerDownTrusted:false,pointerType:null,pointerUp:false,pointerUpTrusted:false,touchStart:false,touchStartTrusted:false,touchEnd:false,touchEndTrusted:false,click:false,clickTrusted:false};window.__BC_E2E_GASTO_INPUT__=input;b.addEventListener('pointerdown',e=>{input.pointerDown=true;input.pointerDownTrusted=e.isTrusted;input.pointerType=e.pointerType||null},{once:true});b.addEventListener('pointerup',e=>{input.pointerUp=true;input.pointerUpTrusted=e.isTrusted},{once:true});b.addEventListener('touchstart',e=>{input.touchStart=true;input.touchStartTrusted=e.isTrusted},{once:true,passive:true});b.addEventListener('touchend',e=>{input.touchEnd=true;input.touchEndTrusted=e.isTrusted},{once:true,passive:true});b.addEventListener('click',e=>{input.click=true;input.clickTrusted=e.isTrusted;window.__BC_E2E_GASTO_CLICK_RECEIVED__=true},{once:true});window.__BC_E2E_GASTO_CLICK_RECEIVED__=false;resolve({x,y,width:r.width,height:r.height,connected:b.isConnected,hitInsideButton:!!(hit&&(hit===b||b.contains(hit))),hitTarget:hit?{tag:hit.tagName,id:hit.id||null,className:typeof hit.className==='string'?hit.className:null}:null,onclickType:typeof b.onclick,hasFocus:document.hasFocus(),visibilityState:document.visibilityState,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio,visualWidth:visualViewport?visualViewport.width:null,visualHeight:visualViewport?visualViewport.height:null,scale:visualViewport?visualViewport.scale:null},canView:typeof tienePermiso==='function'?tienePermiso('gastos','ver'):null,canCreate:typeof tienePermiso==='function'?tienePermiso('gastos','crear'):null});}))))()");
+  const gastoClickTarget = await evaluate("(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b){resolve(null);return;}b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);const input={pointerDown:false,pointerDownTrusted:false,pointerType:null,pointerUp:false,pointerUpTrusted:false,touchStart:false,touchStartTrusted:false,touchEnd:false,touchEndTrusted:false,click:false,clickTrusted:false};window.__BC_E2E_GASTO_INPUT__=input;window.addEventListener('pointerdown',e=>{if(e.target===b||b.contains(e.target)){input.pointerDown=true;input.pointerDownTrusted=e.isTrusted;input.pointerType=e.pointerType||null;input.pointerDownTarget=e.target&&{tag:e.target.tagName,id:e.target.id||null,className:typeof e.target.className==='string'?e.target.className:null};input.pointerDownCoords={x:e.clientX,y:e.clientY};}},{once:true,capture:true});window.addEventListener('pointerup',e=>{if(e.target===b||b.contains(e.target)){input.pointerUp=true;input.pointerUpTrusted=e.isTrusted;input.pointerUpTarget=e.target&&{tag:e.target.tagName,id:e.target.id||null};input.pointerUpCoords={x:e.clientX,y:e.clientY};}},{once:true,capture:true});window.addEventListener('touchstart',e=>{if(e.target===b||b.contains(e.target)){input.touchStart=true;input.touchStartTrusted=e.isTrusted;input.touchStartTarget=e.target&&{tag:e.target.tagName,id:e.target.id||null};input.touchStartCoords=Array.from(e.changedTouches||[]).map(t=>({x:t.clientX,y:t.clientY}));}},{once:true,capture:true,passive:true});window.addEventListener('touchend',e=>{if(e.target===b||b.contains(e.target)){input.touchEnd=true;input.touchEndTrusted=e.isTrusted;input.touchEndTarget=e.target&&{tag:e.target.tagName,id:e.target.id||null};input.touchEndCoords=Array.from(e.changedTouches||[]).map(t=>({x:t.clientX,y:t.clientY}));}},{once:true,capture:true,passive:true});window.addEventListener('click',e=>{if(e.target===b||b.contains(e.target)){input.click=true;input.clickTrusted=e.isTrusted;input.clickTarget=e.target&&{tag:e.target.tagName,id:e.target.id||null,className:typeof e.target.className==='string'?e.target.className:null};input.clickCoords={x:e.clientX,y:e.clientY};window.__BC_E2E_GASTO_CLICK_RECEIVED__=true;}},{once:true,capture:true});window.__BC_E2E_GASTO_CLICK_RECEIVED__=false;resolve({x,y,width:r.width,height:r.height,connected:b.isConnected,hitInsideButton:!!(hit&&(hit===b||b.contains(hit))),hitTarget:hit?{tag:hit.tagName,id:hit.id||null,className:typeof hit.className==='string'?hit.className:null}:null,onclickType:typeof b.onclick,hasFocus:document.hasFocus(),visibilityState:document.visibilityState,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio,visualWidth:visualViewport?visualViewport.width:null,visualHeight:visualViewport?visualViewport.height:null,scale:visualViewport?visualViewport.scale:null},canView:typeof tienePermiso==='function'?tienePermiso('gastos','ver'):null,canCreate:typeof tienePermiso==='function'?tienePermiso('gastos','crear'):null});}))))()");
   report.evidence.operationsPrimaryTarget = gastoClickTarget;
   assert(gastoClickTarget && gastoClickTarget.connected && gastoClickTarget.width > 0 &&
          gastoClickTarget.height > 0 && gastoClickTarget.hitInsideButton,
@@ -1126,13 +1126,30 @@ async function main() {
     type: "touchStart",
     touchPoints: [{ x: gastoClickTarget.x, y: gastoClickTarget.y, id: 0, radiusX: 3, radiusY: 3, force: 1 }],
   });
+  try {
+    await waitUntil(
+      "pointerdown/touchstart confiables antes de soltar el toque",
+      "(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{};return !!(i.pointerDown&&i.pointerDownTrusted&&i.pointerType==='touch'&&i.touchStart&&i.touchStartTrusted)})()",
+      2500
+    );
+  } catch (error) {
+    report.evidence.operationsPrimaryPartialInput = await evaluate("window.__BC_E2E_GASTO_INPUT__||null");
+    throw new Error("Chromium no emitió pointerdown/touchstart confiables tras touchStart: " +
+      JSON.stringify(report.evidence.operationsPrimaryPartialInput) + "; " + error.message);
+  }
   await delay(90);
   await cdpCommand("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await waitUntil(
-    "eventos nativos trusted pointerdown/touchstart/touchend/click",
-    "(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{};return !!(i.pointerDown&&i.pointerDownTrusted&&i.pointerType==='touch'&&i.pointerUp&&i.pointerUpTrusted&&i.touchStart&&i.touchStartTrusted&&i.touchEnd&&i.touchEndTrusted&&i.click&&i.clickTrusted)})()",
-    4000
-  );
+  try {
+    await waitUntil(
+      "eventos nativos trusted pointerup/touchend/click",
+      "(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{};return !!(i.pointerUp&&i.pointerUpTrusted&&i.touchEnd&&i.touchEndTrusted&&i.click&&i.clickTrusted)})()",
+      4000
+    );
+  } catch (error) {
+    report.evidence.operationsPrimaryPartialInput = await evaluate("window.__BC_E2E_GASTO_INPUT__||null");
+    throw new Error("Chromium no completó pointerup/touchend/click confiables: " +
+      JSON.stringify(report.evidence.operationsPrimaryPartialInput) + "; " + error.message);
+  }
   report.evidence.operationsPrimaryClickDispatch = await evaluate("(()=>{const input=window.__BC_E2E_GASTO_INPUT__||{};const m=document.querySelector('#bc-op-modal');return {pointerDown:input.pointerDown===true,pointerDownTrusted:input.pointerDownTrusted===true,pointerType:input.pointerType||null,pointerUp:input.pointerUp===true,pointerUpTrusted:input.pointerUpTrusted===true,touchStart:input.touchStart===true,touchStartTrusted:input.touchStartTrusted===true,touchEnd:input.touchEnd===true,touchEndTrusted:input.touchEndTrusted===true,click:input.click===true,clickTrusted:input.clickTrusted===true,clickReceived:window.__BC_E2E_GASTO_CLICK_RECEIVED__===true,modalExists:!!m,modalVisible:!!(m&&getComputedStyle(m).display!=='none'),modalText:m?(m.textContent||'').trim().slice(0,300):null}})()");
   assert(report.evidence.operationsPrimaryClickDispatch.pointerDown &&
          report.evidence.operationsPrimaryClickDispatch.pointerDownTrusted &&
@@ -1201,7 +1218,7 @@ async function main() {
   const configNeedsScroll = mobileConfigScrollInitial.scrollHeight > mobileConfigScrollInitial.clientHeight + 10;
   if (configNeedsScroll) {
     // Start in the panel's outer gutter, away from nested scrollable catalog lists.
-    // Send low-level CDP touch events to exercise Chromium's native finger-scroll path.
+    // Send native CDP touchStart/touchMove/touchEnd to exercise mobile scrolling.
     configSwipe = await evaluate("(()=>{const tab=document.querySelector('#tab-config');if(!tab)return null;const r=tab.getBoundingClientRect();const candidates=[{x:Math.round(r.left+3),y:Math.round(r.top+r.height*0.68)},{x:Math.round(r.right-3),y:Math.round(r.top+r.height*0.68)},{x:Math.round(r.left+3),y:Math.round(r.top+r.height*0.38)}];for(const p of candidates){const hit=document.elementFromPoint(p.x,p.y);let node=hit,nested=false;while(node&&node!==tab){const s=getComputedStyle(node);if((s.overflowY==='auto'||s.overflowY==='scroll')&&node.scrollHeight>node.clientHeight+10)nested=true;node=node.parentElement;}if(hit&&node===tab&&!nested){const startY=Math.min(Math.round(r.bottom-12),p.y+90);const endY=Math.max(Math.round(r.top+12),startY-220);return {x:p.x,startY,endY,distance:startY-endY,targetTag:hit.tagName,targetId:hit.id||null,targetClass:typeof hit.className==='string'?hit.className:null,nestedScrollable:false};}}const x=Math.round(r.left+3),startY=Math.round(r.top+r.height*0.68),endY=Math.max(Math.round(r.top+12),startY-220),hit=document.elementFromPoint(x,startY);return {x,startY,endY,distance:startY-endY,targetTag:hit&&hit.tagName,targetId:hit&&hit.id||null,targetClass:hit&&typeof hit.className==='string'?hit.className:null,nestedScrollable:true};})()");
     assert(configSwipe && configSwipe.distance >= 100,
       "No hay una zona segura suficiente para probar el gesto de scroll táctil: " + JSON.stringify(configSwipe));
@@ -1219,6 +1236,7 @@ async function main() {
       });
     }
     await cdpCommand("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: false });
     await delay(300);
     mobileConfigScrollAfter = await evaluate("(()=>{const tab=document.querySelector('#tab-config');return tab?{scrollTop:tab.scrollTop,scrollHeight:tab.scrollHeight,clientHeight:tab.clientHeight,windowScrollY:window.scrollY}:null})()");
     assert(mobileConfigScrollAfter && mobileConfigScrollAfter.scrollTop > mobileConfigScrollInitial.scrollTop + 20,
@@ -1238,7 +1256,7 @@ async function main() {
     mode: mobileConfigScrollMode,
     swipe: configSwipe,
     after: mobileConfigScrollAfter,
-    method: "Chromium CDP mobile emulation: native finger swipe only when content overflows; otherwise full-content viewport fit. Not a physical Android test.",
+    method: "Chromium CDP native touch events; trusted touch scroll only when content overflows; otherwise full-content viewport fit. Not a physical Android test.",
   };
   const preferencesReopenedForReachability = await evaluate("(()=>{const b=document.querySelector('#tabs .tab-btn[data-tab=preferencias]');if(!b)return false;b.click();return true})()");
   assert(preferencesReopenedForReachability, "No se pudo volver a Preferencias para verificar el control Wi-Fi.");

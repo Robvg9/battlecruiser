@@ -13,6 +13,13 @@
   let refreshing = false;
   let ownerBusy = false;
   let ownerActionAvailable = false;
+  let ownerActionDecisionKnown = false;
+  let ownerActionCheckPromise = null;
+  let ownerActionCheckEpoch = 0;
+  let ownerActionCheckedAt = 0;
+  let ownerActionRetryAt = 0;
+  const OWNER_ACTION_CACHE_MS = 45000;
+  const OWNER_ACTION_RETRY_MS = 15000;
   let workerBusy = false;
   let ownerStep = 1;
   let ownerSelectedIds = Object.create(null);
@@ -103,6 +110,24 @@
     document.head.appendChild(style);
   }
 
+  function publishOwnerButtonAvailability() {
+    window.dispatchEvent(new CustomEvent('bc:price-changes-availability', {
+      detail: { available: ownerActionAvailable }
+    }));
+  }
+
+  function clearOwnerButtonAuthorization() {
+    ownerActionCheckEpoch += 1;
+    ownerActionCheckPromise = null;
+    ownerActionDecisionKnown = false;
+    ownerActionAvailable = false;
+    ownerActionCheckedAt = 0;
+    ownerActionRetryAt = 0;
+    const button = document.querySelector('[data-bc-jpc-owner-open]');
+    if (button) button.hidden = true;
+    publishOwnerButtonAvailability();
+  }
+
   function ensureOwnerButton() {
     const tab = document.getElementById('tab-movimientos');
     if (!tab) return;
@@ -116,6 +141,9 @@
       button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg><span class="bc165-sr-only">Cambios de precio</span>';
       button.setAttribute('aria-label', 'Cambios de precio');
       button.title = 'Cambios de precio';
+      // A new control remains hidden until the current session receives a
+      // server-confirmed role decision.
+      button.hidden = !ownerActionDecisionKnown || !ownerActionAvailable;
       const hero = tab.querySelector('.bc-m51-hero');
       let actions = hero && hero.querySelector('.bc165-actions');
       if (!actions && hero) { actions = document.createElement('div'); actions.className = 'bc165-actions'; hero.appendChild(actions); }
@@ -123,19 +151,48 @@
       else tab.prepend(button);
       button.addEventListener('click', openOwnerModal);
     }
-    ownerActionAvailable = false;
-    button.hidden = true;
-    window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: false } }));
-    if (!authReady()) return;
-    rpc('bc_actor_is_admin', {}).then(function (isAdmin) {
-      ownerActionAvailable = isAdmin === true;
+
+    // Keep the last server-confirmed visibility while a refresh is in flight.
+    // A transient network error must not make the action disappear.
+    if (!authReady()) {
+      if (!ownerActionDecisionKnown) button.hidden = true;
+      return;
+    }
+    const now = Date.now();
+    if (ownerActionCheckPromise) return ownerActionCheckPromise;
+    if (ownerActionDecisionKnown && now - ownerActionCheckedAt < OWNER_ACTION_CACHE_MS) {
       button.hidden = !ownerActionAvailable;
-      window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: ownerActionAvailable } }));
-    }).catch(function () {
-      ownerActionAvailable = false;
-      button.hidden = true;
-      window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: false } }));
+      return;
+    }
+    if (now < ownerActionRetryAt) return;
+
+    const epoch = ownerActionCheckEpoch;
+    const currentButton = button;
+    const check = rpc('bc_actor_is_admin', {}).then(function (isAdmin) {
+      if (epoch !== ownerActionCheckEpoch || !authReady()) return;
+      const nextAvailable = isAdmin === true;
+      ownerActionDecisionKnown = true;
+      ownerActionAvailable = nextAvailable;
+      ownerActionCheckedAt = Date.now();
+      ownerActionRetryAt = 0;
+      if (currentButton.isConnected) currentButton.hidden = !nextAvailable;
+      publishOwnerButtonAvailability();
+    }).catch(function (error) {
+      if (epoch !== ownerActionCheckEpoch) return;
+      ownerActionRetryAt = Date.now() + OWNER_ACTION_RETRY_MS;
+      // First decision fails closed; later transient failures preserve the last
+      // confirmed role for this same authenticated session.
+      if (!ownerActionDecisionKnown) {
+        ownerActionAvailable = false;
+        if (currentButton.isConnected) currentButton.hidden = true;
+        publishOwnerButtonAvailability();
+      }
+      console.warn('[BattleCruiser] No se pudo refrescar el permiso para cambios de precio.', error);
+    }).finally(function () {
+      if (ownerActionCheckPromise === check) ownerActionCheckPromise = null;
     });
+    ownerActionCheckPromise = check;
+    return check;
   }
 
   function selectedContext() {
@@ -637,9 +694,7 @@
       if (event && event.detail && event.detail.authenticated) {
         window.setTimeout(function () { refreshPending(); ensureOwnerButton(); }, 300);
       } else {
-        ownerActionAvailable = false;
-        var button = document.querySelector('[data-bc-jpc-owner-open]');
-        if (button) button.hidden = true;
+        clearOwnerButtonAuthorization();
         var gate = document.getElementById(GATE_ID);
         if (gate) gate.remove();
         document.body.style.overflow = priorBodyOverflow;

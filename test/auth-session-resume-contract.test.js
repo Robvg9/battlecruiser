@@ -167,6 +167,7 @@ function makeFixture() {
     refreshTopProducts: record("refreshTopProducts"),
     refreshPending: record("refreshPending"),
     ensureOwnerButton: record("ensureOwnerButton"),
+    clearOwnerButtonAuthorization: function () { context.ownerActionAvailable = false; },
     renderHome: record("renderHome"),
     updateCerrarBtn: record("updateCerrarBtn"),
     cargarEntregasPendientes: record("cargarEntregasPendientes"),

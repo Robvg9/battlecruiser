@@ -1,5 +1,6 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.81 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.82 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.82 stability update: bounded Jornada reads; connection, price-action and loading stability.
 // v7.81 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -630,7 +631,9 @@
     'bc7_estado_entrega_inventario_jornada','bc7_estado_confirmaciones_jornada',
     'bc7_productos_ajuste_jornada','bc7_liquidacion_inventario_jornada',
     'bc7_finanzas_jornada','bc7_ventas_jornada','bc7_entregas_diarias_jornada',
-    'bc7_movimientos_sesion','bc7_transferencias_pendientes_vinculo_jornada'
+    'bc7_estado_conteo_efectivo_jornada','bc7_listar_entregas_sucesoras_pendientes',
+    'bc7_payroll_list_expenses_for_session','bc7_movimientos_sesion',
+    'bc7_transferencias_pendientes_vinculo_jornada','listar_usuarios_admin'
   ]);
   function offlineReadAvailable(){
     return window.__BC_OFFLINE_AUTH__===true||!navigator.onLine||
@@ -668,7 +671,12 @@
     }
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente Supabase no disponible.');
     try{
-      const r=await client.rpc(name,args);
+      // Jornada detail/catalogue RPCs are read-only and must never leave the
+      // workspace loader open forever on a stalled mobile connection.
+      const request=()=>client.rpc(name,args);
+      const r=OFFLINE_JORNADA_READS.has(name)&&typeof window.withNetworkTimeout==='function'
+        ?await window.withNetworkTimeout(request,12000,'jornada.rpc:'+name)
+        :await request();
       if(r&&r.error){
         const e=new Error(r.error.message||r.error.details||'La operación fue rechazada.');
         e.code=r.error.code;e.rpc=name;
