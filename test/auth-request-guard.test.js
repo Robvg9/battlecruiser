@@ -149,6 +149,32 @@ test("anonymous calls are filtered centrally for both RPC and PostgREST table qu
   assert.match(core, /code = "BC_AUTH_REQUIRED"/);
 });
 
+test("getSession restores an authenticated guard when a test client has no Auth callback", async () => {
+  const events = [];
+  const window = {
+    CustomEvent: function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; },
+    setTimeout,
+    dispatchEvent(event) { events.push(event); }
+  };
+  const client = {
+    auth: {
+      onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; },
+      getSession: async () => ({ data: { session: { user: { id: "restored-fixture-user" } } }, error: null })
+    },
+    rpc: async (name) => ({ data: name, error: null })
+  };
+  const start = core.indexOf("function installBCAuthRequestGuard(");
+  const marker = "window.__BC_AUTH_REQUEST_GUARD__ = installBCAuthRequestGuard(client, window);";
+  const end = core.indexOf(marker, start);
+  vm.runInNewContext(core.slice(start, end + marker.length), { client, window, Promise });
+  assert.equal(window.__BC_AUTH_REQUEST_GUARD__.getStatus(), "unknown");
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(window.__BC_AUTH_REQUEST_GUARD__.getStatus(), "authenticated");
+  assert.equal((await client.rpc("restored_session_read")).data, "restored_session_read");
+  assert.equal(events.length, 1);
+  assert.equal(events[0].detail.event, "INITIAL_SESSION");
+});
+
 test("guard installs safely when a focused UI fixture omits RPC and table methods", () => {
   const window = {
     CustomEvent: function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; },
