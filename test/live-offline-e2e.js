@@ -1117,35 +1117,59 @@ async function main() {
   report.evidence.phase = "operations_primary_first_trusted_click";
   await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await cdpCommand("Page.bringToFront");
-  const gastoClickTarget = await evaluate("(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b){resolve(null);return;}b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);const input={pointerDown:false,pointerDownTrusted:false,pointerType:null,pointerUp:false,pointerUpTrusted:false,touchStart:false,touchStartTrusted:false,touchEnd:false,touchEndTrusted:false,click:false,clickTrusted:false};window.__BC_E2E_GASTO_INPUT__=input;b.addEventListener('pointerdown',e=>{input.pointerDown=true;input.pointerDownTrusted=e.isTrusted;input.pointerType=e.pointerType||null},{once:true});b.addEventListener('pointerup',e=>{input.pointerUp=true;input.pointerUpTrusted=e.isTrusted},{once:true});b.addEventListener('touchstart',e=>{input.touchStart=true;input.touchStartTrusted=e.isTrusted},{once:true,passive:true});b.addEventListener('touchend',e=>{input.touchEnd=true;input.touchEndTrusted=e.isTrusted},{once:true,passive:true});b.addEventListener('click',e=>{input.click=true;input.clickTrusted=e.isTrusted;window.__BC_E2E_GASTO_CLICK_RECEIVED__=true},{once:true});window.__BC_E2E_GASTO_CLICK_RECEIVED__=false;resolve({x,y,width:r.width,height:r.height,connected:b.isConnected,hitInsideButton:!!(hit&&(hit===b||b.contains(hit))),hitTarget:hit?{tag:hit.tagName,id:hit.id||null,className:typeof hit.className==='string'?hit.className:null}:null,onclickType:typeof b.onclick,hasFocus:document.hasFocus(),visibilityState:document.visibilityState,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio,visualWidth:visualViewport?visualViewport.width:null,visualHeight:visualViewport?visualViewport.height:null,scale:visualViewport?visualViewport.scale:null},canView:typeof tienePermiso==='function'?tienePermiso('gastos','ver'):null,canCreate:typeof tienePermiso==='function'?tienePermiso('gastos','crear'):null});}))))()");
+  // Exercise the action through Chromium's native mobile-touch input path.
+  // Observe events at document capture phase so a failure records whether input
+  // was dropped by CDP, retargeted, or delivered without producing the expected click.
+  // Never replace this with HTMLElement.click() or relax the isTrusted assertions.
+  report.evidence.phase = "operations_primary_first_trusted_click";
+  await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  await cdpCommand("Page.bringToFront");
+  const gastoClickTarget = await evaluate("(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{\n  const b=document.querySelector('#tab-operacion [data-op-action=gasto]');\n  if(!b){resolve(null);return;}\n  b.scrollIntoView({block:'center',behavior:'instant'});\n  const r=b.getBoundingClientRect();\n  const x=Math.round(r.left+r.width/2);\n  const y=Math.round(r.top+r.height/2);\n  const hit=document.elementFromPoint(x,y);\n  const input={events:[],startedAt:performance.now()};\n  window.__BC_E2E_GASTO_INPUT__=input;\n  window.__BC_E2E_GASTO_CLICK_RECEIVED__=false;\n  const eventTypes=['pointerover','pointerenter','pointermove','pointerdown','pointerup','pointercancel','touchstart','touchmove','touchend','touchcancel','click'];\n  for(const type of eventTypes){\n    document.addEventListener(type,e=>{\n      const rawTarget=e.target;\n      const target=rawTarget&&rawTarget.nodeType===1?rawTarget:rawTarget&&rawTarget.parentElement;\n      const path=typeof e.composedPath==='function'?e.composedPath():[];\n      const insideButton=!!(b&&(rawTarget===b||b.contains(rawTarget)||path.includes(b)));\n      const touchList=e.changedTouches&&e.changedTouches.length?e.changedTouches:(e.touches&&e.touches.length?e.touches:null);\n      const touch=touchList&&touchList.length?touchList[0]:null;\n      const eventRecord={\n        type,\n        isTrusted:e.isTrusted===true,\n        pointerType:typeof e.pointerType==='string'?e.pointerType:null,\n        insideButton,\n        target:target?{tag:target.tagName,id:target.id||null,className:typeof target.className==='string'?target.className.slice(0,100):null}:null,\n        clientX:Number.isFinite(e.clientX)?Number(e.clientX.toFixed(1)):(touch&&Number.isFinite(touch.clientX)?Number(touch.clientX.toFixed(1)):null),\n        clientY:Number.isFinite(e.clientY)?Number(e.clientY.toFixed(1)):(touch&&Number.isFinite(touch.clientY)?Number(touch.clientY.toFixed(1)):null),\n        timeMs:Number((performance.now()-input.startedAt).toFixed(1))\n      };\n      input.events.push(eventRecord);\n      if(input.events.length>50)input.events.shift();\n      if(type==='click'&&eventRecord.isTrusted&&insideButton)window.__BC_E2E_GASTO_CLICK_RECEIVED__=true;\n    },true);\n  }\n  resolve({\n    x,y,width:r.width,height:r.height,connected:b.isConnected,\n    hitInsideButton:!!(hit&&(hit===b||b.contains(hit))),\n    hitTarget:hit?{tag:hit.tagName,id:hit.id||null,className:typeof hit.className==='string'?hit.className:null}:null,\n    onclickType:typeof b.onclick,hasFocus:document.hasFocus(),\n    visibilityState:document.visibilityState,\n    activeElement:document.activeElement?{tag:document.activeElement.tagName,id:document.activeElement.id||null}:null,\n    viewport:{width:innerWidth,height:innerHeight,devicePixelRatio,visualWidth:visualViewport?visualViewport.width:null,visualHeight:visualViewport?visualViewport.height:null,scale:visualViewport?visualViewport.scale:null},\n    canView:typeof tienePermiso==='function'?tienePermiso('gastos','ver'):null,\n    canCreate:typeof tienePermiso==='function'?tienePermiso('gastos','crear'):null\n  });\n}))))()");
   report.evidence.operationsPrimaryTarget = gastoClickTarget;
   assert(gastoClickTarget && gastoClickTarget.connected && gastoClickTarget.width > 0 &&
          gastoClickTarget.height > 0 && gastoClickTarget.hitInsideButton,
     "La acción Agregar gasto no está visible y alcanzable para un toque confiable: " + JSON.stringify(gastoClickTarget));
+
   await cdpCommand("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [{ x: gastoClickTarget.x, y: gastoClickTarget.y, id: 0, radiusX: 3, radiusY: 3, force: 1 }],
   });
-  await delay(90);
+  try {
+    await waitUntil(
+      "pointerdown y touchstart confiables en Agregar gasto",
+      "(()=>{const e=(window.__BC_E2E_GASTO_INPUT__||{}).events||[];return e.some(x=>x.type==='pointerdown'&&x.isTrusted&&x.pointerType==='touch'&&x.insideButton)&&e.some(x=>x.type==='touchstart'&&x.isTrusted&&x.insideButton)})()",
+      2500
+    );
+  } catch (error) {
+    const state = await evaluate("(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{events:[]};const m=document.querySelector('#bc-op-modal');const b=document.querySelector('#tab-operacion [data-op-action=gasto]');const r=b?b.getBoundingClientRect():null;return {events:i.events||[],clickReceived:window.__BC_E2E_GASTO_CLICK_RECEIVED__===true,buttonConnected:!!(b&&b.isConnected),buttonRect:r?{x:Number(r.x.toFixed(1)),y:Number(r.y.toFixed(1)),width:Number(r.width.toFixed(1)),height:Number(r.height.toFixed(1))}:null,hitTarget:(()=>{if(!r)return null;const h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return h?{tag:h.tagName,id:h.id||null,className:typeof h.className==='string'?h.className:null}:null})(),activeElement:document.activeElement?{tag:document.activeElement.tagName,id:document.activeElement.id||null}:null,hasFocus:document.hasFocus(),visibilityState:document.visibilityState,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio},modal:{exists:!!m,visible:!!(m&&getComputedStyle(m).display!=='none'),text:m?(m.textContent||'').trim().slice(0,300):null}}})()");
+    report.evidence.operationsPrimaryInputAfterStart = state;
+    throw new Error(error.message + "; diagnóstico=" + JSON.stringify(state));
+  }
+
+  // End the contact only after Chromium confirms that the browser received the start.
+  await delay(60);
   await cdpCommand("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await waitUntil(
-    "eventos nativos trusted pointerdown/touchstart/touchend/click",
-    "(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{};return !!(i.pointerDown&&i.pointerDownTrusted&&i.pointerType==='touch'&&i.pointerUp&&i.pointerUpTrusted&&i.touchStart&&i.touchStartTrusted&&i.touchEnd&&i.touchEndTrusted&&i.click&&i.clickTrusted)})()",
-    4000
-  );
-  report.evidence.operationsPrimaryClickDispatch = await evaluate("(()=>{const input=window.__BC_E2E_GASTO_INPUT__||{};const m=document.querySelector('#bc-op-modal');return {pointerDown:input.pointerDown===true,pointerDownTrusted:input.pointerDownTrusted===true,pointerType:input.pointerType||null,pointerUp:input.pointerUp===true,pointerUpTrusted:input.pointerUpTrusted===true,touchStart:input.touchStart===true,touchStartTrusted:input.touchStartTrusted===true,touchEnd:input.touchEnd===true,touchEndTrusted:input.touchEndTrusted===true,click:input.click===true,clickTrusted:input.clickTrusted===true,clickReceived:window.__BC_E2E_GASTO_CLICK_RECEIVED__===true,modalExists:!!m,modalVisible:!!(m&&getComputedStyle(m).display!=='none'),modalText:m?(m.textContent||'').trim().slice(0,300):null}})()");
-  assert(report.evidence.operationsPrimaryClickDispatch.pointerDown &&
-         report.evidence.operationsPrimaryClickDispatch.pointerDownTrusted &&
-         report.evidence.operationsPrimaryClickDispatch.pointerType === "touch" &&
-         report.evidence.operationsPrimaryClickDispatch.pointerUp &&
-         report.evidence.operationsPrimaryClickDispatch.pointerUpTrusted &&
-         report.evidence.operationsPrimaryClickDispatch.touchStart &&
-         report.evidence.operationsPrimaryClickDispatch.touchStartTrusted &&
-         report.evidence.operationsPrimaryClickDispatch.touchEnd &&
-         report.evidence.operationsPrimaryClickDispatch.touchEndTrusted &&
-         report.evidence.operationsPrimaryClickDispatch.click &&
-         report.evidence.operationsPrimaryClickDispatch.clickTrusted,
-    "El toque CDP debe generar eventos confiables pointer/touch/click: " +
+  try {
+    await waitUntil(
+      "pointerup, touchend y click confiables en Agregar gasto",
+      "(()=>{const e=(window.__BC_E2E_GASTO_INPUT__||{}).events||[];return e.some(x=>x.type==='pointerup'&&x.isTrusted&&x.pointerType==='touch'&&x.insideButton)&&e.some(x=>x.type==='touchend'&&x.isTrusted&&x.insideButton)&&e.some(x=>x.type==='click'&&x.isTrusted&&x.insideButton)})()",
+      3500
+    );
+  } catch (error) {
+    const state = await evaluate("(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{events:[]};const m=document.querySelector('#bc-op-modal');const b=document.querySelector('#tab-operacion [data-op-action=gasto]');const r=b?b.getBoundingClientRect():null;return {events:i.events||[],clickReceived:window.__BC_E2E_GASTO_CLICK_RECEIVED__===true,buttonConnected:!!(b&&b.isConnected),buttonRect:r?{x:Number(r.x.toFixed(1)),y:Number(r.y.toFixed(1)),width:Number(r.width.toFixed(1)),height:Number(r.height.toFixed(1))}:null,hitTarget:(()=>{if(!r)return null;const h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return h?{tag:h.tagName,id:h.id||null,className:typeof h.className==='string'?h.className:null}:null})(),activeElement:document.activeElement?{tag:document.activeElement.tagName,id:document.activeElement.id||null}:null,hasFocus:document.hasFocus(),visibilityState:document.visibilityState,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio},modal:{exists:!!m,visible:!!(m&&getComputedStyle(m).display!=='none'),text:m?(m.textContent||'').trim().slice(0,300):null}}})()");
+    report.evidence.operationsPrimaryClickDispatch = state;
+    throw new Error(error.message + "; diagnóstico=" + JSON.stringify(state));
+  }
+
+  report.evidence.operationsPrimaryClickDispatch = await evaluate("(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{events:[]};const m=document.querySelector('#bc-op-modal');const b=document.querySelector('#tab-operacion [data-op-action=gasto]');const r=b?b.getBoundingClientRect():null;return {events:i.events||[],clickReceived:window.__BC_E2E_GASTO_CLICK_RECEIVED__===true,buttonConnected:!!(b&&b.isConnected),buttonRect:r?{x:Number(r.x.toFixed(1)),y:Number(r.y.toFixed(1)),width:Number(r.width.toFixed(1)),height:Number(r.height.toFixed(1))}:null,hitTarget:(()=>{if(!r)return null;const h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return h?{tag:h.tagName,id:h.id||null,className:typeof h.className==='string'?h.className:null}:null})(),activeElement:document.activeElement?{tag:document.activeElement.tagName,id:document.activeElement.id||null}:null,hasFocus:document.hasFocus(),visibilityState:document.visibilityState,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio},modal:{exists:!!m,visible:!!(m&&getComputedStyle(m).display!=='none'),text:m?(m.textContent||'').trim().slice(0,300):null}}})()");
+  const trustedEvents = report.evidence.operationsPrimaryClickDispatch.events;
+  const trustedPointerDown = trustedEvents.find(e => e.type === "pointerdown" && e.isTrusted && e.pointerType === "touch" && e.insideButton);
+  const trustedPointerUp = trustedEvents.find(e => e.type === "pointerup" && e.isTrusted && e.pointerType === "touch" && e.insideButton);
+  const trustedTouchStart = trustedEvents.find(e => e.type === "touchstart" && e.isTrusted && e.insideButton);
+  const trustedTouchEnd = trustedEvents.find(e => e.type === "touchend" && e.isTrusted && e.insideButton);
+  const trustedClick = trustedEvents.find(e => e.type === "click" && e.isTrusted && e.insideButton);
+  assert(trustedPointerDown && trustedPointerUp && trustedTouchStart && trustedTouchEnd && trustedClick,
+    "El toque CDP debe generar eventos confiables pointer/touch/click sobre Agregar gasto: " +
       JSON.stringify(report.evidence.operationsPrimaryClickDispatch));
   const gastoFirstClick = await waitUntil(
     "modal Agregar gasto después del primer toque confiable",
