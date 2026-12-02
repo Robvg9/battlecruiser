@@ -141,6 +141,9 @@
       button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg><span class="bc165-sr-only">Cambios de precio</span>';
       button.setAttribute('aria-label', 'Cambios de precio');
       button.title = 'Cambios de precio';
+      // A new control remains hidden until the current session receives a
+      // server-confirmed role decision.
+      button.hidden = !ownerActionDecisionKnown || !ownerActionAvailable;
       const hero = tab.querySelector('.bc-m51-hero');
       let actions = hero && hero.querySelector('.bc165-actions');
       if (!actions && hero) { actions = document.createElement('div'); actions.className = 'bc165-actions'; hero.appendChild(actions); }
