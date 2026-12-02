@@ -50,7 +50,7 @@ test("whole-period rescheduling is replay-safe and updates existing rows only", 
 test("calendar and personal dashboard use the same parent-period grouper", () => {
   assert.match(UI, /const periods=groupJornadaPeriods\(rows\)/);
   assert.match(UI, /const dayPeriods=groupJornadaPeriods\(rows\)/);
-  assert.match(UI, /const ownRows=groupJornadaPeriods\(\(state\.rows\|\|\[\]\)\.filter\(row=>/);
+  assert.match(UI, /const ownRows=groupJornadaPeriods\(\(state\.personalRows\|\|\[\]\)\.filter\(row=>/);
   assert.match(UI, /if\(!draft\.idempotencyKey\)draft\.idempotencyKey=window\.crypto\.randomUUID\(\)/);
   assert.match(UI, /p_idempotency_key:draft\.idempotencyKey/);
 });
