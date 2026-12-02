@@ -1,5 +1,6 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.80 — full personal history, multi-day continuity and audited late-start recovery.
+// v7.81 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.81 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
@@ -1510,13 +1511,16 @@
     const loadNotice=state.personalLoadError
       ?'<div class="bc-worker-jornada-empty" role="status" aria-live="polite"><span aria-hidden="true">⚠️</span><b>No se pudo consultar tu historial completo</b><p>'+esc(state.personalLoadError)+'</p><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Reintentar</button></div>'
       :'';
+    const calendarNotice=state.calendarLoadError
+      ?'<div class="bc-worker-jornada-empty" role="alert"><span aria-hidden="true">⚠️</span><b>No se pudo cargar el calendario completo</b><p>'+esc(state.calendarLoadError)+'</p><button type="button" class="bc7-btn" data-bc7-worker-retry="calendar">Reintentar calendario</button></div>'
+      :'';
     const pendingHtml=pending.length
       ?'<section class="bc-worker-jornada-history"><div class="bc-worker-jornada-history-head"><h4>Jornadas activas y pendientes</h4><span>'+pending.length+' turno(s)</span></div><div class="bc-worker-jornada-list">'+pending.map(workerJornadaCardHtml).join('')+'</div></section>'
       :(!state.personalLoadError?'<div class="bc-worker-jornada-empty"><span aria-hidden="true">✅</span><b>No tienes jornadas activas o pendientes</b><p>Cuando Administración te asigne una jornada, aparecerá aquí. Las jornadas cerradas quedan en el archivo de anteriores.</p></div>':'');
     const previousHtml=previous.length
       ?'<details class="bc-worker-jornada-archive"><summary>Jornadas anteriores · '+previous.length+'</summary><div class="bc-worker-jornada-list">'+previous.map(workerJornadaCardHtml).join('')+'</div></details>'
       :'';
-    host.innerHTML=header+loadNotice+pendingHtml+previousHtml;
+    host.innerHTML=header+loadNotice+calendarNotice+pendingHtml+previousHtml;
   }
   function renderWorkerDashboardState(title,detail,retryAction){
     const host=$('bc-worker-dashboard');if(!host)return;
@@ -2877,7 +2881,7 @@
     if((status==='PENDIENTE'||status==='PROGRAMADA')&&initial&&s.sucesora_retroactiva===true){
       actionArea='<div class="bc7-note"><b>Recepción física aceptada.</b><p>Esta jornada sucesora se habilita automáticamente al llegar su hora programada. No requiere aprobación ni activación manual del Dueño.</p></div>';
     }else if((status==='PENDIENTE'||status==='PROGRAMADA')&&initial){
-      actionArea='<div class="bc7-note"><b>Lista para comenzar.</b> El servidor valida fecha, responsable y secuencia.<form><label class="bc7-field">Motivo de excepción<input id="bc7-start-reason" maxlength="1000" '+(String(s.fecha||'').slice(0,10)<dateHavana()?'required':'')+' placeholder="Obligatorio si la jornada ya pasó o abres fuera de hora"></label><div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-start="'+esc(s.id)+'" '+(!isAssigned?'disabled':'')+'>Comenzar jornada</button></div><p class="bc7-msg" id="bc7-start-msg"></p></form></div>';
+      actionArea='<div class="bc7-note"><b>Lista para comenzar.</b><p>El servidor valida responsable, secuencia e inventario. Si la fecha programada ya pasó o el inicio es fuera de hora, el motivo es obligatorio; se conserva la fecha original y se registra fecha/hora real de apertura.</p><form><label class="bc7-field">Motivo de excepción<input id="bc7-start-reason" maxlength="1000" '+(String(s.fecha||'').slice(0,10)<dateHavana()?'required':'')+' placeholder="Obligatorio si la jornada ya pasó o abres fuera de hora"></label><div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-start="'+esc(s.id)+'" '+(!isAssigned?'disabled':'')+'>Comenzar jornada</button></div><p class="bc7-msg" id="bc7-start-msg"></p></form></div>';
     }else if((status==='PENDIENTE'||status==='PROGRAMADA')&&!initial){
       actionArea='<div class="bc7-note"><b>Inventario inicial pendiente.</b><p>Primero completa la recepción física de la entrega compartida o registra el conteo inicial completo. El sistema no permitirá iniciar la jornada hasta que el inventario inicial quede confirmado.</p></div>';
     }else if(status==='EN_CURSO'&&s.es_minorista===true){
