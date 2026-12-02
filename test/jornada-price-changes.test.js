@@ -105,7 +105,7 @@ test("a scheduled but inactive Jornada explains the closed physical-count gate w
 test("Price-change UI is versioned, loaded in the app and precached for PWA startup",()=>{
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
   assert.match(app,/\["jornada-price-changes.js","1.0.10"\]/);
-  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0.9/);
+  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.10/);
 });
 
 test("Cambios de precio usa dos pasos y muestra solo productos elegidos en el segundo", () => {
