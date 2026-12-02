@@ -67,21 +67,39 @@ function installBCAuthRequestGuard(dbClient, target) {
   }
 
   var subscription = null;
+  var authEventObserved = false;
+  function publishAuthState(event, session) {
+    status = session && session.user && session.user.id ? "authenticated" : "anonymous";
+    revision += 1;
+    var detail = {
+      authenticated: status === "authenticated",
+      status: status,
+      event: String(event || "UNKNOWN"),
+      revision: revision
+    };
+    // Never re-enter Auth from its callback; notify runtime modules afterwards.
+    target.setTimeout(function () {
+      target.dispatchEvent(new target.CustomEvent("bc:auth-session-state", { detail: detail }));
+    }, 0);
+  }
   if (dbClient.auth && typeof dbClient.auth.onAuthStateChange === "function") {
     subscription = dbClient.auth.onAuthStateChange(function (event, session) {
-      status = session && session.user && session.user.id ? "authenticated" : "anonymous";
-      revision += 1;
-      var detail = {
-        authenticated: status === "authenticated",
-        status: status,
-        event: String(event || "UNKNOWN"),
-        revision: revision
-      };
-      // Supabase Auth callbacks must not re-enter the Auth client. Dispatch only
-      // after the callback returns so consumers can safely resume their reads.
-      target.setTimeout(function () {
-        target.dispatchEvent(new target.CustomEvent("bc:auth-session-state", { detail: detail }));
-      }, 0);
+      authEventObserved = true;
+      publishAuthState(event, session);
+    });
+  }
+  // INITIAL_SESSION is emitted by Supabase in browsers, but lightweight and
+  // offline test clients may not implement the callback. getSession() is the
+  // safe local source of the restored session and never calls protected RPCs.
+  // Do not let its slower result overwrite a newer SIGNED_IN/SIGNED_OUT event.
+  if (dbClient.auth && typeof dbClient.auth.getSession === "function") {
+    Promise.resolve().then(function () { return dbClient.auth.getSession(); }).then(function (result) {
+      if (authEventObserved) return;
+      var session = result && result.data ? result.data.session : result && result.session;
+      if (result && result.error) return;
+      publishAuthState("INITIAL_SESSION", session || null);
+    }).catch(function () {
+      // Unknown remains fail-closed until Auth provides a trustworthy state.
     });
   }
 
