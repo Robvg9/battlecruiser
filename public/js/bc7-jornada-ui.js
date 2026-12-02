@@ -630,7 +630,9 @@
     'bc7_estado_entrega_inventario_jornada','bc7_estado_confirmaciones_jornada',
     'bc7_productos_ajuste_jornada','bc7_liquidacion_inventario_jornada',
     'bc7_finanzas_jornada','bc7_ventas_jornada','bc7_entregas_diarias_jornada',
-    'bc7_movimientos_sesion','bc7_transferencias_pendientes_vinculo_jornada'
+    'bc7_estado_conteo_efectivo_jornada','bc7_listar_entregas_sucesoras_pendientes',
+    'bc7_payroll_list_expenses_for_session','bc7_movimientos_sesion',
+    'bc7_transferencias_pendientes_vinculo_jornada','listar_usuarios_admin'
   ]);
   function offlineReadAvailable(){
     return window.__BC_OFFLINE_AUTH__===true||!navigator.onLine||
