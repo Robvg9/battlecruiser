@@ -22,6 +22,7 @@ function setup() {
   );
   const { window } = dom;
   const calls = [];
+  window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true };
   window.client = {
     rpc: async (name, params = {}) => {
       calls.push({ name, params });

@@ -117,7 +117,12 @@ function crearClienteSupabaseMock() {
         data: { session: { user: { id: "user-step4-fixture", email: "owner@example.invalid" } } },
         error: null
       }),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      onAuthStateChange: (callback) => {
+        if (typeof callback === "function") queueMicrotask(() => callback("INITIAL_SESSION", {
+          user: { id: "user-step4-fixture", email: "owner@example.invalid" }
+        }));
+        return { data: { subscription: { unsubscribe() {} } }, error: null };
+      },
       signInWithPassword: async () => ({ data: { user: { id: "user-step4-fixture" } }, error: null }),
       signOut: async () => ({ error: null }),
       updateUser: async () => ({ data: { user: { id: "user-step4-fixture" } }, error: null })

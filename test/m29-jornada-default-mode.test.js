@@ -14,7 +14,7 @@ const NAVIGATION = read("public/js/navegacion.js");
 const LEGACY_HISTORY = read("public/js/bc7-legacy-history.js");
 
 test("M29/M33 remains a read-only history surface and cannot create parallel turns", () => {
-  assert.match(M29, /var VERSION = '29\.22';/);
+  assert.match(M29, /var VERSION = '29\.23';/);
   assert.match(M29, /LEGACY_CREATION_ENABLED = false/);
   assert.match(M29, /var btnHtml = ''/);
   assert.match(M29, /if \(!state\.isAdmin \|\| !LEGACY_CREATION_ENABLED\) return false/);

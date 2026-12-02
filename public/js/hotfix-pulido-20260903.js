@@ -17,6 +17,7 @@
     if(typeof window.__BC171_close==='function')return window.__BC171_close();
     return false;
   }
+  function authReady(){var guard=window.__BC_AUTH_REQUEST_GUARD__;return !!(guard&&guard.isAuthenticated())}
   function key(prod,alm){return String(prod||'')+'::'+String(alm||'')}
   function getAlmList(){
     var a=Array.isArray(window._cache&&_cache.almacenes)?_cache.almacenes:[];
@@ -82,6 +83,7 @@
   }
 
   async function preloadStock(force){
+    if(!authReady()) return;
     if(STOCK_LOADING && !force) return;
     if(STOCK_READY && !force) return;
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function') return;
@@ -183,12 +185,14 @@
   }
   async function ensureWarehouses(){
     fillWarehouseSelects();
+    if(!authReady())return;
     if(getAlmList().length||typeof client==='undefined'||!client||!client.from)return;
     try{var r=await client.from('almacenes').select('id,nombre,tipo,activo').eq('activo',true).order('nombre');if(!r.error){if(window._cache)_cache.almacenes=r.data||[];fillWarehouseSelects();}}catch(_){ }
   }
 
   function loadPresentaciones(){
     var list=Array.isArray(window._presentacionesCache)?window._presentacionesCache:[];
+    if(!authReady())return Promise.resolve(PRES_CACHE);
     if(list.length)PRES_CACHE=list.slice();
     if(PRES_CACHE.length)return Promise.resolve(PRES_CACHE);
     if(typeof client==='undefined'||!client||!client.from)return Promise.resolve(PRES_CACHE);
@@ -228,7 +232,7 @@
   }
 
   async function loadProductPres(productId){
-    if(!productId||typeof client==='undefined'||!client||!client.from)return[];
+    if(!authReady()||!productId||typeof client==='undefined'||!client||!client.from)return[];
     try{
       var r=await client.from('producto_presentaciones')
         .select('id,presentacion_id,factor,activo,presentaciones(id,nombre)')
@@ -488,5 +492,6 @@
     window.__BC_PULIDO_20260903_VERIFY=function(){var panel=document.getElementById('bc-product-commercial-panel');var fields=document.getElementById('bc-product-commercial-fields');return{stockReady:STOCK_READY,stockRows:Object.keys(STOCK_MAP).length,warehouseOptions:['trf-origen','trf-destino','compra-almacen'].map(function(id){var e=document.getElementById(id);return [id,e?e.options.length:0]}),transferSidebarPresent:!!document.querySelector('#tabs [data-tab="transferencias"]'),configVisible:!!document.querySelector('#tabs [data-tab="config"]')&&document.querySelector('#tabs [data-tab="config"]').getAttribute('data-bc-permiso')==='1'&&getComputedStyle(document.querySelector('#tabs [data-tab="config"]')).display!=='none',presentationsVisible:!!(document.querySelector('#tab-config .presentaciones-panel')&&getComputedStyle(document.querySelector('#tab-config .presentaciones-panel')).display!=='none'),commercialPanel:!!panel,commercialPanelExpanded:!!(panel&&!panel.hidden),commercialFields:!!fields,commercialFieldCount:fields?fields.querySelectorAll('input').length:0,legacyPresentationBlock:!!document.getElementById('prod-presentaciones-config')}};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+  window.addEventListener('bc:auth-session-state',function(event){if(event&&event.detail&&event.detail.authenticated)window.setTimeout(function(){ensureWarehouses();preloadStock(true);loadPresentaciones();},300);else{STOCK_MAP=Object.create(null);STOCK_READY=false;window.__BC_STOCK_MAP=STOCK_MAP;}});
   window.addEventListener('online',function(){setTimeout(function(){preloadStock(true);ensureWarehouses();},300);});
 })();

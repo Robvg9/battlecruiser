@@ -28,6 +28,8 @@
     return null;
   }
 
+  function authReady() { const guard = window.__BC_AUTH_REQUEST_GUARD__; return !!(guard && guard.isAuthenticated()); }
+
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -124,6 +126,7 @@
     ownerActionAvailable = false;
     button.hidden = true;
     window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: false } }));
+    if (!authReady()) return;
     rpc('bc_actor_is_admin', {}).then(function (isAdmin) {
       ownerActionAvailable = isAdmin === true;
       button.hidden = !ownerActionAvailable;
@@ -600,7 +603,7 @@
   }
 
   async function refreshPending() {
-    if (refreshing || !navigator.onLine || !getDbClient()) return;
+    if (!authReady() || refreshing || !navigator.onLine || !getDbClient()) return;
     refreshing = true;
     try {
       const sessions = await rpc('bc7_mis_cambios_precio_pendientes', {});
@@ -630,13 +633,20 @@
       refreshPending();
     });
     window.setInterval(refreshPending, 20000);
-    const db = getDbClient();
-    if (db && db.auth && typeof db.auth.onAuthStateChange === 'function') {
-      db.auth.onAuthStateChange(function () {
-        window.setTimeout(refreshPending, 250);
-        window.setTimeout(ensureOwnerButton, 250);
-      });
-    }
+    window.addEventListener('bc:auth-session-state', function (event) {
+      if (event && event.detail && event.detail.authenticated) {
+        window.setTimeout(function () { refreshPending(); ensureOwnerButton(); }, 300);
+      } else {
+        ownerActionAvailable = false;
+        var button = document.querySelector('[data-bc-jpc-owner-open]');
+        if (button) button.hidden = true;
+        var gate = document.getElementById(GATE_ID);
+        if (gate) gate.remove();
+        document.body.style.overflow = priorBodyOverflow;
+        currentGate = null;
+        refreshing = false;
+      }
+    });
     window.addEventListener('hashchange', ensureOwnerButton);
     window.setTimeout(ensureOwnerButton, 800);
   }

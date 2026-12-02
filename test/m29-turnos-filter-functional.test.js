@@ -78,6 +78,7 @@ function setup(t) {
     ]
   };
   window.__bcUser = { rol: "dueño" };
+  window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true, getRevision: () => 1 };
   window.tienePermiso = () => true;
   const masterListCalls = [];
   const legacyListCalls = [];
@@ -161,6 +162,7 @@ test("Paso 4: el archivo M29 se inicializa dentro de Jornada y solo expone exped
   Object.defineProperty(window.document, "readyState", { value: "complete", configurable: true });
   window._cache = { almacenes: [{ id: "alm-1", nombre: "Principal", activo: true }] };
   window.__bcUser = { rol: "dueño" };
+  window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true, getRevision: () => 1 };
   window.tienePermiso = () => true;
   const turns = [
     { id:"active",almacen_id:"alm-1",almacen_nombre:"Principal",estado_maestro:"EN_CURSO",fecha_inicio:"2026-11-09" },
@@ -207,9 +209,9 @@ test("Paso 4: el archivo M29 se inicializa dentro de Jornada y solo expone exped
 });
 
 test("Paso 4: el archivo M29 filtra expedientes y no permite crear turnos paralelos", async (t) => {
-  assert.match(SOURCE, /var VERSION = '29\.22';/);
+  assert.match(SOURCE, /var VERSION = '29\.23';/);
   assert.match(SOURCE, /LEGACY_CREATION_ENABLED = false/);
-  assert.match(APP_SOURCE, /\["m29-turnos-organizacion\.js","29\.22"\]/);
+  assert.match(APP_SOURCE, /\["m29-turnos-organizacion\.js","29\.23"\]/);
   const { window, getListCalls } = setup(t);
   await window.__BC_M29__.renderHome();
   const root = window.document.getElementById("ciclos-m18-root");

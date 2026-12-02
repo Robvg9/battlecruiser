@@ -51,17 +51,22 @@ test("PWA loader: app.js has one authoritative version per module", () => {
   const names = modules.map((item) => item.name);
   assert.ok(modules.length >= 118, "the audited base module inventory was unexpectedly reduced");
   assert.equal(new Set(names).size, names.length, "a module must appear once in app.js");
-  assert.ok(names.indexOf("bc-modal-manager.js") < names.indexOf("mi-cuenta.js"),
-    "the shared modal dependency must precede Mi Cuenta");
+  assert.ok(indexHtml.indexOf("js/bc-modal-manager.js?v=1.0") < indexHtml.indexOf("js/mi-cuenta.js?v=1.3"),
+    "the shared modal dependency must precede Mi Cuenta in the static boot list");
   assert.equal(precachedVersion("bc-modal-manager.js"), "1.0",
     "the shared modal manager must be available to a clean offline installation");
 
   const expected = {
-    "bc-modal-manager.js": "1.0",
-    "mi-cuenta.js": "1.3",
     "compra-multiple.js": "27.17",
     "movimiento-multiple.js": "20261121.2",
     "inventario-detalle.js": "73",
+    "m27-3-fe-cierre-entrega.js": "m27-3b11",
+    "turno-cash-handover-ui.js": "1.5",
+    "m35-turnos-asignaciones-fix.js": "35.3",
+    "hotfix-pulido-20260903.js": "20261105.5",
+    "m73-reportes-ux-modal.js": "73.3",
+    "jornada-price-changes.js": "1.0.9",
+    "m29-turnos-organizacion.js": "29.23",
   };
   for (const [name, version] of Object.entries(expected)) {
     const matches = modules.filter((item) => item.name === name);
@@ -90,15 +95,21 @@ test("PWA shell, app loader and Service Worker use one cache-isolated release ve
   assert.ok(serviceWorker.includes('var BC_STATIC = "battlecruiser-static-" + BC_SW_VERSION;'));
 });
 
-test("PWA loader: direct HTML module versions agree with the app registry", () => {
-  const modules = new Map(appModules().map((item) => [item.name, item.version]));
+test("PWA loader: static HTML and dynamic registry have one owner per script", () => {
+  const modules = new Set(appModules().map((item) => item.name));
   const directScripts = [...indexHtml.matchAll(/<script\s+src=["']([^"']+)["']/gi)].map((match) => match[1]);
-  for (const src of directScripts) {
-    const url = new URL(src, "https://battlecruiser.invalid/");
+  const localScripts = directScripts.map((src) => new URL(src, "https://battlecruiser.invalid/"))
+    .filter((url) => url.origin === "https://battlecruiser.invalid" && url.pathname.startsWith("/js/"));
+  const overlaps = localScripts.map((url) => url.pathname.split("/").pop()).filter((name) => modules.has(name));
+  assert.deepEqual(overlaps, [], "index.html scripts must not also be owned by app.js");
+  for (const url of localScripts) {
     const name = url.pathname.split("/").pop();
-    if (!modules.has(name)) continue;
-    const htmlVersion = new URLSearchParams(url.search).get("v") || "";
-    assert.equal(htmlVersion, modules.get(name), name + " index.html and app.js versions must match");
+    const htmlVersion = url.searchParams.get("v") || "";
+    assert.ok(htmlVersion, name + " must have an explicit immutable version");
+    assert.equal(precachedVersion(name), htmlVersion, name + " index.html and Service Worker versions must match");
+  }
+  for (const name of ["venta-turno-ui.js", "m27-5-theme-dark-reset.js", "hotfix-configuracion-20260902.js", "bc-modal-manager.js", "mi-cuenta.js"]) {
+    assert.ok(directScripts.some((src) => src.includes(name)), name + " must remain in the synchronous boot list");
   }
   assert.match(app, /url\.pathname===expectedPath/,
     "existing scripts must be matched by exact pathname, not substring");
@@ -246,12 +257,12 @@ test("Saved light/dark preference is applied before first paint", () => {
     "critical CSS must render the persisted light theme without waiting for body classes");
   assert.match(theme, /setAttribute\('data-bc-theme', appearance\)/,
     "runtime theme changes must keep the first-paint state synchronized");
-  assert.ok(indexHtml.includes('js/core.js?v=9.5.117'));
+  assert.ok(indexHtml.includes('js/core.js?v=9.5.118'));
   const authVersion=indexHtml.split('js/auth.js?v=')[1]?.split('"')[0];
   assert.ok(authVersion,'HTML must expose the current auth script cache version');
   assert.ok(serviceWorker.includes('./js/auth.js?v='+authVersion),
     'the PWA shell must precache the exact auth script version loaded by HTML');
   assert.ok(indexHtml.includes('js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.117'));
+  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.118'));
   assert.ok(serviceWorker.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
 });

@@ -39,7 +39,12 @@ async function main() {
   const client = {
     auth: {
       getSession: async () => ({ data: { session: { user: { id: "u-test", email: "t@t.test" } } } }),
-      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      onAuthStateChange: (callback) => {
+        if (typeof callback === "function") queueMicrotask(() => callback("INITIAL_SESSION", {
+          user: { id: "u-test", email: "t@t.test" },
+        }));
+        return { data: { subscription: { unsubscribe() {} } }, error: null };
+      },
       signInWithPassword: async () => ({ error: null }),
       signOut: async () => ({ error: null }),
       updateUser: async () => ({ data: { user: {} }, error: null }),

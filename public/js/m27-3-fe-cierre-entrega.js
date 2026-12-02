@@ -384,8 +384,10 @@
     btn.classList.toggle('hidden', !abierto);
   }
 
+  function authReady() { var guard = window.__BC_AUTH_REQUEST_GUARD__; return !!(guard && guard.isAuthenticated()); }
+
   async function listarDeclaradas() {
-    if (!online() || typeof client === 'undefined') return [];
+    if (!authReady() || !online() || typeof client === 'undefined') return [];
     try {
       var r = await client.rpc('listar_entregas_caja', {
         p_ciclo_id: null,
@@ -407,7 +409,7 @@
   }
 
   async function sesionesUsuarioActual() {
-    if (!online()) return [];
+    if (!authReady() || !online()) return [];
     var me = uid();
     if (!me) return [];
     try {
@@ -446,6 +448,7 @@
   async function cargarEntregasPendientes() {
     var host = ensureCcBlock();
     if (!host) return;
+    if (!authReady()) { host.replaceChildren(); host.classList.remove('visible'); return; }
     if (!online()) {
       host.innerHTML = '<p class="lista-estado muted">Sin conexión — no se pueden cargar entregas de caja.</p>';
       return;
@@ -568,7 +571,7 @@
   }
 
   async function listarMisDeclaradasRecientes() {
-    if (!online()) return [];
+    if (!authReady() || !online()) return [];
     try {
       var r = await client.rpc('listar_entregas_caja', { p_ciclo_id: null, p_almacen_id: null, p_estado: null });
       var d = r && r.data ? (Array.isArray(r.data) ? r.data : [r.data]) : [];
@@ -802,6 +805,17 @@
       if (document.visibilityState === 'visible') {
         updateCerrarBtn();
         cargarEntregasPendientes();
+      }
+    });
+    window.addEventListener('bc:auth-session-state', function (event) {
+      if (event && event.detail && event.detail.authenticated) {
+        window.setTimeout(function () { updateCerrarBtn(); cargarEntregasPendientes(); }, 300);
+      } else {
+        var host = document.getElementById(CC_BLOCK_ID);
+        if (host) { host.replaceChildren(); host.classList.remove('visible'); }
+        var notice = document.getElementById(NOTIF_ID);
+        if (notice) notice.remove();
+        updateCerrarBtn();
       }
     });
   }

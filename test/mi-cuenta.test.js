@@ -99,10 +99,8 @@ test("Mi Cuenta loads its shared modal dependency before the profile module and 
   const index = read("public/index.html");
   const css = read("public/style.css");
   const sw = read("public/service-worker.js");
-  assert.ok(app.includes('["bc-modal-manager.js","1.0"]'), "the shared modal manager must be in the authoritative module registry");
-  assert.ok(app.includes('["mi-cuenta.js","1.3"]'), "Mi Cuenta must use the updated module version");
-  assert.ok(app.indexOf('["bc-modal-manager.js","1.0"]') < app.indexOf('["mi-cuenta.js","1.3"]'),
-    "the manager must precede the feature that depends on it");
+  assert.ok(!app.includes('["bc-modal-manager.js","1.0"]'), "the synchronous modal manager must not also be owned by the dynamic registry");
+  assert.ok(!app.includes('["mi-cuenta.js","1.3"]'), "the synchronous account feature must not also be owned by the dynamic registry");
   assert.ok(index.includes('id="mi-cuenta-btn"'), "header must expose Mi Cuenta");
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.0"><\/script>[\s\S]*?<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/,
     "the shared manager must execute before the directly loaded profile feature");

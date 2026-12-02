@@ -121,6 +121,7 @@ function createContext(t, options = {}) {
     ]
   };
   window._usuarioActual = { id: "user-fixture", nombre: "Dueño fixture" };
+  window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true, getRevision: () => 1 };
   window.tienePermiso = () => options.permissions === true;
   window.escHtml = (value) => String(value ?? "").replace(/[&<>\"']/g, (ch) => ({
     "&": "&amp;",

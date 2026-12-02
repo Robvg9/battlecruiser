@@ -111,7 +111,8 @@ test("Jornada finance keeps approved daily cash separate from payment-channel sa
   assert.doesNotMatch(JOURNEY_UI, /data-bc7-final-cash-count|data-bc7-final-cash-amount|countFinalCash|bc7_contar_efectivo_dueno_jornada/);
   assert.match(INDEX, /id="venta-metodo-pago"/);
   assert.match(INDEX, /id="venta-jornada-payment-wrap"/);
-  assert.match(APP, /\["venta-turno-ui\.js","9\.4\.46"\]/);
+  assert.doesNotMatch(APP, /\["venta-turno-ui\.js","9\.4\.46"\]/, "the synchronous boot script must not also be owned by the dynamic registry");
+  assert.match(INDEX, /<script src="js\/venta-turno-ui\.js\?v=9\.4\.46"><\/script>/, "the HTML remains the single owner of the synchronous POS boot script");
   assert.match(APP, /\["m27-6b-venta-payload-pres\.js","27\.6b2"\]/);
   const appVersion = APP.match(/const VERSION="([^"]+)"/);
   const swVersion = SW.match(/BC_SW_VERSION = "([^"]+)"/);

@@ -46,6 +46,7 @@ test("M73 reportes: siete días por defecto, ranking agregado y modales sin scro
     </section></body></html>`, { runScripts: "dangerously", url: "https://app.test/" });
   const { window } = dom;
   const calls = [];
+  window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true };
   window.money = value => Number(value || 0).toFixed(2);
   window.refrescarSubReporte = async () => {};
   window.refrescarReportes = async () => {};

@@ -98,8 +98,8 @@ test("Owner review shows declared final cash separately from physical cash count
 test("cash exception inbox cache key is refreshed with the new UI contract",()=>{
   const APP=read("public/app.js");
   const SW=read("public/service-worker.js");
-  assert.ok(APP.includes('"turno-cash-handover-ui.js","1.4"'));
-  assert.ok(SW.includes("turno-cash-handover-ui.js?v=1.4"));
+  assert.ok(APP.includes('"turno-cash-handover-ui.js","1.5"'));
+  assert.ok(SW.includes("turno-cash-handover-ui.js?v=1.5"));
 });
 
 
@@ -130,7 +130,7 @@ test("Owner review reports the approved daily sum for retail without a second ph
   assert.doesNotMatch(OWNER_REVIEW,/l\.dinero_final_contado/);
   assert.match(APP,/jornada-owner-review\.js","1.23"/);
   assert.match(SW,/jornada-owner-review\.js\?v=1.23/);
-  assert.match(APP,/9\.5\.185/);
+  assert.match(APP,/9\.5\.186/);
   assert.match(DAILY_APPROVALS,/CERRADA_OPERATIVAMENTE/);
   assert.match(DAILY_APPROVALS,/v_daily_cash/);
   assert.doesNotMatch(DAILY_APPROVALS,/turno_jornada_conteos_caja/);
