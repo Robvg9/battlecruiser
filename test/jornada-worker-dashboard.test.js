@@ -67,27 +67,31 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
   assert.match(render, /row\.responsable_id[\s\S]*?user\.id/);
   assert.doesNotMatch(render, /role\.includes\('dependienta'\)\s*\|\|\s*state\.admin/);
   assert.match(render, /Mis jornadas/);
-  assert.match(render, /const ownRows=groupJornadaPeriods\(\(state\.rows\|\|\[\]\)\.filter/);
-  assert.match(render, /const period=fmtDateHuman\(item\.fecha\)[\s\S]*?item\.fecha_fin&&item\.fecha_fin!==item\.fecha/);
-  assert.match(render, /sorted\.map\(item=>/);
+  assert.match(render, /const ownRows=groupJornadaPeriods\(\(state\.personalRows\|\|\[\]\)\.filter/);
+  const cardStart=jornada.indexOf('function workerJornadaCardHtml(item){');
+  const cardEnd=jornada.indexOf('async function loadWorkerPersonalJornadas',cardStart);
+  assert.ok(cardStart>=0&&cardEnd>cardStart,'personal history card renderer must exist');
+  assert.match(jornada.slice(cardStart,cardEnd),/const period=fmtDateHuman\(item\.fecha\)[\s\S]*?item\.fecha_fin&&item\.fecha_fin!==item\.fecha/);
+  assert.match(render, /pending\.map\(workerJornadaCardHtml\)/);
+  assert.match(render, /previous\.map\(workerJornadaCardHtml\)/);
   const actionHelperStart = jornada.indexOf("function workerJornadaSessionActionsHtml(item){");
   const actionHelperEnd = jornada.indexOf("function renderWorkerDashboard()", actionHelperStart);
   assert.ok(actionHelperStart >= 0 && actionHelperEnd > actionHelperStart);
   assert.match(jornada.slice(actionHelperStart, actionHelperEnd), /data-bc7-open=/);
-  assert.ok(render.includes("const action=workerJornadaSessionActionsHtml(item);"));
+  assert.match(jornada.slice(cardStart,cardEnd),/workerJornadaSessionActionsHtml\(item\)/);
   assert.ok(jornada.includes("function workerJornadaSessionActionsHtml(item){"));
   assert.match(render, /data-bc7-worker-shortcut=/);
-  assert.match(render, /No hay jornadas asignadas/);
+  assert.match(render, /No tienes jornadas activas o pendientes/);
   assert.match(jornada, /if\(t\.hasAttribute\('data-bc7-open'\)\)\{navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\);return;\}/);
 });
 
 test("worker dashboard and owner review release versions are aligned with the precache", () => {
   assert.match(app, /\["permisos-navegacion\.js","67\.9"\]/);
   assert.match(serviceWorker, /permisos-navegacion\.js\?v=67\.9/);
-  assert.match(app, /\["bc7-jornada-ui\.js","7.80"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","7.81"\]/);
   assert.match(app, /\["jornada-owner-review\.js","1.23"\]/);
   assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.186"/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=7.80/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=7.81/);
   assert.match(serviceWorker, /jornada-owner-review\.js\?v=1.23/);
   assert.match(index, /style\.css\?v=9\.5\.186/);
   assert.match(index, /app\.js\?v=9\.5\.186/);

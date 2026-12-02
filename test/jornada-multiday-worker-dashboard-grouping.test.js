@@ -50,9 +50,9 @@ const row = (id, turnoId, date, day, days = 2) => ({
 test("worker Mis jornadas groups day rows by turno_id into one period card", () => {
   assert.match(
     source,
-    /const ownRows=groupJornadaPeriods\(\(state\.rows\|\|\[\]\)\.filter\(row=>/
+    /const ownRows=groupJornadaPeriods\(\(state\.personalRows\|\|\[\]\)\.filter\(row=>/
   );
-  assert.match(source, /const sorted=ownRows\.slice\(\)\.sort/);
+  assert.match(source, /const pending=ownRows\.filter\(row=>!workerPeriodIsArchived\(row\)\)\.sort\(workerPeriodSort\)/);
 
   const grouped = groupJornadaPeriods([
     row("day-2", "turno-adriana-28-29", "2026-11-29", 2),
