@@ -50,7 +50,7 @@ const row = (id, turnoId, date, day, days = 2) => ({
 test("worker Mis jornadas groups day rows by turno_id into one period card", () => {
   assert.match(
     source,
-    /const ownRows=groupJornadaPeriods\(\(state\.rows\|\|\[\]\)\.filter\(row=>/
+    /const ownRows=groupJornadaPeriods\(\(state\.personalRows\|\|\[\]\)\.filter\(row=>/
   );
   assert.match(source, /const sorted=ownRows\.slice\(\)\.sort/);
 

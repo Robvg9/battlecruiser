@@ -1,11 +1,11 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.80 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.80 — full personal history, multi-day continuity and audited late-start recovery.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
   window.__BC7_JORNADA_UI__=true;
 
-  const state={admin:false,rows:[],calendarRows:[],selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0};
+  const state={admin:false,rows:[],calendarRows:[],personalRows:[],personalLoaded:false,personalLoading:false,personalLoadError:'',personalPromise:null,personalRequestVersion:0,selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0};
   let warehouseLoadPromise=null,staffLoadPromise=null;
   const $=id=>document.getElementById(id);
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -623,7 +623,7 @@
     bc7_registrar_ajuste_jornada:'ajuste_jornada'
   };
   const OFFLINE_JORNADA_READS=new Set([
-    'bc_actor_is_admin','bc5_mis_jornadas','turno_actual_usuario',
+    'bc_actor_is_admin','bc5_mis_jornadas','bc7_mis_jornadas_personal','turno_actual_usuario',
     'bc5_obtener_configuracion_jornada','bc5_listar_patrones_jornada',
     'listar_almacenes_para_turnos','bc7_obtener_inventario_jornada',
     'bc7_estado_entrega_inventario_jornada','bc7_estado_confirmaciones_jornada',
@@ -768,6 +768,10 @@
       '#tab-mi-jornada .bc-worker-shortcut b{font-size:12px}',
       '#tab-mi-jornada .bc-worker-shortcut small{font-size:10px;color:var(--mist);line-height:1.35}',
       '#tab-mi-jornada .bc-worker-jornada-history{margin-top:14px}',
+      '#tab-mi-jornada .bc-worker-jornada-archive{margin-top:14px;border:1px solid var(--gold-dim);border-radius:9px;background:var(--stone);overflow:hidden}',
+      '#tab-mi-jornada .bc-worker-jornada-archive>summary{cursor:pointer;padding:13px 14px;color:var(--gold);font-size:13px;font-weight:700;list-style-position:inside}',
+      '#tab-mi-jornada .bc-worker-jornada-archive[open]>summary{border-bottom:1px solid var(--gold-dim)}',
+      '#tab-mi-jornada .bc-worker-jornada-archive .bc-worker-jornada-list{padding:10px}',
       '#tab-mi-jornada .bc-worker-jornada-history-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}',
       '#tab-mi-jornada .bc-worker-jornada-history-head h4{margin:0;color:var(--text);font-size:15px}',
       '#tab-mi-jornada .bc-worker-jornada-history-head span{color:var(--mist);font-size:10px}',
@@ -1234,6 +1238,7 @@
     calendarRefreshTimer=window.setTimeout(function(){
       calendarRefreshTimer=null;
       if(!bootStarted)return;
+      loadWorkerPersonalJornadas(true).catch(function(error){console.warn('[BC7] No se pudo actualizar Mis jornadas:',error);});
       if(!$('bc7-month-board')&&!$('bc7-schedule-list'))return;
       loadCalendar({force:true}).catch(function(error){
         console.warn('[BC7] No se pudo actualizar el calendario tras '+String(reason||'un cambio')+':',error);
@@ -1400,13 +1405,68 @@
     return opened;
   }
   function workerJornadaSessionActionsHtml(item){
-    const sessions=arr(item&&item._periodRows).filter(row=>row&&row.trabaja!==false&&row.sesion_id)
-      .sort((a,b)=>Number(a.numero_dia||0)-Number(b.numero_dia||0));
+    const sessions=arr(item&&item._periodRows).filter(row=>row&&row.trabaja!==false&&row.sesion_id).sort((a,b)=>Number(a.numero_dia||0)-Number(b.numero_dia||0));
     if(!sessions.length)return '<span class="bc-worker-jornada-pending">Sesión aún no iniciada</span>';
     return sessions.map((row,index)=>{
       const label=sessions.length===1?'Abrir jornada':'Día '+Number(row.numero_dia||index+1)+' · '+fmtDateHuman(row.fecha);
       return '<button type="button" class="bc-worker-jornada-open" data-bc7-open="'+esc(row.sesion_id)+'" aria-label="Abrir '+esc(label)+'">'+esc(label)+'</button>';
     }).join('');
+  }
+  function workerPeriodIsArchived(period){
+    const rows=arr(period&&period._periodRows).length?arr(period._periodRows):[period||{}];
+    return rows.every(row=>{
+      const session=String(row&&((row.sesion_estado||row.estado)||'')).toUpperCase();
+      const master=String(row&&((row.turno_estado_maestro||row.turno_estado)||'')).toUpperCase();
+      if(['CANCELADA','CANCELADO'].includes(session))return true;
+      return master==='CERRADO'&&['COMPLETADA','CERRADA','CERRADO','CERRADA_OPERATIVAMENTE'].includes(session);
+    });
+  }
+  function workerPeriodIsOperational(period){
+    return arr(period&&period._periodRows).some(row=>{
+      const session=String(row&&((row.sesion_estado||row.estado)||'')).toUpperCase();
+      const master=String(row&&((row.turno_estado_maestro||row.turno_estado)||'')).toUpperCase();
+      return master!=='CERRADO'&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(session);
+    });
+  }
+  function workerPeriodSort(a,b){
+    const priority=period=>{
+      const status=calendarStatus(period&&period._displayStatusRow||period);
+      return status.kind==='running'?0:status.kind==='review'?1:status.kind==='scheduled'?2:3;
+    };
+    return priority(a)-priority(b)||String(b&&b.fecha||'').localeCompare(String(a&&a.fecha||''));
+  }
+  function workerJornadaCardHtml(item){
+    const status=calendarStatus(item&&item._displayStatusRow||item);
+    const period=fmtDateHuman(item.fecha)+(item.fecha_fin&&item.fecha_fin!==item.fecha?' – '+fmtDateHuman(item.fecha_fin):'');
+    return '<article class="bc-worker-jornada-card" data-turno-id="'+esc(item.turno_id||'')+'"><div class="bc-worker-jornada-copy"><b>'+esc(period)+'</b><span>'+esc(warehouseName(item.almacen_id))+'</span><small>'+esc(status.label)+'</small></div><div class="bc-worker-jornada-actions">'+workerJornadaSessionActionsHtml(item)+'</div></article>';
+  }
+  async function loadWorkerPersonalJornadas(forceRefresh){
+    const user=currentUser()||{},role=roleOf(user);
+    if(!role.includes('dependienta')||state.admin)return [];
+    if(state.personalPromise&&!forceRefresh)return state.personalPromise;
+    if(state.personalLoaded&&!forceRefresh)return state.personalRows;
+    const userId=String(user.id||''),revision=++state.personalRequestVersion;
+    state.personalLoading=true;state.personalLoadError='';
+    if(!state.personalRows.length)renderWorkerDashboard();
+    const request=(async()=>{
+      try{
+        const response=arr(await rpc('bc7_mis_jornadas_personal',{}));
+        if(revision!==state.personalRequestVersion||String((currentUser()||{}).id||'')!==userId)return [];
+        state.personalRows=response.filter(row=>row&&row.trabaja!==false);
+        state.personalLoaded=true;state.personalLoadError='';
+        return state.personalRows;
+      }catch(error){
+        if(revision===state.personalRequestVersion)state.personalLoadError=friendlyError(error,'calendar');
+        return [];
+      }finally{
+        if(revision===state.personalRequestVersion){
+          state.personalLoading=false;state.personalPromise=null;
+          renderWorkerDashboard();
+        }
+      }
+    })();
+    state.personalPromise=request;
+    return request;
   }
   function renderWorkerDashboard(){
     const host=$('bc-worker-dashboard');if(!host)return;
@@ -1415,44 +1475,48 @@
       renderWorkerDashboardState('No pudimos identificar tu perfil','La sesión actual no permite resolver el perfil de esta vista. Vuelve a validar la sesión para cargar Mis jornadas.','boot');
       return;
     }
-    if(state.calendarLoading){renderWorkerDashboardState('Cargando tus jornadas…','Estamos consultando tus asignaciones y el estado de tu jornada.');return;}
-    const today=dateHavana();
-    const ownRows=groupJornadaPeriods((state.rows||[]).filter(row=>
+    if(state.personalLoading&&!state.personalLoaded){
+      renderWorkerDashboardState('Cargando tus jornadas…','Estamos consultando tus asignaciones, pendientes de cuadre y jornadas anteriores.');
+      return;
+    }
+    if(!state.personalLoaded&&!state.personalLoadError){
+      renderWorkerDashboardState('Preparando tu historial…','La consulta de tus jornadas todavía no ha terminado.');
+      return;
+    }
+    const ownRows=groupJornadaPeriods((state.personalRows||[]).filter(row=>
       row&&String(row.responsable_id||'')===String(user.id||'')&&row.trabaja!==false
     ));
-    const activeRows=ownRows.filter(row=>
-      row.sesion_id&&(String(row.sesion_estado||'').toUpperCase()==='EN_CURSO'||(String(row.sesion_estado||'').toUpperCase()==='CERRADA_OPERATIVAMENTE'&&String(row.turno_estado_maestro||row.turno_estado||'').toUpperCase()!=='CERRADO'))
-    ).sort((a,b)=>{
-      const aToday=String(a.fecha||'').slice(0,10)<=today&&String(a.fecha_fin||a.fecha||'').slice(0,10)>=today;
-      const bToday=String(b.fecha||'').slice(0,10)<=today&&String(b.fecha_fin||b.fecha||'').slice(0,10)>=today;
-      return Number(bToday)-Number(aToday)||String(b.fecha||'').localeCompare(String(a.fecha||''));
-    });
+    const previous=ownRows.filter(workerPeriodIsArchived).sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')));
+    const pending=ownRows.filter(row=>!workerPeriodIsArchived(row)).sort(workerPeriodSort);
+    const operational=pending.filter(workerPeriodIsOperational);
     const current=state.currentSession;
-    const primary=activeRows[0]||null;
-    const sessionId=current?.turno_sesion_id||primary?.sesion_id||'';
-    const primaryRow=primary||ownRows.find(row=>String(row.sesion_id||'')===String(sessionId))||null;
+    const activePeriod=operational.find(period=>arr(period._periodRows).some(row=>String(row.sesion_id||'')===String(current&&current.turno_sesion_id||'')))||operational[0]||null;
+    const activeSessionRow=activePeriod&&arr(activePeriod._periodRows).find(row=>['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(row.sesion_estado||row.estado||'').toUpperCase())&&row.sesion_id);
+    const sessionId=current?.turno_sesion_id||activeSessionRow?.sesion_id||'';
+    const primary=pending[0]||null;
+    const primaryRow=activePeriod?activePeriod._displayStatusRow||activePeriod:primary?primary._displayStatusRow||primary:current||null;
     const shortcuts=[['declaracion_dinero','💵','Entregas diarias','Registrar efectivo del día'],['gastos','🧾','Gastos','Registrar un gasto'],['reinversiones','📦','Reinversiones','Registrar una reinversión'],['bajas','↘','Bajas','Registrar una baja'],['inventario_final','📋','Inventario final','Contar al terminar']];
-    const header=sessionId
-      ?'<div class="bc-worker-dashboard-head"><div><span>ESPACIO DE TRABAJO</span><h3>Mi jornada</h3><p>'+esc(fmtDateHuman(primaryRow?.fecha||current?.fecha||today))+(primaryRow?.fecha_fin&&primaryRow.fecha_fin!==primaryRow.fecha?' – '+esc(fmtDateHuman(primaryRow.fecha_fin)):'')+' · '+esc(calendarStatus(primaryRow||{sesion_estado:'EN_CURSO'}).short)+' · '+esc(warehouseName(primaryRow?.almacen_id||current?.almacen_id))+'</p></div><button type="button" class="bc7-btn" data-bc7-worker-open-jornada>Ver calendario</button></div>'+
-       '<div class="bc-worker-shortcuts">'+shortcuts.map(item=>'<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'"><span aria-hidden="true">'+item[1]+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>').join('')+'</div>'
-      :'<div class="bc-worker-dashboard-head"><div><span>ESPACIO PERSONAL</span><h3>Mis jornadas</h3><p>No tienes una jornada activa o pendiente de cuadre. Tus asignaciones aparecen debajo.</p></div><button type="button" class="bc7-btn" data-bc7-worker-open-jornada>Ver calendario</button></div>';
-    const sorted=ownRows.slice().sort((a,b)=>
-      String(b.fecha||'').localeCompare(String(a.fecha||''))||Number(b.numero_dia||0)-Number(a.numero_dia||0)
-    );
-    const loadNotice=state.calendarLoadError
-      ?'<div class="bc-worker-jornada-empty" role="status" aria-live="polite"><span aria-hidden="true">⚠️</span><b>No se pudo actualizar el calendario</b><p>'+esc(state.calendarLoadError)+'</p><button type="button" class="bc7-btn" data-bc7-worker-retry="calendar">Reintentar</button></div>'
+    const personalIntro=state.personalLoadError&&!state.personalLoaded
+      ?'No se pudo verificar tu historial completo. Reintenta la consulta para comprobar tus jornadas activas y anteriores.'
+      :primary?'Tienes '+pending.length+' jornada(s) asignada(s) o pendiente(s). La más reciente: '+fmtDateHuman(primary.fecha)+(primary.fecha_fin&&primary.fecha_fin!==primary.fecha?' – '+fmtDateHuman(primary.fecha_fin):'')+' · '+calendarStatus(primary._displayStatusRow||primary).short+'.'
+      :'No tienes jornadas activas o pendientes. Tus jornadas completadas se conservan en el archivo de anteriores.';
+    let header='';
+    if(sessionId){
+      header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO DE TRABAJO</span><h3>Mi jornada</h3><p>'+esc(fmtDateHuman(primaryRow?.fecha||current?.fecha||dateHavana()))+(primaryRow?.fecha_fin&&primaryRow.fecha_fin!==primaryRow.fecha?' – '+esc(fmtDateHuman(primaryRow.fecha_fin)):'')+' · '+esc(calendarStatus(primaryRow||{sesion_estado:'EN_CURSO'}).short)+' · '+esc(warehouseName(primaryRow?.almacen_id||current?.almacen_id))+'</p></div><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div>'+
+        '<div class="bc-worker-shortcuts">'+shortcuts.map(item=>'<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'"><span aria-hidden="true">'+item[1]+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>').join('')+'</div>';
+    }else{
+      header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO PERSONAL</span><h3>Mis jornadas</h3><p>'+esc(personalIntro)+'</p></div><div class="bc-worker-jornada-actions"><button type="button" class="bc7-btn" data-bc7-worker-open-jornada>Ver calendario</button><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div></div>';
+    }
+    const loadNotice=state.personalLoadError
+      ?'<div class="bc-worker-jornada-empty" role="status" aria-live="polite"><span aria-hidden="true">⚠️</span><b>No se pudo consultar tu historial completo</b><p>'+esc(state.personalLoadError)+'</p><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Reintentar</button></div>'
       :'';
-    const history=state.calendarLoadError&&!sorted.length
-      ?''
-      :sorted.length
-      ?'<section class="bc-worker-jornada-history"><div class="bc-worker-jornada-history-head"><h4>Mis jornadas</h4><span>'+sorted.length+' registro(s)</span></div><div class="bc-worker-jornada-list">'+sorted.map(item=>{
-        const status=calendarStatus(item);
-        const period=fmtDateHuman(item.fecha)+(item.fecha_fin&&item.fecha_fin!==item.fecha?' – '+fmtDateHuman(item.fecha_fin):'');
-        const action=workerJornadaSessionActionsHtml(item);
-        return '<article class="bc-worker-jornada-card"><div class="bc-worker-jornada-copy"><b>'+esc(period)+'</b><span>'+esc(warehouseName(item.almacen_id))+'</span><small>'+esc(status.label)+'</small></div><div class="bc-worker-jornada-actions">'+action+'</div></article>';
-      }).join('')+'</div></section>'
-      :'<div class="bc-worker-jornada-empty"><span aria-hidden="true">🗓️</span><b>No hay jornadas asignadas en este mes</b><p>Cuando Administración te asigne una jornada, aparecerá aquí con su estado y acceso directo.</p></div>';
-    host.innerHTML=header+loadNotice+history;
+    const pendingHtml=pending.length
+      ?'<section class="bc-worker-jornada-history"><div class="bc-worker-jornada-history-head"><h4>Jornadas activas y pendientes</h4><span>'+pending.length+' turno(s)</span></div><div class="bc-worker-jornada-list">'+pending.map(workerJornadaCardHtml).join('')+'</div></section>'
+      :(!state.personalLoadError?'<div class="bc-worker-jornada-empty"><span aria-hidden="true">✅</span><b>No tienes jornadas activas o pendientes</b><p>Cuando Administración te asigne una jornada, aparecerá aquí. Las jornadas cerradas quedan en el archivo de anteriores.</p></div>':'');
+    const previousHtml=previous.length
+      ?'<details class="bc-worker-jornada-archive"><summary>Jornadas anteriores · '+previous.length+'</summary><div class="bc-worker-jornada-list">'+previous.map(workerJornadaCardHtml).join('')+'</div></details>'
+      :'';
+    host.innerHTML=header+loadNotice+pendingHtml+previousHtml;
   }
   function renderWorkerDashboardState(title,detail,retryAction){
     const host=$('bc-worker-dashboard');if(!host)return;
@@ -2813,7 +2877,9 @@
     if((status==='PENDIENTE'||status==='PROGRAMADA')&&initial&&s.sucesora_retroactiva===true){
       actionArea='<div class="bc7-note"><b>Recepción física aceptada.</b><p>Esta jornada sucesora se habilita automáticamente al llegar su hora programada. No requiere aprobación ni activación manual del Dueño.</p></div>';
     }else if((status==='PENDIENTE'||status==='PROGRAMADA')&&initial){
-      actionArea='<div class="bc7-note"><b>Lista para comenzar.</b> El servidor valida fecha, responsable y secuencia.<form><label class="bc7-field">Motivo de excepción<input id="bc7-start-reason" maxlength="1000" placeholder="Solo si abres fuera del horario"></label><div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-start="'+esc(s.id)+'" '+(!isAssigned?'disabled':'')+'>Comenzar jornada</button></div><p class="bc7-msg" id="bc7-start-msg"></p></form></div>';
+      actionArea='<div class="bc7-note"><b>Lista para comenzar.</b> El servidor valida fecha, responsable y secuencia.<form><label class="bc7-field">Motivo de excepción<input id="bc7-start-reason" maxlength="1000" '+(String(s.fecha||'').slice(0,10)<dateHavana()?'required':'')+' placeholder="Obligatorio si la jornada ya pasó o abres fuera de hora"></label><div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-start="'+esc(s.id)+'" '+(!isAssigned?'disabled':'')+'>Comenzar jornada</button></div><p class="bc7-msg" id="bc7-start-msg"></p></form></div>';
+    }else if((status==='PENDIENTE'||status==='PROGRAMADA')&&!initial){
+      actionArea='<div class="bc7-note"><b>Inventario inicial pendiente.</b><p>Primero completa la recepción física de la entrega compartida o registra el conteo inicial completo. El sistema no permitirá iniciar la jornada hasta que el inventario inicial quede confirmado.</p></div>';
     }else if(status==='EN_CURSO'&&s.es_minorista===true){
       actionArea='<div class="bc7-note"><b>Completar jornada y enviarla a Administración.</b><p>Completa los cinco pasos desde el checklist. Después entrega la jornada: el Dueño podrá contar el efectivo y resolver las pendientes; el Turno maestro seguirá abierto para la revisión y aprobación final.</p><form data-bc7-close-form="'+esc(s.id)+'" data-bc7-cash-mode="daily">'+
         '<label class="bc7-field">Motivo de cierre anticipado o tiempo extra (opcional)<input id="bc7-close-reason" maxlength="1000" placeholder="Solo si cerraste antes o trabajaste tiempo extra"><small class="bc7-muted">Entregar los datos después de las 23:00 no requiere motivo: la jornada termina a la hora programada y el registro queda fechado por separado.</small></label>'+
@@ -2877,6 +2943,7 @@
     $('bc7-workspace-body').innerHTML='<div class="bc7-actions"><button type="button" class="bc7-btn primary" data-bc7-preview-jornada>Previsualizar cuadro completo</button></div>'+continuityNotice+'<div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Estado</small><b>'+esc(humanStatus(status))+'</b></div><div class="bc7-overview-item"><small>Responsable</small><b>'+esc(userName(s.responsable_id))+'</b></div><div class="bc7-overview-item"><small>Horario</small><b>'+esc(String(s.hora_inicio_prevista||'').slice(0,5))+'–'+esc(String(s.hora_fin_prevista||'').slice(0,5))+'</b></div></div><div class="bc7-workspace-tabs" role="tablist" aria-label="Secciones de la jornada"><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="inventario" aria-selected="true">Inventario</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="operacion" aria-selected="false">Operación y liquidación</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="movimientos" aria-selected="false">Movimientos</button></div><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="inventario">'+inv+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="operacion" hidden>'+op+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="movimientos" hidden>'+mov+'</section>';
     $('bc7-workspace').hidden=false;setPageMode(true);$('bc7-workspace').scrollIntoView({behavior:'smooth',block:'start'});
     activateWorkspaceTab(state.workspaceTab);
+    if(s.es_minorista===true)ensureWorkspaceOperationData(detail);
   }
   async function openWorkspace(sessionId){
     closeChecklistModal({restore:false});
@@ -3242,6 +3309,10 @@
     const sessionId=btn.dataset.bc7Start;if(!busy(btn,true))return;
     try{
       const reason=$('bc7-start-reason')?.value||null;
+      if(String(state.detail?.sesion?.fecha||'').slice(0,10)<dateHavana()&&!String(reason||'').trim()){
+        msg($('bc7-start-msg'),'Esta jornada tiene fecha vencida. Escribe el motivo de la apertura atrasada; la fecha original no se cambiará.','error');
+        return;
+      }
       if(!confirm('¿Confirmas abrir esta jornada ahora? La fecha, la asignación y la secuencia volverán a validarse en el servidor.'))return;
       await rpc('bc5_iniciar_jornada',{p_turno_sesion_id:sessionId,p_motivo_excepcion:reason});
       let archiveRefreshFailed=false;
@@ -3967,9 +4038,9 @@
     if(staffRetry)staffRetry.addEventListener('click',async()=>{try{await ensureResponsibleCatalog(true);}catch(_){}});
     const listFrom=$('bc7-list-from');if(listFrom)listFrom.addEventListener('change',()=>{state.lastPreview=null;});
     const monthPicker=$('bc7-calendar-month');if(monthPicker)monthPicker.addEventListener('change',()=>{state.calendarSelectedDate=null;loadCalendar();});
-    await Promise.all([loadCurrentSession(),loadCalendar()]);
+    await Promise.all([loadCurrentSession(),loadCalendar(),loadWorkerPersonalJornadas()]);
     renderWorkerDashboard();
-    window.addEventListener('online',()=>{setStatus('Conexión restaurada. Actualiza el calendario para leer el estado LIVE.','ok');ensureWarehouseCatalog();});
+    window.addEventListener('online',()=>{setStatus('Conexión restaurada. Actualiza el calendario para leer el estado LIVE.','ok');ensureWarehouseCatalog();loadWorkerPersonalJornadas(true);});
     window.addEventListener('offline',()=>setStatus('Sin conexión: las escrituras quedan bloqueadas.','error'));
     return true;
   }
@@ -3982,6 +4053,10 @@
     if(workerRetry){
       e.preventDefault();
       const retry=workerRetry.getAttribute('data-bc7-worker-retry');
+      if(retry==='personal'){
+        await loadWorkerPersonalJornadas(true);
+        return;
+      }
       if(retry==='calendar'){
         state.calendarLoadError='';state.calendarLoading=true;
         renderWorkerDashboardState('Actualizando tus jornadas…','Volviendo a consultar tus asignaciones.');
@@ -4459,6 +4534,7 @@
         if(event==='SIGNED_OUT'){
           stopCalendarRealtimeSubscription();
           state.calendarCache.clear();state.calendarPromises.clear();state.calendarRevision=(state.calendarRevision||0)+1;
+          state.personalRequestVersion+=1;state.personalRows=[];state.personalLoaded=false;state.personalLoading=false;state.personalLoadError='';state.personalPromise=null;
           if(authWaitTimer!==null)window.clearTimeout(authWaitTimer);
           authWaitTimer=null;bootStarted=false;
           return;
