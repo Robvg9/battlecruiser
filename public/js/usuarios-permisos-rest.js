@@ -369,7 +369,7 @@ window.addEventListener("bc:auth-session-state", function (event) {
   window.setTimeout(function () {
     if (!authReadyForAdminReads()) return;
     var usersPanel = document.getElementById("tab-usuarios");
-    var rolesPanel = document.getElementById("tab-roles");
+    var rolesPanel = document.getElementById("tab-config");
     if (usersPanel && usersPanel.classList.contains("visible")) refrescarUsuarios();
     if (rolesPanel && rolesPanel.classList.contains("visible")) refrescarRolesAdmin();
   }, 250);
