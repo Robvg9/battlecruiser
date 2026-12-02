@@ -354,6 +354,27 @@ safeInit("admin-roles", () => {
   });
 });
 
+// Refresh only the admin list currently visible; never preload protected lists from the public shell.
+window.addEventListener("bc:auth-session-state", function (event) {
+  var authenticated = !!(event && event.detail && event.detail.authenticated);
+  if (!authenticated) {
+    _usuariosCache = [];
+    _rolesCache = [];
+    _permisosRolActual = [];
+    _rolExpandidoId = null;
+    if (document.getElementById("lista-usuarios")) setEmpty("lista-usuarios", "Inicia sesión para consultar los usuarios.");
+    if (document.getElementById("lista-roles")) setEmpty("lista-roles", "Inicia sesión para consultar los roles.");
+    return;
+  }
+  window.setTimeout(function () {
+    if (!authReadyForAdminReads()) return;
+    var usersPanel = document.getElementById("tab-usuarios");
+    var rolesPanel = document.getElementById("tab-roles");
+    if (usersPanel && usersPanel.classList.contains("visible")) refrescarUsuarios();
+    if (rolesPanel && rolesPanel.classList.contains("visible")) refrescarRolesAdmin();
+  }, 250);
+});
+
 Object.assign(window, {
   cargarContextoUsuario, limpiarContextoUsuario, tienePermiso, contextoB3Disponible,
   usuarioPuedeOperar, refrescarUsuarios, cambiarRolDesdeSelect, cambiarEstadoUsuario, refrescarRolesAdmin
