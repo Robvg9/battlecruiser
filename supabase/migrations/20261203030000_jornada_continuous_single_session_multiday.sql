@@ -634,6 +634,7 @@ DECLARE
   v_ref record;
   v_initial_line_count integer;
   v_delivery_line_count integer;
+  v_line_mismatch_count integer;
   v_assignments_before jsonb;
   v_first_tranche_count integer;
 BEGIN
@@ -793,17 +794,26 @@ BEGIN
   FROM public.turno_jornada_inventario_entrega_lineas
   WHERE entrega_id=v_delivery.id
     AND cantidad_efectiva IS NOT NULL;
-  IF v_initial_line_count=0 OR v_delivery_line_count<>v_initial_line_count
+  SELECT count(*)::integer INTO v_line_mismatch_count
+  FROM public.turno_jornada_inventario_lineas il
+  LEFT JOIN public.turno_jornada_inventario_entrega_lineas dl
+    ON dl.entrega_id=v_delivery.id AND dl.producto_id=il.producto_id
+  WHERE il.corte_id=v_initial.id
+    AND (dl.id IS NULL OR dl.cantidad_efectiva IS DISTINCT FROM il.cantidad_contada);
+
+  IF v_initial_line_count=0
+     OR v_delivery_line_count<>v_initial_line_count
+     OR v_line_mismatch_count<>0
      OR EXISTS (
-       SELECT 1
-       FROM public.turno_jornada_inventario_lineas il
-       FULL JOIN public.turno_jornada_inventario_entrega_lineas dl
-         ON dl.entrega_id=v_delivery.id AND dl.producto_id=il.producto_id
-       WHERE (il.corte_id=v_initial.id OR dl.entrega_id=v_delivery.id)
-         AND (il.producto_id IS NULL OR dl.producto_id IS NULL
-           OR dl.cantidad_efectiva IS DISTINCT FROM il.cantidad_contada)
+       SELECT 1 FROM public.turno_jornada_inventario_entrega_lineas dl
+       WHERE dl.entrega_id=v_delivery.id
+         AND NOT EXISTS (
+           SELECT 1 FROM public.turno_jornada_inventario_lineas il
+           WHERE il.corte_id=v_initial.id AND il.producto_id=dl.producto_id
+         )
      ) THEN
-    RAISE EXCEPTION 'El inventario inicial debe coincidir exactamente con todas las líneas efectivamente recibidas; el sistema no puede reconstruir sobre un snapshot incompleto.'
+    RAISE EXCEPTION 'El inventario inicial no coincide exactamente con la recepción aceptada (iniciales %, líneas efectivas %, diferencias %). No se consolidó la Jornada.',
+      v_initial_line_count,v_delivery_line_count,v_line_mismatch_count
       USING ERRCODE='23514';
   END IF;
 
