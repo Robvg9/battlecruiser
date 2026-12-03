@@ -65,10 +65,17 @@ BEGIN
   END IF;
 
   v_rows:=public.bc5_mis_jornadas(DATE '2099-04-16',DATE '2099-04-16');
-  IF jsonb_array_length(v_rows)<>1
-     OR v_rows->0->>'fecha' IS DISTINCT FROM '2099-04-15'
-     OR v_rows->0->>'fecha_fin' IS DISTINCT FROM '2099-04-16' THEN
-    RAISE EXCEPTION 'FAIL: personal Jornada calendar must show one continuous range overlapping day 2; rows=%',v_rows;
+  IF (
+       SELECT count(*) FROM jsonb_array_elements(v_rows) AS item(value)
+       WHERE item.value->>'turno_id'=v_turn::text
+     )<>1 OR NOT EXISTS (
+       SELECT 1 FROM jsonb_array_elements(v_rows) AS item(value)
+       WHERE item.value->>'turno_id'=v_turn::text
+         AND item.value->>'fecha'='2099-04-15'
+         AND item.value->>'fecha_fin'='2099-04-16'
+         AND item.value->>'sesion_id'=v_session::text
+     ) THEN
+    RAISE EXCEPTION 'FAIL: personal Jornada calendar must show exactly one continuous range for this parent Turn; rows=%',v_rows;
   END IF;
 
   v_result:=public.bc5_reprogramar_periodo_jornada(
@@ -289,11 +296,17 @@ BEGIN
   END IF;
 
   v_rows:=public.bc5_mis_jornadas(DATE '2026-11-29',DATE '2026-11-29');
-  IF jsonb_array_length(v_rows)<>1
-     OR v_rows->0->>'fecha' IS DISTINCT FROM '2026-11-28'
-     OR v_rows->0->>'fecha_fin' IS DISTINCT FROM '2026-11-29'
-     OR v_rows->0->>'sesion_id' IS DISTINCT FROM v_session::text THEN
-    RAISE EXCEPTION 'FAIL: personal calendar must expose a single canonical Nov 28–29 Jornada, not the archived day-29 duplicate: %',v_rows;
+  IF (
+       SELECT count(*) FROM jsonb_array_elements(v_rows) AS item(value)
+       WHERE item.value->>'turno_id'=v_turn::text
+     )<>1 OR NOT EXISTS (
+       SELECT 1 FROM jsonb_array_elements(v_rows) AS item(value)
+       WHERE item.value->>'turno_id'=v_turn::text
+         AND item.value->>'fecha'='2026-11-28'
+         AND item.value->>'fecha_fin'='2026-11-29'
+         AND item.value->>'sesion_id'=v_session::text
+     ) THEN
+    RAISE EXCEPTION 'FAIL: personal calendar must expose one canonical Nov 28–29 Jornada for this master Turn only; rows=%',v_rows;
   END IF;
 
   -- Static security/anti-regression assertions protect the fail-closed gate and ACL.
