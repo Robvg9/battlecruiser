@@ -153,6 +153,7 @@ on:
       - 'supabase/migrations/20261202154834_jornada_allow_audited_late_start.sql'
       - 'supabase/migrations/20261203030000_jornada_continuous_single_session_multiday.sql'
       - 'test/jornada-multiday-single-session-contract.sql'
+      - 'supabase/migrations/20261203034000_jornada_consolidation_preserve_origin_turn_id.sql'
   workflow_dispatch:
 concurrency:
   group: battlecruiser-step7-${{ github.event.pull_request.number || github.ref }}

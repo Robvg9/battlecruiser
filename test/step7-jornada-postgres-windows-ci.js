@@ -452,6 +452,7 @@ function applySql(file) {
     log("\r\n=== Apply LIVE-compatible late-opening policy, then single-session multi-day continuity ===");
     applySql("supabase/migrations/20261202154834_jornada_allow_audited_late_start.sql");
     applySql("supabase/migrations/20261203030000_jornada_continuous_single_session_multiday.sql");
+    applySql("supabase/migrations/20261203034000_jornada_consolidation_preserve_origin_turn_id.sql");
     applySql("test/jornada-multiday-single-session-contract.sql");
     log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");
