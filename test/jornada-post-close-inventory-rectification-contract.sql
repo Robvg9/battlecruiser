@@ -49,7 +49,12 @@ BEGIN
     (v_cut,v_linked,12,0);
 
   UPDATE public.turno_sesiones SET estado='COMPLETADA' WHERE id=v_sesion;
+  -- This contract tests the post-close correction surface, not payroll snapshot creation.
+  -- Payroll-on-close has a separate contract; disable user triggers only around this
+  -- synthetic terminal-state fixture update so its schema cannot mask this test.
+  EXECUTE 'ALTER TABLE public.turnos DISABLE TRIGGER USER';
   UPDATE public.turnos SET estado='CERRADO',estado_maestro='CERRADO' WHERE id=v_turno;
+  EXECUTE 'ALTER TABLE public.turnos ENABLE TRIGGER USER';
 
   v_result:=public.bc7_registrar_rectificacion_inventario_post_cierre_jornada(
     v_sesion,
