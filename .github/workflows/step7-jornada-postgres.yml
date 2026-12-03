@@ -155,6 +155,7 @@ on:
       - 'test/jornada-multiday-single-session-contract.sql'
       - 'supabase/migrations/20261203034000_jornada_consolidation_preserve_origin_turn_id.sql'
       - 'supabase/migrations/20261203040000_jornada_in_period_transfer_line_attribution.sql'
+      - 'supabase/migrations/20261203050000_jornada_linked_transfer_late_initial_cut.sql'
       - 'test/jornada-in-period-transfer-line-attribution-fixture.sql'
       - 'test/jornada-in-period-transfer-line-attribution-contract.sql'
   workflow_dispatch:
