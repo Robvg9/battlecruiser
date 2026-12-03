@@ -407,16 +407,9 @@ DO $patch_revision_view$
 DECLARE v_def text; v_old text; v_new text;
 BEGIN
   v_def:=pg_get_functiondef('public.bc7_obtener_revision_jornada_rectificada(uuid)'::regprocedure);
-  v_old:=$old$
-'rectificacion_post_cierre_fuente','Noviembre-09-10-Sheyla.xlsx'
-$old$;
+  v_old:=$old$    v_sessions := v_sessions || jsonb_build_array($old$;
   v_new:=$new$
-'rectificacion_post_cierre_fuente',concat_ws(', ',
-        (SELECT string_agg(DISTINCT r.fuente_documental, ', ' ORDER BY r.fuente_documental)
-         FROM public.turno_jornada_rectificaciones_post_cierre r WHERE r.turno_sesion_id=v_session_id),
-        (SELECT string_agg(DISTINCT r.fuente_documental, ', ' ORDER BY r.fuente_documental)
-         FROM public.turno_jornada_rectificaciones_inventario_post_cierre r WHERE r.turno_sesion_id=v_session_id)
-      ),
+    v_liq := v_liq || jsonb_build_object(
       'rectificaciones_inventario_post_cierre',coalesce((
         SELECT jsonb_agg(jsonb_build_object(
           'id',r.id,'tipo',r.tipo,'producto_id',r.producto_id,
@@ -428,8 +421,18 @@ $old$;
         FROM public.turno_jornada_rectificaciones_inventario_post_cierre r
         WHERE r.turno_sesion_id=v_session_id
       ),'[]'::jsonb),
+      'rectificacion_inventario_fuentes',coalesce((
+        SELECT string_agg(DISTINCT r.fuente_documental||' ['||r.fuente_content_hash||']', ', '
+                          ORDER BY r.fuente_documental||' ['||r.fuente_content_hash||']')
+        FROM public.turno_jornada_rectificaciones_inventario_post_cierre r
+        WHERE r.turno_sesion_id=v_session_id
+      ),'')
+    );
+    v_sessions := v_sessions || jsonb_build_array(
 $new$;
-  IF strpos(v_def,v_old)=0 THEN RAISE EXCEPTION 'No se encontró el origen documental heredado en bc7_obtener_revision_jornada_rectificada.'; END IF;
+  IF strpos(v_def,v_old)=0 THEN
+    RAISE EXCEPTION 'No se encontró el ensamblado de sesiones en bc7_obtener_revision_jornada_rectificada.';
+  END IF;
   v_def:=replace(v_def,v_old,v_new);
   EXECUTE v_def;
 END
@@ -438,11 +441,14 @@ DO $patch_revision_difference$
 DECLARE v_def text; v_old text; v_new text;
 BEGIN
   v_def:=pg_get_functiondef('public.bc7_obtener_revision_jornada_rectificada(uuid)'::regprocedure);
-  v_old:=$old$THEN round((v_liq->>'dinero_recogido_total')::numeric-v_expected,2)$old$;
-  v_new:=$new$THEN round(v_expected-(v_liq->>'dinero_recogido_total')::numeric,2)$new$;
-  IF strpos(v_def,v_old)=0 THEN RAISE EXCEPTION 'No se encontró el signo de diferencia en la revisión rectificada.'; END IF;
-  v_def:=replace(v_def,v_old,v_new);
-  EXECUTE v_def;
+  v_old:=$old$round((v_liq->>'dinero_recogido_total')::numeric-v_expected,2)$old$;
+  v_new:=$new$round(v_expected-(v_liq->>'dinero_recogido_total')::numeric,2)$new$;
+  IF strpos(v_def,v_old)>0 THEN
+    v_def:=replace(v_def,v_old,v_new);
+    EXECUTE v_def;
+  ELSE
+    RAISE NOTICE 'Rectified review already uses the standard expected-minus-received cash sign or has no duplicate cash formula.';
+  END IF;
 END
 $patch_revision_difference$;
 
