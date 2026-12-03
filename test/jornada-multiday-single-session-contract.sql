@@ -183,7 +183,7 @@ BEGIN
     almacen_id,turno_id,origen_sesion_id,origen_corte_id,destino_sesion_id,
     fecha_destino,estado,creado_por
   ) VALUES(
-    v_consolidation_warehouse,v_turn,v_source_session,v_source_cut,v_session,
+    v_consolidation_warehouse,v_source_turn,v_source_session,v_source_cut,v_session,
     DATE '2026-11-28','ACEPTADA',v_admin
   ) RETURNING id INTO v_delivery;
 
