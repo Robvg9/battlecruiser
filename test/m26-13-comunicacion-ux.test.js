@@ -85,3 +85,20 @@ test("M26.13 keeps delayed wrapper retries but installs one pending-notice watch
   assert.equal(intervals[0].cleared, undefined);
   assert.equal((listeners.get("online") || []).length, 1);
 });
+
+test("M26.13 source, app loader and Service Worker cache version stay aligned", () => {
+  const root = path.join(__dirname, "..");
+  const source = fs.readFileSync(path.join(root, "public", "js", "m26-13-comunicacion-ux.js"), "utf8");
+  const app = fs.readFileSync(path.join(root, "public", "app.js"), "utf8");
+  const serviceWorker = fs.readFileSync(path.join(root, "public", "service-worker.js"), "utf8");
+
+  const sourceVersion = source.match(/^\/\/ v([^\s]+) — pending-notice watchdog idempotent$/m)?.[1];
+  const appVersion = app.match(/\["m26-13-comunicacion-ux\.js","([^"]+)"\]/)?.[1];
+  const precacheVersion = serviceWorker.match(/["']\.\/js\/m26-13-comunicacion-ux\.js\?v=([^"']+)["']/)?.[1];
+
+  assert.ok(sourceVersion, "M26.13 source must declare its cache version");
+  assert.ok(appVersion, "app.js must declare one M26.13 registry version");
+  assert.ok(precacheVersion, "Service Worker must precache the exact M26.13 version");
+  assert.equal(appVersion, sourceVersion);
+  assert.equal(precacheVersion, sourceVersion);
+});
