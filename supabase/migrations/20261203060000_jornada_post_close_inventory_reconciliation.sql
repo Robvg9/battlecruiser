@@ -256,31 +256,17 @@ GRANT EXECUTE ON FUNCTION public.bc7_registrar_rectificacion_inventario_post_cie
 
 
 DO $patch_saldos$
-DECLARE v_def text; v_old text; v_new text;
+DECLARE
+  v_def text; v_start integer; v_offset integer; v_end integer; v_block text;
 BEGIN
   v_def:=pg_get_functiondef('public.bc7_jornada_saldos_operativos(uuid)'::regprocedure);
-  v_old:=$old$
-initial_rows AS (
-    SELECT
-      CASE WHEN v_session.almacen_tipo='minorista'
-        THEN coalesce(product.producto_padre_id,l.producto_id)
-        ELSE l.producto_id END AS producto_id,
-      SUM(coalesce(c.cantidad_corregida,l.cantidad_contada))::numeric AS cantidad
-    FROM public.turno_jornada_inventario_lineas l
-    LEFT JOIN public.turno_jornada_inventario_correcciones c
-      ON c.turno_sesion_id=p_turno_sesion_id
-     AND c.tipo='INICIAL'
-     AND c.producto_id=l.producto_id
-     AND c.vigente
-    LEFT JOIN public.productos product ON product.id=l.producto_id
-    WHERE l.corte_id = v_initial.id
-    GROUP BY CASE WHEN v_session.almacen_tipo='minorista'
-      THEN coalesce(product.producto_padre_id,l.producto_id)
-      ELSE l.producto_id END
-  ),
-  movement_rows AS (
-$old$;
-  v_new:=$new$
+  v_start:=strpos(v_def,'initial_rows AS (');
+  IF v_start=0 THEN RAISE EXCEPTION 'No se encontró el CTE initial_rows de bc7_jornada_saldos_operativos.'; END IF;
+  v_offset:=strpos(substring(v_def from v_start),'movement_rows AS (');
+  IF v_offset=0 THEN RAISE EXCEPTION 'No se encontró el CTE movement_rows después de initial_rows.'; END IF;
+  v_end:=v_start+v_offset-1;
+  v_def:=substring(v_def from 1 for v_start-1)||
+    $new_initial_saldos$
 initial_rows AS (
     SELECT
       CASE WHEN v_session.almacen_tipo='minorista'
@@ -319,49 +305,47 @@ initial_rows AS (
     WHERE original_line.id IS NULL
   ),
   movement_rows AS (
-$new$;
-  IF strpos(v_def,v_old)=0 THEN RAISE EXCEPTION 'No se encontró el bloque initial_rows de bc7_jornada_saldos_operativos.'; END IF;
-  v_def:=replace(v_def,v_old,v_new);
-  v_old:=$old2$
-SELECT tl.producto_id, 'ENTRADA'::text AS tipo, tl.cantidad::numeric AS cantidad
-    FROM public.transferencias t
-    JOIN public.transferencias_lineas tl ON tl.transferencia_id = t.id
-$old2$;
-  v_new:=$new2$
-SELECT tl.producto_id, 'ENTRADA'::text AS tipo,
-           coalesce(postcut.cantidad_corregida,tl.cantidad)::numeric AS cantidad
-    FROM public.transferencias t
-    JOIN public.transferencias_lineas tl ON tl.transferencia_id = t.id
+$new_initial_saldos$||
+    substring(v_def from v_end+length('movement_rows AS ('));
+
+  v_start:=strpos(v_def,'SELECT tl.producto_id, ''ENTRADA''::text AS tipo');
+  IF v_start=0 THEN RAISE EXCEPTION 'No se encontró el bloque de transferencia entrante de bc7_jornada_saldos_operativos.'; END IF;
+  v_offset:=strpos(substring(v_def from v_start),'UNION ALL');
+  IF v_offset=0 THEN RAISE EXCEPTION 'No se encontró el final del bloque de entrada de transferencias.'; END IF;
+  v_end:=v_start+v_offset-2;
+  v_block:=substring(v_def from v_start for v_end-v_start+1);
+  IF position('tl.cantidad::numeric AS cantidad' in v_block)=0
+     OR position('JOIN public.transferencias_lineas tl ON tl.transferencia_id = t.id' in v_block)=0 THEN
+    RAISE EXCEPTION 'El bloque de transferencias entrantes no coincide con el contrato esperado.';
+  END IF;
+  v_block:=replace(v_block,'tl.cantidad::numeric AS cantidad',
+    'coalesce(postcut.cantidad_corregida,tl.cantidad)::numeric AS cantidad');
+  v_block:=replace(v_block,
+    'JOIN public.transferencias_lineas tl ON tl.transferencia_id = t.id',
+    'JOIN public.transferencias_lineas tl ON tl.transferencia_id = t.id
     LEFT JOIN LATERAL (
       SELECT r.cantidad_corregida
       FROM public.turno_jornada_rectificaciones_inventario_post_cierre r
-      WHERE r.turno_sesion_id=p_turno_sesion_id AND r.tipo='TRANSFERENCIA_ENTRADA'
+      WHERE r.turno_sesion_id=p_turno_sesion_id AND r.tipo=''TRANSFERENCIA_ENTRADA''
         AND r.transferencia_linea_id=tl.id
       ORDER BY r.version DESC,r.creado_en DESC,r.id DESC LIMIT 1
-    ) postcut ON true
-$new2$;
-  IF strpos(v_def,v_old)=0 THEN RAISE EXCEPTION 'No se encontró el bloque de entradas de transferencias de bc7_jornada_saldos_operativos.'; END IF;
-  v_def:=replace(v_def,v_old,v_new);
+    ) postcut ON true');
+  v_def:=substring(v_def from 1 for v_start-1)||v_block||substring(v_def from v_end+1);
   EXECUTE v_def;
 END
 $patch_saldos$;
 DO $patch_liquidacion$
-DECLARE v_def text; v_old text; v_new text;
+DECLARE
+  v_def text; v_start integer; v_offset integer; v_end integer; v_block text;
 BEGIN
   v_def:=pg_get_functiondef('public.bc7_liquidacion_inventario_jornada(uuid)'::regprocedure);
-  v_old:=$old$
-initial_lines AS (
-    SELECT l.producto_id AS product_id,
-      coalesce(c.cantidad_corregida,l.cantidad_contada)::numeric AS qty
-    FROM public.turno_jornada_inventario_lineas l
-    LEFT JOIN public.turno_jornada_inventario_correcciones c
-      ON c.turno_sesion_id=v_s.id AND c.tipo='INICIAL'
-      AND c.producto_id=l.producto_id AND c.vigente
-    WHERE l.corte_id=v_initial.id
-  ),
-  final_lines AS (
-$old$;
-  v_new:=$new$
+  v_start:=strpos(v_def,'initial_lines AS (');
+  IF v_start=0 THEN RAISE EXCEPTION 'No se encontró el CTE initial_lines de bc7_liquidacion_inventario_jornada.'; END IF;
+  v_offset:=strpos(substring(v_def from v_start),'final_lines AS (');
+  IF v_offset=0 THEN RAISE EXCEPTION 'No se encontró el CTE final_lines después de initial_lines.'; END IF;
+  v_end:=v_start+v_offset-1;
+  v_def:=substring(v_def from 1 for v_start-1)||
+    $new_initial_liq$
 initial_lines AS (
     SELECT l.producto_id AS product_id,
       coalesce(postcut.cantidad_corregida,c.cantidad_corregida,l.cantidad_contada)::numeric AS qty
@@ -391,32 +375,31 @@ initial_lines AS (
     )
   ),
   final_lines AS (
-$new$;
-  IF strpos(v_def,v_old)=0 THEN RAISE EXCEPTION 'No se encontró el bloque initial_lines de bc7_liquidacion_inventario_jornada.'; END IF;
-  v_def:=replace(v_def,v_old,v_new);
-  v_old:=$old2$
-SELECT CASE WHEN v_is_retail THEN coalesce(p.producto_padre_id,p.id) ELSE p.id END product_id,
-           'TRANSFERENCIA_ENTRADA'::text kind,tl.cantidad::numeric qty
-    FROM public.transferencias t
-    JOIN public.transferencias_lineas tl ON tl.transferencia_id=t.id
-    JOIN public.productos p ON p.id=tl.producto_id
-$old2$;
-  v_new:=$new2$
-SELECT CASE WHEN v_is_retail THEN coalesce(p.producto_padre_id,p.id) ELSE p.id END product_id,
-           'TRANSFERENCIA_ENTRADA'::text kind,coalesce(postcut.cantidad_corregida,tl.cantidad)::numeric qty
-    FROM public.transferencias t
-    JOIN public.transferencias_lineas tl ON tl.transferencia_id=t.id
-    JOIN public.productos p ON p.id=tl.producto_id
+$new_initial_liq$||
+    substring(v_def from v_end+length('final_lines AS ('));
+
+  v_start:=strpos(v_def,'SELECT CASE WHEN v_is_retail THEN coalesce(p.producto_padre_id,p.id) ELSE p.id END product_id,');
+  IF v_start=0 THEN RAISE EXCEPTION 'No se encontró el inicio del bloque de transferencias entrantes de la liquidación.'; END IF;
+  v_offset:=strpos(substring(v_def from v_start),'UNION ALL');
+  IF v_offset=0 THEN RAISE EXCEPTION 'No se encontró el final del bloque de entrada en la liquidación.'; END IF;
+  v_end:=v_start+v_offset-2;
+  v_block:=substring(v_def from v_start for v_end-v_start+1);
+  IF position('tl.cantidad::numeric qty' in v_block)=0
+     OR position('JOIN public.productos p ON p.id=tl.producto_id' in v_block)=0 THEN
+    RAISE EXCEPTION 'El bloque de transferencias entrantes de liquidación no coincide con el contrato esperado.';
+  END IF;
+  v_block:=replace(v_block,'tl.cantidad::numeric qty',
+    'coalesce(postcut.cantidad_corregida,tl.cantidad)::numeric qty');
+  v_block:=replace(v_block,'JOIN public.productos p ON p.id=tl.producto_id',
+    'JOIN public.productos p ON p.id=tl.producto_id
     LEFT JOIN LATERAL (
       SELECT r.cantidad_corregida
       FROM public.turno_jornada_rectificaciones_inventario_post_cierre r
-      WHERE r.turno_sesion_id=v_s.id AND r.tipo='TRANSFERENCIA_ENTRADA'
+      WHERE r.turno_sesion_id=v_s.id AND r.tipo=''TRANSFERENCIA_ENTRADA''
         AND r.transferencia_linea_id=tl.id
       ORDER BY r.version DESC,r.creado_en DESC,r.id DESC LIMIT 1
-    ) postcut ON true
-$new2$;
-  IF strpos(v_def,v_old)=0 THEN RAISE EXCEPTION 'No se encontró el bloque de transferencias entrantes de bc7_liquidacion_inventario_jornada.'; END IF;
-  v_def:=replace(v_def,v_old,v_new);
+    ) postcut ON true');
+  v_def:=substring(v_def from 1 for v_start-1)||v_block||substring(v_def from v_end+1);
   EXECUTE v_def;
 END
 $patch_liquidacion$;
