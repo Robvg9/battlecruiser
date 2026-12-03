@@ -47,6 +47,21 @@ const row = (id, turnoId, date, day, days = 2) => ({
   sesion_id: "session-" + id
 });
 
+test("multi-day creation and session start stay on the single-session RPC path", () => {
+  assert.match(
+    source,
+    /rpc\('bc5_crear_jornada_unica',\{p_almacen_id:warehouse,p_fecha_inicio:start,p_dias:n,p_programacion:schedule/
+  );
+  assert.match(
+    source,
+    /rpc\('bc5_iniciar_jornada',\{p_turno_sesion_id:sessionId,p_motivo_excepcion:reason\}/
+  );
+  assert.match(
+    source,
+    /Jornada creada: '\+total\+' días consecutivos con una sola responsable/
+  );
+});
+
 test("worker Mis jornadas groups day rows by turno_id into one period card", () => {
   assert.match(
     source,
