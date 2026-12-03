@@ -459,6 +459,9 @@ function applySql(file) {
     applySql("supabase/migrations/20261203040000_jornada_in_period_transfer_line_attribution.sql");
     applySql("supabase/migrations/20261203050000_jornada_linked_transfer_late_initial_cut.sql");
     applySql("test/jornada-in-period-transfer-line-attribution-contract.sql");
+    log("\\r\\n=== Apply append-only post-close inventory reconciliation and assert Excel-aligned ledger ===");
+    applySql("supabase/migrations/20261203060000_jornada_post_close_inventory_reconciliation.sql");
+    applySql("test/jornada-post-close-inventory-rectification-contract.sql");
     log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");
     log("\r\nPASS Jornada period rescheduling: overlapping shifts, conflicts, inventory/activity freeze, audit, idempotency and RBAC.");
