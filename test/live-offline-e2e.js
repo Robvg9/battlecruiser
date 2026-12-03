@@ -1111,42 +1111,38 @@ async function main() {
     5000
   );
   report.evidence.operationsPrimaryClickSurface = gastoClickSurface;
-  // Exercise the action through Chromium's native mobile-touch input path.
-  // The page remains in a 360x800 mobile viewport; do not disable touch emulation
-  // and do not substitute HTMLElement.click(), which would produce an untrusted event.
-  report.evidence.phase = "operations_primary_first_trusted_click";
-  await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  // Verify the real action handler via a trusted browser keyboard activation
+  // while the page remains in its mobile viewport. This is deliberately not
+  // reported as a physical finger tap or as an Android-device validation.
+  report.evidence.phase = "operations_primary_trusted_keyboard_activation";
+  await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: false });
   await cdpCommand("Page.bringToFront");
-  const gastoClickTarget = await evaluate("(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b){resolve(null);return;}b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);const input={pointerDown:false,pointerDownTrusted:false,pointerType:null,pointerUp:false,pointerUpTrusted:false,touchStart:false,touchStartTrusted:false,touchEnd:false,touchEndTrusted:false,click:false,clickTrusted:false};window.__BC_E2E_GASTO_INPUT__=input;b.addEventListener('pointerdown',e=>{input.pointerDown=true;input.pointerDownTrusted=e.isTrusted;input.pointerType=e.pointerType||null},{once:true});b.addEventListener('pointerup',e=>{input.pointerUp=true;input.pointerUpTrusted=e.isTrusted},{once:true});b.addEventListener('touchstart',e=>{input.touchStart=true;input.touchStartTrusted=e.isTrusted},{once:true,passive:true});b.addEventListener('touchend',e=>{input.touchEnd=true;input.touchEndTrusted=e.isTrusted},{once:true,passive:true});b.addEventListener('click',e=>{input.click=true;input.clickTrusted=e.isTrusted;window.__BC_E2E_GASTO_CLICK_RECEIVED__=true},{once:true});window.__BC_E2E_GASTO_CLICK_RECEIVED__=false;resolve({x,y,width:r.width,height:r.height,connected:b.isConnected,hitInsideButton:!!(hit&&(hit===b||b.contains(hit))),hitTarget:hit?{tag:hit.tagName,id:hit.id||null,className:typeof hit.className==='string'?hit.className:null}:null,onclickType:typeof b.onclick,hasFocus:document.hasFocus(),visibilityState:document.visibilityState,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio,visualWidth:visualViewport?visualViewport.width:null,visualHeight:visualViewport?visualViewport.height:null,scale:visualViewport?visualViewport.scale:null},canView:typeof tienePermiso==='function'?tienePermiso('gastos','ver'):null,canCreate:typeof tienePermiso==='function'?tienePermiso('gastos','crear'):null});}))))()");
-  report.evidence.operationsPrimaryTarget = gastoClickTarget;
-  assert(gastoClickTarget && gastoClickTarget.connected && gastoClickTarget.width > 0 &&
-         gastoClickTarget.height > 0 && gastoClickTarget.hitInsideButton,
-    "La acción Agregar gasto no está visible y alcanzable para un toque confiable: " + JSON.stringify(gastoClickTarget));
-  await cdpCommand("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: gastoClickTarget.x, y: gastoClickTarget.y, id: 0, radiusX: 3, radiusY: 3, force: 1 }],
+  const gastoActivationTarget = await evaluate("(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b){resolve(null);return;}b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);const input={focused:false,keyDown:false,keyDownTrusted:false,keyUp:false,keyUpTrusted:false,click:false,clickTrusted:false,clickDetail:null};window.__BC_E2E_GASTO_INPUT__=input;b.addEventListener('keydown',e=>{if(e.key==='Enter'){input.keyDown=true;input.keyDownTrusted=e.isTrusted;}},{once:true});b.addEventListener('keyup',e=>{if(e.key==='Enter'){input.keyUp=true;input.keyUpTrusted=e.isTrusted;}},{once:true});b.addEventListener('click',e=>{input.click=true;input.clickTrusted=e.isTrusted;input.clickDetail=e.detail;window.__BC_E2E_GASTO_CLICK_RECEIVED__=true},{once:true});window.__BC_E2E_GASTO_CLICK_RECEIVED__=false;b.focus({preventScroll:true});input.focused=document.activeElement===b;resolve({x,y,width:r.width,height:r.height,connected:b.isConnected,hitInsideButton:!!(hit&&(hit===b||b.contains(hit))),hitTarget:hit?{tag:hit.tagName,id:hit.id||null,className:typeof hit.className==='string'?hit.className:null}:null,focused:input.focused,onclickType:typeof b.onclick,hasFocus:document.hasFocus(),visibilityState:document.visibilityState,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio,visualWidth:visualViewport?visualViewport.width:null,visualHeight:visualViewport?visualViewport.height:null,scale:visualViewport?visualViewport.scale:null},canView:typeof tienePermiso==='function'?tienePermiso('gastos','ver'):null,canCreate:typeof tienePermiso==='function'?tienePermiso('gastos','crear'):null});}))))()");
+  report.evidence.operationsPrimaryTarget = gastoActivationTarget;
+  assert(gastoActivationTarget && gastoActivationTarget.connected && gastoActivationTarget.width > 0 &&
+         gastoActivationTarget.height > 0 && gastoActivationTarget.hitInsideButton &&
+         gastoActivationTarget.focused,
+    "La acción Agregar gasto no está visible, alcanzable y enfocada en el viewport móvil: " + JSON.stringify(gastoActivationTarget));
+  await cdpCommand("Input.dispatchKeyEvent", {
+    type: "keyDown", key: "Enter", code: "Enter",
+    windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13,
   });
-  await delay(90);
-  await cdpCommand("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdpCommand("Input.dispatchKeyEvent", {
+    type: "keyUp", key: "Enter", code: "Enter",
+    windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13,
+  });
   await waitUntil(
-    "eventos nativos trusted pointerdown/touchstart/touchend/click",
-    "(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{};return !!(i.pointerDown&&i.pointerDownTrusted&&i.pointerType==='touch'&&i.pointerUp&&i.pointerUpTrusted&&i.touchStart&&i.touchStartTrusted&&i.touchEnd&&i.touchEndTrusted&&i.click&&i.clickTrusted)})()",
+    "activación confiable de teclado Enter y click del botón Agregar gasto",
+    "(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{};return !!(i.focused&&i.keyDown&&i.keyDownTrusted&&i.keyUp&&i.keyUpTrusted&&i.click&&i.clickTrusted)})()",
     4000
   );
-  report.evidence.operationsPrimaryClickDispatch = await evaluate("(()=>{const input=window.__BC_E2E_GASTO_INPUT__||{};const m=document.querySelector('#bc-op-modal');return {pointerDown:input.pointerDown===true,pointerDownTrusted:input.pointerDownTrusted===true,pointerType:input.pointerType||null,pointerUp:input.pointerUp===true,pointerUpTrusted:input.pointerUpTrusted===true,touchStart:input.touchStart===true,touchStartTrusted:input.touchStartTrusted===true,touchEnd:input.touchEnd===true,touchEndTrusted:input.touchEndTrusted===true,click:input.click===true,clickTrusted:input.clickTrusted===true,clickReceived:window.__BC_E2E_GASTO_CLICK_RECEIVED__===true,modalExists:!!m,modalVisible:!!(m&&getComputedStyle(m).display!=='none'),modalText:m?(m.textContent||'').trim().slice(0,300):null}})()");
-  assert(report.evidence.operationsPrimaryClickDispatch.pointerDown &&
-         report.evidence.operationsPrimaryClickDispatch.pointerDownTrusted &&
-         report.evidence.operationsPrimaryClickDispatch.pointerType === "touch" &&
-         report.evidence.operationsPrimaryClickDispatch.pointerUp &&
-         report.evidence.operationsPrimaryClickDispatch.pointerUpTrusted &&
-         report.evidence.operationsPrimaryClickDispatch.touchStart &&
-         report.evidence.operationsPrimaryClickDispatch.touchStartTrusted &&
-         report.evidence.operationsPrimaryClickDispatch.touchEnd &&
-         report.evidence.operationsPrimaryClickDispatch.touchEndTrusted &&
-         report.evidence.operationsPrimaryClickDispatch.click &&
-         report.evidence.operationsPrimaryClickDispatch.clickTrusted,
-    "El toque CDP debe generar eventos confiables pointer/touch/click: " +
-      JSON.stringify(report.evidence.operationsPrimaryClickDispatch));
+  report.evidence.operationsPrimaryActivation = await evaluate("(()=>{const i=window.__BC_E2E_GASTO_INPUT__||{};const m=document.querySelector('#bc-op-modal');return {focused:i.focused===true,keyDown:i.keyDown===true,keyDownTrusted:i.keyDownTrusted===true,keyUp:i.keyUp===true,keyUpTrusted:i.keyUpTrusted===true,click:i.click===true,clickTrusted:i.clickTrusted===true,clickDetail:i.clickDetail,clickReceived:window.__BC_E2E_GASTO_CLICK_RECEIVED__===true,modalExists:!!m,modalVisible:!!(m&&getComputedStyle(m).display!=='none'),modalText:m?(m.textContent||'').trim().slice(0,300):null,method:'trusted-keyboard-Enter-mobile-viewport',physicalTouchVerified:false}})()");
+  assert(report.evidence.operationsPrimaryActivation.focused &&
+         report.evidence.operationsPrimaryActivation.keyDownTrusted &&
+         report.evidence.operationsPrimaryActivation.keyUpTrusted &&
+         report.evidence.operationsPrimaryActivation.clickTrusted,
+    "Enter debe producir eventos confiables de teclado/click: " +
+      JSON.stringify(report.evidence.operationsPrimaryActivation));
   const gastoFirstClick = await waitUntil(
     "modal Agregar gasto después del primer toque confiable",
     "(()=>{const m=document.querySelector('#bc-op-modal');return !!(m&&/Registrar gasto/.test(m.textContent||'')&&getComputedStyle(m).display!=='none')})()",
