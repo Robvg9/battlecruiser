@@ -7,6 +7,9 @@ DECLARE
   v_owner uuid := '20000000-0000-0000-0000-000000000001';
   v_worker uuid := '20000000-0000-0000-0000-000000000002';
   v_transfer uuid := '98200000-0000-0000-0000-000000000001';
+  v_linked_product uuid := '31000000-0000-0000-0000-000000000003';
+  v_unlinked_product uuid := '31000000-0000-0000-0000-000000000004';
+  v_entries numeric;
   v_result jsonb;
   v_retry jsonb;
   v_error boolean;
@@ -29,7 +32,8 @@ BEGIN
     v_sesion,v_transfer,
     ARRAY[
       '98300000-0000-0000-0000-000000000001'::uuid,
-      '98300000-0000-0000-0000-000000000002'::uuid
+      '98300000-0000-0000-0000-000000000002'::uuid,
+      '98300000-0000-0000-0000-000000000006'::uuid
     ],
     'Atribución documentada de las líneas recibidas por la responsable durante el período operativo.'
   );
@@ -38,7 +42,7 @@ BEGIN
      OR coalesce((v_result->>'idempotente')::boolean,true)
      OR v_result->>'modo_atribucion'<>'DURANTE_PERIODO_RESPONSABLE_SELLADA'
      OR coalesce((v_result->>'stock_global_modificado')::boolean,true)
-     OR jsonb_array_length(v_result->'lineas')<>2 THEN
+     OR jsonb_array_length(v_result->'lineas')<>3 THEN
     RAISE EXCEPTION 'FAIL: in-period responsible-received transfer was not attributed with the expected provenance-only result: %',v_result;
   END IF;
 
@@ -49,8 +53,47 @@ BEGIN
   FROM public.turno_jornada_entradas_lineas_vinculadas l
   JOIN public.turno_jornada_entradas_vinculadas h ON h.id=l.entrada_vinculada_id
   WHERE h.turno_sesion_id=v_sesion AND h.transferencia_id=v_transfer;
-  IF v_link_count<>1 OR v_line_count<>2 THEN
-    RAISE EXCEPTION 'FAIL: expected one transfer header and two exact line links; got %, %',v_link_count,v_line_count;
+  IF v_link_count<>1 OR v_line_count<>3 THEN
+    RAISE EXCEPTION 'FAIL: expected one transfer header and three exact line links; got %, %',v_link_count,v_line_count;
+  END IF;
+
+  -- Regression: these products were created after the scheduled inventory-set
+  -- cutoff, and the initial inventory was captured after the transfer. Only the
+  -- exact attributed line may override that late opening boundary.
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.bc7_jornada_productos_corte(v_sesion,'FINAL') expected
+    WHERE expected.producto_id=v_linked_product
+  ) THEN
+    RAISE EXCEPTION 'FAIL: exact linked transfer line was omitted from the final inventory product set after a late initial cut.';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM public.bc7_jornada_productos_corte(v_sesion,'FINAL') expected
+    WHERE expected.producto_id=v_unlinked_product
+  ) THEN
+    RAISE EXCEPTION 'FAIL: an unlinked line from the same grouped transfer leaked into the final inventory product set.';
+  END IF;
+
+  SELECT entradas INTO v_entries
+  FROM public.bc7_jornada_saldos_operativos(v_sesion)
+  WHERE producto_id=v_linked_product;
+  IF coalesce(v_entries,0)<>5 THEN
+    RAISE EXCEPTION 'FAIL: operational balance did not include only the exact linked late-opening transfer line; entradas=%',v_entries;
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM public.bc7_jornada_saldos_operativos(v_sesion)
+    WHERE producto_id=v_unlinked_product
+  ) THEN
+    RAISE EXCEPTION 'FAIL: an unlinked transfer line leaked into operational balance.';
+  END IF;
+
+  IF position(
+       'linked_start_line.transferencia_linea_id=tl.id'
+       IN pg_get_functiondef('public.bc7_liquidacion_inventario_jornada(uuid)'::regprocedure)
+     )=0 THEN
+    RAISE EXCEPTION 'FAIL: final settlement does not apply the exact linked-line opening-boundary exception.';
   END IF;
 
   SELECT count(*) INTO v_event_count
@@ -66,14 +109,15 @@ BEGIN
     v_sesion,v_transfer,
     ARRAY[
       '98300000-0000-0000-0000-000000000001'::uuid,
-      '98300000-0000-0000-0000-000000000002'::uuid
+      '98300000-0000-0000-0000-000000000002'::uuid,
+      '98300000-0000-0000-0000-000000000006'::uuid
     ],
     'Atribución documentada de las líneas recibidas por la responsable durante el período operativo.'
   );
   IF coalesce((v_retry->>'idempotente')::boolean,false) IS NOT TRUE
      OR (SELECT count(*) FROM public.turno_jornada_entradas_lineas_vinculadas l
          JOIN public.turno_jornada_entradas_vinculadas h ON h.id=l.entrada_vinculada_id
-         WHERE h.turno_sesion_id=v_sesion AND h.transferencia_id=v_transfer)<>2
+         WHERE h.turno_sesion_id=v_sesion AND h.transferencia_id=v_transfer)<>3
      OR (SELECT count(*) FROM public.turno_eventos
          WHERE turno_sesion_id=v_sesion
            AND tipo='TRANSFERENCIA_LINEAS_RETROACTIVAS_VINCULADAS'
