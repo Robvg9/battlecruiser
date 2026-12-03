@@ -64,6 +64,10 @@ test("M26.13 keeps delayed wrapper retries but installs one pending-notice watch
   context.window = context;
 
   vm.runInNewContext(source, context, { filename: "m26-13-comunicacion-ux.js" });
+  const scheduledAfterFirstEvaluation = scheduled.length;
+  vm.runInNewContext(source, context, { filename: "m26-13-comunicacion-ux.js" });
+  assert.equal(scheduled.length, scheduledAfterFirstEvaluation,
+    "the module-level guard must suppress duplicate evaluation and timer installation");
 
   const delayedBoots = scheduled
     .filter((timer) => timer.delay === 250 || timer.delay === 900)
