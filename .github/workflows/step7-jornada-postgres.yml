@@ -150,6 +150,9 @@ on:
       - 'test/jornada-successor-receipt-safe-reconciliation.test.js'
       - 'test/active-user-header.test.js'
       - 'supabase/migrations/20261130010144_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql'
+      - 'supabase/migrations/20261202154834_jornada_allow_audited_late_start.sql'
+      - 'supabase/migrations/20261203030000_jornada_continuous_single_session_multiday.sql'
+      - 'test/jornada-multiday-single-session-contract.sql'
   workflow_dispatch:
 concurrency:
   group: battlecruiser-step7-${{ github.event.pull_request.number || github.ref }}
