@@ -18,6 +18,7 @@ DECLARE
   v_unlinked_product uuid := '31000000-0000-0000-0000-000000000004';
   v_previous_turn uuid := '90000000-0000-0000-0000-000000000022';
   v_previous_session uuid := '91000000-0000-0000-0000-000000000022';
+  v_previous_programacion uuid := '92000000-0000-0000-0000-000000000022';
   v_previous_cut uuid := '99200000-0000-0000-0000-000000000022';
   v_initial_cut uuid := '99200000-0000-0000-0000-000000000023';
   v_date date := (now() AT TIME ZONE 'America/Havana')::date - 3;
@@ -98,10 +99,18 @@ BEGIN
     'CERRADO',v_owner,v_owner,'CERRADO',1
   );
 
-  INSERT INTO public.turno_sesiones(
-    id,turno_id,almacen_id,numero_dia,bloque,fecha,estado,corte_operativo_at
+  INSERT INTO public.turno_jornada_programacion(
+    id,turno_id,almacen_id,numero_dia,fecha,fecha_fin,trabaja,responsable_id,
+    hora_inicio_prevista,hora_fin_prevista,zona_horaria,patron_id,estado,creado_por,actualizado_por
   ) VALUES (
-    v_previous_session,v_previous_turn,v_retail,1,'JORNADA',v_date-1,'COMPLETADA',
+    v_previous_programacion,v_previous_turn,v_retail,1,v_date-1,v_date-1,true,v_owner,
+    time '07:00',time '23:00','America/Havana',NULL,'PROGRAMADA',v_owner,v_owner
+  );
+
+  INSERT INTO public.turno_sesiones(
+    id,turno_id,almacen_id,numero_dia,bloque,fecha,estado,jornada_programacion_id,corte_operativo_at
+  ) VALUES (
+    v_previous_session,v_previous_turn,v_retail,1,'JORNADA',v_date-1,'COMPLETADA',v_previous_programacion,
     v_start-interval '30 minutes'
   );
 
