@@ -816,7 +816,7 @@ BEGIN
   LIMIT 1 FOR UPDATE;
   SELECT count(*) INTO v_first_tranche_count
   FROM public.turno_tramos WHERE turno_sesion_id=v_first.id;
-  IF NOT FOUND OR v_first_tranche_count<>1
+  IF v_first_tranche.id IS NULL OR v_first_tranche_count<>1
      OR v_first_tranche.usuario_id IS DISTINCT FROM v_first_program.responsable_id
      OR v_first_tranche.inicio_at IS DISTINCT FROM
        ((v_first_program.fecha+v_first_program.hora_inicio_prevista)
