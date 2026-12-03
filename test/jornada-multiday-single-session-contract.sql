@@ -37,6 +37,9 @@ BEGIN
   VALUES(v_warehouse,'Fixture Jornada Continua','minorista',true);
   INSERT INTO public.turno_jornada_configuracion(almacen_id)
   VALUES(v_warehouse) ON CONFLICT(almacen_id) DO NOTHING;
+  INSERT INTO public.almacen_dependienta_configuracion(
+    almacen_id,usuario_id,activo,salario_porcentaje_permanente,creado_por,actualizado_por
+  ) VALUES(v_warehouse,v_worker,true,5,v_admin,v_admin);
 
   v_result:=public.bc5_crear_jornada_unica(
     v_warehouse,DATE '2099-04-15',2,
@@ -86,6 +89,9 @@ BEGIN
   VALUES(v_consolidation_warehouse,'Fixture Jornada Histórica','minorista',true);
   INSERT INTO public.turno_jornada_configuracion(almacen_id)
   VALUES(v_consolidation_warehouse) ON CONFLICT(almacen_id) DO NOTHING;
+  INSERT INTO public.almacen_dependienta_configuracion(
+    almacen_id,usuario_id,activo,salario_porcentaje_permanente,creado_por,actualizado_por
+  ) VALUES(v_consolidation_warehouse,v_worker,true,5,v_admin,v_admin);
 
   -- Historical two-session mis-model: one accepted physical opening receipt,
   -- one approved day-1 cash row, an auto-sealed first day, and an untouched day 2.
