@@ -4,6 +4,7 @@ DECLARE
   v_admin uuid:='20000000-0000-0000-0000-000000000001';
   v_worker uuid:='20000000-0000-0000-0000-000000000002';
   v_warehouse uuid:=gen_random_uuid();
+  v_consolidation_warehouse uuid:=gen_random_uuid();
   v_source_turn uuid:=gen_random_uuid();
   v_source_session uuid:=gen_random_uuid();
   v_source_cut uuid:=gen_random_uuid();
@@ -79,19 +80,26 @@ BEGIN
     RAISE EXCEPTION 'FAIL: rescheduling must move the full parent range and its one canonical session; result=%',v_result;
   END IF;
 
+  -- Use a separate warehouse so the future-programming scenario above
+  -- cannot interfere with the historical active-turn uniqueness gate.
+  INSERT INTO public.almacenes(id,nombre,tipo,activo)
+  VALUES(v_consolidation_warehouse,'Fixture Jornada Histórica','minorista',true);
+  INSERT INTO public.turno_jornada_configuracion(almacen_id)
+  VALUES(v_consolidation_warehouse) ON CONFLICT(almacen_id) DO NOTHING;
+
   -- Historical two-session mis-model: one accepted physical opening receipt,
   -- one approved day-1 cash row, an auto-sealed first day, and an untouched day 2.
   INSERT INTO public.turnos(
     id,usuario_id,usuario_nombre,almacen_id,fecha,estado,creado_por,created_by,
     estado_maestro,dias_turno,apertura_real
   ) VALUES(
-    v_source_turn,v_admin,'Source Turn',v_warehouse,DATE '2026-11-27',
+    v_source_turn,v_admin,'Source Turn',v_consolidation_warehouse,DATE '2026-11-27',
     'CERRADO',v_admin,v_admin,'CERRADO',NULL,TIMESTAMPTZ '2026-11-27 12:00:00+00'
   );
   INSERT INTO public.turno_sesiones(
     id,turno_id,almacen_id,numero_dia,bloque,fecha,estado
   ) VALUES(
-    v_source_session,v_source_turn,v_warehouse,1,'TARDE',DATE '2026-11-27','COMPLETADA'
+    v_source_session,v_source_turn,v_consolidation_warehouse,1,'TARDE',DATE '2026-11-27','COMPLETADA'
   );
   INSERT INTO public.turno_jornada_inventario_cortes(
     id,turno_sesion_id,tipo,estado,creado_por,confirmado_por,observacion
@@ -106,7 +114,7 @@ BEGIN
     usuario_id,usuario_nombre,almacen_id,fecha,estado,creado_por,created_by,
     estado_maestro,dias_turno,apertura_real
   ) VALUES(
-    v_admin,'Dueño fixture',v_warehouse,DATE '2026-11-28','ABIERTO',v_admin,v_admin,
+    v_admin,'Dueño fixture',v_consolidation_warehouse,DATE '2026-11-28','ABIERTO',v_admin,v_admin,
     'EN_CURSO',2,TIMESTAMPTZ '2026-11-28 12:00:00+00'
   ) RETURNING id INTO v_turn;
 
@@ -115,7 +123,7 @@ BEGIN
     hora_inicio_prevista,hora_fin_prevista,zona_horaria,estado,
     creado_por,actualizado_por,salario_porcentaje
   ) VALUES(
-    v_turn,v_warehouse,1,DATE '2026-11-28',true,v_worker,
+    v_turn,v_consolidation_warehouse,1,DATE '2026-11-28',true,v_worker,
     TIME '07:00',TIME '23:00','America/Havana','PROGRAMADA',
     v_admin,v_admin,5
   ) RETURNING id INTO v_program;
@@ -125,7 +133,7 @@ BEGIN
     hora_inicio_prevista,hora_fin_prevista,zona_horaria,estado,
     creado_por,actualizado_por,salario_porcentaje
   ) VALUES(
-    v_turn,v_warehouse,2,DATE '2026-11-29',true,v_worker,
+    v_turn,v_consolidation_warehouse,2,DATE '2026-11-29',true,v_worker,
     TIME '07:00',TIME '23:00','America/Havana','PROGRAMADA',
     v_admin,v_admin,5
   ) RETURNING id INTO v_program2;
@@ -135,7 +143,7 @@ BEGIN
     jornada_programacion_id,apertura_retroactiva,
     cierre_operativo_at,corte_operativo_at,cierre_operativo_origen
   ) VALUES(
-    v_turn,v_warehouse,1,'JORNADA',DATE '2026-11-28','CERRADA_OPERATIVAMENTE',
+    v_turn,v_consolidation_warehouse,1,'JORNADA',DATE '2026-11-28','CERRADA_OPERATIVAMENTE',
     v_program,true,
     TIMESTAMPTZ '2026-12-02 21:08:00+00',
     TIMESTAMPTZ '2026-11-29 04:00:00+00','AUTO_HORA_FIN'
@@ -144,7 +152,7 @@ BEGIN
   INSERT INTO public.turno_sesiones(
     turno_id,almacen_id,numero_dia,bloque,fecha,estado,jornada_programacion_id
   ) VALUES(
-    v_turn,v_warehouse,2,'JORNADA',DATE '2026-11-29','PROGRAMADA',v_program2
+    v_turn,v_consolidation_warehouse,2,'JORNADA',DATE '2026-11-29','PROGRAMADA',v_program2
   ) RETURNING id INTO v_session2;
 
   INSERT INTO public.turno_asignaciones(turno_sesion_id,turno_id,usuario_id,asignado_por)
@@ -156,7 +164,7 @@ BEGIN
     almacen_id,turno_id,origen_sesion_id,origen_corte_id,destino_sesion_id,
     fecha_destino,estado,creado_por
   ) VALUES(
-    v_warehouse,v_turn,v_source_session,v_source_cut,v_session,
+    v_consolidation_warehouse,v_turn,v_source_session,v_source_cut,v_session,
     DATE '2026-11-28','ACEPTADA',v_admin
   ) RETURNING id INTO v_delivery;
 
@@ -197,7 +205,7 @@ BEGIN
     estado,observacion,creado_por,creado_nombre,revisado_por,revisado_nombre,
     comentario_revision,fecha_revision,idempotency_key
   ) VALUES(
-    v_session,v_tranche1,v_warehouse,DATE '2026-11-28',45360,45360,
+    v_session,v_tranche1,v_consolidation_warehouse,DATE '2026-11-28',45360,45360,
     'APROBADA','Day 1 cash preserved by multi-day consolidation.',
     v_admin,'Dueño fixture',v_admin,'Dueño fixture',
     'Documentary test approval',now(),gen_random_uuid()
