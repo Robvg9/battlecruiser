@@ -113,16 +113,16 @@ BEGIN
     RAISE EXCEPTION 'FAIL: corrected post-close ledger should be 8 + 4 - 12 = 0 sold; got %',v_line;
   END IF;
 
-  -- The liquidation may include a zero-balance catalog row; the unlinked sibling
-  -- must never contribute transfer quantities or sales to this Jornada.
+  -- This SKU has a separate, exact post-period ADMIN link for 3 units.
+  -- The unlinked 8-unit sibling from the in-period transfer must not be added:
+  -- expected inbound is 3, not 11 (and not zero, because the Admin line is valid).
   SELECT x.value INTO v_line
   FROM jsonb_array_elements(coalesce(v_liq->'lineas','[]'::jsonb)) x(value)
   WHERE x.value->>'producto_id'='31000000-0000-0000-0000-000000000004';
-  IF v_line IS NOT NULL AND (
-       coalesce((v_line->>'transferencias_entrada')::numeric,0)<>0
-       OR coalesce((v_line->>'unidades_vendidas')::numeric,0)<>0
-  ) THEN
-    RAISE EXCEPTION 'FAIL: an unlinked sibling contributed transfer quantity or sales: %',v_line;
+  IF v_line IS NULL
+     OR coalesce((v_line->>'transferencias_entrada')::numeric,0)<>3
+     OR coalesce((v_line->>'unidades_vendidas')::numeric,0)<>3 THEN
+    RAISE EXCEPTION 'FAIL: only the exact 3-unit post-period ADMIN line should remain; the unlinked 8-unit sibling must stay excluded: %',v_line;
   END IF;
 
   SELECT cantidad INTO v_stock_after
