@@ -1,5 +1,9 @@
 -- PostgreSQL 17 disposable contract: closed-session inventory rectifications are
 -- append-only, source-bound, idempotent and applied only to Jornada calculations.
+
+-- The production payroll-on-close trigger reads the currency field; this minimal
+-- fixture keeps its shape compatible with the live schema.
+ALTER TABLE public.turno_descuentos ADD COLUMN IF NOT EXISTS moneda text NOT NULL DEFAULT 'CUP';
 DO $post_close_inventory_rectification$
 DECLARE
   v_owner uuid:='20000000-0000-0000-0000-000000000001';
