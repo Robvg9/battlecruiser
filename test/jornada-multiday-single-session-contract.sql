@@ -33,7 +33,7 @@ BEGIN
 
   -- Normal creation: consecutive dates under the same responsible are one block/session.
   INSERT INTO public.almacenes(id,nombre,tipo,activo)
-  VALUES(v_warehouse,'Fixture Jornada Continua','VENTA',true);
+  VALUES(v_warehouse,'Fixture Jornada Continua','minorista',true);
   INSERT INTO public.turno_jornada_configuracion(almacen_id)
   VALUES(v_warehouse) ON CONFLICT(almacen_id) DO NOTHING;
 
@@ -47,10 +47,10 @@ BEGIN
   );
   v_turn:=(v_result->>'turno_id')::uuid;
 
-  SELECT count(*),min(id),min(fecha_fin)
+  SELECT count(*),(array_agg(id ORDER BY numero_dia))[1],min(fecha_fin)
     INTO v_program_count,v_program,v_date_end
   FROM public.turno_jornada_programacion WHERE turno_id=v_turn;
-  SELECT count(*),min(id) INTO v_session_count,v_session
+  SELECT count(*),(array_agg(id ORDER BY numero_dia))[1] INTO v_session_count,v_session
   FROM public.turno_sesiones WHERE turno_id=v_turn AND bloque='JORNADA';
 
   IF v_program_count<>1 OR v_session_count<>1 OR v_date_end<>DATE '2099-04-16'
@@ -86,7 +86,7 @@ BEGIN
     estado_maestro,dias_turno,apertura_real
   ) VALUES(
     v_source_turn,v_admin,'Source Turn',v_warehouse,DATE '2026-11-27',
-    'CERRADO',v_admin,v_admin,'CERRADO',NULL,DATE '2026-11-27'::timestamptz
+    'CERRADO',v_admin,v_admin,'CERRADO',NULL,TIMESTAMPTZ '2026-11-27 12:00:00+00'
   );
   INSERT INTO public.turno_sesiones(
     id,turno_id,almacen_id,numero_dia,bloque,fecha,estado
@@ -203,9 +203,8 @@ BEGIN
     'Documentary test approval',now(),gen_random_uuid()
   ) RETURNING id INTO v_cash_id;
 
-  SELECT cantidad INTO v_stock_before FROM public.stock
-  WHERE almacen_id='10000000-0000-0000-0000-000000000001'
-    AND producto_id='31000000-0000-0000-0000-000000000001';
+  SELECT coalesce(sum(cantidad),0) INTO v_stock_before FROM public.stock
+  WHERE producto_id='31000000-0000-0000-0000-000000000001';
 
   v_result:=public.bc7_admin_consolidar_jornada_multidia(
     v_turn,v_session,v_session2,
@@ -269,9 +268,8 @@ BEGIN
     RAISE EXCEPTION 'FAIL: retry must return the same result without duplicating the day-2 tranche.';
   END IF;
 
-  SELECT cantidad INTO v_stock_after FROM public.stock
-  WHERE almacen_id='10000000-0000-0000-0000-000000000001'
-    AND producto_id='31000000-0000-0000-0000-000000000001';
+  SELECT coalesce(sum(cantidad),0) INTO v_stock_after FROM public.stock
+  WHERE producto_id='31000000-0000-0000-0000-000000000001';
   IF v_stock_before IS DISTINCT FROM v_stock_after THEN
     RAISE EXCEPTION 'FAIL: consolidation must never mutate global stock (% -> %).',v_stock_before,v_stock_after;
   END IF;
