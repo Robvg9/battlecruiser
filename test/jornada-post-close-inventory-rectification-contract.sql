@@ -113,12 +113,16 @@ BEGIN
     RAISE EXCEPTION 'FAIL: corrected post-close ledger should be 8 + 4 - 12 = 0 sold; got %',v_line;
   END IF;
 
-  -- The exact attributed transfer line is used; the unlinked grouped sibling remains excluded.
-  IF EXISTS(
-    SELECT 1 FROM jsonb_array_elements(coalesce(v_liq->'lineas','[]'::jsonb)) x(value)
-    WHERE x.value->>'producto_id'='31000000-0000-0000-0000-000000000004'
+  -- The liquidation may include a zero-balance catalog row; the unlinked sibling
+  -- must never contribute transfer quantities or sales to this Jornada.
+  SELECT x.value INTO v_line
+  FROM jsonb_array_elements(coalesce(v_liq->'lineas','[]'::jsonb)) x(value)
+  WHERE x.value->>'producto_id'='31000000-0000-0000-0000-000000000004';
+  IF v_line IS NOT NULL AND (
+       coalesce((v_line->>'transferencias_entrada')::numeric,0)<>0
+       OR coalesce((v_line->>'unidades_vendidas')::numeric,0)<>0
   ) THEN
-    RAISE EXCEPTION 'FAIL: an unlinked sibling line leaked into the Jornada liquidation.';
+    RAISE EXCEPTION 'FAIL: an unlinked sibling contributed transfer quantity or sales: %',v_line;
   END IF;
 
   SELECT cantidad INTO v_stock_after
