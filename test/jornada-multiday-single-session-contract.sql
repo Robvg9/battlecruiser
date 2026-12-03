@@ -2,7 +2,7 @@
 DO $jornada_multiday_single_session$
 DECLARE
   v_admin uuid:='20000000-0000-0000-0000-000000000001';
-  v_worker uuid:='20000000-0000-0000-0000-000000000002';
+  v_worker uuid:=gen_random_uuid();
   v_warehouse uuid:=gen_random_uuid();
   v_consolidation_warehouse uuid:=gen_random_uuid();
   v_source_turn uuid:=gen_random_uuid();
@@ -31,6 +31,12 @@ DECLARE
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_admin::text,false);
   PERFORM set_config('test.bc_admin','true',false);
+
+  -- Use a unique Dependienta identity so unrelated fixtures cannot create an
+  -- active tranche that collides with this test's fail-closed attendance gate.
+  INSERT INTO auth.users(id) VALUES(v_worker);
+  INSERT INTO public.usuarios(id,activo,role_id)
+  VALUES(v_worker,true,'30000000-0000-0000-0000-000000000002');
 
   -- Normal creation: consecutive dates under the same responsible are one block/session.
   INSERT INTO public.almacenes(id,nombre,tipo,activo)
