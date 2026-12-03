@@ -406,6 +406,12 @@ BEGIN
   PERFORM set_config('test.bc_admin','true',false);
   UPDATE public.turno_tramos SET estado='COMPLETADO',fin_at=now()
   WHERE id=v_start_tranche;
+  INSERT INTO public.turno_jornada_inventario_cortes(
+    turno_sesion_id,tipo,estado,creado_por,confirmado_por,observacion
+  ) VALUES(
+    v_start_session,'FINAL','CONFIRMADO',v_admin,v_admin,
+    'Final snapshot used only to close the disposable multi-day start fixture.'
+  );
   UPDATE public.turno_sesiones SET estado='COMPLETADA',updated_at=now()
   WHERE id=v_start_session;
   EXECUTE 'ALTER TABLE public.turnos DISABLE TRIGGER USER';
