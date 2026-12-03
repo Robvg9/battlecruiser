@@ -449,7 +449,7 @@ function applySql(file) {
     log("\r\n=== Apply final Jornada reconciliation safeguards and validate responsible-only writes ===");
     applySql("supabase/migrations/20261130010144_jornada_reinvestment_auto_apply_inventory_gate_and_single_baja_approval.sql");
     applySql("test/jornada-responsible-five-step-contract.sql");
-    log("\\r\\n=== Apply LIVE-compatible late-opening policy, then single-session multi-day continuity ===");
+    log("\r\n=== Apply LIVE-compatible late-opening policy, then single-session multi-day continuity ===");
     applySql("supabase/migrations/20261202154834_jornada_allow_audited_late_start.sql");
     applySql("supabase/migrations/20261203030000_jornada_continuous_single_session_multiday.sql");
     applySql("test/jornada-multiday-single-session-contract.sql");
