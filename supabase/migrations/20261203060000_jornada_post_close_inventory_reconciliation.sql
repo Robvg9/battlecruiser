@@ -57,7 +57,7 @@ BEGIN
 END;
 $function$;
 DROP TRIGGER IF EXISTS turno_jornada_rect_inv_immutable ON public.turno_jornada_rectificaciones_inventario_post_cierre;
-CREATE TRIGGER turno_jornada_rect_inv_immutable BEFORE UPDATE OR DELETE ON public.turno_jornada_rectificaciones_inventario_post_cierre FOR EACH ROW EXECUTE FUNCTION public.bc7_bloquear_mutacion_rectificacion_post_cierre();
+CREATE TRIGGER turno_jornada_rect_inv_immutable BEFORE UPDATE OR DELETE ON public.turno_jornada_rectificaciones_inventario_post_cierre FOR EACH ROW EXECUTE FUNCTION public.bc7_bloquear_mutacion_rectificacion_inventario_post_cierre();
 CREATE OR REPLACE FUNCTION public.bc7_registrar_rectificacion_inventario_post_cierre_jornada(
   p_turno_sesion_id uuid,p_rectificaciones jsonb,p_comentario text,
   p_fuente_documental text,p_fuente_content_hash text,p_idempotency_key uuid
@@ -445,11 +445,22 @@ $old$;
         FROM public.turno_jornada_rectificaciones_inventario_post_cierre r
         WHERE r.turno_sesion_id=v_session_id
       ),'[]'::jsonb),
-      'diferencia',v_expected - (v_liq->>'dinero_recogido_total')::numeric
 $new$;
   IF strpos(v_def,v_old)=0 THEN RAISE EXCEPTION 'No se encontró el origen documental heredado en bc7_obtener_revision_jornada_rectificada.'; END IF;
   v_def:=replace(v_def,v_old,v_new);
   EXECUTE v_def;
 END
 $patch_revision_view$;
+DO $patch_revision_difference$
+DECLARE v_def text; v_old text; v_new text;
+BEGIN
+  v_def:=pg_get_functiondef('public.bc7_obtener_revision_jornada_rectificada(uuid)'::regprocedure);
+  v_old:=$old$THEN round((v_liq->>'dinero_recogido_total')::numeric-v_expected,2)$old$;
+  v_new:=$new$THEN round(v_expected-(v_liq->>'dinero_recogido_total')::numeric,2)$new$;
+  IF strpos(v_def,v_old)=0 THEN RAISE EXCEPTION 'No se encontró el signo de diferencia en la revisión rectificada.'; END IF;
+  v_def:=replace(v_def,v_old,v_new);
+  EXECUTE v_def;
+END
+$patch_revision_difference$;
+
 COMMIT;
