@@ -1,4 +1,5 @@
 // BattleCruiser — M26.13-FE: UX chat + estabilidad cambio de conversación
+// v26.13.1 — pending-notice watchdog idempotent
 // Parche aislado. NO reescribe comunicacion.js. NO toca offline/cola/Supabase.
 // Reutiliza: abrirConversacion, refrescarMensajes, renderMensajes, enviarMensaje, setMsg.
 (function () {
