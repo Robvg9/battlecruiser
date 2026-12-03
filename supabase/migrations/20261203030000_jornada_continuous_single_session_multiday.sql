@@ -188,7 +188,7 @@ BEGIN
     'dias_descanso',v_descansos,'hora_inicio',v_cfg.hora_inicio,'hora_fin',v_cfg.hora_fin,
     'zona_horaria',v_cfg.zona_horaria,'estado','PROGRAMADO');
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.bc5_reprogramar_periodo_jornada(p_turno_id uuid, p_fecha_inicio date, p_motivo text, p_idempotency_key uuid)
@@ -526,7 +526,7 @@ BEGIN
 
   RETURN v_result;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.bc5_mis_jornadas(p_fecha_inicio date, p_fecha_fin date)
@@ -597,7 +597,7 @@ BEGIN
     );
   RETURN v_result;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.bc7_admin_consolidar_jornada_multidia(
