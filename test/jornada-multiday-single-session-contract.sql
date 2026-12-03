@@ -28,6 +28,15 @@ DECLARE
   v_session_count integer;
   v_date_end date;
   v_definition text;
+  v_start_warehouse uuid:=gen_random_uuid();
+  v_start_turn uuid;
+  v_start_program uuid;
+  v_start_session uuid;
+  v_start_cut uuid;
+  v_start_tranche uuid;
+  v_start_date date;
+  v_start_programs integer;
+  v_start_sessions integer;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_admin::text,false);
   PERFORM set_config('test.bc_admin','true',false);
@@ -328,6 +337,82 @@ BEGIN
     RAISE EXCEPTION 'FAIL: consolidation RPC must be callable by authenticated users but not anon.';
   END IF;
 
-  RAISE NOTICE 'PASS Jornada continuity: same responsible dates => one session; range reschedules atomically; audited historical consolidation preserves opening cut and daily cash, archives empty duplicate, creates one schedule-derived day-2 tranche, blocks repeated inventory handovers, and does not touch stock.';
+
+  -- End-to-end creation + start for a fresh two-day schedule. The responsible,
+  -- not ADMIN, starts the one canonical session after its one opening cut exists.
+  INSERT INTO public.almacenes(id,nombre,tipo,activo)
+  VALUES(v_start_warehouse,'Fixture Jornada Start Multi-day','minorista',true);
+  INSERT INTO public.turno_jornada_configuracion(almacen_id)
+  VALUES(v_start_warehouse) ON CONFLICT(almacen_id) DO NOTHING;
+  INSERT INTO public.almacen_dependienta_configuracion(
+    almacen_id,usuario_id,activo,salario_porcentaje_permanente,creado_por,actualizado_por
+  ) VALUES(v_start_warehouse,v_worker,true,5,v_admin,v_admin);
+
+  v_start_date:=(now() AT TIME ZONE 'America/Havana')::date;
+  v_result:=public.bc5_crear_jornada_unica(
+    v_start_warehouse,v_start_date,2,
+    jsonb_build_array(
+      jsonb_build_object('numero_dia',1,'trabaja',true,'responsable_id',v_worker),
+      jsonb_build_object('numero_dia',2,'trabaja',true,'responsable_id',v_worker)
+    ),
+    'Contrato PostgreSQL 17: creación y apertura real de una jornada continua de dos fechas.'
+  );
+  v_start_turn:=(v_result->>'turno_id')::uuid;
+
+  SELECT count(*),(array_agg(id ORDER BY numero_dia))[1]
+    INTO v_start_programs,v_start_program
+  FROM public.turno_jornada_programacion
+  WHERE turno_id=v_start_turn AND estado='PROGRAMADA';
+  SELECT count(*),(array_agg(id ORDER BY numero_dia))[1]
+    INTO v_start_sessions,v_start_session
+  FROM public.turno_sesiones
+  WHERE turno_id=v_start_turn AND bloque='JORNADA';
+
+  IF v_start_programs<>1 OR v_start_sessions<>1
+     OR (SELECT fecha_fin FROM public.turno_jornada_programacion WHERE id=v_start_program)<>v_start_date+1
+     OR (SELECT dias_turno FROM public.turnos WHERE id=v_start_turn)<>2 THEN
+    RAISE EXCEPTION 'FAIL: two consecutive dates for the same responsible must persist as one schedule and one session before start.';
+  END IF;
+
+  INSERT INTO public.turno_jornada_inventario_cortes(
+    turno_sesion_id,tipo,estado,creado_por,confirmado_por,observacion
+  ) VALUES(
+    v_start_session,'INICIAL','CONFIRMADO',v_admin,v_admin,
+    'Single opening snapshot required before multi-day start.'
+  ) RETURNING id INTO v_start_cut;
+
+  -- The app's active-responsible path invokes bc5_iniciar_jornada as the assigned worker.
+  PERFORM set_config('request.jwt.claim.sub',v_worker::text,false);
+  PERFORM set_config('test.bc_admin','false',false);
+  SELECT (public.bc5_iniciar_jornada(
+    v_start_session,
+    'CI PostgreSQL 17: apertura fuera del minuto programado, con excepción auditada.'
+  )).id INTO v_start_tranche;
+
+  IF v_start_tranche IS NULL
+     OR (SELECT estado FROM public.turno_sesiones WHERE id=v_start_session)<>'EN_CURSO'
+     OR (SELECT coalesce(estado_maestro,estado) FROM public.turnos WHERE id=v_start_turn)<>'EN_CURSO'
+     OR (SELECT count(*) FROM public.turno_sesiones WHERE turno_id=v_start_turn AND bloque='JORNADA')<>1
+     OR (SELECT count(*) FROM public.turno_tramos
+         WHERE turno_sesion_id=v_start_session AND estado='ACTIVO')<>1
+     OR (SELECT count(*) FROM public.turno_tramos
+         WHERE turno_id=v_start_turn AND estado='ACTIVO')<>1 THEN
+    RAISE EXCEPTION 'FAIL: starting the two-day Jornada must open exactly one canonical session and one active tranche.';
+  END IF;
+
+  -- Close only the disposable test rows so later Step 7 contracts do not inherit
+  -- an active responsible or active master Turn.
+  PERFORM set_config('request.jwt.claim.sub',v_admin::text,false);
+  PERFORM set_config('test.bc_admin','true',false);
+  UPDATE public.turno_tramos SET estado='COMPLETADO',fin_at=now()
+  WHERE id=v_start_tranche;
+  UPDATE public.turno_sesiones SET estado='COMPLETADA',updated_at=now()
+  WHERE id=v_start_session;
+  EXECUTE 'ALTER TABLE public.turnos DISABLE TRIGGER USER';
+  UPDATE public.turnos SET estado='CERRADO',estado_maestro='CERRADO',actualizado_en=now()
+  WHERE id=v_start_turn;
+  EXECUTE 'ALTER TABLE public.turnos ENABLE TRIGGER USER';
+
+  RAISE NOTICE 'PASS Jornada continuity + live start: same responsible dates => one session; range reschedules atomically; audited historical consolidation preserves opening cut and daily cash, archives empty duplicate, creates one schedule-derived day-2 tranche, blocks repeated inventory handovers, and does not touch stock; a fresh two-day program starts through one active canonical session.';
 END
 $jornada_multiday_single_session$;
