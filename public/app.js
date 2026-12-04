@@ -285,8 +285,11 @@
     const indexed = moduleScriptsByPath.get(expectedPath);
 
     // Detect normal dynamic additions/removals without a full scan on each miss.
-    // A disconnected cached node also forces reconciliation.
-    if (scripts.length !== indexedDocumentScriptCount || (indexed && !indexed.isConnected)) {
+    // A disconnected node or a changed src/pathname also forces reconciliation;
+    // MutationObserver notifications can be delivered between synchronous lookups.
+    const indexedPath = indexed ? moduleScriptPath(indexed) : null;
+    if (scripts.length !== indexedDocumentScriptCount ||
+        (indexed && (!indexed.isConnected || indexedPath !== expectedPath))) {
       refreshModuleScriptIndex();
     }
 
