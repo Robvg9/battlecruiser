@@ -692,7 +692,7 @@
             // upward to the nearest button without scanning the page.
             if (node.nodeType === 1 || node.nodeType === 3) iconRoots.add(node);
             if (node.nodeType === 1 &&
-                (node.id === 'tab-movimientos' || (node.querySelector && node.querySelector('#mov-detalle'))) {
+                (node.id === 'tab-movimientos' || (node.querySelector && node.querySelector('#mov-detalle')))) {
               hookData(); installUi();
               if (state.rows.length) renderOperations();
             }
