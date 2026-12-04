@@ -370,7 +370,7 @@ async function reloadAndWait(ignoreCache = true) {
   await delay(250);
 }
 function pageSnapshotExpression() {
-  return "(()=>({readyState:document.readyState,title:document.title,bodyText:(document.body&&document.body.innerText||'').slice(0,1400),version:window.__BC_VERSION__||null,loginForm:!!document.querySelector('#login-form'),usernameField:!!document.querySelector('#email'),passwordField:!!document.querySelector('#password'),supabaseAvailable:!!(window.supabase&&typeof window.supabase.createClient==='function'),clientDefined:typeof client!=='undefined',localStylesheet:!!document.querySelector('link[rel=stylesheet][href*=\\\"style.css\\\"]'),online:navigator.onLine,controller:!!(navigator.serviceWorker&&navigator.serviceWorker.controller),controllerScript:navigator.serviceWorker&&navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL:null,href:location.href}))()";
+  return "(()=>({readyState:document.readyState,title:document.title,bodyText:(document.body&&document.body.innerText||'').slice(0,1400),version:window.__BC_VERSION__||null,loginForm:!!document.querySelector('#login-form'),usernameField:!!document.querySelector('#email'),passwordField:!!document.querySelector('#password'),supabaseAvailable:!!(window.supabase&&typeof window.supabase.createClient==='function'),clientDefined:typeof client!=='undefined',localStylesheet:!!document.querySelector('link[rel=stylesheet][href*=\\\"style.css\\\"]'),online:navigator.onLine,controller:!!(navigator.serviceWorker&&navigator.serviceWorker.controller),controllerScript:navigator.serviceWorker&&navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL:null,uiReady:window.__BC_UI_READY_RESOLVED__===true,uiReadyDegraded:window.__BC_UI_READY_DEGRADED__===true,moduleLoad:window.__BC_MODULE_LOAD_STATE__||null,href:location.href}))()";
 }
 function startupPerformanceExpression() {
   return `(()=> {
@@ -746,6 +746,75 @@ async function main() {
   const initial = await waitUntil("shell online con versión esperada", shellSnapshotPredicate(), 10000);
   report.evidence.onlineInitial = initial;
   assert(initial.readyState !== "loading", "El DOM LIVE no terminó de parsearse.");
+  // Record which worker and exact response bodies were installed before the warm reload.
+  // This distinguishes a stale worker script from stale bytes cached under a new URL.
+  report.evidence.serviceWorkerAfterInitial = await evaluate(`(async()=>{
+    if(!("serviceWorker" in navigator))return {supported:false};
+    const reg=await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise(resolve=>setTimeout(()=>resolve(null),15000))
+    ]);
+    if(!reg)return {
+      supported:true,ready:false,
+      controller:navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL:null,
+      registrations:(await navigator.serviceWorker.getRegistrations()).map(r=>({
+        scope:r.scope,
+        active:r.active?{scriptURL:r.active.scriptURL,state:r.active.state}:null,
+        waiting:r.waiting?{scriptURL:r.waiting.scriptURL,state:r.waiting.state}:null,
+        installing:r.installing?{scriptURL:r.installing.scriptURL,state:r.installing.state}:null
+      })),
+      cacheNames:await caches.keys()
+    };
+    const worker=reg.active;
+    const workerVersion=await new Promise(resolve=>{
+      if(!worker){resolve(null);return;}
+      const channel=new MessageChannel();
+      const timer=setTimeout(()=>{try{channel.port1.close();}catch(_){}resolve(null);},1200);
+      channel.port1.onmessage=event=>{
+        clearTimeout(timer);
+        const data=event.data||{};
+        try{channel.port1.close();}catch(_){}
+        resolve(data.type==="BC_SW_VERSION"?data.version:null);
+      };
+      try{worker.postMessage({type:"BC_GET_VERSION"},[channel.port2]);}
+      catch(_){clearTimeout(timer);resolve(null);}
+    });
+    const cacheNames=await caches.keys();
+    const releaseCaches=[];
+    for(const name of cacheNames.filter(value=>value.startsWith("battlecruiser-static-"))){
+      const cache=await caches.open(name);
+      const keys=await cache.keys();
+      const targets=keys.filter(key=>{
+        const path=new URL(key.url).pathname;
+        return path==="/app.js"||path==="/js/m68-ventas-pos-definitivo.js"||path==="/js/jornada-price-changes.js";
+      });
+      const entries=[];
+      for(const key of targets){
+        const response=await cache.match(key);
+        if(!response)continue;
+        const body=await response.clone().text();
+        const version=(body.match(/const VERSION=["']([^"']+)["']/)||[])[1]||
+          (body.match(/const VER = String\\(window\\.__BC_VERSION__ \\|\\| ['"]([^'"]+)/)||[])[1]||null;
+        entries.push({
+          url:key.url,status:response.status,version,
+          cacheControl:response.headers.get("cache-control"),
+          age:response.headers.get("age"),
+          cfCacheStatus:response.headers.get("cf-cache-status"),
+          bytes:body.length
+        });
+      }
+      releaseCaches.push({name,entries});
+    }
+    return {
+      supported:true,ready:true,
+      controller:navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL:null,
+      workerVersion,
+      active:worker?{scriptURL:worker.scriptURL,state:worker.state}:null,
+      waiting:reg.waiting?{scriptURL:reg.waiting.scriptURL,state:reg.waiting.state}:null,
+      cacheNames,releaseCaches
+    };
+  })()`);
+
   assert(initial.version === expectedVersion, "Versión de navegador " + initial.version + " distinta de la esperada " + expectedVersion + ".");
   assert(initial.loginForm && initial.usernameField && initial.passwordField, "La raíz LIVE no muestra el formulario de inicio de sesión esperado.");
   assert(initial.localStylesheet, "La página LIVE no enlazó style.css.");
@@ -787,13 +856,33 @@ async function main() {
   const warmResponseStart = responses.length;
   await reloadAndWait(false);
   const warmPredicate = "(()=>{const s=" + pageSnapshotExpression() +
-    ";return s.readyState!=='loading'&&s.loginForm&&s.usernameField&&s.passwordField&&" +
-    "window.__BC_UI_READY_RESOLVED__===true&&s.version===" + JSON.stringify(expectedVersion) +
-    "?s:null})()";
-  const warm = await waitUntil("shell warm con versión esperada", warmPredicate, 10000);
+    ";return s.readyState!=='loading'&&s.loginForm&&s.usernameField&&s.passwordField&&s.uiReady===true?s:null})()";
+  const warm = await waitUntil("shell warm listo para verificar versión", warmPredicate, 10000);
   report.evidence.onlineWarm = warm;
+  const warmModuleResults = []
+    .concat(warm.moduleLoad && warm.moduleLoad.core && warm.moduleLoad.core.results || [])
+    .concat(warm.moduleLoad && warm.moduleLoad.background && warm.moduleLoad.background.results || []);
+  report.evidence.onlineWarmReadiness = {
+    expectedVersion,
+    observedVersion: warm.version,
+    uiReady: warm.uiReady,
+    uiReadyDegraded: warm.uiReadyDegraded,
+    controller: warm.controller,
+    controllerScript: warm.controllerScript,
+    moduleLoad: warm.moduleLoad ? {
+      status: warm.moduleLoad.status,
+      total: warm.moduleLoad.total,
+      loaded: warm.moduleLoad.loaded,
+      failed: warm.moduleLoad.failed,
+      timedOut: warm.moduleLoad.timedOut,
+      criticalModules: warmModuleResults
+        .filter(item => ["m68-ventas-pos-definitivo.js","jornada-price-changes.js"].includes(item.name))
+        .map(item => ({name:item.name,status:item.status,url:item.url}))
+    } : null
+  };
   assert(warm.readyState !== "loading" && warm.version === expectedVersion,
-    "La segunda navegación cálida no terminó con la versión esperada.");
+    "La recarga cálida cargó una versión de app distinta a la del HTML y el Service Worker. Diagnóstico: " +
+      JSON.stringify(report.evidence.onlineWarmReadiness));
   await evaluate("document.readyState === 'complete' ? true : new Promise(resolve => window.addEventListener('load',()=>resolve(true),{once:true}))");
   const warmMetrics = await evaluate(startupPerformanceExpression());
   const warmResponses = responses.slice(warmResponseStart).filter(item => item.phase === "online_warm");

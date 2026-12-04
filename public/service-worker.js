@@ -14,13 +14,18 @@ var BC_OFFLINE_EXTERNAL = ["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 function precacheLocalAssets(cache, assetUrls) {
   return Promise.all(assetUrls.map(function(assetUrl) {
     var absoluteUrl = new URL(assetUrl, self.location.href).toString();
-    // cache.addAll() may reuse a stale browser HTTP-cache response for index.html.
-    // Fetch each exact release asset with no-store, then write those bytes to this
-    // release's named Cache Storage bucket.
+    // A Service Worker fetch bypasses the page's normal fetch path. Explicitly
+    // request revalidation from browser/intermediary caches too: cache:"no-store"
+    // alone is not a Cache-Control request header for upstream HTTP caches.
+    // Only fresh bytes should be written under this release's exact URL.
     var request = new Request(absoluteUrl, {
       mode: "same-origin",
       credentials: "same-origin",
-      cache: "no-store"
+      cache: "no-store",
+      headers: {
+        "cache-control": "no-cache, no-store, max-age=0",
+        "pragma": "no-cache"
+      }
     });
     return fetch(request).then(function(response) {
       if (!response || !response.ok) {
