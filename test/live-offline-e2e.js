@@ -700,6 +700,10 @@ async function main() {
     "if(window.__BC_E2E_BOOT_DIAG_INSTALLED__)return;",
     "window.__BC_E2E_BOOT_DIAG_INSTALLED__=true;",
     "window.__BC_HEADER_ACTION_WRITES__=[];",
+    "window.__BC_E2E_M76_QSA__=[];",
+    "const instrumentM76Qsa=prototype=>{const native=prototype.querySelectorAll;prototype.querySelectorAll=function(selector){const started=performance.now();const result=native.call(this,selector);const duration=performance.now()-started;if(selector==='button'){const stack=(new Error('M76 querySelectorAll')).stack||'';if(stack.includes('m76-movimientos-operaciones.js')){const root=this;const item={durationMs:Math.round(duration*1000)/1000,resultCount:result.length,rootNode:root.nodeName,rootId:root.id||'',rootClass:typeof root.className==='string'?root.className.slice(0,100):'',rootChildren:root.children?root.children.length:null,isBody:root===document.body};window.__BC_E2E_M76_QSA__.push(item);if(window.__BC_E2E_M76_QSA__.length<=180)console.warn('__BC_E2E_BOOT_DIAG__M76_QSA__',JSON.stringify(item));}}return result;};};",
+    "instrumentM76Qsa(Element.prototype);",
+    "instrumentM76Qsa(Document.prototype);",
     "const isHeaderAction=node=>!!(node&&node.nodeType===1&&(node.id==='mi-cuenta-btn'||node.id==='logout-btn'));",
     "const recordHeaderWrite=(kind,node,value)=>{if(!isHeaderAction(node))return;const item={kind,id:node.id,value:String(value==null?'':value).slice(0,120),stack:(new Error('header action write')).stack};window.__BC_HEADER_ACTION_WRITES__.push(item);console.warn('__BC_E2E_HEADER_ACTION_WRITE__',JSON.stringify(item));};",
     "const textDesc=Object.getOwnPropertyDescriptor(Node.prototype,'textContent');if(textDesc&&textDesc.set&&textDesc.configurable)Object.defineProperty(Node.prototype,'textContent',{configurable:true,enumerable:textDesc.enumerable,get:textDesc.get,set:function(value){recordHeaderWrite('textContent',this,value);return textDesc.set.call(this,value);}});",
@@ -733,6 +737,7 @@ async function main() {
     installed: Boolean(diagnosticInstalled && diagnosticInstalled.identifier),
     observerInstrumentation: true,
     longTaskInstrumentation: true,
+    m76QueryInstrumentation: true,
   };
 
   await cdpCommand("Network.enable");
