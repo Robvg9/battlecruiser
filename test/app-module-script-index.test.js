@@ -1,0 +1,86 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+
+const APP = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
+const INDEX_START = APP.indexOf("  const moduleScriptsByPath = new Map();");
+const INDEX_END = APP.indexOf("  function cargarUno(", INDEX_START);
+assert.ok(INDEX_START >= 0 && INDEX_END > INDEX_START,
+  "app.js must expose the indexed script lookup before cargarUno");
+const INDEX_SOURCE = APP.slice(INDEX_START, INDEX_END);
+
+function createHarness(t) {
+  const dom = new JSDOM(
+    "<!doctype html><html><head>" +
+      '<script src="/js/preexisting.js?v=1"></script>' +
+      '<script src="https://cdn.example.test/js/external-only.js?v=1"></script>' +
+    "</head><body></body></html>",
+    { url: "https://battlecruiser-index.test/", runScripts: "outside-only" }
+  );
+  const { window } = dom;
+  window.eval(
+    "(()=>{" + INDEX_SOURCE + ";" +
+    "window.__BC_SCRIPT_INDEX_TEST__={" +
+      "findModuleScript," +
+      "registerModuleScript," +
+      "refreshModuleScriptIndex," +
+      "getIndexedCount:()=>indexedDocumentScriptCount," +
+      "getSize:()=>moduleScriptsByPath.size" +
+    "};" +
+    "})()"
+  );
+  t.after(() => window.close());
+  return { window, index: window.__BC_SCRIPT_INDEX_TEST__ };
+}
+
+test("the initial script index matches same-origin exact path independent of query version", (t) => {
+  const { window, index } = createHarness(t);
+  const existing = window.document.querySelector('script[src^="/js/preexisting.js"]');
+  assert.ok(existing);
+  assert.equal(index.findModuleScript("preexisting.js"), existing);
+  assert.equal(index.findModuleScript("external-only.js"), null,
+    "a cross-origin script with the same pathname must not satisfy the module lookup");
+  assert.equal(index.getIndexedCount(), window.document.scripts.length);
+});
+
+test("the index reconciles a later script insertion only when the document script collection changes", (t) => {
+  const { window, index } = createHarness(t);
+  const dynamic = window.document.createElement("script");
+  dynamic.src = "/js/late-module.js?v=2";
+  window.document.head.appendChild(dynamic);
+
+  assert.equal(index.findModuleScript("late-module.js"), dynamic,
+    "a same-origin script inserted after initial indexing must be discovered");
+  assert.equal(index.getIndexedCount(), window.document.scripts.length);
+});
+
+test("scripts inserted by the authoritative app loader are registered immediately", (t) => {
+  const { window, index } = createHarness(t);
+  const owned = window.document.createElement("script");
+  owned.src = "/js/owned-module.js?v=3";
+  window.document.body.appendChild(owned);
+  index.registerModuleScript(owned);
+
+  assert.equal(index.findModuleScript("owned-module.js"), owned);
+  assert.equal(index.getIndexedCount(), window.document.scripts.length,
+    "registerModuleScript must keep the cached collection count coherent");
+});
+
+test("a disconnected cached script is reconciled even when another script keeps the count unchanged", (t) => {
+  const { window, index } = createHarness(t);
+  const original = window.document.querySelector('script[src^="/js/preexisting.js"]');
+  const replacement = window.document.createElement("script");
+  replacement.src = "/js/preexisting.js?v=2";
+
+  original.remove();
+  window.document.head.appendChild(replacement);
+  assert.equal(window.document.scripts.length, index.getIndexedCount(),
+    "the fixture deliberately keeps the script count unchanged");
+
+  assert.equal(index.findModuleScript("preexisting.js"), replacement,
+    "a disconnected cached node must trigger a full reconciliation");
+});
