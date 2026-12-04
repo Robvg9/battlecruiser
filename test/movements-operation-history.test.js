@@ -7,6 +7,10 @@ const path = require("node:path");
 const { JSDOM } = require("jsdom");
 
 const M76 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m76-movimientos-operaciones.js"), "utf8");
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
+const M51 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m51-movimientos-centro.js"), "utf8");
+const M52 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m52-movimientos-auth-retry.js"), "utf8");
+const COMMUNICATION = fs.readFileSync(path.join(__dirname, "..", "public", "js", "comunicacion.js"), "utf8");
 
 function transferRows(reference, count, date, base) {
   const outgoing = [];
@@ -255,6 +259,59 @@ test("M76 compacta filtros y conserva etiquetas accesibles en botones con iconos
 });
 
 
+
+
+test("M76 owns cross-tab icon affordances and generic exact-action buttons", (t) => {
+  const selectors = [
+    "#logout-btn",
+    "#mi-cuenta-btn",
+    "#turnos-refrescar-btn, #mov-refrescar-btn, #mov-retry-btn",
+    "#mov-limpiar-btn, #mov-empty-clear, #aud-limpiar-btn",
+    "#com-volver-btn"
+  ];
+  for (const selector of selectors) {
+    assert.ok(M76.includes("selector: '" + selector + "'"),
+      "M76 must retain the mapped cross-tab selector: " + selector);
+  }
+
+  // Static controls belong to the shell, while M51/M52 create the movement
+  // controls dynamically. M76 is the visual icon owner across all of them.
+  for (const id of [
+    "logout-btn", "mi-cuenta-btn", "turnos-refrescar-btn",
+    "mov-refrescar-btn", "aud-limpiar-btn", "com-volver-btn"
+  ]) {
+    assert.ok(INDEX_HTML.includes('id="' + id + '"'),
+      "expected static shell control " + id);
+  }
+  for (const id of [
+    "mov-refrescar-btn", "mov-retry-btn", "mov-limpiar-btn", "mov-empty-clear"
+  ]) {
+    assert.ok(M51.includes(id), "M51 owns dynamic control " + id);
+  }
+  assert.ok(M52.includes("mov-retry-btn"),
+    "M52 can recreate the retry button after an authenticated reload failure");
+  assert.ok(COMMUNICATION.includes('getElementById("com-volver-btn")'),
+    "Communication owns the action handler for its static back button");
+
+  const { window, observers, elementQueries } = fixture(t, true);
+  const document = window.document;
+  const observer = observers[0];
+  const unrelatedParent = document.createElement("aside");
+  const action = document.createElement("button");
+  action.textContent = "Guardar";
+  unrelatedParent.appendChild(action);
+
+  const before = elementQueries.length;
+  observer.callback([{ addedNodes: [action] }]);
+  const queries = elementQueries.slice(before);
+  assert.equal(queries.length, 6,
+    "one node outside Movements still runs all five specific selectors plus the generic button scan");
+  assert.ok(queries.every((query) => query.root === unrelatedParent));
+  assert.equal(action.dataset.bcIconified, "1",
+    "M76 iconifies an exact one-word action outside Movements");
+  assert.equal(action.getAttribute("aria-label"), "Guardar");
+  assert.equal(action.querySelectorAll("svg").length, 1);
+});
 
 test("M76 hace un barrido global inicial y programa cinco repeticiones document-wide", (t) => {
   const { window, documentQueries, scheduledTimeouts } = fixture(t, true);
