@@ -1,0 +1,168 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ROOT = path.join(__dirname, "..");
+const read = (relativePath) => fs.readFileSync(path.join(ROOT, relativePath), "utf8");
+
+const core = read("public/js/core.js");
+const app = read("public/app.js");
+const indexHtml = read("public/index.html");
+const serviceWorker = read("public/service-worker.js");
+const hotfix14 = read("public/js/hotfix-14-regresiones-20260902.js");
+const hotfix17 = read("public/js/hotfix-17-final-loader-20260903.js");
+const integration = read("public/js/hotfix-integracion-final-20260902.js");
+
+function registryEntries() {
+  const start = app.indexOf("const modules=[");
+  assert.ok(start >= 0, "app.js must expose its authoritative module registry");
+  const end = app.indexOf("];", start);
+  assert.ok(end > start, "app.js module registry must be closed");
+  return [...app.slice(start, end).matchAll(/\["([^"]+\.js)",\s*(null|"([^"]*)")\]/g)]
+    .map((match) => ({ name: match[1], version: match[3] === undefined ? null : match[3] }));
+}
+
+function precacheEntries() {
+  return [...serviceWorker.matchAll(/["']\.\/([^"']+)["']/g)]
+    .map((match) => {
+      const [assetPath, query = ""] = match[1].split("?");
+      return { path: assetPath, version: new URLSearchParams(query).get("v") || null };
+    });
+}
+
+function childEntries(source) {
+  return [...source.matchAll(/\[['"]([^'"]+\.js)['"],\s*['"]([^'"]*)['"]\]/g)]
+    .map((match) => ({ name: match[1], version: match[2] }));
+}
+
+function hasStaticScript(name) {
+  return [...indexHtml.matchAll(/<script\s+src=["']([^"']+)["']/gi)]
+    .some((match) => match[1].includes(name));
+}
+
+const registry = registryEntries();
+const registeredNames = new Set(registry.map((item) => item.name));
+const precache = precacheEntries();
+const getRegistered = (name) => registry.filter((item) => item.name === name);
+const getPrecached = (name) => precache.filter((item) => item.path.endsWith("/" + name) || item.path === name);
+
+test("PWA loader: core.js owns the two dynamic JS helpers outside HTML and app.js", () => {
+  const owners = [
+    { name: "compra-vale-style.js", version: "60", marker: "data-battlecruiserCompraValeStyle" },
+    { name: "runtime-guards.js", version: "61", marker: "data-battlecruiserRuntimeGuards" },
+  ];
+
+  for (const owner of owners) {
+    const assignment = "s.src='js/" + owner.name + "?v=" + owner.version + "'";
+    assert.equal(core.split(assignment).length - 1, 1,
+      owner.name + " must have exactly one core.js source assignment");
+    assert.ok(core.includes("s.async=false;" + "s.dataset." + owner.marker.slice("data-battlecruiser".length, 0)),
+      "unreachable placeholder");
+    assert.match(core, new RegExp("s\\.async=false;s\\.dataset\\." +
+      owner.marker.slice("data-battlecruiser".length) + "='1'"));
+    assert.equal(getRegistered(owner.name).length, 0,
+      owner.name + " is actually owned by core.js, not the app.js registry");
+    assert.equal(hasStaticScript(owner.name), false,
+      owner.name + " must not be included again as a static HTML script");
+    assert.equal(getPrecached(owner.name).length, 0,
+      owner.name + " is dynamically cached after its successful online request, not installed as shell precache");
+  }
+});
+
+test("PWA loader: core.js owns the history stylesheet and the SW keeps its exact versioned precache entry", () => {
+  assert.equal(core.split("css.href='style-historiales.css?v=56'").length - 1, 1);
+  assert.ok(core.includes("css.dataset.battlecruiserHistorialesStyle='1'"));
+  assert.equal(hasStaticScript("style-historiales.css"), false);
+  assert.equal(getRegistered("style-historiales.css").length, 0);
+  assert.deepEqual(getPrecached("style-historiales.css"), [
+    { path: "js/../style-historiales.css", version: "56" }
+  ]);
+});
+
+test("PWA loader: the three root subloaders are registered once with exact app/SW versions", () => {
+  const roots = [
+    { name: "hotfix-14-regresiones-20260902.js", version: "14.2" },
+    { name: "hotfix-17-final-loader-20260903.js", version: "20261030.2" },
+    { name: "hotfix-integracion-final-20260902.js", version: "20260902.1" },
+  ];
+  for (const root of roots) {
+    assert.deepEqual(getRegistered(root.name), [{ name: root.name, version: root.version }]);
+    assert.deepEqual(getPrecached(root.name), [
+      { path: "js/" + root.name, version: root.version }
+    ]);
+    assert.equal(hasStaticScript(root.name), false,
+      root.name + " is a child of app.js, not a duplicate static script");
+  }
+});
+
+test("PWA loader: hotfix-14 owns 19 nested URLs and M68 deduplicates its stale child version", () => {
+  const children = childEntries(hotfix14);
+  assert.equal(children.length, 19);
+  assert.ok(children.every((item) => item.version),
+    "every hotfix-14 descendant must carry an explicit URL version");
+
+  const overlaps = children.filter((item) => registeredNames.has(item.name));
+  assert.deepEqual(overlaps, [
+    { name: "hotfix-16-5-movimientos-operaciones-flotantes-20260902.js", version: "16.5" }
+  ]);
+  assert.deepEqual(getRegistered(overlaps[0].name), [
+    { name: overlaps[0].name, version: "16.13" }
+  ]);
+  assert.deepEqual(getPrecached(overlaps[0].name), [
+    { path: "js/" + overlaps[0].name, version: "16.13" }
+  ]);
+  assert.match(hotfix14, /script\[src\*="'\+nombre\+'"\]/,
+    "hotfix-14 must avoid inserting its child when the registered M68 URL already exists");
+
+  const unregistered = children.filter((item) => !registeredNames.has(item.name));
+  assert.equal(unregistered.length, 18);
+  for (const child of unregistered) {
+    assert.equal(hasStaticScript(child.name), false);
+    assert.equal(getPrecached(child.name).length, 0,
+      child.name + " remains a dynamically cached descendant, not a clean-install precache entry");
+  }
+});
+
+test("PWA loader: hotfix-17 owns 11 nested URLs and pins its one precached child", () => {
+  const children = childEntries(hotfix17);
+  assert.equal(children.length, 11);
+  assert.ok(children.every((item) => item.version));
+  assert.equal(children.filter((item) => registeredNames.has(item.name)).length, 0);
+  assert.equal(children.filter((item) => getPrecached(item.name).length > 0).length, 1);
+  const staticChild = children.find((item) => getPrecached(item.name).length > 0);
+  assert.deepEqual(staticChild, {
+    name: "hotfix-17-13-configuracion-admin-visible-20260903.js",
+    version: "20261030.3"
+  });
+  assert.deepEqual(getPrecached(staticChild.name), [
+    { path: "js/" + staticChild.name, version: staticChild.version }
+  ]);
+  for (const child of children) assert.equal(hasStaticScript(child.name), false);
+});
+
+test("PWA loader: integration hotfix owns one explicitly versioned descendant outside the registry", () => {
+  const matches = [...integration.matchAll(/s\.src\s*=\s*['"]js\/([^'"]+\.js)\?v=([^'"]+)['"]/g)]
+    .map((match) => ({ name: match[1], version: match[2] }));
+  assert.deepEqual(matches, [
+    { name: "hotfix-pruebas-reales-20260902.js", version: "20260902.2" }
+  ]);
+  assert.ok(integration.includes("data-bc-real-tests-fix"));
+  assert.equal(getRegistered(matches[0].name).length, 0);
+  assert.equal(hasStaticScript(matches[0].name), false);
+  assert.equal(getPrecached(matches[0].name).length, 0);
+});
+
+test("PWA loader ownership inventory remains bounded: 30 script descendants outside app.js", () => {
+  const descendants14 = childEntries(hotfix14);
+  const descendants17 = childEntries(hotfix17);
+  const descendantsIntegration = [...integration.matchAll(/s\.src\s*=\s*['"]js\/([^'"]+\.js)\?v=([^'"]+)['"]/g)];
+  const unregistered14 = descendants14.filter((item) => !registeredNames.has(item.name)).length;
+  const unregistered17 = descendants17.filter((item) => !registeredNames.has(item.name)).length;
+  assert.equal(unregistered14, 18);
+  assert.equal(unregistered17, 11);
+  assert.equal(descendantsIntegration.length, 1);
+  assert.equal(unregistered14 + unregistered17 + descendantsIntegration.length, 30);
+});
