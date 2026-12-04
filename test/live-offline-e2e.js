@@ -239,7 +239,9 @@ async function flushCpuProfile() {
   if (!cpuProfilerActive) return;
   cpuProfilerActive = false;
   try {
-    const perfEndMs = await evaluate("performance.now()").catch(() => null);
+    const perfClock = await evaluate("({ now: performance.now(), timeOrigin: performance.timeOrigin })").catch(() => null);
+    const perfEndAbsMs = perfClock && Number.isFinite(perfClock.now) && Number.isFinite(perfClock.timeOrigin)
+      ? perfClock.timeOrigin + perfClock.now : null;
     const stopped = await cdpCommand("Profiler.stop");
     const profile = stopped && stopped.profile;
     if (!profile || !Array.isArray(profile.nodes) || !Array.isArray(profile.samples)) return;
@@ -283,7 +285,7 @@ async function flushCpuProfile() {
     report.evidence.cpuProfiles = report.evidence.cpuProfiles || [];
     const deltas = Array.isArray(profile.timeDeltas) ? profile.timeDeltas : [];
     const sampleSpanMs = deltas.reduce((sum, delta) => sum + Number(delta || 0), 0) / 1000;
-    const estimatedSampleStartMs = Number.isFinite(perfEndMs) ? perfEndMs - sampleSpanMs : null;
+    const estimatedSampleStartAbsMs = Number.isFinite(perfEndAbsMs) ? perfEndAbsMs - sampleSpanMs : null;
     const taskWindows = [];
     const phaseName = report.evidence.phase || "unknown";
     for (const diagnostic of report.evidence.runtimeDiagnostics || []) {
@@ -292,16 +294,17 @@ async function flushCpuProfile() {
       const markerAt = diagnostic.text.indexOf(marker);
       let task = null;
       try { task = JSON.parse(diagnostic.text.slice(markerAt + marker.length).trim()); } catch (_) {}
-      if (!task || !Number.isFinite(task.startTime) || !Number.isFinite(task.durationMs)) continue;
+      if (!task || !Number.isFinite(task.timeOriginMs) || !Number.isFinite(task.startTime) || !Number.isFinite(task.durationMs)) continue;
+      const taskStartAbsMs = task.timeOriginMs + task.startTime;
       const self = new Map();
       const inclusive = new Map();
       const matched = [];
-      if (Number.isFinite(estimatedSampleStartMs) && deltas.length === profile.samples.length) {
+      if (Number.isFinite(estimatedSampleStartAbsMs) && deltas.length === profile.samples.length) {
         let elapsedMs = 0;
         for (let i = 0; i < profile.samples.length; i++) {
           elapsedMs += Number(deltas[i] || 0) / 1000;
-          const atMs = estimatedSampleStartMs + elapsedMs;
-          if (atMs < task.startTime - 2 || atMs > task.startTime + task.durationMs + 2) continue;
+          const atMs = estimatedSampleStartAbsMs + elapsedMs;
+          if (atMs < taskStartAbsMs - 2 || atMs > taskStartAbsMs + task.durationMs + 2) continue;
           const sampleId = profile.samples[i];
           matched.push(sampleId);
           self.set(sampleId, (self.get(sampleId) || 0) + 1);
@@ -316,8 +319,9 @@ async function flushCpuProfile() {
       taskWindows.push({
         longTask: task,
         matchedSamples: matched.length,
-        estimatedSampleStartMs: Number.isFinite(estimatedSampleStartMs) ? Math.round(estimatedSampleStartMs*10)/10 : null,
-        perfEndMs: Number.isFinite(perfEndMs) ? Math.round(perfEndMs*10)/10 : null,
+        taskStartAbsMs: Math.round(taskStartAbsMs*10)/10,
+        estimatedSampleStartAbsMs: Number.isFinite(estimatedSampleStartAbsMs) ? Math.round(estimatedSampleStartAbsMs*10)/10 : null,
+        perfEndAbsMs: Number.isFinite(perfEndAbsMs) ? Math.round(perfEndAbsMs*10)/10 : null,
         topSelf: describe(self).slice(0,12),
         topInclusive: describe(inclusive).slice(0,16),
       });
@@ -328,8 +332,8 @@ async function flushCpuProfile() {
       durationMs: profile.startTime != null && profile.endTime != null
         ? Math.round((profile.endTime-profile.startTime)/1000*10)/10 : null,
       sampleSpanMs: Math.round(sampleSpanMs*10)/10,
-      pagePerfEndMs: Number.isFinite(perfEndMs) ? Math.round(perfEndMs*10)/10 : null,
-      estimatedSampleStartMs: Number.isFinite(estimatedSampleStartMs) ? Math.round(estimatedSampleStartMs*10)/10 : null,
+      pagePerfEndAbsMs: Number.isFinite(perfEndAbsMs) ? Math.round(perfEndAbsMs*10)/10 : null,
+      estimatedSampleStartAbsMs: Number.isFinite(estimatedSampleStartAbsMs) ? Math.round(estimatedSampleStartAbsMs*10)/10 : null,
       topSelf: describe(selfCounts),
       topInclusive: describe(inclusiveCounts),
       sampleStacks,
@@ -873,7 +877,7 @@ async function main() {
     "window.MutationObserver.prototype=nativeObserver.prototype;",
     "try{Object.setPrototypeOf(window.MutationObserver,nativeObserver);}catch(_){}",
     "let longTaskCount=0;",
-    "try{const observer=new PerformanceObserver(list=>{for(const entry of list.getEntries()){longTaskCount++;if(longTaskCount<=20)console.warn('__BC_E2E_BOOT_DIAG__LONGTASK__',JSON.stringify({startTime:Math.round(entry.startTime),durationMs:Math.round(entry.duration*10)/10,name:entry.name,attribution:(entry.attribution||[]).slice(0,3).map(a=>({name:a.name,entryType:a.entryType,containerType:a.containerType,containerName:a.containerName,containerId:a.containerId}))}));}});observer.observe({type:'longtask',buffered:true});window.__BC_E2E_BOOT_DIAG_LONGTASK_OBSERVER__=observer;}catch(error){console.warn('__BC_E2E_BOOT_DIAG__LONGTASK_UNAVAILABLE__',String(error));}",
+    "try{const observer=new PerformanceObserver(list=>{for(const entry of list.getEntries()){longTaskCount++;if(longTaskCount<=20)console.warn('__BC_E2E_BOOT_DIAG__LONGTASK__',JSON.stringify({timeOriginMs:Math.round(performance.timeOrigin*10)/10,startTime:Math.round(entry.startTime),durationMs:Math.round(entry.duration*10)/10,name:entry.name,attribution:(entry.attribution||[]).slice(0,3).map(a=>({name:a.name,entryType:a.entryType,containerType:a.containerType,containerName:a.containerName,containerId:a.containerId}))}));}});observer.observe({type:'longtask',buffered:true});window.__BC_E2E_BOOT_DIAG_LONGTASK_OBSERVER__=observer;}catch(error){console.warn('__BC_E2E_BOOT_DIAG__LONGTASK_UNAVAILABLE__',String(error));}",
     "document.addEventListener('DOMContentLoaded',()=>console.warn('__BC_E2E_BOOT_DIAG__DOM_READY__',JSON.stringify({readyState:document.readyState,elapsedMs:Math.round(performance.now())})),{once:true});",
     "window.addEventListener('load',()=>console.warn('__BC_E2E_BOOT_DIAG__LOAD__',JSON.stringify({readyState:document.readyState,elapsedMs:Math.round(performance.now())})),{once:true});",
     "})();"
