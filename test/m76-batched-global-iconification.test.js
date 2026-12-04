@@ -183,6 +183,26 @@ test("M76 no reescanea la mutación exacta de su propio SVG y etiqueta accesible
     "a different external mutation on the same iconified button is not suppressed");
 });
 
+test("M76 identifica acciones con textContent sin forzar innerText ni layout", (t) => {
+  const { window, observers } = createFixture(t);
+  const document = window.document;
+  const observer = observers[0];
+  const tab = document.getElementById("tab-comunicacion");
+  const button = document.createElement("button");
+  button.textContent = "  Guardar  ";
+  Object.defineProperty(button, "innerText", {
+    configurable: true,
+    get() { throw new Error("M76 must not read innerText"); }
+  });
+  tab.appendChild(button);
+
+  observer.callback([{ addedNodes: [button] }]);
+  assert.equal(button.dataset.bcIconified, "1");
+  assert.equal(button.getAttribute("aria-label"), "Guardar");
+  assert.equal(button.getAttribute("title"), "Guardar");
+  assert.equal(button.querySelectorAll("svg").length, 1);
+});
+
 test("M76 conserva la acción de botones cuyo texto se añade dinámicamente dentro del botón", (t) => {
   const { window, observers, elementQueries } = createFixture(t);
   const document = window.document;
