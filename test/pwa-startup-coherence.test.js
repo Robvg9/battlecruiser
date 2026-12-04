@@ -115,9 +115,14 @@ test("PWA loader: static HTML and dynamic registry have one owner per script", (
   const lookupEnd = app.indexOf("function cargarUno(name,version,timeoutMs)", lookupStart);
   const lookup = app.slice(lookupStart, lookupEnd);
   assert.ok(lookupStart >= 0 && lookupEnd > lookupStart);
-  assert.match(lookup, /new URL\\("js\/" \\+ name, document\\.baseURI\\)\\.pathname/);
-  assert.match(lookup, /moduleScriptsByPath\\.get\\(expectedPath\\)/,
-    "existing scripts must be matched by exact same-origin pathname, not substring");
+  assert.ok(
+    lookup.includes('new URL("js/" + name, document.baseURI).pathname'),
+    "the expected pathname must be normalized against document.baseURI"
+  );
+  assert.ok(
+    lookup.includes("moduleScriptsByPath.get(expectedPath)"),
+    "existing scripts must be matched by exact same-origin pathname, not substring"
+  );
 });
 
 test("PWA loader indexes same-origin scripts once and reconciles collection changes", () => {
