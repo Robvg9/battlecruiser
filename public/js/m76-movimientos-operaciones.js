@@ -205,7 +205,7 @@
         label = fixed.label;
         path = fixed.path;
       } else {
-        const visible = text(button.innerText || button.textContent).replace(/[↻⌕×✓✔✕←→‹›]/g, '').trim().toLowerCase();
+        const visible = text(button.textContent).replace(/[↻⌕×✓✔✕←→‹›]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
         const item = exact[visible];
         if (!item) return;
         label = item[0];
