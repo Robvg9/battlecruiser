@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.188 — Authenticated startup guard and single module ownership.
+// v9.5.189 — Indexed dynamic module script lookup.
 (function hotfixV9475(){
-  const VERSION="9.5.188";
+  const VERSION="9.5.189";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){
@@ -175,7 +175,7 @@
     ["m43-productos-layout-fix.js","43.3"],["m44-productos-vistas.js","44.5"],["m45-reportes-ux-final.js","45.2"],["m47-productos-vista-final.js","47.5"],
     ["m49-turnos-layout-definitivo.js","49.6"],["m50-turno-step1-order.js","50.4"],["m54-movimientos-client-bridge.js","54.1"],["m51-movimientos-centro.js","51.12"],["m52-movimientos-auth-retry.js","52.2"],["movimiento-multiple.js","20261121.2"],["inventario-auditoria.js","1.1"],["hotfix-16-5-movimientos-operaciones-flotantes-20260902.js","16.13"],
     ["m53-inventario-centro.js","53.9"],["m55-productos-import.js","55.5"],["p0a-local-reads.js","p0a.1"],["m56-turnos-secuencia-ui.js","56.8"],["m57-turnos-sesion-ux-fix.js","57.6"],
-    ["m68-ventas-pos-definitivo.js","9.5.188"],["hotfix-regresiones-20260902.js","20261120.2"],
+    ["m68-ventas-pos-definitivo.js","9.5.189"],["hotfix-regresiones-20260902.js","20261120.2"],
     ["hotfix-inventario-inmediato-20260902.js","20260902.1"],["hotfix-integracion-final-20260902.js","20260902.1"],
     ["hotfix-14-regresiones-20260902.js","14.2"],["bc14-ventas-stock.js","2.1"],
     ["hotfix-17-1-productos-import-flow-20260903.js","17.1.1"],["hotfix-17-2-productos-save-20260903.js","17.4"],["hotfix-17-3-product-edit-modal-20260903.js","17.3"],["hotfix-17-4-turnos-tarde-visible-20260903.js","17.5"],["hotfix-17-5-compra-modal-controls-20260903.js","17.7"],["hotfix-17-6-presentaciones-visible-20260903.js","17.7"],["hotfix-17-final-loader-20260903.js","20261030.2"],
@@ -188,16 +188,57 @@
   window.__BC_UI_READY_DEGRADED__=false;
   window.__BC_MODULE_LOAD_STATE__={status:"loading",total:modules.length,loaded:0,failed:0,timedOut:0,results:[]};
 
-  function findModuleScript(name){
-    const expectedPath=new URL("js/"+name,document.baseURI).pathname;
-    return Array.from(document.scripts).find(script=>{
-      const src=script.getAttribute("src");
-      if(!src)return false;
-      try{
-        const url=new URL(src,document.baseURI);
-        return url.origin===location.origin&&url.pathname===expectedPath;
-      }catch(_){return false;}
-    })||null;
+  // Index existing same-origin script paths once. The dynamic module registry is
+  // the sole owner of later module inserts; it updates the index as it appends them.
+  // If another script owner mutates document.scripts, a count change refreshes the
+  // index once instead of rescanning the full HTMLCollection for every module.
+  const moduleScriptsByPath = new Map();
+  let indexedDocumentScriptCount = -1;
+
+  function moduleScriptPath(script) {
+    const src = script && script.getAttribute("src");
+    if (!src) return null;
+    try {
+      const url = new URL(src, document.baseURI);
+      return url.origin === location.origin ? url.pathname : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function refreshModuleScriptIndex() {
+    moduleScriptsByPath.clear();
+    const scripts = document.scripts;
+    for (let i = 0; i < scripts.length; i += 1) {
+      const script = scripts[i];
+      const pathname = moduleScriptPath(script);
+      if (pathname && !moduleScriptsByPath.has(pathname)) {
+        moduleScriptsByPath.set(pathname, script);
+      }
+    }
+    indexedDocumentScriptCount = scripts.length;
+  }
+
+  function registerModuleScript(script) {
+    const pathname = moduleScriptPath(script);
+    if (pathname) moduleScriptsByPath.set(pathname, script);
+    indexedDocumentScriptCount = document.scripts.length;
+  }
+
+  refreshModuleScriptIndex();
+
+  function findModuleScript(name) {
+    const expectedPath = new URL("js/" + name, document.baseURI).pathname;
+    const scripts = document.scripts;
+    const indexed = moduleScriptsByPath.get(expectedPath);
+
+    // Detect normal dynamic additions/removals without a full scan on each miss.
+    // A disconnected cached node also forces reconciliation.
+    if (scripts.length !== indexedDocumentScriptCount || (indexed && !indexed.isConnected)) {
+      refreshModuleScriptIndex();
+    }
+
+    return moduleScriptsByPath.get(expectedPath) || null;
   }
 
   function cargarUno(name,version,timeoutMs){
@@ -228,6 +269,7 @@
       script.onerror=()=>finish("failed");
       timer=setTimeout(()=>finish("timed_out"),Number(timeoutMs)||12000);
       document.body.appendChild(script);
+      registerModuleScript(script);
     });
   }
 
