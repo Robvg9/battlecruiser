@@ -149,23 +149,27 @@
     return '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
   }
   function setupGlobalIcons(root) {
-    const actions = [
-      { selector: '#logout-btn', label: 'Cerrar sesión', path: 'M10 17l5-5-5-5 M15 12H3 M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6' },
-      { selector: '#mi-cuenta-btn', label: 'Mi cuenta', path: 'M20 21a8 8 0 0 0-16 0 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z' },
-      { selector: '#turnos-refrescar-btn, #mov-refrescar-btn, #mov-retry-btn', label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
-      { selector: '#mov-limpiar-btn, #mov-empty-clear, #aud-limpiar-btn', label: 'Limpiar filtros', path: 'M5 5l14 14 M19 5L5 19' },
-      { selector: '#com-volver-btn', label: 'Volver', path: 'M19 12H5 M12 19l-7-7 7-7' }
-    ];
+    // app.js owns the fixed account/logout header actions. M76 owns only
+    // the cross-tab and movement action affordances listed here.
+    const actions = {
+      'turnos-refrescar-btn': { label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
+      'mov-refrescar-btn': { label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
+      'mov-retry-btn': { label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
+      'mov-limpiar-btn': { label: 'Limpiar filtros', path: 'M5 5l14 14 M19 5L5 19' },
+      'mov-empty-clear': { label: 'Limpiar filtros', path: 'M5 5l14 14 M19 5L5 19' },
+      'aud-limpiar-btn': { label: 'Limpiar filtros', path: 'M5 5l14 14 M19 5L5 19' },
+      'com-volver-btn': { label: 'Volver', path: 'M19 12H5 M12 19l-7-7 7-7' }
+    };
+    const actionSelector = Object.keys(actions).map(function (id) { return '#' + id; }).join(', ');
     if (!root || !root.querySelectorAll) return;
-    actions.forEach(function (item) {
-      root.querySelectorAll(item.selector).forEach(function (button) {
-        if (button.dataset.bcIconified === '1' || button.tagName !== 'BUTTON') return;
-        button.dataset.bcIconified = '1';
-        button.setAttribute('aria-label', item.label);
-        button.setAttribute('title', item.label);
-        button.classList.add('bc-m76-icon-only');
-        button.innerHTML = iconSvg(item.path) + '<span class="bc-m76-sr-only">' + item.label + '</span>';
-      });
+    root.querySelectorAll(actionSelector).forEach(function (button) {
+      const item = actions[button.id];
+      if (!item || button.dataset.bcIconified === '1' || button.tagName !== 'BUTTON') return;
+      button.dataset.bcIconified = '1';
+      button.setAttribute('aria-label', item.label);
+      button.setAttribute('title', item.label);
+      button.classList.add('bc-m76-icon-only');
+      button.innerHTML = iconSvg(item.path) + '<span class="bc-m76-sr-only">' + item.label + '</span>';
     });
     // Iconify only exact, universally recognizable one-word actions. Contextual
     // or destructive multi-word actions keep their visible text.
@@ -644,15 +648,19 @@
     }, delay));
     if (typeof MutationObserver === 'function' && document.body) {
       const observer = new MutationObserver(function (records) {
+        // Multiple siblings commonly arrive under one parent in the same
+        // mutation batch. Scan each distinct parent once, not once per node.
+        const iconRoots = new Set();
         records.forEach(record => record.addedNodes.forEach(node => {
           if (node.nodeType === 1) {
-            setupGlobalIcons(node.parentNode || document);
+            iconRoots.add(node.parentNode || document);
             if (node.id === 'tab-movimientos' || (node.querySelector && node.querySelector('#mov-detalle'))) {
               hookData(); installUi();
               if (state.rows.length) renderOperations();
             }
           }
         }));
+        iconRoots.forEach(root => setupGlobalIcons(root));
       });
       observer.observe(document.body, { childList: true, subtree: true });
     }
