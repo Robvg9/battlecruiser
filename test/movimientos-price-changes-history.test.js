@@ -22,7 +22,7 @@ test("PWA cache keys align with 9.5.188",()=>{
  assert.match(app,/const VERSION="9\.5\.188"/);assert.match(sw,/BC_SW_VERSION = "9\.5\.188"/);
  assert.match(index,/app\.js\?v=9\.5\.188/);assert.match(sw,/app\.js\?v=9\.5\.188/);
  assert.match(app,/m51-movimientos-centro\.js","51\.12"/);assert.match(sw,/m51-movimientos-centro\.js\?v=51\.12/);
- assert.match(app,/m76-movimientos-operaciones\.js","76\.4"/);assert.match(sw,/m76-movimientos-operaciones\.js\?v=76\.4/);
+ assert.match(app,/m76-movimientos-operaciones\.js","76\.5"/);assert.match(sw,/m76-movimientos-operaciones\.js\?v=76\.5/);
 });
 
 test("M51 ignores stale asynchronous movement refreshes",()=>{
