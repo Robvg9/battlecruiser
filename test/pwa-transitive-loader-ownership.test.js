@@ -51,6 +51,28 @@ const precache = precacheEntries();
 const getRegistered = (name) => registry.filter((item) => item.name === name);
 const getPrecached = (name) => precache.filter((item) => item.path.endsWith("/" + name) || item.path === name);
 
+
+test("PWA loader: all 119 app registry entries map to exactly one exact-version SW precache key", () => {
+  assert.equal(registry.length, 119);
+  assert.equal(new Set(registry.map((entry) => entry.name)).size, 119);
+  assert.match(app, /const CORE_MODULE_COUNT=23/);
+  assert.equal(registry.slice(0, 23).length, 23);
+  assert.equal(registry.slice(23).length, 96);
+
+  const mismatches = registry.filter((entry) => {
+    const exact = getPrecached(entry.name).filter((asset) => asset.version === entry.version);
+    return exact.length !== 1;
+  });
+  assert.deepEqual(mismatches, [],
+    "every registered module must have exactly one matching SW path/version, including intentional null versions");
+
+  const unversioned = registry.filter((entry) => entry.version === null);
+  assert.deepEqual(unversioned, [{ name: "online-offline-guard.js", version: null }]);
+  assert.deepEqual(getPrecached("online-offline-guard.js"), [
+    { path: "js/online-offline-guard.js", version: null }
+  ]);
+});
+
 test("PWA loader: core.js owns the two dynamic JS helpers outside HTML and app.js", () => {
   const owners = [
     { name: "compra-vale-style.js", version: "60", dataset: "battlecruiserCompraValeStyle" },
