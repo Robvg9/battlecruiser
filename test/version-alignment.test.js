@@ -190,8 +190,8 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(sw.includes("./js/m27-5-ventas-precio-politica.js?v=27.5b7"));
   assert.ok(sw.includes("./js/m27-6-ventas-presentaciones.js?v=27.6g"));
   assert.ok(app.includes('["m75-productos-ui-compacto.js","75.13"]'));
-  assert.ok(app.includes('["m76-movimientos-operaciones.js","76.4"]'), "M76 must group the movement history by operation");
-  assert.ok(sw.includes("./js/m76-movimientos-operaciones.js?v=76.4"), "M76 must be precached for offline use");
+  assert.ok(app.includes('["m76-movimientos-operaciones.js","76.5"]'), "M76 must group the movement history by operation");
+  assert.ok(sw.includes("./js/m76-movimientos-operaciones.js?v=76.5"), "M76 must be precached for offline use");
   assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.13"));
   assert.match(m26, /function fijarNomenclaturaSoloProductos\(\) \{ return false; \}/, "M26 must leave the single presentations panel in Administration");
   assert.match(index, /<script src="js\/productos\.js\?v=20261118.1"><\/script>/);
