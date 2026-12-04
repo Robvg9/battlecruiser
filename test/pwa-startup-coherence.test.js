@@ -115,6 +115,26 @@ test("PWA loader: static HTML and dynamic registry have one owner per script", (
     "existing scripts must be matched by exact pathname, not substring");
 });
 
+test("PWA loader indexes same-origin scripts once and reconciles collection changes", () => {
+  const indexStart = app.indexOf("const moduleScriptsByPath = new Map()");
+  const indexEnd = app.indexOf("function cargarUno(name,version,timeoutMs)", indexStart);
+  assert.ok(indexStart >= 0 && indexEnd > indexStart, "the script index must be owned by app.js");
+  const indexSource = app.slice(indexStart, indexEnd);
+  assert.match(indexSource, /function moduleScriptPath\\(script\\)/);
+  assert.match(indexSource, /url\\.origin === location\\.origin \\? url\\.pathname : null/);
+  assert.match(indexSource, /function refreshModuleScriptIndex\\(\\)/);
+  assert.match(indexSource, /for \\(let i = 0; i < scripts\\.length; i \\+= 1\\)/);
+  assert.match(indexSource, /function registerModuleScript\\(script\\)/);
+  assert.match(indexSource, /function findModuleScript\\(name\\)/);
+  assert.match(indexSource, /scripts\\.length !== indexedDocumentScriptCount/);
+  assert.match(indexSource, /!indexed\\.isConnected/);
+  const lookup = indexSource.slice(indexSource.indexOf("function findModuleScript"));
+  assert.doesNotMatch(lookup, /Array\\.from\\(document\\.scripts\\)|scripts\\.find\\(/,
+    "a normal module lookup must use the Map, not walk the HTMLCollection");
+  assert.match(app, /document\\.body\\.appendChild\\(script\\);\\s*registerModuleScript\\(script\\);/,
+    "app.js must register a module before the next registry lookup");
+});
+
 test("PWA loader: critical modules unblock the shell while supporting modules continue in order", () => {
   assert.doesNotMatch(app, /setTimeout\(terminarBootUI,\s*1500\)/,
     "UI_READY must not be resolved by an optimistic timer");
