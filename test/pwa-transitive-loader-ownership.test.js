@@ -51,18 +51,16 @@ const getPrecached = (name) => precache.filter((item) => item.path.endsWith("/" 
 
 test("PWA loader: core.js owns the two dynamic JS helpers outside HTML and app.js", () => {
   const owners = [
-    { name: "compra-vale-style.js", version: "60", marker: "data-battlecruiserCompraValeStyle" },
-    { name: "runtime-guards.js", version: "61", marker: "data-battlecruiserRuntimeGuards" },
+    { name: "compra-vale-style.js", version: "60", dataset: "battlecruiserCompraValeStyle" },
+    { name: "runtime-guards.js", version: "61", dataset: "battlecruiserRuntimeGuards" },
   ];
 
   for (const owner of owners) {
     const assignment = "s.src='js/" + owner.name + "?v=" + owner.version + "'";
     assert.equal(core.split(assignment).length - 1, 1,
       owner.name + " must have exactly one core.js source assignment");
-    assert.ok(core.includes("s.async=false;" + "s.dataset." + owner.marker.slice("data-battlecruiser".length, 0)),
-      "unreachable placeholder");
-    assert.match(core, new RegExp("s\\.async=false;s\\.dataset\\." +
-      owner.marker.slice("data-battlecruiser".length) + "='1'"));
+    assert.ok(core.includes("s.async=false;s.dataset." + owner.dataset + "='1'"),
+      owner.name + " must retain its idempotent core.js marker");
     assert.equal(getRegistered(owner.name).length, 0,
       owner.name + " is actually owned by core.js, not the app.js registry");
     assert.equal(hasStaticScript(owner.name), false,
@@ -78,7 +76,7 @@ test("PWA loader: core.js owns the history stylesheet and the SW keeps its exact
   assert.equal(hasStaticScript("style-historiales.css"), false);
   assert.equal(getRegistered("style-historiales.css").length, 0);
   assert.deepEqual(getPrecached("style-historiales.css"), [
-    { path: "js/../style-historiales.css", version: "56" }
+    { path: "style-historiales.css", version: "56" }
   ]);
 });
 
@@ -114,7 +112,7 @@ test("PWA loader: hotfix-14 owns 19 nested URLs and M68 deduplicates its stale c
   assert.deepEqual(getPrecached(overlaps[0].name), [
     { path: "js/" + overlaps[0].name, version: "16.13" }
   ]);
-  assert.match(hotfix14, /script\[src\*="'\+nombre\+'"\]/,
+  assert.ok(hotfix14.includes("document.querySelector('script[src*=\"'+nombre+'\"]')"),
     "hotfix-14 must avoid inserting its child when the registered M68 URL already exists");
 
   const unregistered = children.filter((item) => !registeredNames.has(item.name));
