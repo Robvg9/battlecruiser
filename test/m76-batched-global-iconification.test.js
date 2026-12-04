@@ -8,6 +8,7 @@ const { JSDOM } = require("jsdom");
 
 const M76 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m76-movimientos-operaciones.js"), "utf8");
 const APP_JS = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
+const SERVICE_WORKER = fs.readFileSync(path.join(__dirname, "..", "public", "service-worker.js"), "utf8");
 
 function createFixture(t) {
   const html = `<!doctype html><html><head></head><body>
@@ -148,6 +149,15 @@ test("M76 deduplica padres por callback de MutationObserver conservando cobertur
   assert.equal(otherQueries.length, 2);
   assert.equal(back.dataset.bcIconified, "1");
   assert.equal(back.querySelectorAll("svg").length, 1);
+});
+
+test("M76 cache key is bumped consistently in app.js and Service Worker precache", () => {
+  assert.ok(APP_JS.includes('["m76-movimientos-operaciones.js","76.5"]'));
+  assert.ok(SERVICE_WORKER.includes("./js/m76-movimientos-operaciones.js?v=76.5"));
+  assert.ok(!APP_JS.includes('["m76-movimientos-operaciones.js","76.4"]'));
+  assert.ok(!SERVICE_WORKER.includes("./js/m76-movimientos-operaciones.js?v=76.4"));
+  assert.ok(SERVICE_WORKER.includes('var BC_SW_VERSION = "9.5.188";'),
+    "the global release remains 9.5.188; this is an asset cache-key bump only");
 });
 
 test("M76 conserva los cinco reintentos de hooks sin repetir el barrido de iconos por cada nodo", (t) => {
