@@ -231,8 +231,10 @@ async function flushM76Diagnostics() {
       report.evidence.m76Diagnostics = report.evidence.m76Diagnostics || [];
       report.evidence.m76Diagnostics.push({phase:report.evidence.phase||"initial",...snapshot});
     }
+    return snapshot;
   } catch (_) {
     // Diagnostic extraction must not fail a navigation or the E2E.
+    return null;
   }
 }
 async function setEvidencePhase(phase) {
@@ -737,12 +739,12 @@ async function main() {
     "const m76Observer=stack.includes('m76-movimientos-operaciones.js');let m76SelfIconCandidates=0;",
     "const isM76SelfIconCandidate=r=>{if(!r||r.type!=='childList')return false;const button=r.target;if(!button||button.nodeType!==1||button.tagName!=='BUTTON'||button.dataset.bcIconified!=='1')return false;if(r.addedNodes.length!==2||!r.removedNodes.length)return false;let svg=false,label=false;r.addedNodes.forEach(node=>{if(node.nodeType!==1)return;if(node.tagName==='svg')svg=true;if(node.tagName==='SPAN'&&node.classList.contains('bc-m76-sr-only'))label=true;});return svg&&label;};",
     "const wrapped=function(records,observer){",
-    "const m76SelfCandidatesThisCall=m76Observer?Array.from(records||[]).filter(isM76SelfIconCandidate).length:0;m76SelfIconCandidates+=m76SelfCandidatesThisCall;if(m76Observer){const stats=window.__BC_E2E_M76_OBSERVER_STATS__||(window.__BC_E2E_M76_OBSERVER_STATS__={});stats[id]={id,calls,totalRecords,m76SelfIconCandidates,ageMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5)};}",
+    "const m76SelfCandidatesThisCall=m76Observer?Array.from(records||[]).filter(isM76SelfIconCandidate).length:0;m76SelfIconCandidates+=m76SelfCandidatesThisCall;if(m76Observer){const stats=window.__BC_E2E_M76_OBSERVER_STATS__||(window.__BC_E2E_M76_OBSERVER_STATS__={});const current=stats[id]||(stats[id]={id,calls:0,totalRecords:0,m76SelfIconCandidates:0,callbackDurationsMs:[],ageMs:0,stack:stack.split('\\n').slice(0,5)});current.calls++;current.totalRecords+=records?records.length:0;current.m76SelfIconCandidates+=m76SelfCandidatesThisCall;current.ageMs=Math.round(performance.now()-createdAt);}",
     "calls++;totalRecords+=records?records.length:0;",
     "const samples=Array.from(records||[]).slice(0,4).map(r=>({type:r.type,target:r.target&&r.target.nodeName,id:r.target&&r.target.id,className:r.target&&typeof r.target.className==='string'?r.target.className.slice(0,100):'',attributeName:r.attributeName,added:r.addedNodes?r.addedNodes.length:0,removed:r.removedNodes?r.removedNodes.length:0}));",
     "if(calls===1)console.warn('__BC_E2E_BOOT_DIAG__MO_FIRST__',JSON.stringify({id,m76Observer,m76SelfIconCandidates,createdAgeMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));",
     "if(!repeatLogged&&calls>=8){repeatLogged=true;console.warn('__BC_E2E_BOOT_DIAG__MO_REPEAT__',JSON.stringify({id,calls,totalRecords,m76SelfIconCandidates,ageMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));}",
-    "const started=performance.now();try{return callback.call(this,records,observer);}finally{const duration=performance.now()-started;if(duration>=40)console.warn('__BC_E2E_BOOT_DIAG__MO_SLOW__',JSON.stringify({id,calls,totalRecords,m76SelfIconCandidates,durationMs:Math.round(duration*10)/10,ageMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));}",
+    "const started=performance.now();try{return callback.call(this,records,observer);}finally{const duration=performance.now()-started;if(m76Observer){const stats=window.__BC_E2E_M76_OBSERVER_STATS__||(window.__BC_E2E_M76_OBSERVER_STATS__={});const current=stats[id];if(current)current.callbackDurationsMs.push(Math.round(duration*1000)/1000);}if(duration>=40)console.warn('__BC_E2E_BOOT_DIAG__MO_SLOW__',JSON.stringify({id,calls,totalRecords,m76SelfIconCandidates,durationMs:Math.round(duration*10)/10,ageMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));}",
     "};",
     "return new nativeObserver(wrapped);",
     "};",
@@ -767,6 +769,8 @@ async function main() {
     m76AllElementWritesInstrumentation: true,
     m76SelfMutationCandidateInstrumentation: true,
     m76DiagnosticsAggregatedByPhase: true,
+    m76CallbackDurationDistribution: true,
+    m76InnerTextZeroAssertion: true,
   };
 
   await cdpCommand("Network.enable");
@@ -1479,6 +1483,42 @@ async function main() {
     try { const u = new URL(item.url); return u.origin === new URL(BASE_URL).origin && u.pathname === "/" && item.status === 200; } catch (_) { return false; }
   });
   assert(reconnectDoc.length > 0, "No se observó una respuesta HTTP 200 de la raíz después de reconectar.");
+
+  // Drain the final page, then make the textContent optimization a browser-level
+  // contract: M76 must never read the layout-dependent innerText getter.
+  const finalM76Snapshot = await flushM76Diagnostics();
+  assert(finalM76Snapshot !== null, "No se pudieron persistir las métricas M76 de la fase final.");
+  const m76Diagnostics = report.evidence.m76Diagnostics || [];
+  const m76InnerTextReads = m76Diagnostics.reduce((total, phase) =>
+    total + (phase.dom || []).filter(item => item.kind === "innerText").length, 0);
+  report.evidence.m76InnerTextReadCount = m76InnerTextReads;
+  assert(m76InnerTextReads === 0,
+    "M76 volvió a leer innerText y puede forzar layout: " + m76InnerTextReads + " lectura(s).");
+
+  const percentile = (values, p) => {
+    if (!values.length) return null;
+    const sorted = values.slice().sort((a,b)=>a-b);
+    return sorted[Math.max(0,Math.min(sorted.length-1,Math.ceil(p*sorted.length)-1))];
+  };
+  report.evidence.m76CallbackMetrics = [];
+  for (const phase of m76Diagnostics) {
+    for (const observer of phase.observers || []) {
+      if (!(observer.stack || []).some(line => line.includes("m76-movimientos-operaciones.js"))) continue;
+      const durations = observer.callbackDurationsMs || [];
+      if (!durations.length) continue;
+      report.evidence.m76CallbackMetrics.push({
+        phase: phase.phase,
+        calls: durations.length,
+        totalRecords: observer.totalRecords,
+        selfIconCandidates: observer.m76SelfIconCandidates,
+        meanMs: Math.round(durations.reduce((sum,n)=>sum+n,0)/durations.length*1000)/1000,
+        maxMs: Math.round(Math.max(...durations)*1000)/1000,
+        p95Ms: percentile(durations,0.95),
+        callbacksOver16Ms: durations.filter(n=>n>16).length,
+        callbacksOver40Ms: durations.filter(n=>n>=40).length
+      });
+    }
+  }
 
   report.status = "PASS";
   report.summary = "PASS: Chromium real cargó la LIVE alineada con la fuente, verificó CacheStorage, desconectó la red a nivel CDP, recargó la raíz y comprobó raíz/index/app.js/style.css desde el Service Worker con HTTP 200; después reconectó y volvió a cargar.";
