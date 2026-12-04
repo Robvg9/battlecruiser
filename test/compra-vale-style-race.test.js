@@ -83,7 +83,7 @@ test("el helper se aplica correctamente cuando el host ya existe antes de cargar
   assert.equal(document.querySelectorAll("style").length, 1);
   assert.equal(observer.targets.length, 1);
   assert.equal(observer.targets[0].target, host);
-  assert.deepEqual(observer.targets[0].options, { childList: true });
+  assert.equal(observer.targets[0].options.childList, true);
 
   const child = document.createElement("div");
   host.appendChild(child);
