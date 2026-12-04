@@ -657,5 +657,5 @@ test("planner module is loaded immediately after Jornada and precached offline",
   assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.9"]'));
   assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.81'));
   assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.9'));
-  assert.ok(SW.includes('BC_SW_VERSION = "9.5.187"'));
+  assert.ok(SW.includes('BC_SW_VERSION = "9.5.188"'));
 });

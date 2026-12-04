@@ -65,7 +65,7 @@ test("PWA loader: app.js has one authoritative version per module", () => {
     "m35-turnos-asignaciones-fix.js": "35.3",
     "hotfix-pulido-20260903.js": "20261105.5",
     "m73-reportes-ux-modal.js": "73.3",
-    "jornada-price-changes.js": "1.0.9",
+    "jornada-price-changes.js": "1.0.10",
     "m29-turnos-organizacion.js": "29.23",
   };
   for (const [name, version] of Object.entries(expected)) {
@@ -265,4 +265,19 @@ test("Saved light/dark preference is applied before first paint", () => {
   assert.ok(indexHtml.includes('js/m27-5-theme-dark-reset.js?v=27.5a3'));
   assert.ok(serviceWorker.includes('./js/core.js?v=9.5.118'));
   assert.ok(serviceWorker.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
+});
+
+test("Service Worker install precache explicitly revalidates browser and intermediary caches", () => {
+  const start = serviceWorker.indexOf("function precacheLocalAssets(cache, assetUrls)");
+  const end = serviceWorker.indexOf('self.addEventListener("install"', start);
+  assert.ok(start >= 0 && end > start, "the release precache helper must remain identifiable");
+  const precache = serviceWorker.slice(start, end);
+  assert.ok(precache.includes('cache: "no-store"'),
+    "the browser HTTP cache must not supply the install response");
+  assert.ok(precache.includes('"cache-control": "no-cache, no-store, max-age=0"'),
+    "the upstream edge must be asked to revalidate instead of serving stale same-path bytes");
+  assert.ok(precache.includes('"pragma": "no-cache"'),
+    "legacy intermediaries must also receive an explicit revalidation signal");
+  assert.ok(precache.includes("cache.put(request, response.clone())"),
+    "only the fetched response for this exact request may populate the release cache");
 });
