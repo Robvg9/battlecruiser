@@ -357,7 +357,6 @@ async function startCpuProfile() {
   }
 }
 async function setEvidencePhase(phase) {
-  await flushM76Diagnostics();
   await flushCpuProfile();
   report.evidence.phase = phase;
   if (CPU_PROFILE_PHASES.has(phase)) await startCpuProfile();
