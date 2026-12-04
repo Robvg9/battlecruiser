@@ -529,7 +529,7 @@ test("B8.32: caracterización Dashboard — RPC resuelta con data:null y error s
   await window.refrescarAlertasB8();
   const call = client.__rpcCalls.find((item) => item.nombre === "listar_conversaciones_usuario");
   assert.ok(call, "el Dashboard consulta el listado B8");
-  assert.deepStrictEqual(window.construirAlertasB8(), [],
+  assert.strictEqual(window.construirAlertasB8().length, 0,
     "la implementación activa ignora el campo error cuando la RPC resuelve data:null");
   window.renderAvisosOperativosControl([]);
   const titles = Array.from(document.querySelectorAll("#cc-avisos-operativos .cc-aviso strong"))
@@ -549,7 +549,7 @@ test("B8.33: caracterización Dashboard — rechazo de red también queda oculto
   await window.refrescarAlertasB8();
   const call = client.__rpcCalls.find((item) => item.nombre === "listar_conversaciones_usuario");
   assert.ok(call, "el Dashboard consulta el listado B8 antes del rechazo");
-  assert.deepStrictEqual(window.construirAlertasB8(), [],
+  assert.strictEqual(window.construirAlertasB8().length, 0,
     "el catch de la implementación activa elimina el estado pero no conserva un aviso de error");
   window.renderAvisosOperativosControl([]);
   const titles = Array.from(document.querySelectorAll("#cc-avisos-operativos .cc-aviso strong"))
