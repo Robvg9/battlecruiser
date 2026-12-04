@@ -718,12 +718,15 @@ async function main() {
     "window.MutationObserver=function(callback){",
     "const id=++nextObserverId;let calls=0;let totalRecords=0;let repeatLogged=false;const createdAt=performance.now();",
     "const stack=(new Error('MutationObserver created')).stack||'';",
+    "const m76Observer=stack.includes('m76-movimientos-operaciones.js');let m76SelfIconCandidates=0;",
+    "const isM76SelfIconCandidate=r=>{if(!r||r.type!=='childList')return false;const button=r.target;if(!button||button.nodeType!==1||button.tagName!=='BUTTON'||button.dataset.bcIconified!=='1')return false;if(r.addedNodes.length!==2||!r.removedNodes.length)return false;let svg=false,label=false;r.addedNodes.forEach(node=>{if(node.nodeType!==1)return;if(node.tagName==='svg')svg=true;if(node.tagName==='SPAN'&&node.classList.contains('bc-m76-sr-only'))label=true;});return svg&&label;};",
     "const wrapped=function(records,observer){",
+    "const m76SelfCandidatesThisCall=m76Observer?Array.from(records||[]).filter(isM76SelfIconCandidate).length:0;m76SelfIconCandidates+=m76SelfCandidatesThisCall;if(m76SelfCandidatesThisCall)console.warn('__BC_E2E_BOOT_DIAG__M76_SELF__',JSON.stringify({id,candidatesThisCall:m76SelfCandidatesThisCall,candidatesTotal:m76SelfIconCandidates,calls:calls+1,records:records?records.length:0}));",
     "calls++;totalRecords+=records?records.length:0;",
     "const samples=Array.from(records||[]).slice(0,4).map(r=>({type:r.type,target:r.target&&r.target.nodeName,id:r.target&&r.target.id,className:r.target&&typeof r.target.className==='string'?r.target.className.slice(0,100):'',attributeName:r.attributeName,added:r.addedNodes?r.addedNodes.length:0,removed:r.removedNodes?r.removedNodes.length:0}));",
-    "if(calls===1)console.warn('__BC_E2E_BOOT_DIAG__MO_FIRST__',JSON.stringify({id,createdAgeMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));",
-    "if(!repeatLogged&&calls>=8){repeatLogged=true;console.warn('__BC_E2E_BOOT_DIAG__MO_REPEAT__',JSON.stringify({id,calls,totalRecords,ageMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));}",
-    "const started=performance.now();try{return callback.call(this,records,observer);}finally{const duration=performance.now()-started;if(duration>=40)console.warn('__BC_E2E_BOOT_DIAG__MO_SLOW__',JSON.stringify({id,calls,totalRecords,durationMs:Math.round(duration*10)/10,ageMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));}",
+    "if(calls===1)console.warn('__BC_E2E_BOOT_DIAG__MO_FIRST__',JSON.stringify({id,m76Observer,m76SelfIconCandidates,createdAgeMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));",
+    "if(!repeatLogged&&calls>=8){repeatLogged=true;console.warn('__BC_E2E_BOOT_DIAG__MO_REPEAT__',JSON.stringify({id,calls,totalRecords,m76SelfIconCandidates,ageMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));}",
+    "const started=performance.now();try{return callback.call(this,records,observer);}finally{const duration=performance.now()-started;if(duration>=40)console.warn('__BC_E2E_BOOT_DIAG__MO_SLOW__',JSON.stringify({id,calls,totalRecords,m76SelfIconCandidates,durationMs:Math.round(duration*10)/10,ageMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));}",
     "};",
     "return new nativeObserver(wrapped);",
     "};",
@@ -746,6 +749,7 @@ async function main() {
     m76QueryInstrumentation: true,
     m76DomOperationInstrumentation: true,
     m76AllElementWritesInstrumentation: true,
+    m76SelfMutationCandidateInstrumentation: true,
   };
 
   await cdpCommand("Network.enable");
