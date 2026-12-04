@@ -62,19 +62,11 @@ function createFixture(t) {
   return { window, observers, documentQueries, elementQueries, timeouts };
 }
 
-test("M76 consolida las acciones fijas en una consulta y deja cabecera a app.js", (t) => {
+test("M76 escanea botones del documento y deja la cabecera a app.js", (t) => {
   const { window, documentQueries } = createFixture(t);
   const document = window.document;
-  const fixedSelectors = documentQueries.filter(x =>
-    x.selector.includes("#turnos-refrescar-btn") ||
-    x.selector.includes("#mov-refrescar-btn") ||
-    x.selector.includes("#com-volver-btn")
-  );
-  assert.equal(fixedSelectors.length, 1,
-    "los siete botones fijos se buscan con una sola consulta combinada");
-  assert.equal((fixedSelectors[0].selector.match(/#[a-z0-9-]+/g) || []).length, 7);
-  assert.ok(!fixedSelectors[0].selector.includes("#logout-btn"));
-  assert.ok(!fixedSelectors[0].selector.includes("#mi-cuenta-btn"));
+  const initialScans = documentQueries.filter(x => x.selector === "button");
+  assert.equal(initialScans.length, 1, "the initial pass performs one button scan");
 
   for (const id of [
     "turnos-refrescar-btn", "mov-refrescar-btn", "mov-limpiar-btn",
@@ -99,7 +91,7 @@ test("M76 consolida las acciones fijas en una consulta y deja cabecera a app.js"
     "app.js remains the fixed header icon owner");
 });
 
-test("M76 deduplica padres por callback de MutationObserver conservando cobertura cross-tab", (t) => {
+test("M76 limita cada barrido a los nodos añadidos y conserva cobertura cross-tab", (t) => {
   const { window, observers, elementQueries } = createFixture(t);
   const document = window.document;
   const observer = observers[0];
@@ -126,15 +118,18 @@ test("M76 deduplica padres por callback de MutationObserver conservando cobertur
     { addedNodes: [refresh, clear] },
     { addedNodes: [generic] }
   ]);
-  const queries = elementQueries.slice(before).filter(x => x.root === parent);
-  assert.equal(queries.length, 2,
-    "three sibling nodes across multiple MutationRecords trigger one fixed-action scan plus one generic button scan");
-  assert.equal(queries[0].selector.includes("#mov-retry-btn"), true);
-  assert.equal(queries[1].selector, "button");
+  const scans = elementQueries.slice(before);
+  assert.equal(scans.length, 3,
+    "each added sibling subtree gets one bounded button query");
   for (const button of [refresh, clear, generic]) {
+    const buttonScans = scans.filter(x => x.root === button);
+    assert.equal(buttonScans.length, 1);
+    assert.equal(buttonScans[0].selector, "button");
     assert.equal(button.dataset.bcIconified, "1");
     assert.equal(button.querySelectorAll("svg").length, 1);
   }
+  assert.equal(scans.some(x => x.root === parent || x.root === document.body), false,
+    "the parent container and BODY are never rescanned");
 
   const commTab = document.getElementById("tab-comunicacion");
   const commParent = document.createElement("div");
@@ -145,12 +140,36 @@ test("M76 deduplica padres por callback de MutationObserver conservando cobertur
   commTab.appendChild(commParent);
   const beforeOther = elementQueries.length;
   observer.callback([{ addedNodes: [back] }]);
-  const otherQueries = elementQueries.slice(beforeOther).filter(x => x.root === commParent);
-  assert.equal(otherQueries.length, 2);
+  const otherScans = elementQueries.slice(beforeOther);
+  assert.equal(otherScans.length, 1);
+  assert.equal(otherScans[0].root, back);
+  assert.equal(otherScans[0].selector, "button");
   assert.equal(back.dataset.bcIconified, "1");
   assert.equal(back.querySelectorAll("svg").length, 1);
 });
 
+test("M76 conserva la acción de botones cuyo texto se añade dinámicamente dentro del botón", (t) => {
+  const { window, observers, elementQueries } = createFixture(t);
+  const document = window.document;
+  const observer = observers[0];
+  const tab = document.getElementById("tab-comunicacion");
+  const button = document.createElement("button");
+  tab.appendChild(button);
+  const label = document.createElement("span");
+  label.textContent = "Guardar";
+  button.appendChild(label);
+
+  const before = elementQueries.length;
+  observer.callback([{ addedNodes: [label] }]);
+  const scans = elementQueries.slice(before);
+  assert.ok(scans.some(x => x.root === label && x.selector === "button"),
+    "the newly-added child subtree is inspected");
+  assert.equal(button.dataset.bcIconified, "1",
+    "the nearest ancestor button is also inspected");
+  assert.equal(button.getAttribute("aria-label"), "Guardar");
+  assert.equal(button.querySelectorAll("svg").length, 1);
+  assert.equal(scans.some(x => x.root === document.body), false);
+});
 test("M76 cache key is bumped consistently in app.js and Service Worker precache", () => {
   assert.ok(APP_JS.includes('["m76-movimientos-operaciones.js","76.5"]'));
   assert.ok(SERVICE_WORKER.includes("./js/m76-movimientos-operaciones.js?v=76.5"));
@@ -160,7 +179,7 @@ test("M76 cache key is bumped consistently in app.js and Service Worker precache
     "the global release remains 9.5.188; this is an asset cache-key bump only");
 });
 
-test("M76 colapsa raíces anidadas dentro del mismo lote sin perder iconos dinámicos", (t) => {
+test("M76 colapsa nodos anidados y escanea solo la raíz insertada", (t) => {
   const { window, observers, elementQueries } = createFixture(t);
   const document = window.document;
   const observer = observers[0];
@@ -181,23 +200,22 @@ test("M76 colapsa raíces anidadas dentro del mismo lote sin perder iconos diná
     { addedNodes: [back, generic] }
   ]);
   const scans = elementQueries.slice(before);
-  assert.equal(scans.filter(x => x.root === document.body).length, 2,
-    "the outer root performs one fixed-action scan and one generic scan");
-  assert.equal(scans.filter(x => x.root === inner).length, 0,
-    "a nested root is covered by its already-scanned ancestor");
+  assert.equal(scans.length, 1);
+  assert.equal(scans[0].root, outer);
+  assert.equal(scans[0].selector, "button");
+  assert.equal(scans.some(x => x.root === document.body || x.root === inner), false);
   for (const button of [back, generic]) {
     assert.equal(button.dataset.bcIconified, "1");
     assert.equal(button.querySelectorAll("svg").length, 1);
   }
 });
-
 test("M76 conserva los cinco reintentos de hooks sin repetir el barrido de iconos por cada nodo", (t) => {
   const { timeouts, documentQueries } = createFixture(t);
   assert.deepEqual(timeouts.map(x => x.delay), [80, 280, 700, 1500, 2600]);
-  const initialFixedScans = documentQueries.filter(x => x.selector.includes("#turnos-refrescar-btn")).length;
-  assert.equal(initialFixedScans, 1);
+  const initialButtonScans = documentQueries.filter(x => x.selector === "button").length;
+  assert.equal(initialButtonScans, 1);
   timeouts.forEach(x => x.callback());
-  const afterFixedScans = documentQueries.filter(x => x.selector.includes("#turnos-refrescar-btn")).length;
-  assert.equal(afterFixedScans, 6,
-    "the five legacy M51/M52 hook retries remain, each using one combined fixed-action query");
+  const afterButtonScans = documentQueries.filter(x => x.selector === "button").length;
+  assert.equal(afterButtonScans, 6,
+    "the five legacy M51/M52 hook retries remain, each using one document button scan");
 });
