@@ -135,6 +135,10 @@ test("PWA loader indexes same-origin scripts once and reconciles collection chan
   assert.match(indexSource, /function refreshModuleScriptIndex\(\)/);
   assert.match(indexSource, /for \(let i = 0; i < scripts\.length; i \+= 1\)/);
   assert.match(indexSource, /function registerModuleScript\(script\)/);
+  assert.match(indexSource, /subtree: false/,
+    "script tracking must not watch normal descendant UI mutations");
+  assert.match(indexSource, /moduleScriptObserver\\.takeRecords\\(\\)/,
+    "same-task script insertion/removal must be reconciled synchronously");
   assert.match(indexSource, /function findModuleScript\(name\)/);
   assert.match(indexSource, /scripts\.length !== indexedDocumentScriptCount/);
   assert.match(indexSource, /!indexed\.isConnected/);
