@@ -114,10 +114,10 @@ test("a script src mutation removes the stale pathname and publishes the new pat
   const existing = window.document.querySelector('script[src^="/js/preexisting.js"]');
   existing.setAttribute("src", "/js/renamed-module.js?v=5");
 
-  assert.equal(index.findModuleScript("preexisting.js"), null,
-    "the old pathname must stop resolving after a src mutation");
   assert.equal(index.findModuleScript("renamed-module.js"), existing,
-    "the new same-origin pathname must be indexed before lookup returns");
+    "a direct lookup of the new path must reconcile the script src mutation");
+  assert.equal(index.findModuleScript("preexisting.js"), null,
+    "the old pathname must stop resolving after the same src mutation");
 });
 
 test("a script inside a newly inserted direct host node is included in the index", (t) => {

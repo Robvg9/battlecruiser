@@ -194,6 +194,17 @@
   // index once instead of rescanning the full HTMLCollection for every module.
   const moduleScriptsByPath = new Map();
   let indexedDocumentScriptCount = -1;
+  let moduleScriptObserver = null;
+  const scriptAttributeObserverOptions = {
+    attributes: true,
+    attributeFilter: ["src"]
+  };
+  const scriptHostObserverOptions = {
+    childList: true,
+    // Current script owners append modules directly to head/body. Avoid
+    // observing routine subtree UI mutations while preserving script hosts.
+    subtree: false
+  };
 
   function moduleScriptPath(script) {
     const src = script && script.getAttribute("src");
@@ -227,6 +238,11 @@
     const scripts = document.scripts;
     for (let i = 0; i < scripts.length; i += 1) {
       const script = scripts[i];
+      // Observe each script element directly: subtree:false on head/body would
+      // otherwise miss src changes on their child script nodes.
+      if (moduleScriptObserver) {
+        moduleScriptObserver.observe(script, scriptAttributeObserverOptions);
+      }
       const pathname = moduleScriptPath(script);
       if (pathname && !moduleScriptsByPath.has(pathname)) {
         moduleScriptsByPath.set(pathname, script);
@@ -248,32 +264,28 @@
     if (pathname && !moduleScriptsByPath.has(pathname)) {
       moduleScriptsByPath.set(pathname, script);
     }
+    if (moduleScriptObserver) {
+      moduleScriptObserver.observe(script, scriptAttributeObserverOptions);
+    }
     indexedDocumentScriptCount = document.scripts.length;
   }
 
-  refreshModuleScriptIndex();
-
-  // Track direct script-container mutations as well as collection-size changes.
-  // takeRecords() lets a lookup synchronously reconcile a same-task add/remove
-  // sequence before it can incorrectly inject a duplicate module.
-  let moduleScriptObserver = null;
+  // Track direct host insertions/removals and src changes on each indexed script.
+  // takeRecords() lets a lookup synchronously reconcile a same-task mutation
+  // before it can incorrectly inject a duplicate module.
   if (typeof MutationObserver === "function") {
     moduleScriptObserver = new MutationObserver(records => {
       if (records.some(record => moduleScriptMutationAffectsIndex(record, null))) {
         refreshModuleScriptIndex();
       }
     });
-    const scriptObserverOptions = {
-      childList: true,
-      // Current script owners append modules directly to head/body. Avoid
-      // observing routine subtree UI mutations while preserving script hosts.
-      subtree: false,
-      attributes: true,
-      attributeFilter: ["src"]
-    };
-    if (document.head) moduleScriptObserver.observe(document.head, scriptObserverOptions);
-    if (document.body) moduleScriptObserver.observe(document.body, scriptObserverOptions);
+    if (document.head) moduleScriptObserver.observe(document.head, scriptHostObserverOptions);
+    if (document.body) moduleScriptObserver.observe(document.body, scriptHostObserverOptions);
   }
+
+  // Initialize only after the observer exists, so every pre-existing script gets
+  // an individual src observer as well as a same-origin pathname index.
+  refreshModuleScriptIndex();
 
   function findModuleScript(name) {
     const pendingScriptMutations = moduleScriptObserver ? moduleScriptObserver.takeRecords() : [];
