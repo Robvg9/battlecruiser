@@ -132,6 +132,10 @@ test("Physical count input event reveals and submits the per-product old-price a
       () => rpcCalls.some((call) => call.name === "bc7_confirmar_cambios_precio_conteo"),
       "the confirmed count should reach the backend RPC"
     );
+    await waitFor(
+      () => !w.document.getElementById("bc-jpc-attendant-gate"),
+      "the gate should close only after the successful mocked confirmation returns"
+    );
 
     const confirmation = rpcCalls.find((call) => call.name === "bc7_confirmar_cambios_precio_conteo");
     assert.equal(confirmation.params.p_turno_sesion_id, "session-test");
