@@ -107,3 +107,27 @@ test("a disconnected cached script is reconciled even when another script keeps 
   assert.equal(index.findModuleScript("preexisting.js"), replacement,
     "a disconnected cached node must trigger a full reconciliation");
 });
+
+
+test("a script src mutation removes the stale pathname and publishes the new path", (t) => {
+  const { window, index } = createHarness(t);
+  const existing = window.document.querySelector('script[src^="/js/preexisting.js"]');
+  existing.setAttribute("src", "/js/renamed-module.js?v=5");
+
+  assert.equal(index.findModuleScript("preexisting.js"), null,
+    "the old pathname must stop resolving after a src mutation");
+  assert.equal(index.findModuleScript("renamed-module.js"), existing,
+    "the new same-origin pathname must be indexed before lookup returns");
+});
+
+test("a script inside a newly inserted direct host node is included in the index", (t) => {
+  const { window, index } = createHarness(t);
+  const host = window.document.createElement("div");
+  host.innerHTML = '<script src="/js/nested-host-module.js?v=6"></script>';
+  const nested = host.querySelector("script");
+  window.document.body.appendChild(host);
+
+  assert.equal(index.findModuleScript("nested-host-module.js"), nested,
+    "a direct host mutation containing a script must refresh the index");
+  assert.equal(index.getIndexedCount(), window.document.scripts.length);
+});
