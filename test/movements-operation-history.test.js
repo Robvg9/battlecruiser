@@ -42,7 +42,7 @@ function commercialRows(reference, kind, count, date, base) {
   }));
 }
 
-function fixture(t) {
+function fixture(t, instrumentObserver = false) {
   const html = '<!doctype html><html><head></head><body>' +
     '<button id="logout-btn" type="button">Cerrar sesión</button>' +
     '<button id="mi-cuenta-btn" type="button">Mi Cuenta</button>' +
@@ -65,9 +65,49 @@ function fixture(t) {
   const { window } = dom;
   Object.defineProperty(window.document, "readyState", { configurable: true, value: "complete" });
   window.renderMovimientos = function () {};
+
+  let instrumentation = null;
+  if (instrumentObserver) {
+    const observers = [];
+    const documentQueries = [];
+    const elementQueries = [];
+    const scheduledTimeouts = [];
+    class CapturingMutationObserver {
+      constructor(callback) {
+        this.callback = callback;
+        this.targets = [];
+        this.disconnected = false;
+        observers.push(this);
+      }
+      observe(target, options) { this.targets.push({ target, options }); }
+      disconnect() { this.disconnected = true; }
+      takeRecords() { return []; }
+    }
+    Object.defineProperty(window, "MutationObserver", {
+      configurable: true,
+      writable: true,
+      value: CapturingMutationObserver
+    });
+    const originalDocumentQuery = window.Document.prototype.querySelectorAll;
+    window.Document.prototype.querySelectorAll = function (selector) {
+      documentQueries.push({ root: this, selector });
+      return originalDocumentQuery.call(this, selector);
+    };
+    const originalElementQuery = window.Element.prototype.querySelectorAll;
+    window.Element.prototype.querySelectorAll = function (selector) {
+      elementQueries.push({ root: this, selector });
+      return originalElementQuery.call(this, selector);
+    };
+    window.setTimeout = function (callback, delay) {
+      scheduledTimeouts.push({ callback, delay: Number(delay) || 0 });
+      return scheduledTimeouts.length;
+    };
+    instrumentation = { observers, documentQueries, elementQueries, scheduledTimeouts };
+  }
+
   window.eval(M76);
   t.after(() => window.close());
-  return window;
+  return instrumentation ? { window, ...instrumentation } : window;
 }
 
 
@@ -214,6 +254,73 @@ test("M76 compacta filtros y conserva etiquetas accesibles en botones con iconos
   assert.equal(account.getAttribute("aria-label"), "Mi cuenta");
 });
 
+
+
+test("M76 hace un barrido global inicial y programa cinco repeticiones document-wide", (t) => {
+  const { window, documentQueries, scheduledTimeouts } = fixture(t, true);
+  const document = window.document;
+  assert.equal(documentQueries.length, 6,
+    "el arranque ejecuta cinco querySelectorAll específicos y un sexto recorrido general de botones");
+  assert.deepEqual(documentQueries.map((item) => item.selector), [
+    "#logout-btn",
+    "#mi-cuenta-btn",
+    "#turnos-refrescar-btn, #mov-refrescar-btn, #mov-retry-btn",
+    "#mov-limpiar-btn, #mov-empty-clear, #aud-limpiar-btn",
+    "#com-volver-btn",
+    "button"
+  ]);
+  assert.deepEqual(scheduledTimeouts.map((item) => item.delay), [80, 280, 700, 1500, 2600]);
+  scheduledTimeouts.forEach((item) => item.callback());
+  assert.equal(documentQueries.length, 36,
+    "seis recorridos document-wide por cada uno de los seis barridos de inicialización");
+});
+
+test("M76 observa document.body y vuelve a barrer el mismo padre por cada nodo añadido, incluso fuera de Movimientos", (t) => {
+  const { window, observers, elementQueries } = fixture(t, true);
+  const document = window.document;
+  assert.equal(observers.length, 1);
+  const observer = observers[0];
+  assert.equal(observer.targets.length, 1);
+  assert.equal(observer.targets[0].target, document.body);
+  assert.deepEqual(observer.targets[0].options, { childList: true, subtree: true });
+
+  const sharedParent = document.createElement("div");
+  const action = document.createElement("button");
+  action.id = "mov-refrescar-btn";
+  action.textContent = "Actualizar";
+  const siblingOne = document.createElement("span");
+  const siblingTwo = document.createElement("div");
+  sharedParent.append(action, siblingOne, siblingTwo);
+  observer.callback([{ addedNodes: sharedParent.childNodes }]);
+
+  const expectedSelectors = [
+    "#logout-btn",
+    "#mi-cuenta-btn",
+    "#turnos-refrescar-btn, #mov-refrescar-btn, #mov-retry-btn",
+    "#mov-limpiar-btn, #mov-empty-clear, #aud-limpiar-btn",
+    "#com-volver-btn",
+    "button"
+  ];
+  const sharedParentQueries = elementQueries.filter((item) => item.root === sharedParent);
+  assert.equal(sharedParentQueries.length, 18,
+    "tres nodos del mismo padre generan tres barridos de seis querySelectorAll cada uno");
+  assert.deepEqual(sharedParentQueries.map((item) => item.selector),
+    [...expectedSelectors, ...expectedSelectors, ...expectedSelectors]);
+  assert.equal(action.dataset.bcIconified, "1");
+  assert.equal(action.querySelectorAll("svg").length, 1,
+    "la guarda idempotente evita duplicar el icono, pero no evita los barridos repetidos");
+
+  const unrelatedParent = document.createElement("aside");
+  unrelatedParent.append(document.createElement("p"), document.createElement("p"));
+  const beforeUnrelated = elementQueries.length;
+  observer.callback([{ addedNodes: unrelatedParent.childNodes }]);
+  const unrelatedQueries = elementQueries.slice(beforeUnrelated);
+  assert.equal(unrelatedQueries.length, 12,
+    "dos nodos ajenos a la pestaña Movimientos también disparan doce consultas");
+  assert.ok(unrelatedQueries.every((item) => item.root === unrelatedParent));
+  assert.equal(observer.disconnected, false,
+    "el owner local del observer no ejecuta disconnect durante estas mutaciones");
+});
 
 test("M76 conserva los contadores de la última jornada aunque sea de un día anterior", async (t) => {
   const window = fixture(t);
