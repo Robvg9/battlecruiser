@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { JSDOM } = require("jsdom");
 
 const migration = fs.readFileSync("supabase/migrations/20261130140000_jornada_price_change_explicit_confirmation.sql", "utf8");
 const ui = fs.readFileSync("public/js/jornada-price-changes.js", "utf8");
@@ -40,4 +41,109 @@ test("PostgreSQL 17 runner applies the guard before the existing live-shape pric
   assert.match(contract, /backend accepted missing old-price sale confirmation/);
   assert.match(contract, /confirmar_venta_precio_anterior',true/);
   assert.match(contract, /EXCEPTION WHEN check_violation/);
+});
+
+
+test("Physical count input event reveals and submits the per-product old-price acknowledgement", async () => {
+  const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
+    url: "https://battlecruiser.test/",
+    runScripts: "outside-only",
+  });
+  const w = dom.window;
+  const rpcCalls = [];
+  let pending = true;
+
+  w.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => true };
+  w.client = {
+    rpc: async (name, params) => {
+      rpcCalls.push({ name, params });
+      if (name === "bc7_mis_cambios_precio_pendientes") {
+        return {
+          data: pending ? [{
+            sesion_id: "session-test",
+            fecha: "2026-11-30",
+            cambios: [{
+              id: "change-test",
+              producto_id: "product-test",
+              nombre: "Biscochos",
+              unidad: "unidad",
+              precio_anterior: 60,
+              precio_nuevo: 70,
+              costo_nuevo: 50,
+              stock_sistema: 66,
+              unidades_vendidas_precio_anterior_previas: 0,
+            }],
+          }] : [],
+          error: null,
+        };
+      }
+      if (name === "bc7_confirmar_cambios_precio_conteo") {
+        pending = false;
+        return { data: { ok: true, productos_aplicados: 1 }, error: null };
+      }
+      return { data: null, error: null };
+    },
+  };
+
+  try {
+    w.eval(ui);
+    const waitFor = async (predicate, message) => {
+      for (let attempt = 0; attempt < 30; attempt += 1) {
+        if (predicate()) return;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      assert.fail(message);
+    };
+
+    await waitFor(
+      () => w.document.querySelector("#bc-jpc-attendant-gate [data-bc-jpc-count]"),
+      "the pending count gate should render after the mocked RPC resolves"
+    );
+
+    const count = w.document.querySelector("#bc-jpc-attendant-gate [data-bc-jpc-count]");
+    const row = count.closest("[data-bc-jpc-row]");
+    const preview = row.querySelector("[data-bc-jpc-preview]");
+    const confirmWrap = row.querySelector("[data-bc-jpc-confirm-wrap]");
+    const confirmBox = row.querySelector("[data-bc-jpc-confirm-old]");
+    const submit = w.document.getElementById("bc-jpc-confirm-count");
+    const status = w.document.getElementById("bc-jpc-gate-status");
+
+    count.value = "66";
+    count.dispatchEvent(new w.Event("input", { bubbles: true }));
+    assert.equal(confirmWrap.hidden, true, "no acknowledgement is needed when the count matches theoretical stock");
+
+    count.value = "60";
+    count.dispatchEvent(new w.Event("input", { bubbles: true }));
+    assert.equal(confirmWrap.hidden, false, "the acknowledgement appears as soon as the physical count reveals a shortage");
+    assert.match(preview.textContent, /6 ud vendidas al precio anterior/);
+    assert.match(row.querySelector("[data-bc-jpc-confirm-text]").textContent, /6 unidad\(es\) faltantes/);
+
+    submit.click();
+    assert.match(status.textContent, /Confirma expresamente/);
+    assert.equal(
+      rpcCalls.some((call) => call.name === "bc7_confirmar_cambios_precio_conteo"),
+      false,
+      "the client must not call the RPC before the worker explicitly acknowledges the shortage"
+    );
+
+    confirmBox.checked = true;
+    submit.click();
+    await waitFor(
+      () => rpcCalls.some((call) => call.name === "bc7_confirmar_cambios_precio_conteo"),
+      "the confirmed count should reach the backend RPC"
+    );
+
+    const confirmation = rpcCalls.find((call) => call.name === "bc7_confirmar_cambios_precio_conteo");
+    assert.equal(confirmation.params.p_turno_sesion_id, "session-test");
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(confirmation.params.p_conteos)),
+      [{
+        producto_id: "product-test",
+        cantidad: 60,
+        confirmar_venta_precio_anterior: true,
+      }]
+    );
+  } finally {
+    dom.window.close();
+  }
 });
