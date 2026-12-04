@@ -67,6 +67,7 @@ const CPU_PROFILE_PHASES = new Set([
   "online_warm",
   "step4_sales_view_toggle",
   "step4_preferences_switch_persistence",
+  "android_mobile_header_layout",
   "operations_primary_synthetic_dom_activation",
   "offline_reload",
   "online_reconnect",
@@ -252,6 +253,7 @@ async function flushCpuProfile() {
   if (!cpuProfilerActive) return;
   cpuProfilerActive = false;
   try {
+    const perfEndMs = await evaluate("performance.now()").catch(() => null);
     const stopped = await cdpCommand("Profiler.stop");
     const profile = stopped && stopped.profile;
     if (!profile || !Array.isArray(profile.nodes) || !Array.isArray(profile.samples)) return;
@@ -293,14 +295,59 @@ async function flushCpuProfile() {
       };
     }).sort((a,b)=>b.samples-a.samples).slice(0,25);
     report.evidence.cpuProfiles = report.evidence.cpuProfiles || [];
+    const deltas = Array.isArray(profile.timeDeltas) ? profile.timeDeltas : [];
+    const sampleSpanMs = deltas.reduce((sum, delta) => sum + Number(delta || 0), 0) / 1000;
+    const estimatedSampleStartMs = Number.isFinite(perfEndMs) ? perfEndMs - sampleSpanMs : null;
+    const taskWindows = [];
+    const phaseName = report.evidence.phase || "unknown";
+    for (const diagnostic of report.evidence.runtimeDiagnostics || []) {
+      if (diagnostic.phase !== phaseName || !String(diagnostic.text || "").includes("__BC_E2E_BOOT_DIAG__LONGTASK__")) continue;
+      const marker = "__BC_E2E_BOOT_DIAG__LONGTASK__";
+      const markerAt = diagnostic.text.indexOf(marker);
+      let task = null;
+      try { task = JSON.parse(diagnostic.text.slice(markerAt + marker.length).trim()); } catch (_) {}
+      if (!task || !Number.isFinite(task.startTime) || !Number.isFinite(task.durationMs)) continue;
+      const self = new Map();
+      const inclusive = new Map();
+      const matched = [];
+      if (Number.isFinite(estimatedSampleStartMs) && deltas.length === profile.samples.length) {
+        let elapsedMs = 0;
+        for (let i = 0; i < profile.samples.length; i++) {
+          elapsedMs += Number(deltas[i] || 0) / 1000;
+          const atMs = estimatedSampleStartMs + elapsedMs;
+          if (atMs < task.startTime - 2 || atMs > task.startTime + task.durationMs + 2) continue;
+          const sampleId = profile.samples[i];
+          matched.push(sampleId);
+          self.set(sampleId, (self.get(sampleId) || 0) + 1);
+          let current = sampleId;
+          let guard = 0;
+          while (current != null && byId.has(current) && guard++ < 80) {
+            inclusive.set(current, (inclusive.get(current) || 0) + 1);
+            current = parent.get(current);
+          }
+        }
+      }
+      taskWindows.push({
+        longTask: task,
+        matchedSamples: matched.length,
+        estimatedSampleStartMs: Number.isFinite(estimatedSampleStartMs) ? Math.round(estimatedSampleStartMs*10)/10 : null,
+        perfEndMs: Number.isFinite(perfEndMs) ? Math.round(perfEndMs*10)/10 : null,
+        topSelf: describe(self).slice(0,12),
+        topInclusive: describe(inclusive).slice(0,16),
+      });
+    }
     report.evidence.cpuProfiles.push({
-      phase: report.evidence.phase || "unknown",
+      phase: phaseName,
       sampleCount: profile.samples.length,
       durationMs: profile.startTime != null && profile.endTime != null
         ? Math.round((profile.endTime-profile.startTime)/1000*10)/10 : null,
+      sampleSpanMs: Math.round(sampleSpanMs*10)/10,
+      pagePerfEndMs: Number.isFinite(perfEndMs) ? Math.round(perfEndMs*10)/10 : null,
+      estimatedSampleStartMs: Number.isFinite(estimatedSampleStartMs) ? Math.round(estimatedSampleStartMs*10)/10 : null,
       topSelf: describe(selfCounts),
       topInclusive: describe(inclusiveCounts),
       sampleStacks,
+      longTaskWindows: taskWindows,
     });
   } catch (error) {
     report.evidence.cpuProfileErrors = report.evidence.cpuProfileErrors || [];
@@ -807,6 +854,8 @@ async function main() {
       enabled: true,
       samplingIntervalUs: 1000,
       phases: Array.from(CPU_PROFILE_PHASES),
+      longTaskTimeWindowCorrelation: true,
+      androidMobileHeaderIncluded: true,
     };
   } catch (error) {
     report.evidence.cpuProfiler = {
