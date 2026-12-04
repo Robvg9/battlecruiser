@@ -223,7 +223,7 @@ test("PWA readiness: real app.js resolves background readiness while all transit
     .filter((entry) => !registeredNames.has(entry.name));
   const transitiveEntries17 = childEntries(hotfix17);
   const transitiveEntriesIntegration = [...integration.matchAll(
-    /s\\.src\\s*=\\s*['"]js\\/([^'"]+\\.js)\\?v=([^'"]+)['"]/g
+    /s\.src\s*=\s*['"]js\/([^'"]+\.js)\?v=([^'"]+)['"]/g
   )].map((match) => ({ name: match[1], version: match[2] }));
   const transitiveEntries = [
     ...transitiveEntries14,
@@ -255,15 +255,19 @@ test("PWA readiness: real app.js resolves background readiness while all transit
   assert.equal(backgroundSummary.background.loaded, 96);
   assert.equal(backgroundSummary.background.failed, 0);
   assert.equal(backgroundSummary.background.timedOut, 0);
-  assert.equal(backgroundSummary.results.length, 119);
-  assert.ok(backgroundSummary.results.every((result) =>
+  const registeredResults = [
+    ...backgroundSummary.core.results,
+    ...backgroundSummary.background.results
+  ];
+  assert.equal(registeredResults.length, 119);
+  assert.ok(registeredResults.every((result) =>
     !transitiveEntries.some((entry) => entry.name === result.name)
   ), "module state reports the 119 registered entries only");
 
   // Prove child elements are still pending when the ready signal has already fired.
   assert.ok(transitiveScripts.every((script) => script.dataset.bcModuleState === undefined));
-  assert.ok(transitiveScripts.every((script) => script.readyState === undefined),
-    "JSDOM did not dispatch a load/error event for the simulated child resources");
+  assert.ok(transitiveScripts.every((script) => script.onload === null && script.onerror === null),
+    "app.js did not attach load/error handlers to the transitive child resources");
 });
 
 test("PWA loader ownership inventory remains bounded: 30 script descendants outside app.js", () => {
