@@ -70,14 +70,14 @@ test("PWA loader: core.js owns the two dynamic JS helpers outside HTML and app.j
   }
 });
 
-test("PWA loader: core.js owns the history stylesheet and the SW keeps its exact versioned precache entry", () => {
+test("PWA loader: core.js owns the history stylesheet as a dynamically cached asset", () => {
   assert.equal(core.split("css.href='style-historiales.css?v=56'").length - 1, 1);
   assert.ok(core.includes("css.dataset.battlecruiserHistorialesStyle='1'"));
-  assert.equal(hasStaticScript("style-historiales.css"), false);
+  assert.equal(indexHtml.includes("style-historiales.css"), false,
+    "core.js injects this stylesheet; index.html must not become a second owner");
   assert.equal(getRegistered("style-historiales.css").length, 0);
-  assert.deepEqual(getPrecached("style-historiales.css"), [
-    { path: "style-historiales.css", version: "56" }
-  ]);
+  assert.equal(getPrecached("style-historiales.css").length, 0,
+    "this stylesheet is not in the clean-install shell precache; its availability is governed by the runtime cache after online loading");
 });
 
 test("PWA loader: the three root subloaders are registered once with exact app/SW versions", () => {
