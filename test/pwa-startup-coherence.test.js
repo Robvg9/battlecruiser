@@ -111,8 +111,13 @@ test("PWA loader: static HTML and dynamic registry have one owner per script", (
   for (const name of ["venta-turno-ui.js", "m27-5-theme-dark-reset.js", "hotfix-configuracion-20260902.js", "bc-modal-manager.js", "mi-cuenta.js"]) {
     assert.ok(directScripts.some((src) => src.includes(name)), name + " must remain in the synchronous boot list");
   }
-  assert.match(app, /url\.pathname===expectedPath/,
-    "existing scripts must be matched by exact pathname, not substring");
+  const lookupStart = app.indexOf("function findModuleScript(name)");
+  const lookupEnd = app.indexOf("function cargarUno(name,version,timeoutMs)", lookupStart);
+  const lookup = app.slice(lookupStart, lookupEnd);
+  assert.ok(lookupStart >= 0 && lookupEnd > lookupStart);
+  assert.match(lookup, /new URL\\("js\/" \\+ name, document\\.baseURI\\)\\.pathname/);
+  assert.match(lookup, /moduleScriptsByPath\\.get\\(expectedPath\\)/,
+    "existing scripts must be matched by exact same-origin pathname, not substring");
 });
 
 test("PWA loader indexes same-origin scripts once and reconciles collection changes", () => {
