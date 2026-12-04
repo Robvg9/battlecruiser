@@ -183,7 +183,7 @@ jobs:
         if: github.event_name == 'pull_request' && github.head_ref == 'integration/phase3-m76-pwa-20261204'
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.pull_request.base.sha }}
           path: phase3-baseline
           fetch-depth: 1
           clean: true
@@ -196,11 +196,11 @@ jobs:
       - name: Run matched Phase 3 startup A/B on one Windows Edge runner
         if: github.event_name == 'pull_request' && github.head_ref == 'integration/phase3-m76-pwa-20261204'
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           BC_PREVIEW_NAME: bc-pr-224-battlecruiser
-          BC_PHASE3_BASE_SHA: \${{ github.event.pull_request.base.sha }}
-          BC_PHASE3_HEAD_SHA: \${{ github.event.pull_request.head.sha }}
-          BC_PHASE3_MERGE_SHA: \${{ github.sha }}
+          BC_PHASE3_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BC_PHASE3_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BC_PHASE3_MERGE_SHA: ${{ github.sha }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -217,43 +217,7 @@ jobs:
           if (!(Test-Path $baseline)) { throw 'The exact main baseline checkout is missing.' }
           if ($worker -ne 'bc-pr-224-battlecruiser') { throw 'A/B is restricted to the isolated PR preview Worker.' }
           if ([string]::IsNullOrWhiteSpace($env:CLOUDFLARE_API_TOKEN)) { throw 'Cloudflare preview token is unavailable.' }
-          if ($baseSha -notmatch '^[0-9a-f]{40}        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: battlecruiser-live-offline-e2e-${{ github.run_id }}
-          path: |
-            test-results/quality-suite.log
-            test-results/battlecruiser-live-offline-e2e.json
-            test-results/battlecruiser-startup-benchmark.json
-            test-results/battlecruiser-live-offline-e2e.png
-            test-results/battlecruiser-android-header-layout.png
-          if-no-files-found: warn
-          retention-days: 90
- -or $headSha -notmatch '^[0-9a-f]{40}        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: battlecruiser-live-offline-e2e-${{ github.run_id }}
-          path: |
-            test-results/quality-suite.log
-            test-results/battlecruiser-live-offline-e2e.json
-            test-results/battlecruiser-startup-benchmark.json
-            test-results/battlecruiser-live-offline-e2e.png
-            test-results/battlecruiser-android-header-layout.png
-          if-no-files-found: warn
-          retention-days: 90
- -or $mergeSha -notmatch '^[0-9a-f]{40}        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: battlecruiser-live-offline-e2e-${{ github.run_id }}
-          path: |
-            test-results/quality-suite.log
-            test-results/battlecruiser-live-offline-e2e.json
-            test-results/battlecruiser-startup-benchmark.json
-            test-results/battlecruiser-live-offline-e2e.png
-            test-results/battlecruiser-android-header-layout.png
-          if-no-files-found: warn
-          retention-days: 90
-) { throw 'A/B commit provenance is invalid.' }
+          if ($baseSha -notmatch '^[0-9a-f]{40}$' -or $headSha -notmatch '^[0-9a-f]{40}$' -or $mergeSha -notmatch '^[0-9a-f]{40}$') { throw 'A/B commit provenance is invalid.' }
           if (!(Test-Path $wrangler)) { throw 'Wrangler CLI is missing from the candidate workspace.' }
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
@@ -266,16 +230,16 @@ jobs:
           const mergeSha=String(process.env.BC_PHASE3_MERGE_SHA||"").toLowerCase();
           const url="https://bc-pr-224-battlecruiser.robvg9.workers.dev";
           const specs=[
-            ["baseline-1.json","baseline",baseSha,"9.5.188"],
-            ["baseline-2.json","baseline",baseSha,"9.5.188"],
-            ["candidate-1.json","candidate",mergeSha,"9.5.190"],
-            ["candidate-2.json","candidate",headSha,"9.5.190"]
+            ["baseline-1.json",baseSha,"9.5.188"],
+            ["baseline-2.json",baseSha,"9.5.188"],
+            ["candidate-1.json",mergeSha,"9.5.190"],
+            ["candidate-2.json",headSha,"9.5.190"]
           ];
           function ok(v,m){if(!v)throw Error(m);}
           function median(a){const s=a.slice().sort((x,y)=>x-y),n=s.length;return n%2?s[(n-1)/2]:Math.round((s[n/2-1]+s[n/2])/2*10)/10;}
           function stat(a,fn){const v=a.map(fn).filter(Number.isFinite);return {median:median(v),min:Math.min(...v),max:Math.max(...v),count:v.length};}
           ok(/^[0-9a-f]{40}$/.test(baseSha)&&/^[0-9a-f]{40}$/.test(headSha)&&/^[0-9a-f]{40}$/.test(mergeSha),"Missing exact A/B SHAs.");
-          const reports=specs.map(([file,side,sha,version])=>{
+          const reports=specs.map(([file,sha,version])=>{
             const p=path.join(dir,file);ok(fs.existsSync(p),"Missing "+file);
             const r=JSON.parse(fs.readFileSync(p,"utf8"));
             ok(r.status==="PASS"&&r.baseUrl===url&&String(r.sourceSha).toLowerCase()===sha,file+" status, URL or source SHA mismatch.");
@@ -290,10 +254,10 @@ jobs:
             return r;
           });
           ok(new Set(reports.map(r=>JSON.stringify(r.runner))).size===1,"A/B samples did not use the same runner and browser.");
-          const sides={baseline:reports.slice(0,2),candidate:reports.slice(2)};
           const results={},flags=[];
           for(const g of ["cold","warm"]){
-            const b=sides.baseline.flatMap(r=>r[g].samples),c=sides.candidate.flatMap(r=>r[g].samples);
+            const b=reports.slice(0,2).flatMap(r=>r[g].samples);
+            const c=reports.slice(2).flatMap(r=>r[g].samples);
             const metrics={
               coreReadyMs:s=>s.timings.coreReadyMs,
               backgroundReadyMs:s=>s.timings.backgroundReadyMs,
@@ -304,14 +268,14 @@ jobs:
             results[g]={baseline:{},candidate:{},comparison:{}};
             for(const [name,fn] of Object.entries(metrics)){
               const bs=stat(b,fn),cs=stat(c,fn);
-              ok(bs.count===6&&cs.count===6,g+"."+name+" must have six finite samples per side.");
+              ok(bs.count===6&&cs.count===6,g+"."+name+" needs six finite samples per side.");
               const delta=Math.round((cs.median-bs.median)/bs.median*1000)/10;
               results[g].baseline[name]=bs;results[g].candidate[name]=cs;
               results[g].comparison[name]={deltaPct:delta,baselineMedian:bs.median,candidateMedian:cs.median,baselineRange:[bs.min,bs.max],candidateRange:[cs.min,cs.max],samplesPerSide:6};
               if(delta>20&&name!=="ttfbMs")flags.push(g+"."+name+" increased "+delta+"%.");
             }
           }
-          const max=(field)=>Math.max(...["cold","warm"].map(g=>results[g].comparison[field].deltaPct));
+          const max=field=>Math.max(...["cold","warm"].map(g=>results[g].comparison[field].deltaPct));
           const maxTotal=Math.max(max("coreReadyMs"),max("backgroundReadyMs"));
           const maxApp=Math.max(max("postTtfbCoreReadyMs"),max("postTtfbBackgroundReadyMs"));
           const maxTtfb=max("ttfbMs");
@@ -320,7 +284,7 @@ jobs:
           else if(maxTotal>20&&maxTtfb>20)assessment="EDGE_OR_TOTAL_STARTUP_REGRESSION";
           else if(maxTotal<=20&&maxApp<=20)assessment="NO_MATERIAL_REGRESSION";
           const qualityGate=assessment==="NO_MATERIAL_REGRESSION"?"PASS":"FAIL";
-          const report={schema:"battlecruiser-phase3-matched-startup-ab-v1",status:"PASS",qualityGate,createdAt:new Date().toISOString(),preview:url,baseline:{sha:baseSha,version:"9.5.188"},candidate:{sha:headSha,mergeCheckSha:mergeSha,version:"9.5.190"},runner:reports[0].runner,design:{order:"candidate / baseline / candidate / baseline",samplesPerVersionAndGroup:6,oneRunnerOneBrowserOneWorker:true,productionChanged:false,thresholdPct:20,thresholdMeaning:"Median startup readiness increase above 20% is flagged; this is an engineering gate, not statistical significance."},metrics:results,assessment,flaggedRegressions:flags,note:"Matched public unauthenticated shell only. Does not validate authenticated dashboard RPC or physical Android."};
+          const report={schema:"battlecruiser-phase3-matched-startup-ab-v1",status:"PASS",qualityGate,createdAt:new Date().toISOString(),preview:url,baseline:{sha:baseSha,version:"9.5.188"},candidate:{sha:headSha,mergeCheckSha:mergeSha,version:"9.5.190"},runner:reports[0].runner,design:{order:"candidate / baseline / candidate / baseline",samplesPerVersionAndGroup:6,oneRunnerOneBrowserOneWorker:true,productionChanged:false,thresholdPct:20},metrics:results,assessment,flaggedRegressions:flags,note:"Matched public unauthenticated shell only; excludes authenticated dashboard RPC and physical Android."};
           fs.writeFileSync(path.join(dir,"comparison.json"),JSON.stringify(report,null,2)+"\n");
           console.log("[PHASE3 A/B] cold core baseline/candidate: "+results.cold.comparison.coreReadyMs.baselineMedian+" / "+results.cold.comparison.coreReadyMs.candidateMedian+" ms");
           console.log("[PHASE3 A/B] cold post-TTFB core delta: "+results.cold.comparison.postTtfbCoreReadyMs.deltaPct+"%");
@@ -355,12 +319,12 @@ jobs:
           }
           function Measure-Preview([string]$source, [string]$sha, [string]$label, [string]$filename) {
             Verify-Preview $source $sha $label
-            # Identical candidate harness for baseline and candidate page versions.
+            # The candidate harness measures both the base and the candidate builds.
             Push-Location $candidate
             try {
               $env:BC_LIVE_BASE_URL = $previewUrl
               $env:GITHUB_SHA = $sha
-              Write-Host "[PHASE3 A/B] Measuring $label with the same 3x cold / 3x warm harness."
+              Write-Host "[PHASE3 A/B] Measuring $label with identical 3x cold / 3x warm harness."
               & node .\test\startup-benchmark.js
               if ($LASTEXITCODE -ne 0) { throw "Benchmark failed for $label." }
               $sourceReport = Join-Path $candidate 'test-results\battlecruiser-startup-benchmark.json'
@@ -370,7 +334,7 @@ jobs:
           }
 
           $initial = Join-Path $candidate 'test-results\battlecruiser-startup-benchmark.json'
-          if (!(Test-Path $initial)) { throw 'Initial candidate benchmark from the Quality job is missing.' }
+          if (!(Test-Path $initial)) { throw 'Initial candidate benchmark from Quality is missing.' }
           Copy-Item $initial (Join-Path $outDir 'candidate-1.json') -Force
           $restored = $false
           try {
@@ -391,7 +355,7 @@ jobs:
             }
           }
           if (!$restored) { throw 'Candidate preview restoration was not verified.' }
-          Write-Host '[PHASE3 A/B] Running matched comparison.'
+          Write-Host '[PHASE3 A/B] Comparing matched samples.'
           & node $comparePath
           if ($LASTEXITCODE -ne 0) { throw 'Matched A/B found a material regression or inconclusive result.' }
 
@@ -399,7 +363,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: battlecruiser-live-offline-e2e-\${{ github.run_id }}
+          name: battlecruiser-live-offline-e2e-${{ github.run_id }}
           path: |
             test-results/quality-suite.log
             test-results/battlecruiser-live-offline-e2e.json
