@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { JSDOM } = require("jsdom");
 
 const ROOT = path.join(__dirname, "..");
 const read = (relativePath) => fs.readFileSync(path.join(ROOT, relativePath), "utf8");
@@ -173,6 +174,96 @@ test("PWA loader readiness: registered parent onload does not wait for transitiv
     assert.doesNotMatch(source, /(?:s|script)\.onload\s*=|Promise\.all\s*\(/,
       owner + " does not aggregate child load events");
   }
+});
+
+
+test("PWA readiness: real app.js resolves background readiness while all transitive child scripts remain pending", async (t) => {
+  const dom = new JSDOM(
+    "<!doctype html><html><head></head><body>" +
+      '<button id="mi-cuenta-btn" type="button">Mi cuenta</button>' +
+      '<button id="logout-btn" type="button">Cerrar sesión</button>' +
+    "</body></html>",
+    { url: "https://battlecruiser.test/", runScripts: "outside-only" }
+  );
+  const { window } = dom;
+  t.after(() => window.close());
+
+  const appendedScripts = [];
+  const append = window.document.body.appendChild.bind(window.document.body);
+  window.document.body.appendChild = function (node) {
+    const result = append(node);
+    if (node && node.tagName === "SCRIPT") appendedScripts.push(node);
+    return result;
+  };
+
+  const readinessEvents = [];
+  window.addEventListener("bc:ui-ready", () => readinessEvents.push("ui"));
+  window.addEventListener("bc:background-modules-ready", () => readinessEvents.push("background"));
+
+  window.eval(app);
+
+  const coreScripts = appendedScripts.filter((script) => script.dataset.bcModuleName);
+  assert.equal(coreScripts.length, 23,
+    "app.js inserts exactly the 23 core modules before resolving UI_READY");
+  assert.equal(window.__BC_UI_READY_RESOLVED__, false);
+  assert.equal(window.__BC_MODULE_LOAD_STATE__.status, "loading");
+
+  coreScripts.forEach((script) => script.dispatchEvent(new window.Event("load")));
+  const coreSummary = await window.__BC_UI_READY__;
+  assert.equal(window.__BC_UI_READY_RESOLVED__, true);
+  assert.equal(coreSummary.core.loaded, 23);
+  assert.deepEqual(readinessEvents, ["ui"]);
+
+  const registeredScripts = appendedScripts.filter((script) => script.dataset.bcModuleName);
+  const backgroundScripts = registeredScripts.slice(23);
+  assert.equal(backgroundScripts.length, 96,
+    "after UI_READY, app.js continues with the 96 supporting modules");
+
+  const transitiveEntries14 = childEntries(hotfix14)
+    .filter((entry) => !registeredNames.has(entry.name));
+  const transitiveEntries17 = childEntries(hotfix17);
+  const transitiveEntriesIntegration = [...integration.matchAll(
+    /s\\.src\\s*=\\s*['"]js\\/([^'"]+\\.js)\\?v=([^'"]+)['"]/g
+  )].map((match) => ({ name: match[1], version: match[2] }));
+  const transitiveEntries = [
+    ...transitiveEntries14,
+    ...transitiveEntries17,
+    ...transitiveEntriesIntegration
+  ];
+  assert.equal(transitiveEntries.length, 30);
+
+  // Model the synchronous appendChild calls made while those three registered
+  // parent scripts execute. Their own load events are still outstanding here.
+  const transitiveScripts = transitiveEntries.map((entry) => {
+    const script = window.document.createElement("script");
+    script.src = "js/" + entry.name + "?v=" + entry.version;
+    window.document.body.appendChild(script);
+    return script;
+  });
+  assert.equal(transitiveScripts.length, 30);
+  assert.ok(transitiveScripts.every((script) => !script.dataset.bcModuleName));
+  assert.ok(transitiveScripts.every((script) => !script.dataset.bcModuleState));
+
+  // Resolve only the 96 parent scripts registered in app.js. Do not dispatch
+  // load/error for any of the 30 transitive children.
+  backgroundScripts.forEach((script) => script.dispatchEvent(new window.Event("load")));
+  const backgroundSummary = await window.__BC_BACKGROUND_MODULES_READY__;
+
+  assert.deepEqual(readinessEvents, ["ui", "background"]);
+  assert.equal(backgroundSummary.status, "ready");
+  assert.equal(backgroundSummary.background.total, 96);
+  assert.equal(backgroundSummary.background.loaded, 96);
+  assert.equal(backgroundSummary.background.failed, 0);
+  assert.equal(backgroundSummary.background.timedOut, 0);
+  assert.equal(backgroundSummary.results.length, 119);
+  assert.ok(backgroundSummary.results.every((result) =>
+    !transitiveEntries.some((entry) => entry.name === result.name)
+  ), "module state reports the 119 registered entries only");
+
+  // Prove child elements are still pending when the ready signal has already fired.
+  assert.ok(transitiveScripts.every((script) => script.dataset.bcModuleState === undefined));
+  assert.ok(transitiveScripts.every((script) => script.readyState === undefined),
+    "JSDOM did not dispatch a load/error event for the simulated child resources");
 });
 
 test("PWA loader ownership inventory remains bounded: 30 script descendants outside app.js", () => {
