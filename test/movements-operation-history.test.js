@@ -328,9 +328,10 @@ test("M76 and app.js both own the account/logout header icons and rewrite differ
   const moduleListStart = APP_JS.indexOf("const modules=[");
   const moduleListEnd = APP_JS.indexOf("];", moduleListStart);
   const registered = APP_JS.slice(moduleListStart, moduleListEnd);
-  const m76Position = registered.indexOf('"m76-movimientos-operaciones.js"');
-  assert.ok(m76Position > APP_JS.indexOf("const CORE_MODULE_COUNT=23"),
-    "M76 is a background module, after the core header owner");
+  const registeredNames = [...registered.matchAll(/\["([^"]+\.js)"/g)].map((match) => match[1]);
+  const m76Index = registeredNames.indexOf("m76-movimientos-operaciones.js");
+  assert.ok(m76Index >= 23,
+    "M76 is a background module, after the 23 core modules and their header normalizer");
 
   const { window } = fixture(t, true);
   const logout = window.document.getElementById("logout-btn");
