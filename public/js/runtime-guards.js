@@ -6,6 +6,10 @@
   'use strict';
 
   function arrancarConectividad() {
+    // network-core.js is loaded as a static script before core.js injects this
+    // legacy helper at DOMContentLoaded. When its watchdog is active it owns
+    // health scheduling; keep runtime-guards focused on sidebar isolation.
+    if (window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__ === true) return;
     if (typeof sondearBackend !== 'function') {
       setTimeout(arrancarConectividad, 500);
       return;
