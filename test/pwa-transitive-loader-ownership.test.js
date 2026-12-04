@@ -16,6 +16,7 @@ const serviceWorker = read("public/service-worker.js");
 const hotfix14 = read("public/js/hotfix-14-regresiones-20260902.js");
 const hotfix17 = read("public/js/hotfix-17-final-loader-20260903.js");
 const integration = read("public/js/hotfix-integracion-final-20260902.js");
+const liveOfflineE2E = read("test/live-offline-e2e.js");
 
 function registryEntries() {
   const start = app.indexOf("const modules=[");
@@ -268,6 +269,28 @@ test("PWA readiness: real app.js resolves background readiness while all transit
   assert.ok(transitiveScripts.every((script) => script.dataset.bcModuleState === undefined));
   assert.ok(transitiveScripts.every((script) => script.onload === null && script.onerror === null),
     "app.js did not attach load/error handlers to the transitive child resources");
+});
+
+
+test("PWA loader: pinned external Supabase UMD has a separate install and offline-fetch owner", () => {
+  const url = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js";
+  assert.ok(serviceWorker.includes('var BC_OFFLINE_EXTERNAL = ["' + url + '"];'),
+    "the external runtime dependency is explicitly pinned outside the local shell precache");
+  assert.ok(serviceWorker.includes("BC_OFFLINE_EXTERNAL.map(function(assetUrl)"),
+    "the Service Worker fetches the pinned external asset during installation");
+  assert.ok(serviceWorker.includes("return cache.put(request, response.clone());"),
+    "the external response is persisted in the versioned static cache");
+  assert.ok(serviceWorker.includes("if (url.origin !== self.location.origin)"),
+    "the fetch owner handles external origin requests separately");
+  assert.ok(serviceWorker.includes("return cache.match(request);"),
+    "the allowlisted external request is looked up by its exact request in CacheStorage");
+
+  assert.ok(liveOfflineE2E.includes("cacheInventory.externalSupabase && cacheInventory.externalSupabase.status === 200"),
+    "the browser E2E verifies the external dependency is already cached");
+  assert.ok(liveOfflineE2E.includes("supabaseResponse && supabaseResponse.status === 200 && supabaseResponse.fromServiceWorker"),
+    "the browser E2E requires the CDN dependency to be served by the Service Worker offline");
+  assert.ok(liveOfflineE2E.includes("offline.supabaseAvailable && offline.clientDefined"),
+    "the browser E2E verifies both the Supabase UMD API and application client survive offline reload");
 });
 
 test("PWA loader ownership inventory remains bounded: 30 script descendants outside app.js", () => {
