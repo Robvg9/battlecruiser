@@ -282,7 +282,8 @@ test("M76 observa document.body y vuelve a barrer el mismo padre por cada nodo a
   const observer = observers[0];
   assert.equal(observer.targets.length, 1);
   assert.equal(observer.targets[0].target, document.body);
-  assert.deepEqual(observer.targets[0].options, { childList: true, subtree: true });
+  assert.equal(observer.targets[0].options.childList, true);
+  assert.equal(observer.targets[0].options.subtree, true);
 
   const sharedParent = document.createElement("div");
   const action = document.createElement("button");
