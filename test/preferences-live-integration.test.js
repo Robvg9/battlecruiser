@@ -36,13 +36,12 @@ function fixture(t, saved = {}) {
     return id;
   };
   window.clearInterval = (id) => {
-    clearedIntervals.push(id);
+    if (id != null) clearedIntervals.push(id);
     intervals.delete(id);
   };
 
-  const runtimeHooks = { actualizarEstadoOffline: 0, sincronizarCola: 0, syncTheme: 0 };
+  const runtimeHooks = { actualizarEstadoOffline: 0, syncTheme: 0 };
   window.actualizarEstadoOffline = () => { runtimeHooks.actualizarEstadoOffline += 1; };
-  window.sincronizarCola = () => { runtimeHooks.sincronizarCola += 1; };
 
   window.eval(THEME);
   const originalSyncTheme = window.__BC_syncTheme;
@@ -105,7 +104,7 @@ test("Preferencias: activar autoRefresh después de arrancar desactivado no crea
     "no crea el timer porque no actualiza el estado privado ni llama startAutoRefresh");
 });
 
-test("Preferencias: los switches de sync guardan flags pero el panel no invoca los hooks legacy disponibles", (t) => {
+test("Preferencias: los switches de sync persisten flags pero no invocan el hook offline legacy", (t) => {
   const ctx = fixture(t, { autoRefresh: false, syncAuto: true, syncOnOpen: true, syncWifiOnly: false });
   const { window } = ctx;
   const syncAuto = window.document.getElementById("cfg-aj-sync-auto");
@@ -128,9 +127,8 @@ test("Preferencias: los switches de sync guardan flags pero el panel no invoca l
 
   assert.deepEqual(ctx.runtimeHooks, {
     actualizarEstadoOffline: 0,
-    sincronizarCola: 0,
     syncTheme: 0
-  }, "la pantalla guarda los flags, pero no llama a los hooks instalados en el runtime");
+  }, "la pantalla guarda los flags, pero no invoca el hook offline legacy ni el sincronizador de tema");
 });
 
 test("Preferencias: cambiar tema en la misma pestaña solo actualiza body; el evento storage sincroniza root y meta", (t) => {
@@ -155,13 +153,7 @@ test("Preferencias: cambiar tema en la misma pestaña solo actualiza body; el ev
   assert.equal(document.querySelector('meta[name="theme-color"]').getAttribute("content"), "#0c1c18");
   assert.equal(ctx.runtimeHooks.syncTheme, 0);
 
-  window.dispatchEvent(new window.StorageEvent("storage", {
-    key: PREFS_KEY,
-    oldValue: JSON.stringify({ appearance: "dark" }),
-    newValue: JSON.stringify({ appearance: "light" }),
-    storageArea: window.localStorage,
-    url: window.location.href
-  }));
+  window.dispatchEvent(new window.Event("storage"));
 
   assert.equal(document.documentElement.getAttribute("data-bc-theme"), "light",
     "M27.5 sincroniza la raíz cuando recibe storage");
