@@ -70,6 +70,24 @@ test("scripts inserted by the authoritative app loader are registered immediatel
     "registerModuleScript must keep the cached collection count coherent");
 });
 
+test("a new same-origin script is found when an unrelated script is replaced with no collection-count change", (t) => {
+  const { window, index } = createHarness(t);
+  const existing = window.document.querySelector('script[src^="/js/preexisting.js"]');
+  const unrelated = window.document.querySelector('script[src^="https://cdn.example.test/"]');
+  const late = window.document.createElement("script");
+  late.src = "/js/same-count-late-module.js?v=4";
+
+  unrelated.remove();
+  window.document.head.appendChild(late);
+  assert.equal(window.document.scripts.length, index.getIndexedCount(),
+    "the fixture deliberately preserves the live script collection count");
+
+  assert.equal(index.findModuleScript("same-count-late-module.js"), late,
+    "pending MutationObserver records must reconcile unknown additions synchronously");
+  assert.equal(index.findModuleScript("preexisting.js"), existing,
+    "unaffected indexed paths remain available after reconciliation");
+});
+
 test("a disconnected cached script is reconciled even when another script keeps the count unchanged", (t) => {
   const { window, index } = createHarness(t);
   const original = window.document.querySelector('script[src^="/js/preexisting.js"]');
