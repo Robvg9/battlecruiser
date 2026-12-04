@@ -662,18 +662,37 @@
     }, delay));
     if (typeof MutationObserver === 'function' && document.body) {
       const observer = new MutationObserver(function (records) {
+        // Ignore only M76's own exact icon replacement. Its SVG + screen-reader
+        // label are inserted into a button already marked as owned; rescanning
+        // that mutation creates observer feedback without discovering new UI.
+        const isM76IconReplacement = record => {
+          if (!record || record.type !== 'childList') return false;
+          const button = record.target;
+          if (!button || button.nodeType !== 1 || button.tagName !== 'BUTTON' || button.dataset.bcIconified !== '1') return false;
+          if (record.addedNodes.length !== 2 || !record.removedNodes.length) return false;
+          let hasSvg = false;
+          let hasLabel = false;
+          record.addedNodes.forEach(node => {
+            if (node.nodeType !== 1) return;
+            if (node.tagName === 'svg') hasSvg = true;
+            if (node.tagName === 'SPAN' && node.classList.contains('bc-m76-sr-only')) hasLabel = true;
+          });
+          return hasSvg && hasLabel;
+        };
         // Multiple siblings commonly arrive under one parent in the same
         // mutation batch. Scan each distinct parent once, not once per node.
         const iconRoots = new Set();
-        records.forEach(record => record.addedNodes.forEach(node => {
+        records.forEach(record => {
+          if (isM76IconReplacement(record)) return;
+          record.addedNodes.forEach(node => {
           if (node.nodeType === 1) {
             iconRoots.add(node);
             if (node.id === 'tab-movimientos' || (node.querySelector && node.querySelector('#mov-detalle'))) {
               hookData(); installUi();
               if (state.rows.length) renderOperations();
             }
-          }
-        }));
+          });
+        });
         // If one affected root is already inside another affected root,
         // the ancestor scan covers every descendant button. Keep only the
         // outermost roots so nested MutationRecords do not rescan the same DOM.
