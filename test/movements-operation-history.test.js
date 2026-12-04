@@ -195,7 +195,7 @@ test("M76 no fusiona registros sin ID de operación por compartir hora y usuario
   assert.equal(operations.length, 2);
 });
 
-test("M76 compacta filtros y conserva etiquetas accesibles en botones con iconos", (t) => {
+test("M76 compacta filtros y deja los iconos de cabecera bajo ownership de app.js", (t) => {
   const window = fixture(t);
   const tab = window.document.getElementById("tab-movimientos");
   const toolbar = tab.querySelector(".bc-m76-filter-toolbar");
@@ -206,12 +206,14 @@ test("M76 compacta filtros y conserva etiquetas accesibles en botones con iconos
   assert.equal(advanced.hidden, false);
   assert.equal(tab.querySelector("#mov-buscar").closest(".bc-m76-filter-toolbar") !== null, true);
 
+  // Header buttons are supplied by the shell; M76 must not mark or rewrite
+  // them. app.js normalizes their SVG/accessibility contract at ready boundaries.
   const logout = window.document.getElementById("logout-btn");
-  assert.ok(logout.querySelector("svg"));
-  assert.equal(logout.getAttribute("aria-label"), "Cerrar sesión");
+  assert.equal(logout.querySelector("svg"), null);
+  assert.equal(logout.dataset.bcIconified, undefined);
   const account = window.document.getElementById("mi-cuenta-btn");
-  assert.ok(account.querySelector("svg"));
-  assert.equal(account.getAttribute("aria-label"), "Mi cuenta");
+  assert.equal(account.querySelector("svg"), null);
+  assert.equal(account.dataset.bcIconified, undefined);
 });
 
 

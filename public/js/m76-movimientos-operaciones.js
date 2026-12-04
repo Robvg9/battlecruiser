@@ -149,24 +149,17 @@
     return '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + path + '"/></svg>';
   }
   function setupGlobalIcons(root) {
-    const actions = [
-      { selector: '#logout-btn', label: 'Cerrar sesión', path: 'M10 17l5-5-5-5 M15 12H3 M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6' },
-      { selector: '#mi-cuenta-btn', label: 'Mi cuenta', path: 'M20 21a8 8 0 0 0-16 0 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z' },
-      { selector: '#turnos-refrescar-btn, #mov-refrescar-btn, #mov-retry-btn', label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
-      { selector: '#mov-limpiar-btn, #mov-empty-clear, #aud-limpiar-btn', label: 'Limpiar filtros', path: 'M5 5l14 14 M19 5L5 19' },
-      { selector: '#com-volver-btn', label: 'Volver', path: 'M19 12H5 M12 19l-7-7 7-7' }
-    ];
-    if (!root || !root.querySelectorAll) return;
-    actions.forEach(function (item) {
-      root.querySelectorAll(item.selector).forEach(function (button) {
-        if (button.dataset.bcIconified === '1' || button.tagName !== 'BUTTON') return;
-        button.dataset.bcIconified = '1';
-        button.setAttribute('aria-label', item.label);
-        button.setAttribute('title', item.label);
-        button.classList.add('bc-m76-icon-only');
-        button.innerHTML = iconSvg(item.path) + '<span class="bc-m76-sr-only">' + item.label + '</span>';
-      });
-    });
+    // app.js owns the fixed account/logout header actions. M76 owns only
+    // cross-tab and movement actions, but scans only newly-added subtrees.
+    const actions = {
+      'turnos-refrescar-btn': { label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
+      'mov-refrescar-btn': { label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
+      'mov-retry-btn': { label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
+      'mov-limpiar-btn': { label: 'Limpiar filtros', path: 'M5 5l14 14 M19 5L5 19' },
+      'mov-empty-clear': { label: 'Limpiar filtros', path: 'M5 5l14 14 M19 5L5 19' },
+      'aud-limpiar-btn': { label: 'Limpiar filtros', path: 'M5 5l14 14 M19 5L5 19' },
+      'com-volver-btn': { label: 'Volver', path: 'M19 12H5 M12 19l-7-7 7-7' }
+    };
     // Iconify only exact, universally recognizable one-word actions. Contextual
     // or destructive multi-word actions keep their visible text.
     const exact = {
@@ -187,19 +180,44 @@
       'descargar': ['Descargar', 'M12 3v12 M7 10l5 5 5-5 M4 20h16'],
       'subir': ['Subir', 'M12 21V9 M7 14l5-5 5 5 M4 4h16']
     };
-    root.querySelectorAll('button').forEach(function (button) {
+    if (!root) return;
+    const buttons = new Set();
+    if (root.nodeType === 1 && root.tagName === 'BUTTON') buttons.add(root);
+    if (root.querySelectorAll) {
+      root.querySelectorAll('button').forEach(function (button) { buttons.add(button); });
+    }
+    // Content can be inserted inside an existing button after its creation.
+    // Include the nearest button ancestor, but never walk/scan the whole page.
+    let ancestor = root.parentNode;
+    while (ancestor && ancestor !== document.body) {
+      if (ancestor.nodeType === 1 && ancestor.tagName === 'BUTTON') {
+        buttons.add(ancestor);
+        break;
+      }
+      ancestor = ancestor.parentNode;
+    }
+    buttons.forEach(function (button) {
       if (button.dataset.bcIconified === '1') return;
-      const visible = text(button.innerText || button.textContent).replace(/[↻⌕×✓✔✕←→‹›]/g, '').trim().toLowerCase();
-      const item = exact[visible];
-      if (!item) return;
+      const fixed = actions[button.id];
+      let label;
+      let path;
+      if (fixed) {
+        label = fixed.label;
+        path = fixed.path;
+      } else {
+        const visible = text(button.textContent).replace(/[↻⌕×✓✔✕←→‹›]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const item = exact[visible];
+        if (!item) return;
+        label = item[0];
+        path = item[1];
+      }
       button.dataset.bcIconified = '1';
-      button.setAttribute('aria-label', item[0]);
-      button.setAttribute('title', item[0]);
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
       button.classList.add('bc-m76-icon-only');
-      button.innerHTML = iconSvg(item[1]) + '<span class="bc-m76-sr-only">' + esc(item[0]) + '</span>';
+      button.innerHTML = iconSvg(path) + '<span class="bc-m76-sr-only">' + esc(label) + '</span>';
     });
   }
-
   function injectStyles() {
     if (document.getElementById('bc-m76-style')) return;
     const style = document.createElement('style');
@@ -638,21 +656,62 @@
     installUi();
     // M51/M52 initialize during the same dynamic module sequence; retry a few times
     // so this visual owner attaches after their shell and public hooks exist.
+    // The initial document scan runs once above. The global subtree observer
+    // owns later cross-tab insertions; retries are only for M51/M52 hooks and UI.
     [80, 280, 700, 1500, 2600].forEach(delay => window.setTimeout(function () {
-      setupGlobalIcons(document); hookData(); installUi();
+      hookData(); installUi();
       if (state.rows.length) renderOperations();
     }, delay));
     if (typeof MutationObserver === 'function' && document.body) {
       const observer = new MutationObserver(function (records) {
-        records.forEach(record => record.addedNodes.forEach(node => {
-          if (node.nodeType === 1) {
-            setupGlobalIcons(node.parentNode || document);
-            if (node.id === 'tab-movimientos' || (node.querySelector && node.querySelector('#mov-detalle'))) {
+        // Ignore only M76's own exact icon replacement. Its SVG + screen-reader
+        // label are inserted into a button already marked as owned; rescanning
+        // that mutation creates observer feedback without discovering new UI.
+        const isM76IconReplacement = record => {
+          if (!record || record.type !== 'childList') return false;
+          const button = record.target;
+          if (!button || button.nodeType !== 1 || button.tagName !== 'BUTTON' || button.dataset.bcIconified !== '1') return false;
+          if (record.addedNodes.length !== 2 || !record.removedNodes.length) return false;
+          let hasSvg = false;
+          let hasLabel = false;
+          record.addedNodes.forEach(node => {
+            if (node.nodeType !== 1) return;
+            if (node.tagName === 'svg') hasSvg = true;
+            if (node.tagName === 'SPAN' && node.classList.contains('bc-m76-sr-only')) hasLabel = true;
+          });
+          return hasSvg && hasLabel;
+        };
+        // Multiple siblings commonly arrive under one parent in the same
+        // mutation batch. Scan each distinct parent once, not once per node.
+        const iconRoots = new Set();
+        records.forEach(record => {
+          if (isM76IconReplacement(record)) return;
+          record.addedNodes.forEach(node => {
+            // Include text nodes too: frameworks may replace a button label with
+            // a Text node rather than a wrapper element. setupGlobalIcons walks
+            // upward to the nearest button without scanning the page.
+            if (node.nodeType === 1 || node.nodeType === 3) iconRoots.add(node);
+            if (node.nodeType === 1 &&
+                (node.id === 'tab-movimientos' || (node.querySelector && node.querySelector('#mov-detalle')))) {
               hookData(); installUi();
               if (state.rows.length) renderOperations();
             }
+          });
+        });
+        // If one affected root is already inside another affected root,
+        // the ancestor scan covers every descendant button. Keep only the
+        // outermost roots so nested MutationRecords do not rescan the same DOM.
+        iconRoots.forEach(root => {
+          let ancestor = root.parentNode;
+          while (ancestor) {
+            if (iconRoots.has(ancestor)) {
+              iconRoots.delete(root);
+              break;
+            }
+            ancestor = ancestor.parentNode;
           }
-        }));
+        });
+        iconRoots.forEach(root => setupGlobalIcons(root));
       });
       observer.observe(document.body, { childList: true, subtree: true });
     }
