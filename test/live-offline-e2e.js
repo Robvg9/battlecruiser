@@ -224,6 +224,21 @@ async function evaluate(expression, timeoutOverrideMs) {
   }
   return result.result ? result.result.value : undefined;
 }
+async function flushM76Diagnostics() {
+  try {
+    const snapshot = await evaluate("(()=>{const result={qsa:window.__BC_E2E_M76_QSA__||[],dom:window.__BC_E2E_M76_DOM__||[],observers:Object.values(window.__BC_E2E_M76_OBSERVER_STATS__||{})};window.__BC_E2E_M76_QSA__=[];window.__BC_E2E_M76_DOM__=[];window.__BC_E2E_M76_OBSERVER_STATS__={};return result})()");
+    if (snapshot && ((snapshot.qsa&&snapshot.qsa.length)||(snapshot.dom&&snapshot.dom.length)||(snapshot.observers&&snapshot.observers.length))) {
+      report.evidence.m76Diagnostics = report.evidence.m76Diagnostics || [];
+      report.evidence.m76Diagnostics.push({phase:report.evidence.phase||"initial",...snapshot});
+    }
+  } catch (_) {
+    // Diagnostic extraction must not fail a navigation or the E2E.
+  }
+}
+async function setEvidencePhase(phase) {
+  await flushM76Diagnostics();
+  report.evidence.phase = phase;
+}
 async function waitUntil(description, predicate, timeoutMs) {
   const totalTimeoutMs = timeoutMs || TIMEOUT_MS;
   const startedAt = Date.now();
@@ -701,11 +716,12 @@ async function main() {
     "window.__BC_E2E_BOOT_DIAG_INSTALLED__=true;",
     "window.__BC_HEADER_ACTION_WRITES__=[];",
     "window.__BC_E2E_M76_QSA__=[];",
-    "const instrumentM76Qsa=prototype=>{const native=prototype.querySelectorAll;prototype.querySelectorAll=function(selector){const started=performance.now();const result=native.call(this,selector);const duration=performance.now()-started;if(selector==='button'){const stack=(new Error('M76 querySelectorAll')).stack||'';if(stack.includes('m76-movimientos-operaciones.js')){const root=this;const item={durationMs:Math.round(duration*1000)/1000,resultCount:result.length,rootNode:root.nodeName,rootId:root.id||'',rootClass:typeof root.className==='string'?root.className.slice(0,100):'',rootChildren:root.children?root.children.length:null,isBody:root===document.body};window.__BC_E2E_M76_QSA__.push(item);if(window.__BC_E2E_M76_QSA__.length<=180)console.warn('__BC_E2E_BOOT_DIAG__M76_QSA__',JSON.stringify(item));}}return result;};};",
+    "const instrumentM76Qsa=prototype=>{const native=prototype.querySelectorAll;prototype.querySelectorAll=function(selector){const started=performance.now();const result=native.call(this,selector);const duration=performance.now()-started;if(selector==='button'){const stack=(new Error('M76 querySelectorAll')).stack||'';if(stack.includes('m76-movimientos-operaciones.js')){const root=this;const item={durationMs:Math.round(duration*1000)/1000,resultCount:result.length,rootNode:root.nodeName,rootId:root.id||'',rootClass:typeof root.className==='string'?root.className.slice(0,100):'',rootChildren:root.children?root.children.length:null,isBody:root===document.body};window.__BC_E2E_M76_QSA__.push(item);}}return result;};};",
     "instrumentM76Qsa(Element.prototype);",
     "instrumentM76Qsa(Document.prototype);",
     "window.__BC_E2E_M76_DOM__=[];",
-    "const recordM76Dom=(kind,root,durationMs,extra)=>{const item=Object.assign({kind,durationMs:Math.round(durationMs*1000)/1000,rootNode:root&&root.nodeName||'',rootId:root&&root.id||'',rootClass:root&&typeof root.className==='string'?root.className.slice(0,100):''},extra||{});window.__BC_E2E_M76_DOM__.push(item);if(window.__BC_E2E_M76_DOM__.length<=220)console.warn('__BC_E2E_BOOT_DIAG__M76_DOM__',JSON.stringify(item));};",
+    "window.__BC_E2E_M76_OBSERVER_STATS__={};",
+    "const recordM76Dom=(kind,root,durationMs,extra)=>{const item=Object.assign({kind,durationMs:Math.round(durationMs*1000)/1000,rootNode:root&&root.nodeName||'',rootId:root&&root.id||'',rootClass:root&&typeof root.className==='string'?root.className.slice(0,100):''},extra||{});window.__BC_E2E_M76_DOM__.push(item);};",
     "const nativeElementQuery=Element.prototype.querySelector;Element.prototype.querySelector=function(selector){const started=performance.now();const result=nativeElementQuery.call(this,selector);const duration=performance.now()-started;if(selector==='#mov-detalle'){const stack=(new Error('M76 querySelector')).stack||'';if(stack.includes('m76-movimientos-operaciones.js'))recordM76Dom('querySelector',this,duration,{selector,found:Boolean(result),resultId:result&&result.id||''});}return result;};",
     "const nodeTextDesc=Object.getOwnPropertyDescriptor(Node.prototype,'textContent');if(nodeTextDesc&&nodeTextDesc.set&&nodeTextDesc.set.configurable)Object.defineProperty(Node.prototype,'textContent',{configurable:true,enumerable:nodeTextDesc.enumerable,get:nodeTextDesc.get,set:function(value){const started=performance.now();const stack=(new Error('M76 textContent write')).stack||'';const result=nodeTextDesc.set.call(this,value);const duration=performance.now()-started;if(stack.includes('m76-movimientos-operaciones.js'))recordM76Dom('textContentWrite',this,duration,{textLength:String(value==null?'':value).length,nodeType:this.nodeName||''});return result;}});",
     "const nativeInsertAdjacentHTML=Element.prototype.insertAdjacentHTML;Element.prototype.insertAdjacentHTML=function(position,html){const started=performance.now();const stack=(new Error('M76 insertAdjacentHTML')).stack||'';const result=nativeInsertAdjacentHTML.call(this,position,html);const duration=performance.now()-started;if(stack.includes('m76-movimientos-operaciones.js'))recordM76Dom('insertAdjacentHTML',this,duration,{position,htmlLength:String(html==null?'':html).length});return result;};",
@@ -721,7 +737,7 @@ async function main() {
     "const m76Observer=stack.includes('m76-movimientos-operaciones.js');let m76SelfIconCandidates=0;",
     "const isM76SelfIconCandidate=r=>{if(!r||r.type!=='childList')return false;const button=r.target;if(!button||button.nodeType!==1||button.tagName!=='BUTTON'||button.dataset.bcIconified!=='1')return false;if(r.addedNodes.length!==2||!r.removedNodes.length)return false;let svg=false,label=false;r.addedNodes.forEach(node=>{if(node.nodeType!==1)return;if(node.tagName==='svg')svg=true;if(node.tagName==='SPAN'&&node.classList.contains('bc-m76-sr-only'))label=true;});return svg&&label;};",
     "const wrapped=function(records,observer){",
-    "const m76SelfCandidatesThisCall=m76Observer?Array.from(records||[]).filter(isM76SelfIconCandidate).length:0;m76SelfIconCandidates+=m76SelfCandidatesThisCall;if(m76SelfCandidatesThisCall)console.warn('__BC_E2E_BOOT_DIAG__M76_SELF__',JSON.stringify({id,candidatesThisCall:m76SelfCandidatesThisCall,candidatesTotal:m76SelfIconCandidates,calls:calls+1,records:records?records.length:0}));",
+    "const m76SelfCandidatesThisCall=m76Observer?Array.from(records||[]).filter(isM76SelfIconCandidate).length:0;m76SelfIconCandidates+=m76SelfCandidatesThisCall;if(m76Observer){const stats=window.__BC_E2E_M76_OBSERVER_STATS__||(window.__BC_E2E_M76_OBSERVER_STATS__={});stats[id]={id,calls,totalRecords,m76SelfIconCandidates,ageMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5)};}",
     "calls++;totalRecords+=records?records.length:0;",
     "const samples=Array.from(records||[]).slice(0,4).map(r=>({type:r.type,target:r.target&&r.target.nodeName,id:r.target&&r.target.id,className:r.target&&typeof r.target.className==='string'?r.target.className.slice(0,100):'',attributeName:r.attributeName,added:r.addedNodes?r.addedNodes.length:0,removed:r.removedNodes?r.removedNodes.length:0}));",
     "if(calls===1)console.warn('__BC_E2E_BOOT_DIAG__MO_FIRST__',JSON.stringify({id,m76Observer,m76SelfIconCandidates,createdAgeMs:Math.round(performance.now()-createdAt),stack:stack.split('\\n').slice(0,5),samples}));",
@@ -750,6 +766,7 @@ async function main() {
     m76DomOperationInstrumentation: true,
     m76AllElementWritesInstrumentation: true,
     m76SelfMutationCandidateInstrumentation: true,
+    m76DiagnosticsAggregatedByPhase: true,
   };
 
   await cdpCommand("Network.enable");
@@ -757,7 +774,7 @@ async function main() {
   await cdpCommand("Network.setCacheDisabled", { cacheDisabled: true });
   await cdpCommand("Network.setBypassServiceWorker", { bypass: false });
 
-  report.evidence.phase = "online_initial";
+  await setEvidencePhase("online_initial");
   const initialResponseStart = responses.length;
   await navigateAndWait(BASE_URL + "/");
   const initial = await waitUntil("shell online con versión esperada", shellSnapshotPredicate(), 10000);
@@ -876,7 +893,7 @@ async function main() {
   // cold-navigation phase so the two measurements are never conflated.
   await evaluate("document.readyState === 'complete' ? true : new Promise(resolve => window.addEventListener('load',()=>resolve(true),{once:true}))");
   await cdpCommand("Network.setCacheDisabled", { cacheDisabled: false });
-  report.evidence.phase = "online_warm";
+  await setEvidencePhase("online_warm");
   const warmResponseStart = responses.length;
   await reloadAndWait(false);
   const warmPredicate = "(()=>{const s=" + pageSnapshotExpression() +
@@ -943,7 +960,7 @@ async function main() {
     interpretation: "descriptive only; this is not a before/after code-change comparison"
   };
   await cdpCommand("Network.setCacheDisabled", { cacheDisabled: true });
-  report.evidence.phase = "online_functional";
+  await setEvidencePhase("online_functional");
 
   // The preview login proxy must reach the real Edge Function with its allowlisted
   // production Origin. GET is a no-credential diagnostic: the expected upstream
@@ -961,7 +978,7 @@ async function main() {
   // Step 4/15 — real Chromium check of the visible Sales view toggle.
   // This probes presentation and client-side panel switching only; no auth session
   // or business RPC is used, and the original login view is restored afterwards.
-  report.evidence.phase = "step4_sales_view_toggle";
+  await setEvidencePhase("step4_sales_view_toggle");
   const salesToggleProbe = await evaluate("(()=>{const shell=document.querySelector('#app-shell');const login=document.querySelector('#login-form');const main=document.querySelector('#app-shell > main.main-content');const tab=document.querySelector('#tab-ventas');const wrap=document.querySelector('.venta-vista-toggle');const search=document.querySelector('#venta-vista-btn-buscador');const catalog=document.querySelector('#venta-vista-btn-catalogo');const searchPanel=document.querySelector('#venta-modo-buscador');const catalogPanel=document.querySelector('#venta-modo-catalogo');if(!shell||!login||!main||!tab||!wrap||!search||!catalog||!searchPanel||!catalogPanel)return {ready:false,reason:'toggle markup missing'};const wrapBefore={className:wrap.className,style:wrap.getAttribute('style'),display:getComputedStyle(wrap).display};const originalParent=wrap.parentElement;const originalNext=wrap.nextSibling;const restoreAnchor=document.createComment('step4-sales-toggle-anchor');originalParent.insertBefore(restoreAnchor,wrap);const host=document.createElement('div');host.setAttribute('data-step4-probe','sales-toggle');host.style.setProperty('position','fixed','important');host.style.setProperty('top','0','important');host.style.setProperty('left','0','important');host.style.setProperty('width','760px','important');host.style.setProperty('min-height','60px','important');host.style.setProperty('display','block','important');host.style.setProperty('visibility','visible','important');host.style.setProperty('z-index','2147483647','important');document.body.appendChild(host);host.appendChild(wrap);wrap.classList.remove('hidden');wrap.style.setProperty('display','flex','important');wrap.style.setProperty('visibility','visible','important');wrap.style.setProperty('position','relative','important');wrap.style.setProperty('width','100%','important');wrap.style.setProperty('min-width','240px','important');wrap.style.setProperty('height','auto','important');wrap.style.setProperty('min-height','44px','important');void wrap.offsetHeight;const rect=(e)=>{const r=e.getBoundingClientRect();const p=e.parentElement.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,display:getComputedStyle(e).display,minHeight:getComputedStyle(e).minHeight,minWidth:getComputedStyle(e).minWidth,parentDisplay:getComputedStyle(e.parentElement).display,parentRect:{width:p.width,height:p.height},probeHostRect:(()=>{const h=host.getBoundingClientRect();return {width:h.width,height:h.height}})()}};const searchRect=rect(search),catalogRect=rect(catalog);const before={searchPressed:search.getAttribute('aria-pressed'),catalogPressed:catalog.getAttribute('aria-pressed'),searchActive:search.classList.contains('activo'),catalogActive:catalog.classList.contains('activo'),searchHidden:searchPanel.classList.contains('hidden'),catalogHidden:catalogPanel.classList.contains('hidden')};catalog.click();const afterCatalog={searchPressed:search.getAttribute('aria-pressed'),catalogPressed:catalog.getAttribute('aria-pressed'),searchActive:search.classList.contains('activo'),catalogActive:catalog.classList.contains('activo'),searchHidden:searchPanel.classList.contains('hidden'),catalogHidden:catalogPanel.classList.contains('hidden')};search.click();const afterSearch={searchPressed:search.getAttribute('aria-pressed'),catalogPressed:catalog.getAttribute('aria-pressed'),searchActive:search.classList.contains('activo'),catalogActive:catalog.classList.contains('activo'),searchHidden:searchPanel.classList.contains('hidden'),catalogHidden:catalogPanel.classList.contains('hidden')};if(restoreAnchor.parentNode===originalParent)originalParent.insertBefore(wrap,restoreAnchor.nextSibling);else originalParent.appendChild(wrap);host.remove();wrap.className=wrapBefore.className;if(wrapBefore.style===null)wrap.removeAttribute('style');else wrap.setAttribute('style',wrapBefore.style);const restorationDetails={parentRestored:wrap.parentElement===originalParent,positionRestored:restoreAnchor.parentNode===originalParent&&wrap.previousSibling===restoreAnchor,nextSiblingMatches:wrap.nextSibling===originalNext,classRestored:wrap.className===wrapBefore.className,styleRestored:(wrap.getAttribute('style')||'')===(wrapBefore.style||'')};const restorationVerified=restorationDetails.parentRestored&&restorationDetails.positionRestored&&restorationDetails.nextSiblingMatches&&restorationDetails.classRestored&&restorationDetails.styleRestored;restoreAnchor.remove();return {ready:true,wrapBefore,searchRect,catalogRect,before,afterCatalog,afterSearch,restored:afterSearch.searchPressed==='true'&&afterSearch.catalogPressed==='false'&&afterSearch.searchActive&&!afterSearch.catalogActive&&!afterSearch.searchHidden&&afterSearch.catalogHidden,restorationDetails,restorationVerified};})()");
   assert(salesToggleProbe.ready, "No está disponible el DOM del toggle Ventas en Chromium: " + JSON.stringify(salesToggleProbe));
   assert(salesToggleProbe.searchRect.display !== "none" && salesToggleProbe.catalogRect.display !== "none" &&
@@ -981,7 +998,7 @@ async function main() {
 
   // Step 4/15 — real Chromium check of the production-served Preferences module.
   // The browser profile is disposable; no user session or business data is touched.
-  report.evidence.phase = "step4_preferences_switch_persistence";
+  await setEvidencePhase("step4_preferences_switch_persistence");
   const preferenceModulePath = "/js/configuracion-ajustes-migrados-20260903.js";
   const preferenceSource = fs.readFileSync(path.join(PUBLIC_DIR, preferenceModulePath.slice(1)), "utf8");
   const preferenceLive = await fetchText(BASE_URL + preferenceModulePath + "?bc_step4_probe=" + Date.now());
@@ -1077,7 +1094,7 @@ async function main() {
     close: categoryModalClosed, browser: "Chromium CDP",
   };
   // Login fits portrait and landscape phone viewports without hiding any form item.
-  report.evidence.phase = "login_viewport_fit";
+  await setEvidencePhase("login_viewport_fit");
   await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   await cdpCommand("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 2, mobile: true });
   const loginFitPortrait = await evaluate("(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const f=document.querySelector('#login-form');const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};};const fr=box(f);const children=Array.from(f?f.children:[]).filter(e=>getComputedStyle(e).display!=='none').map(e=>({name:e.id||e.className||e.tagName,box:box(e)}));const within=!!(f&&fr&&fr.top>=0&&fr.bottom<=innerHeight+1&&children.every(x=>x.box&&x.box.top>=fr.top-1&&x.box.bottom<=fr.bottom+1));resolve({viewportWidth:innerWidth,viewportHeight:innerHeight,form:fr,formScrollHeight:f?f.scrollHeight:null,formClientHeight:f?f.clientHeight:null,allChildrenWithinForm:within,offscreenChildren:children.filter(x=>!x.box||x.box.top<0||x.box.bottom>innerHeight+1),htmlScrollHeight:document.documentElement.scrollHeight,bodyOverflowY:getComputedStyle(document.body).overflowY});}))))()");
@@ -1102,7 +1119,7 @@ async function main() {
 
   // Real Chromium mobile-emulation probe for the Android-first header.
   // This is a viewport E2E, not a claim of physical-device validation.
-  report.evidence.phase = "android_mobile_header_layout";
+  await setEvidencePhase("android_mobile_header_layout");
   await cdpCommand("Emulation.setDeviceMetricsOverride", {
     width: 360,
     height: 800,
@@ -1227,7 +1244,7 @@ async function main() {
   // The hosted Edge runner does not deliver native CDP touch or key events to
   // this page. Verify the real action handler with a deliberately synthetic DOM
   // activation, and state explicitly that physical input was NOT verified.
-  report.evidence.phase = "operations_primary_synthetic_dom_activation";
+  await setEvidencePhase("operations_primary_synthetic_dom_activation");
   const gastoActivationTarget = await evaluate("(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b)return null;b.scrollIntoView({block:'center',behavior:'instant'});const r=b.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2;const hit=document.elementFromPoint(x,y);return {x,y,width:r.width,height:r.height,connected:b.isConnected,hitInsideButton:!!(hit&&(hit===b||b.contains(hit))),hitTarget:hit?{tag:hit.tagName,id:hit.id||null,className:typeof hit.className==='string'?hit.className:null}:null,onclickType:typeof b.onclick,hasFocus:document.hasFocus(),visibilityState:document.visibilityState,viewport:{width:innerWidth,height:innerHeight,devicePixelRatio,visualWidth:visualViewport?visualViewport.width:null,visualHeight:visualViewport?visualViewport.height:null,scale:visualViewport?visualViewport.scale:null},canView:typeof tienePermiso==='function'?tienePermiso('gastos','ver'):null,canCreate:typeof tienePermiso==='function'?tienePermiso('gastos','crear'):null};})()");
   report.evidence.operationsPrimaryTarget = gastoActivationTarget;
   assert(gastoActivationTarget && gastoActivationTarget.connected && gastoActivationTarget.width > 0 &&
@@ -1331,7 +1348,7 @@ async function main() {
     "El control Wi-Fi de Preferencias no puede llevarse completamente a vista con el scroll móvil: " + JSON.stringify(mobileSettingsReachability));
   await evaluate("(()=>{const s=document.querySelector('#app-shell');const l=document.querySelector('#login-form');if(s)s.classList.remove('visible');if(l)l.classList.remove('hidden');return true})()");
   await cdpCommand("Emulation.clearDeviceMetricsOverride");
-  report.evidence.phase = "online_initial";
+  await setEvidencePhase("online_initial");
 
   report.evidence.serviceWorkerRegistrationBeforeWait = await evaluate("(async()=>({supported:'serviceWorker' in navigator,readyState:document.readyState,protocol:location.protocol,controller:navigator.serviceWorker&&navigator.serviceWorker.controller?{scriptURL:navigator.serviceWorker.controller.scriptURL}:null,registrations:navigator.serviceWorker?await navigator.serviceWorker.getRegistrations().then(rs=>rs.map(r=>({scope:r.scope,active:r.active?{scriptURL:r.active.scriptURL,state:r.active.state}:null,installing:r.installing?{scriptURL:r.installing.scriptURL,state:r.installing.state}:null,waiting:r.waiting?{scriptURL:r.waiting.scriptURL,state:r.waiting.state}:null}))):[]}))()");
   let registration = await waitUntil(
@@ -1340,7 +1357,7 @@ async function main() {
     45000
   ).catch(() => null);
   if (!registration) {
-    report.evidence.phase = "online_controller_reload";
+    await setEvidencePhase("online_controller_reload");
     // This must be a normal navigation: a hard reload (ignoreCache=true) bypasses the Service Worker.
     await reloadAndWait(false);
     registration = await waitUntil(
@@ -1362,7 +1379,7 @@ async function main() {
     assert(cached && cached.status === 200, "El recurso core " + assetPath + " no está en CacheStorage con HTTP 200.");
   }
 
-  report.evidence.phase = "offline_reload";
+  await setEvidencePhase("offline_reload");
   const offlineResponseStart = responses.length;
   const offlineFailureStart = failures.length;
   await cdpCommand("Network.emulateNetworkConditions", {
@@ -1427,7 +1444,7 @@ async function main() {
   const screenshot = await cdpCommand("Page.captureScreenshot", { format: "png", fromSurface: true, captureBeyondViewport: false });
   fs.writeFileSync(SCREENSHOT_PATH, Buffer.from(screenshot.data, "base64"));
 
-  report.evidence.phase = "online_reconnect";
+  await setEvidencePhase("online_reconnect");
   const reconnectResponseStart = responses.length;
   await cdpCommand("Network.emulateNetworkConditions", {
     offline: false,
@@ -1475,6 +1492,7 @@ async function main() {
     console.error("[BC LIVE OFFLINE E2E] FAIL:", error && error.stack ? error.stack : error);
     process.exitCode = 1;
   } finally {
+    await flushM76Diagnostics();
     if (socket) {
       try { socket.close(); } catch (_) {}
     }
