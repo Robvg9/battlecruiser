@@ -11,6 +11,7 @@ const INDEX_HTML = fs.readFileSync(path.join(__dirname, "..", "public", "index.h
 const M51 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m51-movimientos-centro.js"), "utf8");
 const M52 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m52-movimientos-auth-retry.js"), "utf8");
 const COMMUNICATION = fs.readFileSync(path.join(__dirname, "..", "public", "js", "comunicacion.js"), "utf8");
+const APP_JS = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
 
 function transferRows(reference, count, date, base) {
   const outgoing = [];
@@ -311,6 +312,42 @@ test("M76 owns cross-tab icon affordances and generic exact-action buttons", (t)
     "M76 iconifies an exact one-word action outside Movements");
   assert.equal(action.getAttribute("aria-label"), "Guardar");
   assert.equal(action.querySelectorAll("svg").length, 1);
+});
+
+
+test("M76 and app.js both own the account/logout header icons and rewrite different SVG contracts", (t) => {
+  assert.ok(M76.includes("selector: '#logout-btn'"));
+  assert.ok(M76.includes("selector: '#mi-cuenta-btn'"));
+  assert.match(APP_JS, /function normalizarAccionHeader\(id,label,svgMarkup\)/);
+  assert.match(APP_JS, /normalizarAccionHeader\("mi-cuenta-btn","Mi cuenta"/);
+  assert.match(APP_JS, /normalizarAccionHeader\("logout-btn","Cerrar sesión"/);
+  assert.match(APP_JS, /if\(!valid\)button\.innerHTML=svgMarkup/);
+  assert.equal((APP_JS.match(/normalizarAccionesHeader\(\)/g) || []).length, 3,
+    "app.js normalizes the same header controls at core-ready and background-ready boundaries");
+
+  const moduleListStart = APP_JS.indexOf("const modules=[");
+  const moduleListEnd = APP_JS.indexOf("];", moduleListStart);
+  const registered = APP_JS.slice(moduleListStart, moduleListEnd);
+  const m76Position = registered.indexOf('"m76-movimientos-operaciones.js"');
+  assert.ok(m76Position > APP_JS.indexOf("const CORE_MODULE_COUNT=23"),
+    "M76 is a background module, after the core header owner");
+
+  const { window } = fixture(t, true);
+  const logout = window.document.getElementById("logout-btn");
+  const account = window.document.getElementById("mi-cuenta-btn");
+  for (const button of [logout, account]) {
+    assert.equal(button.dataset.bcIconified, "1",
+      "M76 marks the fixed header action as already iconified");
+    assert.ok((button.textContent || "").trim(),
+      "M76 inserts screen-reader label text inside its SVG/span contract");
+    const appWouldAccept = button.children.length === 1 &&
+      button.children[0].tagName &&
+      button.children[0].tagName.toLowerCase() === "svg" &&
+      button.querySelector("svg path,svg circle") &&
+      !(button.textContent || "").trim();
+    assert.equal(!!appWouldAccept, false,
+      "app.js normalizarAccionHeader considers the M76 markup invalid because it includes screen-reader text");
+  }
 });
 
 test("M76 hace un barrido global inicial y programa cinco repeticiones document-wide", (t) => {
