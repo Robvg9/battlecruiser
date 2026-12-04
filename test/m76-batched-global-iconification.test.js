@@ -169,6 +169,18 @@ test("M76 no reescanea la mutación exacta de su propio SVG y etiqueta accesible
     "M76's exact owned icon replacement must not feed back into its subtree scanner");
   assert.equal(button.querySelectorAll("svg").length, 1);
   assert.equal(button.querySelector(".bc-m76-sr-only").textContent, "Actualizar");
+
+  const external = document.createElement("em");
+  external.textContent = "external";
+  const beforeExternal = elementQueries.length;
+  observer.callback([{
+    type: "childList",
+    target: button,
+    addedNodes: [external],
+    removedNodes: []
+  }]);
+  assert.equal(elementQueries.length, beforeExternal + 1,
+    "a different external mutation on the same iconified button is not suppressed");
 });
 
 test("M76 conserva la acción de botones cuyo texto se añade dinámicamente dentro del botón", (t) => {
