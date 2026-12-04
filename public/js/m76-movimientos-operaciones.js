@@ -691,6 +691,7 @@
               hookData(); installUi();
               if (state.rows.length) renderOperations();
             }
+          }
           });
         });
         // If one affected root is already inside another affected root,
