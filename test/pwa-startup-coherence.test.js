@@ -269,15 +269,15 @@ test("Saved light/dark preference is applied before first paint", () => {
 
 test("Service Worker install precache explicitly revalidates browser and intermediary caches", () => {
   const start = serviceWorker.indexOf("function precacheLocalAssets(cache, assetUrls)");
-  const end = serviceWorker.indexOf('\\nself.addEventListener("install"', start);
+  const end = serviceWorker.indexOf('self.addEventListener("install"', start);
   assert.ok(start >= 0 && end > start, "the release precache helper must remain identifiable");
   const precache = serviceWorker.slice(start, end);
-  assert.match(precache, /cache:\\s*"no-store"/,
+  assert.ok(precache.includes('cache: "no-store"'),
     "the browser HTTP cache must not supply the install response");
-  assert.match(precache, /"cache-control":\\s*"no-cache, no-store, max-age=0"/,
+  assert.ok(precache.includes('"cache-control": "no-cache, no-store, max-age=0"'),
     "the upstream edge must be asked to revalidate instead of serving stale same-path bytes");
-  assert.match(precache, /"pragma":\\s*"no-cache"/,
+  assert.ok(precache.includes('"pragma": "no-cache"'),
     "legacy intermediaries must also receive an explicit revalidation signal");
-  assert.match(precache, /cache\\.put\\(request,\\s*response\\.clone\\(\\)\\)/,
+  assert.ok(precache.includes("cache.put(request, response.clone())"),
     "only the fetched response for this exact request may populate the release cache");
 });
