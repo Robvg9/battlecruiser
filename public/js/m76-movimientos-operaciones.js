@@ -150,7 +150,7 @@
   }
   function setupGlobalIcons(root) {
     // app.js owns the fixed account/logout header actions. M76 owns only
-    // the cross-tab and movement action affordances listed here.
+    // cross-tab and movement actions, but scans only newly-added subtrees.
     const actions = {
       'turnos-refrescar-btn': { label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
       'mov-refrescar-btn': { label: 'Actualizar', path: 'M20 7v5h-5 M4 17v-5h5 M5.6 9a7 7 0 0 1 11.8-2L20 12 M4 12l2.6 5a7 7 0 0 0 11.8-2' },
@@ -160,17 +160,6 @@
       'aud-limpiar-btn': { label: 'Limpiar filtros', path: 'M5 5l14 14 M19 5L5 19' },
       'com-volver-btn': { label: 'Volver', path: 'M19 12H5 M12 19l-7-7 7-7' }
     };
-    const actionSelector = Object.keys(actions).map(function (id) { return '#' + id; }).join(', ');
-    if (!root || !root.querySelectorAll) return;
-    root.querySelectorAll(actionSelector).forEach(function (button) {
-      const item = actions[button.id];
-      if (!item || button.dataset.bcIconified === '1' || button.tagName !== 'BUTTON') return;
-      button.dataset.bcIconified = '1';
-      button.setAttribute('aria-label', item.label);
-      button.setAttribute('title', item.label);
-      button.classList.add('bc-m76-icon-only');
-      button.innerHTML = iconSvg(item.path) + '<span class="bc-m76-sr-only">' + item.label + '</span>';
-    });
     // Iconify only exact, universally recognizable one-word actions. Contextual
     // or destructive multi-word actions keep their visible text.
     const exact = {
@@ -191,19 +180,44 @@
       'descargar': ['Descargar', 'M12 3v12 M7 10l5 5 5-5 M4 20h16'],
       'subir': ['Subir', 'M12 21V9 M7 14l5-5 5 5 M4 4h16']
     };
-    root.querySelectorAll('button').forEach(function (button) {
+    if (!root) return;
+    const buttons = new Set();
+    if (root.nodeType === 1 && root.tagName === 'BUTTON') buttons.add(root);
+    if (root.querySelectorAll) {
+      root.querySelectorAll('button').forEach(function (button) { buttons.add(button); });
+    }
+    // Content can be inserted inside an existing button after its creation.
+    // Include the nearest button ancestor, but never walk/scan the whole page.
+    let ancestor = root.parentNode;
+    while (ancestor && ancestor !== document.body) {
+      if (ancestor.nodeType === 1 && ancestor.tagName === 'BUTTON') {
+        buttons.add(ancestor);
+        break;
+      }
+      ancestor = ancestor.parentNode;
+    }
+    buttons.forEach(function (button) {
       if (button.dataset.bcIconified === '1') return;
-      const visible = text(button.innerText || button.textContent).replace(/[↻⌕×✓✔✕←→‹›]/g, '').trim().toLowerCase();
-      const item = exact[visible];
-      if (!item) return;
+      const fixed = actions[button.id];
+      let label;
+      let path;
+      if (fixed) {
+        label = fixed.label;
+        path = fixed.path;
+      } else {
+        const visible = text(button.innerText || button.textContent).replace(/[↻⌕×✓✔✕←→‹›]/g, '').trim().toLowerCase();
+        const item = exact[visible];
+        if (!item) return;
+        label = item[0];
+        path = item[1];
+      }
       button.dataset.bcIconified = '1';
-      button.setAttribute('aria-label', item[0]);
-      button.setAttribute('title', item[0]);
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
       button.classList.add('bc-m76-icon-only');
-      button.innerHTML = iconSvg(item[1]) + '<span class="bc-m76-sr-only">' + esc(item[0]) + '</span>';
+      button.innerHTML = iconSvg(path) + '<span class="bc-m76-sr-only">' + esc(label) + '</span>';
     });
   }
-
   function injectStyles() {
     if (document.getElementById('bc-m76-style')) return;
     const style = document.createElement('style');
@@ -653,7 +667,7 @@
         const iconRoots = new Set();
         records.forEach(record => record.addedNodes.forEach(node => {
           if (node.nodeType === 1) {
-            iconRoots.add(node.parentNode || document);
+            iconRoots.add(node);
             if (node.id === 'tab-movimientos' || (node.querySelector && node.querySelector('#mov-detalle'))) {
               hookData(); installUi();
               if (state.rows.length) renderOperations();
