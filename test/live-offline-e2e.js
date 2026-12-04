@@ -793,8 +793,15 @@ async function main() {
         const response=await cache.match(key);
         if(!response)continue;
         const body=await response.clone().text();
-        const version=(body.match(/const VERSION=["']([^"']+)["']/)||[])[1]||
-          (body.match(/const VER = String\\(window\\.__BC_VERSION__ \\|\\| ['"]([^'"]+)/)||[])[1]||null;
+        const appVersionMatch=body.match(/const VERSION=["']([^"']+)["']/);
+        let version=appVersionMatch?appVersionMatch[1]:null;
+        if(!version){
+          const verIndex=body.indexOf("const VER");
+          const fallbackIndex=verIndex>=0?body.indexOf("||",verIndex):-1;
+          const quoteIndex=fallbackIndex>=0?body.indexOf("'",fallbackIndex):-1;
+          const endQuote=quoteIndex>=0?body.indexOf("'",quoteIndex+1):-1;
+          if(endQuote>quoteIndex)version=body.slice(quoteIndex+1,endQuote);
+        }
         entries.push({
           url:key.url,status:response.status,version,
           cacheControl:response.headers.get("cache-control"),
