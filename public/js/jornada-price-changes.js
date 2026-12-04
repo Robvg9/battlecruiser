@@ -516,7 +516,7 @@
     document.body.insertAdjacentHTML('beforeend', gateHtml(session));
     document.getElementById('bc-jpc-confirm-count')?.addEventListener('click', confirmWorkerCount);
     document.querySelectorAll('#' + GATE_ID + ' [data-bc-jpc-count]').forEach(function(input){
-      input.addEventListener('input',updateCountPreview);
+      input.addEventListener('input', function () { updateCountPreview(input); });
     });
   }
 
