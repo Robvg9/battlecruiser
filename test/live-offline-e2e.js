@@ -746,6 +746,38 @@ async function main() {
   const initial = await waitUntil("shell online con versión esperada", shellSnapshotPredicate(), 10000);
   report.evidence.onlineInitial = initial;
   assert(initial.readyState !== "loading", "El DOM LIVE no terminó de parsearse.");
+  assert(initial.version === expectedVersion, "Versión de navegador " + initial.version + " distinta de la esperada " + expectedVersion + ".");
+  assert(initial.loginForm && initial.usernameField && initial.passwordField, "La raíz LIVE no muestra el formulario de inicio de sesión esperado.");
+  assert(initial.localStylesheet, "La página LIVE no enlazó style.css.");
+
+  // Capture reproducible startup evidence from a fresh Chromium profile with
+  // the browser HTTP cache disabled. This is a measurement, not a pass/fail
+  // performance claim; compare reports from identical runner/network conditions.
+  const startupMetrics = await evaluate(startupPerformanceExpression());
+  const startupResponses = responses.slice(initialResponseStart).filter(item => item.phase === "online_initial");
+  const startupByPath = new Map();
+  for (const item of startupResponses) {
+    try {
+      const url = new URL(item.url);
+      const values = startupByPath.get(url.pathname) || [];
+      values.push({ url: item.url, status: item.status, type: item.type, fromServiceWorker: item.fromServiceWorker, fromDiskCache: item.fromDiskCache });
+      startupByPath.set(url.pathname, values);
+    } catch (_) {}
+  }
+  startupMetrics.network = {
+    responses: startupResponses.length,
+    failedRequests: failures.filter(item => item.phase === "online_initial").length,
+    repeatedPathnames: Array.from(startupByPath.entries()).filter(([, values]) => values.length > 1)
+      .map(([pathname, values]) => ({ pathname, requests: values }))
+  };
+  startupMetrics.conditions = {
+    browserProfile: "fresh temporary Chromium user-data-dir",
+    browserHttpCacheDisabled: true,
+    serviceWorkerBypass: false,
+    phase: "first online navigation"
+  };
+  report.evidence.startupPerformanceCold = startupMetrics;
+
   // Record which worker and exact response bodies were installed before the warm reload.
   // This distinguishes a stale worker script from stale bytes cached under a new URL.
   report.evidence.serviceWorkerAfterInitial = await evaluate(`(async()=>{
@@ -821,38 +853,6 @@ async function main() {
       cacheNames,releaseCaches
     };
   })()`);
-
-  assert(initial.version === expectedVersion, "Versión de navegador " + initial.version + " distinta de la esperada " + expectedVersion + ".");
-  assert(initial.loginForm && initial.usernameField && initial.passwordField, "La raíz LIVE no muestra el formulario de inicio de sesión esperado.");
-  assert(initial.localStylesheet, "La página LIVE no enlazó style.css.");
-
-  // Capture reproducible startup evidence from a fresh Chromium profile with
-  // the browser HTTP cache disabled. This is a measurement, not a pass/fail
-  // performance claim; compare reports from identical runner/network conditions.
-  const startupMetrics = await evaluate(startupPerformanceExpression());
-  const startupResponses = responses.slice(initialResponseStart).filter(item => item.phase === "online_initial");
-  const startupByPath = new Map();
-  for (const item of startupResponses) {
-    try {
-      const url = new URL(item.url);
-      const values = startupByPath.get(url.pathname) || [];
-      values.push({ url: item.url, status: item.status, type: item.type, fromServiceWorker: item.fromServiceWorker, fromDiskCache: item.fromDiskCache });
-      startupByPath.set(url.pathname, values);
-    } catch (_) {}
-  }
-  startupMetrics.network = {
-    responses: startupResponses.length,
-    failedRequests: failures.filter(item => item.phase === "online_initial").length,
-    repeatedPathnames: Array.from(startupByPath.entries()).filter(([, values]) => values.length > 1)
-      .map(([pathname, values]) => ({ pathname, requests: values }))
-  };
-  startupMetrics.conditions = {
-    browserProfile: "fresh temporary Chromium user-data-dir",
-    browserHttpCacheDisabled: true,
-    serviceWorkerBypass: false,
-    phase: "first online navigation"
-  };
-  report.evidence.startupPerformanceCold = startupMetrics;
 
   // Warm-load measurement: same Chromium profile, normal reload, browser HTTP
   // cache enabled, and Service Worker still active. Keep it separate from the
