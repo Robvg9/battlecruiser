@@ -265,7 +265,9 @@
     });
     const scriptObserverOptions = {
       childList: true,
-      subtree: true,
+      // Current script owners append modules directly to head/body. Avoid
+      // observing routine subtree UI mutations while preserving script hosts.
+      subtree: false,
       attributes: true,
       attributeFilter: ["src"]
     };
