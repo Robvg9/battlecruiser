@@ -160,6 +160,37 @@ test("M76 cache key is bumped consistently in app.js and Service Worker precache
     "the global release remains 9.5.188; this is an asset cache-key bump only");
 });
 
+test("M76 colapsa raíces anidadas dentro del mismo lote sin perder iconos dinámicos", (t) => {
+  const { window, observers, elementQueries } = createFixture(t);
+  const document = window.document;
+  const observer = observers[0];
+  const outer = document.createElement("div");
+  const inner = document.createElement("section");
+  const back = document.createElement("button");
+  back.id = "com-volver-btn";
+  back.textContent = "Volver";
+  const generic = document.createElement("button");
+  generic.textContent = "Guardar";
+  inner.append(back, generic);
+  outer.appendChild(inner);
+  document.body.appendChild(outer);
+
+  const before = elementQueries.length;
+  observer.callback([
+    { addedNodes: [outer] },
+    { addedNodes: [back, generic] }
+  ]);
+  const scans = elementQueries.slice(before);
+  assert.equal(scans.filter(x => x.root === document.body).length, 2,
+    "the outer root performs one fixed-action scan and one generic scan");
+  assert.equal(scans.filter(x => x.root === inner).length, 0,
+    "a nested root is covered by its already-scanned ancestor");
+  for (const button of [back, generic]) {
+    assert.equal(button.dataset.bcIconified, "1");
+    assert.equal(button.querySelectorAll("svg").length, 1);
+  }
+});
+
 test("M76 conserva los cinco reintentos de hooks sin repetir el barrido de iconos por cada nodo", (t) => {
   const { timeouts, documentQueries } = createFixture(t);
   assert.deepEqual(timeouts.map(x => x.delay), [80, 280, 700, 1500, 2600]);
