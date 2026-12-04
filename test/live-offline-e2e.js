@@ -1599,6 +1599,45 @@ async function main() {
   });
   assert(reconnectDoc.length > 0, "No se observó una respuesta HTTP 200 de la raíz después de reconectar.");
 
+  // Profiler output is an acceptance gate: the CPU profiles must exist for
+  // every selected phase, and the Long Task correlation must be available
+  // whenever the browser reports one. No silent pass without instrumentation.
+  await flushCpuProfile();
+  const cpuProfiles = report.evidence.cpuProfiles || [];
+  const cpuProfileErrors = report.evidence.cpuProfileErrors || [];
+  const missingCpuProfilePhases = Array.from(CPU_PROFILE_PHASES).filter(phase =>
+    !cpuProfiles.some(profile => profile.phase === phase &&
+      Number.isFinite(profile.sampleCount) && profile.sampleCount > 0)
+  );
+  const correlatedLongTaskWindows = cpuProfiles.reduce((total, profile) =>
+    total + (profile.longTaskWindows || []).filter(window =>
+      Number.isFinite(window.matchedSamples) && window.matchedSamples > 0
+    ).length, 0
+  );
+  const totalLongTaskWindows = cpuProfiles.reduce((total, profile) =>
+    total + (profile.longTaskWindows || []).length, 0
+  );
+  report.evidence.cpuProfilerSummary = {
+    enabled: cpuProfilerEnabled,
+    expectedPhases: Array.from(CPU_PROFILE_PHASES),
+    completedPhases: cpuProfiles.map(profile => ({
+      phase: profile.phase,
+      sampleCount: profile.sampleCount,
+      durationMs: profile.durationMs
+    })),
+    missingPhases: missingCpuProfilePhases,
+    errors: cpuProfileErrors,
+    correlatedLongTaskWindows,
+    totalLongTaskWindows
+  };
+  assert(cpuProfilerEnabled, "Chromium CPU Profiler was not enabled.");
+  assert(cpuProfileErrors.length === 0,
+    "CPU Profiler reported errors: " + JSON.stringify(cpuProfileErrors));
+  assert(missingCpuProfilePhases.length === 0,
+    "Missing CPU profile samples for phases: " + missingCpuProfilePhases.join(", "));
+  assert(totalLongTaskWindows === 0 || correlatedLongTaskWindows > 0,
+    "Long Tasks were recorded but no CPU samples could be correlated to their time windows.");
+
   report.status = "PASS";
   report.summary = "PASS: Chromium real cargó la LIVE alineada con la fuente, verificó CacheStorage, desconectó la red a nivel CDP, recargó la raíz y comprobó raíz/index/app.js/style.css desde el Service Worker con HTTP 200; después reconectó y volvió a cargar.";
 }
