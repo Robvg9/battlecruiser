@@ -153,6 +153,28 @@ test("PWA loader: integration hotfix owns one explicitly versioned descendant ou
   assert.equal(getPrecached(matches[0].name).length, 0);
 });
 
+
+test("PWA loader readiness: registered parent onload does not wait for transitive child script loads", () => {
+  assert.match(app, /script\.onload=\(\)=>finish\("loaded"\)/,
+    "app.js resolves each registered module when its own script emits load");
+  assert.match(app, /const backgroundPromises=backgroundEntries\.map\(\(\[name,version\]\)=>cargarUno\(name,version\)\)/);
+  assert.match(app, /Promise\.all\(backgroundPromises\)\.then\(terminarCargaComplementaria\)/,
+    "BACKGROUND_MODULES_READY aggregates registered parent scripts");
+
+  assert.match(hotfix14, /cargarCadena\(\)\{\[\[[\s\S]*?\]\]\.forEach\(function\(x\)\{cargar\(x\[0\],x\[1\]\);\}\);\}/,
+    "hotfix-14 inserts all child scripts in a synchronous forEach");
+  assert.match(hotfix17, /function boot\(\)\{mods\.forEach\(function\(x\)\{load\(x\[0\],x\[1\]\)\}\)\}/,
+    "hotfix-17 inserts all child scripts in a synchronous forEach");
+  for (const [owner, source] of [
+    ["hotfix-14", hotfix14],
+    ["hotfix-17", hotfix17],
+    ["integration hotfix", integration],
+  ]) {
+    assert.doesNotMatch(source, /(?:s|script)\.onload\s*=|Promise\.all\s*\(/,
+      owner + " does not aggregate child load events");
+  }
+});
+
 test("PWA loader ownership inventory remains bounded: 30 script descendants outside app.js", () => {
   const descendants14 = childEntries(hotfix14);
   const descendants17 = childEntries(hotfix17);
