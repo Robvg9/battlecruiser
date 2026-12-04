@@ -60,6 +60,17 @@ const failures = [];
 const pageExceptions = [];
 const consoleErrors = [];
 const requestsById = new Map();
+let cpuProfilerEnabled = false;
+let cpuProfilerActive = false;
+const CPU_PROFILE_PHASES = new Set([
+  "online_initial",
+  "online_warm",
+  "step4_sales_view_toggle",
+  "step4_preferences_switch_persistence",
+  "operations_primary_synthetic_dom_activation",
+  "offline_reload",
+  "online_reconnect",
+]);
 
 function sha256(text) {
   const normalized = String(text).replace(/\r\n/g, "\n");
@@ -237,9 +248,86 @@ async function flushM76Diagnostics() {
     return null;
   }
 }
+async function flushCpuProfile() {
+  if (!cpuProfilerActive) return;
+  cpuProfilerActive = false;
+  try {
+    const stopped = await cdpCommand("Profiler.stop");
+    const profile = stopped && stopped.profile;
+    if (!profile || !Array.isArray(profile.nodes) || !Array.isArray(profile.samples)) return;
+    const byId = new Map(profile.nodes.map(node => [node.id, node]));
+    const parent = new Map();
+    for (const node of profile.nodes) {
+      for (const child of node.children || []) parent.set(child, node.id);
+    }
+    const selfCounts = new Map();
+    const inclusiveCounts = new Map();
+    const sampleStacks = [];
+    for (const sampleId of profile.samples) {
+      selfCounts.set(sampleId, (selfCounts.get(sampleId) || 0) + 1);
+      const stack = [];
+      let current = sampleId;
+      let guard = 0;
+      while (current != null && byId.has(current) && guard++ < 80) {
+        const node = byId.get(current);
+        const frame = node.callFrame || {};
+        stack.push({
+          functionName: frame.functionName || "(anonymous)",
+          url: frame.url || "",
+          lineNumber: Number.isFinite(frame.lineNumber) ? frame.lineNumber + 1 : null,
+          columnNumber: Number.isFinite(frame.columnNumber) ? frame.columnNumber + 1 : null,
+        });
+        inclusiveCounts.set(current, (inclusiveCounts.get(current) || 0) + 1);
+        current = parent.get(current);
+      }
+      if (sampleStacks.length < 30) sampleStacks.push(stack.slice(0, 12));
+    }
+    const describe = (counts) => Array.from(counts.entries()).map(([id, samples]) => {
+      const frame = (byId.get(id) || {}).callFrame || {};
+      return {
+        samples,
+        functionName: frame.functionName || "(anonymous)",
+        url: frame.url || "",
+        lineNumber: Number.isFinite(frame.lineNumber) ? frame.lineNumber + 1 : null,
+        columnNumber: Number.isFinite(frame.columnNumber) ? frame.columnNumber + 1 : null,
+      };
+    }).sort((a,b)=>b.samples-a.samples).slice(0,25);
+    report.evidence.cpuProfiles = report.evidence.cpuProfiles || [];
+    report.evidence.cpuProfiles.push({
+      phase: report.evidence.phase || "unknown",
+      sampleCount: profile.samples.length,
+      durationMs: profile.startTime != null && profile.endTime != null
+        ? Math.round((profile.endTime-profile.startTime)/1000*10)/10 : null,
+      topSelf: describe(selfCounts),
+      topInclusive: describe(inclusiveCounts),
+      sampleStacks,
+    });
+  } catch (error) {
+    report.evidence.cpuProfileErrors = report.evidence.cpuProfileErrors || [];
+    report.evidence.cpuProfileErrors.push({
+      phase: report.evidence.phase || "unknown",
+      error: error && error.message ? error.message : String(error),
+    });
+  }
+}
+async function startCpuProfile() {
+  if (!cpuProfilerEnabled || cpuProfilerActive) return;
+  try {
+    await cdpCommand("Profiler.start");
+    cpuProfilerActive = true;
+  } catch (error) {
+    report.evidence.cpuProfileErrors = report.evidence.cpuProfileErrors || [];
+    report.evidence.cpuProfileErrors.push({
+      phase: report.evidence.phase || "unknown",
+      error: error && error.message ? error.message : String(error),
+    });
+  }
+}
 async function setEvidencePhase(phase) {
   await flushM76Diagnostics();
+  await flushCpuProfile();
   report.evidence.phase = phase;
+  if (CPU_PROFILE_PHASES.has(phase)) await startCpuProfile();
 }
 async function waitUntil(description, predicate, timeoutMs) {
   const totalTimeoutMs = timeoutMs || TIMEOUT_MS;
@@ -711,6 +799,21 @@ async function main() {
 
   await cdpCommand("Page.enable");
   await cdpCommand("Runtime.enable");
+  try {
+    await cdpCommand("Profiler.enable");
+    await cdpCommand("Profiler.setSamplingInterval", { interval: 1000 });
+    cpuProfilerEnabled = true;
+    report.evidence.cpuProfiler = {
+      enabled: true,
+      samplingIntervalUs: 1000,
+      phases: Array.from(CPU_PROFILE_PHASES),
+    };
+  } catch (error) {
+    report.evidence.cpuProfiler = {
+      enabled: false,
+      error: error && error.message ? error.message : String(error),
+    };
+  }
 
   const bootDiagnosticSource = [
     "(()=>{",
@@ -1533,6 +1636,7 @@ async function main() {
     process.exitCode = 1;
   } finally {
     await flushM76Diagnostics();
+    await flushCpuProfile();
     if (socket) {
       try { socket.close(); } catch (_) {}
     }
