@@ -206,6 +206,22 @@
     }
   }
 
+  function containsModuleScript(node) {
+    return Boolean(node && node.nodeType === 1 &&
+      (node.tagName === "SCRIPT" || (node.querySelector && node.querySelector("script"))));
+  }
+
+  function moduleScriptMutationAffectsIndex(record, ignoredScript) {
+    if (record.type === "attributes") {
+      return Boolean(record.target && record.target.tagName === "SCRIPT" &&
+        record.target !== ignoredScript);
+    }
+    const changedNodes = []
+      .concat(Array.from(record.addedNodes || []))
+      .concat(Array.from(record.removedNodes || []));
+    return changedNodes.some(node => node !== ignoredScript && containsModuleScript(node));
+  }
+
   function refreshModuleScriptIndex() {
     moduleScriptsByPath.clear();
     const scripts = document.scripts;
@@ -220,14 +236,48 @@
   }
 
   function registerModuleScript(script) {
+    const pendingScriptMutations = moduleScriptObserver ? moduleScriptObserver.takeRecords() : [];
+    const otherScriptMutation = pendingScriptMutations.some(record =>
+      moduleScriptMutationAffectsIndex(record, script)
+    );
+    if (otherScriptMutation) {
+      refreshModuleScriptIndex();
+      return;
+    }
     const pathname = moduleScriptPath(script);
-    if (pathname) moduleScriptsByPath.set(pathname, script);
+    if (pathname && !moduleScriptsByPath.has(pathname)) {
+      moduleScriptsByPath.set(pathname, script);
+    }
     indexedDocumentScriptCount = document.scripts.length;
   }
 
   refreshModuleScriptIndex();
 
+  // Track direct script-container mutations as well as collection-size changes.
+  // takeRecords() lets a lookup synchronously reconcile a same-task add/remove
+  // sequence before it can incorrectly inject a duplicate module.
+  let moduleScriptObserver = null;
+  if (typeof MutationObserver === "function") {
+    moduleScriptObserver = new MutationObserver(records => {
+      if (records.some(record => moduleScriptMutationAffectsIndex(record, null))) {
+        refreshModuleScriptIndex();
+      }
+    });
+    const scriptObserverOptions = {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["src"]
+    };
+    if (document.head) moduleScriptObserver.observe(document.head, scriptObserverOptions);
+    if (document.body) moduleScriptObserver.observe(document.body, scriptObserverOptions);
+  }
+
   function findModuleScript(name) {
+    const pendingScriptMutations = moduleScriptObserver ? moduleScriptObserver.takeRecords() : [];
+    if (pendingScriptMutations.some(record => moduleScriptMutationAffectsIndex(record, null))) {
+      refreshModuleScriptIndex();
+    }
     const expectedPath = new URL("js/" + name, document.baseURI).pathname;
     const scripts = document.scripts;
     const indexed = moduleScriptsByPath.get(expectedPath);
