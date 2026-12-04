@@ -7,6 +7,11 @@ const path = require("node:path");
 const { JSDOM } = require("jsdom");
 
 const M76 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m76-movimientos-operaciones.js"), "utf8");
+const INDEX_HTML = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
+const M51 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m51-movimientos-centro.js"), "utf8");
+const M52 = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m52-movimientos-auth-retry.js"), "utf8");
+const COMMUNICATION = fs.readFileSync(path.join(__dirname, "..", "public", "js", "comunicacion.js"), "utf8");
+const APP_JS = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
 
 function transferRows(reference, count, date, base) {
   const outgoing = [];
@@ -42,7 +47,7 @@ function commercialRows(reference, kind, count, date, base) {
   }));
 }
 
-function fixture(t) {
+function fixture(t, instrumentObserver = false) {
   const html = '<!doctype html><html><head></head><body>' +
     '<button id="logout-btn" type="button">Cerrar sesión</button>' +
     '<button id="mi-cuenta-btn" type="button">Mi Cuenta</button>' +
@@ -65,9 +70,49 @@ function fixture(t) {
   const { window } = dom;
   Object.defineProperty(window.document, "readyState", { configurable: true, value: "complete" });
   window.renderMovimientos = function () {};
+
+  let instrumentation = null;
+  if (instrumentObserver) {
+    const observers = [];
+    const documentQueries = [];
+    const elementQueries = [];
+    const scheduledTimeouts = [];
+    class CapturingMutationObserver {
+      constructor(callback) {
+        this.callback = callback;
+        this.targets = [];
+        this.disconnected = false;
+        observers.push(this);
+      }
+      observe(target, options) { this.targets.push({ target, options }); }
+      disconnect() { this.disconnected = true; }
+      takeRecords() { return []; }
+    }
+    Object.defineProperty(window, "MutationObserver", {
+      configurable: true,
+      writable: true,
+      value: CapturingMutationObserver
+    });
+    const originalDocumentQuery = window.Document.prototype.querySelectorAll;
+    window.Document.prototype.querySelectorAll = function (selector) {
+      documentQueries.push({ root: this, selector });
+      return originalDocumentQuery.call(this, selector);
+    };
+    const originalElementQuery = window.Element.prototype.querySelectorAll;
+    window.Element.prototype.querySelectorAll = function (selector) {
+      elementQueries.push({ root: this, selector });
+      return originalElementQuery.call(this, selector);
+    };
+    window.setTimeout = function (callback, delay) {
+      scheduledTimeouts.push({ callback, delay: Number(delay) || 0 });
+      return scheduledTimeouts.length;
+    };
+    instrumentation = { observers, documentQueries, elementQueries, scheduledTimeouts };
+  }
+
   window.eval(M76);
   t.after(() => window.close());
-  return window;
+  return instrumentation ? { window, ...instrumentation } : window;
 }
 
 
@@ -214,6 +259,165 @@ test("M76 compacta filtros y conserva etiquetas accesibles en botones con iconos
   assert.equal(account.getAttribute("aria-label"), "Mi cuenta");
 });
 
+
+
+
+test("M76 owns cross-tab icon affordances and generic exact-action buttons", (t) => {
+  const selectors = [
+    "#logout-btn",
+    "#mi-cuenta-btn",
+    "#turnos-refrescar-btn, #mov-refrescar-btn, #mov-retry-btn",
+    "#mov-limpiar-btn, #mov-empty-clear, #aud-limpiar-btn",
+    "#com-volver-btn"
+  ];
+  for (const selector of selectors) {
+    assert.ok(M76.includes("selector: '" + selector + "'"),
+      "M76 must retain the mapped cross-tab selector: " + selector);
+  }
+
+  // Static controls belong to the shell, while M51/M52 create the movement
+  // controls dynamically. M76 is the visual icon owner across all of them.
+  for (const id of [
+    "logout-btn", "mi-cuenta-btn", "turnos-refrescar-btn",
+    "mov-refrescar-btn", "aud-limpiar-btn", "com-volver-btn"
+  ]) {
+    assert.ok(INDEX_HTML.includes('id="' + id + '"'),
+      "expected static shell control " + id);
+  }
+  for (const id of [
+    "mov-refrescar-btn", "mov-retry-btn", "mov-limpiar-btn", "mov-empty-clear"
+  ]) {
+    assert.ok(M51.includes(id), "M51 owns dynamic control " + id);
+  }
+  assert.ok(M52.includes("mov-retry-btn"),
+    "M52 can recreate the retry button after an authenticated reload failure");
+  assert.ok(COMMUNICATION.includes('getElementById("com-volver-btn")'),
+    "Communication owns the action handler for its static back button");
+
+  const { window, observers, elementQueries } = fixture(t, true);
+  const document = window.document;
+  const observer = observers[0];
+  const unrelatedParent = document.createElement("aside");
+  const action = document.createElement("button");
+  action.textContent = "Guardar";
+  unrelatedParent.appendChild(action);
+
+  const before = elementQueries.length;
+  observer.callback([{ addedNodes: [action] }]);
+  const queries = elementQueries.slice(before);
+  assert.equal(queries.length, 6,
+    "one node outside Movements still runs all five specific selectors plus the generic button scan");
+  assert.ok(queries.every((query) => query.root === unrelatedParent));
+  assert.equal(action.dataset.bcIconified, "1",
+    "M76 iconifies an exact one-word action outside Movements");
+  assert.equal(action.getAttribute("aria-label"), "Guardar");
+  assert.equal(action.querySelectorAll("svg").length, 1);
+});
+
+
+test("M76 and app.js both own the account/logout header icons and rewrite different SVG contracts", (t) => {
+  assert.ok(M76.includes("selector: '#logout-btn'"));
+  assert.ok(M76.includes("selector: '#mi-cuenta-btn'"));
+  assert.match(APP_JS, /function normalizarAccionHeader\(id,label,svgMarkup\)/);
+  assert.match(APP_JS, /normalizarAccionHeader\("mi-cuenta-btn","Mi cuenta"/);
+  assert.match(APP_JS, /normalizarAccionHeader\("logout-btn","Cerrar sesión"/);
+  assert.match(APP_JS, /if\(!valid\)button\.innerHTML=svgMarkup/);
+  assert.equal((APP_JS.match(/normalizarAccionesHeader\(\)/g) || []).length, 3,
+    "app.js normalizes the same header controls at core-ready and background-ready boundaries");
+
+  const moduleListStart = APP_JS.indexOf("const modules=[");
+  const moduleListEnd = APP_JS.indexOf("];", moduleListStart);
+  const registered = APP_JS.slice(moduleListStart, moduleListEnd);
+  const registeredNames = [...registered.matchAll(/\["([^"]+\.js)"/g)].map((match) => match[1]);
+  const m76Index = registeredNames.indexOf("m76-movimientos-operaciones.js");
+  assert.ok(m76Index >= 23,
+    "M76 is a background module, after the 23 core modules and their header normalizer");
+
+  const { window } = fixture(t, true);
+  const logout = window.document.getElementById("logout-btn");
+  const account = window.document.getElementById("mi-cuenta-btn");
+  for (const button of [logout, account]) {
+    assert.equal(button.dataset.bcIconified, "1",
+      "M76 marks the fixed header action as already iconified");
+    assert.ok((button.textContent || "").trim(),
+      "M76 inserts screen-reader label text inside its SVG/span contract");
+    const appWouldAccept = button.children.length === 1 &&
+      button.children[0].tagName &&
+      button.children[0].tagName.toLowerCase() === "svg" &&
+      button.querySelector("svg path,svg circle") &&
+      !(button.textContent || "").trim();
+    assert.equal(!!appWouldAccept, false,
+      "app.js normalizarAccionHeader considers the M76 markup invalid because it includes screen-reader text");
+  }
+});
+
+test("M76 hace un barrido global inicial y programa cinco repeticiones document-wide", (t) => {
+  const { window, documentQueries, scheduledTimeouts } = fixture(t, true);
+  const document = window.document;
+  assert.equal(documentQueries.length, 6,
+    "el arranque ejecuta cinco querySelectorAll específicos y un sexto recorrido general de botones");
+  assert.deepEqual(documentQueries.map((item) => item.selector), [
+    "#logout-btn",
+    "#mi-cuenta-btn",
+    "#turnos-refrescar-btn, #mov-refrescar-btn, #mov-retry-btn",
+    "#mov-limpiar-btn, #mov-empty-clear, #aud-limpiar-btn",
+    "#com-volver-btn",
+    "button"
+  ]);
+  assert.deepEqual(scheduledTimeouts.map((item) => item.delay), [80, 280, 700, 1500, 2600]);
+  scheduledTimeouts.forEach((item) => item.callback());
+  assert.equal(documentQueries.length, 36,
+    "seis recorridos document-wide por cada uno de los seis barridos de inicialización");
+});
+
+test("M76 observa document.body y vuelve a barrer el mismo padre por cada nodo añadido, incluso fuera de Movimientos", (t) => {
+  const { window, observers, elementQueries } = fixture(t, true);
+  const document = window.document;
+  assert.equal(observers.length, 1);
+  const observer = observers[0];
+  assert.equal(observer.targets.length, 1);
+  assert.equal(observer.targets[0].target, document.body);
+  // MutationObserver options originate in the JSDOM realm; compare their primitive flags.
+  assert.equal(observer.targets[0].options.childList, true);
+  assert.equal(observer.targets[0].options.subtree, true);
+
+  const sharedParent = document.createElement("div");
+  const action = document.createElement("button");
+  action.id = "mov-refrescar-btn";
+  action.textContent = "Actualizar";
+  const siblingOne = document.createElement("span");
+  const siblingTwo = document.createElement("div");
+  sharedParent.append(action, siblingOne, siblingTwo);
+  observer.callback([{ addedNodes: sharedParent.childNodes }]);
+
+  const expectedSelectors = [
+    "#logout-btn",
+    "#mi-cuenta-btn",
+    "#turnos-refrescar-btn, #mov-refrescar-btn, #mov-retry-btn",
+    "#mov-limpiar-btn, #mov-empty-clear, #aud-limpiar-btn",
+    "#com-volver-btn",
+    "button"
+  ];
+  const sharedParentQueries = elementQueries.filter((item) => item.root === sharedParent);
+  assert.equal(sharedParentQueries.length, 18,
+    "tres nodos del mismo padre generan tres barridos de seis querySelectorAll cada uno");
+  assert.deepEqual(sharedParentQueries.map((item) => item.selector),
+    [...expectedSelectors, ...expectedSelectors, ...expectedSelectors]);
+  assert.equal(action.dataset.bcIconified, "1");
+  assert.equal(action.querySelectorAll("svg").length, 1,
+    "la guarda idempotente evita duplicar el icono, pero no evita los barridos repetidos");
+
+  const unrelatedParent = document.createElement("aside");
+  unrelatedParent.append(document.createElement("p"), document.createElement("p"));
+  const beforeUnrelated = elementQueries.length;
+  observer.callback([{ addedNodes: unrelatedParent.childNodes }]);
+  const unrelatedQueries = elementQueries.slice(beforeUnrelated);
+  assert.equal(unrelatedQueries.length, 12,
+    "dos nodos ajenos a la pestaña Movimientos también disparan doce consultas");
+  assert.ok(unrelatedQueries.every((item) => item.root === unrelatedParent));
+  assert.equal(observer.disconnected, false,
+    "el owner local del observer no ejecuta disconnect durante estas mutaciones");
+});
 
 test("M76 conserva los contadores de la última jornada aunque sea de un día anterior", async (t) => {
   const window = fixture(t);
