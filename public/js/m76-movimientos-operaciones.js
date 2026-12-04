@@ -656,8 +656,10 @@
     installUi();
     // M51/M52 initialize during the same dynamic module sequence; retry a few times
     // so this visual owner attaches after their shell and public hooks exist.
+    // The initial document scan runs once above. The global subtree observer
+    // owns later cross-tab insertions; retries are only for M51/M52 hooks and UI.
     [80, 280, 700, 1500, 2600].forEach(delay => window.setTimeout(function () {
-      setupGlobalIcons(document); hookData(); installUi();
+      hookData(); installUi();
       if (state.rows.length) renderOperations();
     }, delay));
     if (typeof MutationObserver === 'function' && document.body) {
@@ -685,13 +687,15 @@
         records.forEach(record => {
           if (isM76IconReplacement(record)) return;
           record.addedNodes.forEach(node => {
-          if (node.nodeType === 1) {
-            iconRoots.add(node);
-            if (node.id === 'tab-movimientos' || (node.querySelector && node.querySelector('#mov-detalle'))) {
+            // Include text nodes too: frameworks may replace a button label with
+            // a Text node rather than a wrapper element. setupGlobalIcons walks
+            // upward to the nearest button without scanning the page.
+            if (node.nodeType === 1 || node.nodeType === 3) iconRoots.add(node);
+            if (node.nodeType === 1 &&
+                (node.id === 'tab-movimientos' || (node.querySelector && node.querySelector('#mov-detalle'))) {
               hookData(); installUi();
               if (state.rows.length) renderOperations();
             }
-          }
           });
         });
         // If one affected root is already inside another affected root,

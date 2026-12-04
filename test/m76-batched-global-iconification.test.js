@@ -16,13 +16,15 @@ function createFixture(t) {
       <button id="mi-cuenta-btn">Mi Cuenta</button>
       <button id="logout-btn">Cerrar sesión</button>
     </header>
+    <section id="tab-productos"></section>
+    <section id="tab-operacion"></section>
     <section id="tab-turnos"><button id="turnos-refrescar-btn">Actualizar</button></section>
     <section id="tab-movimientos">
       <button id="mov-refrescar-btn">Generar</button>
       <button id="mov-limpiar-btn">Limpiar</button>
       <div id="mov-detalle"></div>
     </section>
-    <section id="tab-auditoria"><button id="aud-limpiar-btn">Limpiar</button></section>
+    <section id="tab-mando"><button id="aud-limpiar-btn">Limpiar filtros</button></section>
     <section id="tab-comunicacion"><button id="com-volver-btn">Volver</button></section>
     <button id="exact-save-outside">Guardar</button>
   </body></html>`;
@@ -91,7 +93,7 @@ test("M76 escanea botones del documento y deja la cabecera a app.js", (t) => {
     "app.js remains the fixed header icon owner");
 });
 
-test("M76 limita cada barrido a los nodos añadidos y conserva cobertura cross-tab", (t) => {
+test("M76 limita barridos a raíces insertadas y conserva cobertura en pestañas reales", (t) => {
   const { window, observers, elementQueries } = createFixture(t);
   const document = window.document;
   const observer = observers[0];
@@ -99,6 +101,35 @@ test("M76 limita cada barrido a los nodos añadidos y conserva cobertura cross-t
   assert.equal(observer.targets[0].target, document.body);
   assert.equal(observer.targets[0].options.childList, true);
   assert.equal(observer.targets[0].options.subtree, true);
+
+  const tabs = [
+    "tab-productos", "tab-operacion", "tab-turnos",
+    "tab-movimientos", "tab-mando", "tab-comunicacion"
+  ];
+  const buttons = tabs.map(id => {
+    const button = document.createElement("button");
+    button.textContent = "Guardar";
+    button.dataset.testConsumer = id;
+    document.getElementById(id).appendChild(button);
+    return button;
+  });
+
+  const before = elementQueries.length;
+  observer.callback(buttons.map(button => ({ addedNodes: [button] })));
+  const scans = elementQueries.slice(before);
+  assert.equal(scans.length, tabs.length,
+    "one bounded scan is performed for each distinct inserted consumer root");
+  for (let i = 0; i < buttons.length; i += 1) {
+    const button = buttons[i];
+    const buttonScans = scans.filter(x => x.root === button);
+    assert.equal(buttonScans.length, 1, tabs[i]);
+    assert.equal(buttonScans[0].selector, "button");
+    assert.equal(button.dataset.bcIconified, "1", tabs[i] + " remains covered");
+    assert.equal(button.getAttribute("aria-label"), "Guardar");
+    assert.equal(button.querySelectorAll("svg").length, 1);
+  }
+  assert.equal(scans.some(x => x.root === document.body), false,
+    "the body is never rescanned for a child insertion");
 
   const tab = document.getElementById("tab-movimientos");
   const parent = document.createElement("div");
@@ -108,44 +139,21 @@ test("M76 limita cada barrido a los nodos añadidos y conserva cobertura cross-t
   const clear = document.createElement("button");
   clear.id = "mov-empty-clear";
   clear.textContent = "Limpiar filtros";
-  const generic = document.createElement("button");
-  generic.textContent = "Guardar";
-  parent.append(refresh, clear, generic);
+  parent.append(refresh, clear);
   tab.appendChild(parent);
-
-  const before = elementQueries.length;
+  const beforeNested = elementQueries.length;
   observer.callback([
     { addedNodes: [refresh, clear] },
-    { addedNodes: [generic] }
+    { addedNodes: [parent] }
   ]);
-  const scans = elementQueries.slice(before);
-  assert.equal(scans.length, 3,
-    "each added sibling subtree gets one bounded button query");
-  for (const button of [refresh, clear, generic]) {
-    const buttonScans = scans.filter(x => x.root === button);
-    assert.equal(buttonScans.length, 1);
-    assert.equal(buttonScans[0].selector, "button");
+  const nestedScans = elementQueries.slice(beforeNested);
+  assert.equal(nestedScans.length, 1,
+    "nested roots in the same delivery are collapsed to the outermost root");
+  assert.equal(nestedScans[0].root, parent);
+  for (const button of [refresh, clear]) {
     assert.equal(button.dataset.bcIconified, "1");
     assert.equal(button.querySelectorAll("svg").length, 1);
   }
-  assert.equal(scans.some(x => x.root === parent || x.root === document.body), false,
-    "the parent container and BODY are never rescanned");
-
-  const commTab = document.getElementById("tab-comunicacion");
-  const commParent = document.createElement("div");
-  const back = document.createElement("button");
-  back.id = "com-volver-btn";
-  back.textContent = "Volver";
-  commParent.appendChild(back);
-  commTab.appendChild(commParent);
-  const beforeOther = elementQueries.length;
-  observer.callback([{ addedNodes: [back] }]);
-  const otherScans = elementQueries.slice(beforeOther);
-  assert.equal(otherScans.length, 1);
-  assert.equal(otherScans[0].root, back);
-  assert.equal(otherScans[0].selector, "button");
-  assert.equal(back.dataset.bcIconified, "1");
-  assert.equal(back.querySelectorAll("svg").length, 1);
 });
 
 test("M76 no reescanea la mutación exacta de su propio SVG y etiqueta accesible", (t) => {
@@ -225,6 +233,24 @@ test("M76 conserva la acción de botones cuyo texto se añade dinámicamente den
   assert.equal(button.querySelectorAll("svg").length, 1);
   assert.equal(scans.some(x => x.root === document.body), false);
 });
+
+test("M76 alcanza el botón ancestral cuando una etiqueta se inserta como Text node", (t) => {
+  const { window, observers } = createFixture(t);
+  const document = window.document;
+  const observer = observers[0];
+  const tab = document.getElementById("tab-productos");
+  const button = document.createElement("button");
+  tab.appendChild(button);
+  const label = document.createTextNode("Guardar");
+  button.appendChild(label);
+
+  observer.callback([{ addedNodes: [label] }]);
+  assert.equal(button.dataset.bcIconified, "1");
+  assert.equal(button.getAttribute("aria-label"), "Guardar");
+  assert.equal(button.querySelectorAll("svg").length, 1);
+  assert.equal(button.querySelector(".bc-m76-sr-only").textContent, "Guardar");
+});
+
 test("M76 cache key is bumped consistently in app.js and Service Worker precache", () => {
   assert.ok(APP_JS.includes('["m76-movimientos-operaciones.js","76.5"]'));
   assert.ok(SERVICE_WORKER.includes("./js/m76-movimientos-operaciones.js?v=76.5"));
@@ -264,13 +290,18 @@ test("M76 colapsa nodos anidados y escanea solo la raíz insertada", (t) => {
     assert.equal(button.querySelectorAll("svg").length, 1);
   }
 });
-test("M76 conserva los cinco reintentos de hooks sin repetir el barrido de iconos por cada nodo", (t) => {
-  const { timeouts, documentQueries } = createFixture(t);
+test("M76 conserva los cinco reintentos M51/M52 sin repetir el escaneo global de iconos", (t) => {
+  const { window, timeouts, documentQueries } = createFixture(t);
   assert.deepEqual(timeouts.map(x => x.delay), [80, 280, 700, 1500, 2600]);
-  const initialButtonScans = documentQueries.filter(x => x.selector === "button").length;
-  assert.equal(initialButtonScans, 1);
+  assert.equal(documentQueries.filter(x => x.selector === "button").length, 1,
+    "the initial full-document icon pass runs exactly once");
+
+  // Simulate M51/M52 replacing their public hook after M76 boot; a retry must
+  // still attach to the late hook even though it no longer scans the whole page.
+  window.renderMovimientos = function lateM51Render() {};
   timeouts.forEach(x => x.callback());
-  const afterButtonScans = documentQueries.filter(x => x.selector === "button").length;
-  assert.equal(afterButtonScans, 6,
-    "the five legacy M51/M52 hook retries remain, each using one document button scan");
+  assert.equal(window.renderMovimientos.__bcM76Wrapped, true,
+    "the legacy data-hook retry remains effective");
+  assert.equal(documentQueries.filter(x => x.selector === "button").length, 1,
+    "the global document is not rescanned by any of the five hook retries");
 });
