@@ -320,9 +320,9 @@ test('Administration UI modules refresh their cache keys', () => {
 test('Light theme cache is pinned and low-glare styles do not use white surfaces', () => {
   assert.match(index, /<script src="js\/m27-5-theme-dark-reset\.js\?v=27\.5a3"><\/script>/);
   assert.ok(sw.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(index.includes('js/core.js?v=9.5.118'));
+  assert.ok(index.includes('js/core.js?v=9.5.119'));
   assert.ok(index.includes('js/auth.js?v=9.5.175-auth-preview-origin-20261129'));
-  assert.ok(sw.includes('./js/core.js?v=9.5.118'));
+  assert.ok(sw.includes('./js/core.js?v=9.5.119'));
   assert.ok(sw.includes('./js/auth.js?v=9.5.175-auth-preview-origin-20261129'));
   assert.ok(theme.includes('--stone:#efede5;'));
   assert.ok(theme.includes('--stone-2:#e2ded3;'));

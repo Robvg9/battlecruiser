@@ -190,6 +190,8 @@
         '</div>' +
       '</div>';
     main.appendChild(section);
+    // Notify the independently loaded vale-style helper after the host is in the DOM.
+    window.dispatchEvent(new window.Event('bc:compra-multiple-host-ready'));
 
     var almacen = document.getElementById('compra-multiple-almacen');
     var proveedor = document.getElementById('compra-multiple-proveedor');
