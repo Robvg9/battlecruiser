@@ -660,6 +660,19 @@
             }
           }
         }));
+        // If one affected root is already inside another affected root,
+        // the ancestor scan covers every descendant button. Keep only the
+        // outermost roots so nested MutationRecords do not rescan the same DOM.
+        iconRoots.forEach(root => {
+          let ancestor = root.parentNode;
+          while (ancestor) {
+            if (iconRoots.has(ancestor)) {
+              iconRoots.delete(root);
+              break;
+            }
+            ancestor = ancestor.parentNode;
+          }
+        });
         iconRoots.forEach(root => setupGlobalIcons(root));
       });
       observer.observe(document.body, { childList: true, subtree: true });
