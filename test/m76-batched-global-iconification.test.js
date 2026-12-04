@@ -148,6 +148,29 @@ test("M76 limita cada barrido a los nodos añadidos y conserva cobertura cross-t
   assert.equal(back.querySelectorAll("svg").length, 1);
 });
 
+test("M76 no reescanea la mutación exacta de su propio SVG y etiqueta accesible", (t) => {
+  const { window, observers, elementQueries } = createFixture(t);
+  const document = window.document;
+  const observer = observers[0];
+  const button = document.getElementById("mov-refrescar-btn");
+  assert.equal(button.dataset.bcIconified, "1");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const label = document.createElement("span");
+  label.className = "bc-m76-sr-only";
+  label.textContent = "Actualizar";
+  const before = elementQueries.length;
+  observer.callback([{
+    type: "childList",
+    target: button,
+    addedNodes: [svg, label],
+    removedNodes: [document.createTextNode("Actualizar")]
+  }]);
+  assert.equal(elementQueries.length, before,
+    "M76's exact owned icon replacement must not feed back into its subtree scanner");
+  assert.equal(button.querySelectorAll("svg").length, 1);
+  assert.equal(button.querySelector(".bc-m76-sr-only").textContent, "Actualizar");
+});
+
 test("M76 conserva la acción de botones cuyo texto se añade dinámicamente dentro del botón", (t) => {
   const { window, observers, elementQueries } = createFixture(t);
   const document = window.document;
