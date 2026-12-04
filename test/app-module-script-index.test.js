@@ -29,12 +29,17 @@ function createHarness(t) {
       "registerModuleScript," +
       "refreshModuleScriptIndex," +
       "getIndexedCount:()=>indexedDocumentScriptCount," +
-      "getSize:()=>moduleScriptsByPath.size" +
+      "getSize:()=>moduleScriptsByPath.size," +
+      "disconnectObserver:()=>{if(moduleScriptObserver)moduleScriptObserver.disconnect()}" +
     "};" +
     "})()"
   );
-  t.after(() => window.close());
-  return { window, index: window.__BC_SCRIPT_INDEX_TEST__ };
+  const index = window.__BC_SCRIPT_INDEX_TEST__;
+  t.after(() => {
+    index.disconnectObserver();
+    window.close();
+  });
+  return { window, index };
 }
 
 test("the initial script index matches same-origin exact path independent of query version", (t) => {
