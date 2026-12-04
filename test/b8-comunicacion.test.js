@@ -115,14 +115,24 @@ function mockClienteB8(opciones = {}) {
         try { return { data: estado.enviarMensaje(params.p_conversacion_id, "u-test", "Roberto", params.p_contenido, params.p_idempotency_key), error: null }; }
         catch (e) { return { data: null, error: { message: e.message } }; }
       }
-      if (nombre === "listar_conversaciones_usuario") return { data: estado.listarConversaciones("u-test"), error: null };
+      if (nombre === "listar_conversaciones_usuario") {
+        const override = opciones.b8AlertasListarResponse;
+        if (typeof override === "function") return await override(params);
+        if (override) return override;
+        return { data: estado.listarConversaciones("u-test"), error: null };
+      }
       if (nombre === "listar_mensajes_conversacion") {
         try { return { data: estado.listarMensajes(params.p_conversacion_id, "u-test"), error: null }; }
         catch (e) { return { data: null, error: { message: e.message } }; }
       }
       if (nombre === "marcar_conversacion_leida") { try { estado.marcarLeida(params.p_conversacion_id, "u-test"); return { data: null, error: null }; } catch (e) { return { data: null, error: { message: e.message } }; } }
       if (nombre === "cerrar_conversacion") { try { estado.cerrarConversacion(params.p_conversacion_id, "u-test"); return { data: null, error: null }; } catch (e) { return { data: null, error: { message: e.message } }; } }
-      if (nombre === "contar_no_leidos_global") return { data: 0, error: null };
+      if (nombre === "contar_no_leidos_global") {
+        const override = opciones.b8AlertasUnreadCountResponse;
+        if (typeof override === "function") return await override(params);
+        if (override) return override;
+        return { data: 0, error: null };
+      }
       if (nombre === "listar_usuarios_para_chat") return { data: [{ id: "u2", nombre: "Juan" }], error: null };
       return { data: null, error: { message: "Could not find the function" } };
     },
@@ -455,6 +465,97 @@ test("B8.25: Comunicación alimenta el bloque único de avisos del Dashboard", a
   assert.strictEqual(typeof window.construirAlertasMandoB8Completo, "undefined", "no existe un segundo combinador de alertas");
   const a = window.construirAlertasB8();
   assert.ok(Array.isArray(a), "la fuente B8 devuelve un array de alertas");
+});
+
+
+test("B8.31: caracterización Dashboard — conversaciones no equivalen a mensajes y el feed descarta el aviso normal", async () => {
+  const conversaciones = [
+    { id: "priv-1", tipo: "PRIVADA", no_leidos: 2, estado: "ACTIVA" },
+    { id: "sup-1", tipo: "SOPORTE", no_leidos: 1, estado: "ACTIVA" },
+    { id: "priv-2", tipo: "PRIVADA", no_leidos: 3, estado: "ACTIVA" },
+  ];
+  const { window, document, client } = montarEntorno({
+    ...perfil(),
+    b8AlertasListarResponse: { data: conversaciones, error: null },
+    b8AlertasUnreadCountResponse: { data: 6, error: null },
+  });
+  marcarOnline(window);
+  await esperarUsuarioOperativo(window);
+
+  // El Dashboard actualiza primero el resumen por conversaciones; todavía no
+  // ha ejecutado la RPC separada que cuenta los mensajes no leídos.
+  await window.refrescarAlertasB8();
+  const antesDeAbrir = window.construirAlertasB8();
+  const avisoMensajesAntes = antesDeAbrir.find((aviso) => aviso.tipo === "Mensajes nuevos");
+  assert.ok(avisoMensajesAntes, "la condición de conversaciones privadas produce el aviso genérico");
+  assert.strictEqual(avisoMensajesAntes.texto, "Tenés 0 mensaje(s) sin leer.",
+    "el texto depende del contador global todavía no refrescado, aunque hay seis mensajes");
+  assert.strictEqual(avisoMensajesAntes.nivel, "normal",
+    "el aviso privado se clasifica como normal en la implementación actual");
+
+  window.renderAvisosOperativosControl([]);
+  const titulosAntes = Array.from(document.querySelectorAll("#cc-avisos-operativos .cc-aviso strong"))
+    .map((element) => element.textContent);
+  assert.ok(titulosAntes.includes("Soporte pendiente"), "el Dashboard muestra la alerta de SOPORTE");
+  assert.ok(!titulosAntes.includes("Mensajes nuevos"),
+    "el renderer del Dashboard filtra alertas nivel normal y no muestra las conversaciones privadas");
+
+  // Abrir Comunicación actualiza el total de MENSAJES mediante otra RPC.
+  await window.refrescarComunicacion();
+  const countCall = client.__rpcCalls.find((call) => call.nombre === "contar_no_leidos_global");
+  assert.ok(countCall, "abrir Comunicación consulta el contador global de mensajes");
+  await window.refrescarAlertasB8();
+  const despuesDeAbrir = window.construirAlertasB8();
+  const avisoMensajesDespues = despuesDeAbrir.find((aviso) => aviso.tipo === "Mensajes nuevos");
+  assert.ok(avisoMensajesDespues);
+  assert.strictEqual(avisoMensajesDespues.texto, "Tenés 6 mensaje(s) sin leer.",
+    "el texto cambia solo después de abrir Comunicación y refrescar el contador global");
+
+  window.renderAvisosOperativosControl([]);
+  const titulosDespues = Array.from(document.querySelectorAll("#cc-avisos-operativos .cc-aviso strong"))
+    .map((element) => element.textContent);
+  assert.ok(!titulosDespues.includes("Mensajes nuevos"),
+    "aunque ya conoce el total correcto, el nivel normal sigue excluido del feed del Dashboard");
+});
+
+test("B8.32: caracterización Dashboard — RPC resuelta con data:null y error se convierte silenciosamente en cero", async () => {
+  const { window, client, document } = montarEntorno({
+    ...perfil(),
+    b8AlertasListarResponse: { data: null, error: { message: "permission denied" } },
+  });
+  marcarOnline(window);
+  await esperarUsuarioOperativo(window);
+
+  await window.refrescarAlertasB8();
+  const call = client.__rpcCalls.find((item) => item.nombre === "listar_conversaciones_usuario");
+  assert.ok(call, "el Dashboard consulta el listado B8");
+  assert.strictEqual(window.construirAlertasB8().length, 0,
+    "la implementación activa ignora el campo error cuando la RPC resuelve data:null");
+  window.renderAvisosOperativosControl([]);
+  const titles = Array.from(document.querySelectorAll("#cc-avisos-operativos .cc-aviso strong"))
+    .map((element) => element.textContent);
+  assert.ok(!titles.some((title) => /no se pudo comprobar comunicación|error.*comunicación/i.test(title)),
+    "el Dashboard no presenta un aviso de error para el fallo RPC resuelto");
+});
+
+test("B8.33: caracterización Dashboard — rechazo de red también queda oculto", async () => {
+  const { window, client, document } = montarEntorno({
+    ...perfil(),
+    b8AlertasListarResponse: async () => { throw new Error("network unavailable"); },
+  });
+  marcarOnline(window);
+  await esperarUsuarioOperativo(window);
+
+  await window.refrescarAlertasB8();
+  const call = client.__rpcCalls.find((item) => item.nombre === "listar_conversaciones_usuario");
+  assert.ok(call, "el Dashboard consulta el listado B8 antes del rechazo");
+  assert.strictEqual(window.construirAlertasB8().length, 0,
+    "el catch de la implementación activa elimina el estado pero no conserva un aviso de error");
+  window.renderAvisosOperativosControl([]);
+  const titles = Array.from(document.querySelectorAll("#cc-avisos-operativos .cc-aviso strong"))
+    .map((element) => element.textContent);
+  assert.ok(!titles.some((title) => /no se pudo comprobar comunicación|error.*comunicación/i.test(title)),
+    "el Dashboard no diferencia ni comunica el error de red");
 });
 
 test("B8.26: compatibilidad con B3 — tienePermiso para comunicacion", async () => {
