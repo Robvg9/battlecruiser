@@ -165,9 +165,6 @@
       "}",
       "@media(max-width:380px){#tab-comunicacion .bc-wa-avatar{width:40px;height:40px;flex-basis:40px}#tab-comunicacion .bc-wa-item{gap:9px;padding:9px}#tab-comunicacion .bc-wa-preview{font-size:11.5px}}"
     ].join("\n");
-    ].join("\n");
-    try {
-      document.head.appendChild(s);
     try {
       document.head.appendChild(s);
     } catch (e) {}
