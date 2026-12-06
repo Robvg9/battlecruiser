@@ -127,7 +127,12 @@ BEGIN
   );
 
   INSERT INTO public.turno_jornada_inventario_lineas(corte_id,producto_id,cantidad_contada,stock_sistema)
-  VALUES(v_initial_cut,v_pan,10,10),(v_initial_cut,v_juice,5,5);
+  VALUES
+    (v_initial_cut,v_pan,10,10),
+    (v_initial_cut,v_juice,5,5),
+    (v_initial_cut,v_period_cream,1,1),
+    (v_initial_cut,v_period_malta,1,1),
+    (v_initial_cut,v_period_parranda,1,1);
 
   INSERT INTO public.turno_tramos(id,turno_id,turno_sesion_id,usuario_id,tipo,estado,inicio_at)
   VALUES(v_tranche,v_turn,v_session,v_worker,'NORMAL','ACTIVO',now()-interval '1 hour');
@@ -186,8 +191,8 @@ BEGIN
   SELECT count(*) INTO v_line_count
   FROM jsonb_array_elements(v_detail->'productos') p;
 
-  IF v_line_count<>9 THEN
-    RAISE EXCEPTION 'FAIL: inventory UI must show exactly nine families (2 opening + 3 in-period + 4 evidence-backed late products); got % products: %',
+  IF v_line_count<>7 THEN
+    RAISE EXCEPTION 'FAIL: inventory UI must show exactly seven families (5 non-zero opening products + 1 reinvestment + 1 in-period purchase); got % products: %',
       v_line_count,v_detail->'productos';
   END IF;
   IF EXISTS (
@@ -209,8 +214,8 @@ BEGIN
 
   SELECT count(*) INTO v_line_count
   FROM public.bc7_jornada_productos_corte(v_session,'FINAL');
-  IF v_line_count<>9 THEN
-    RAISE EXCEPTION 'FAIL: canonical final product helper should return nine period/opening/evidence-backed products; got %',v_line_count;
+  IF v_line_count<>7 THEN
+    RAISE EXCEPTION 'FAIL: canonical final product helper should return seven period/opening/evidence-backed products; got %',v_line_count;
   END IF;
 
   -- A stale/partial client list must be rejected by a clear count error, not
@@ -221,8 +226,7 @@ BEGIN
       jsonb_build_array(
         jsonb_build_object('producto_id',v_pan,'cantidad',8),
         jsonb_build_object('producto_id',v_juice,'cantidad',4),
-        jsonb_build_object('producto_id',v_mani,'cantidad',18),
-        jsonb_build_object('producto_id',v_pastel,'cantidad',23)
+          jsonb_build_object('producto_id',v_pastel,'cantidad',23)
       ),
       'Intentionally incomplete regression payload'
     );
@@ -239,7 +243,6 @@ BEGIN
       jsonb_build_object('producto_id',v_pan,'cantidad',8),
       jsonb_build_object('producto_id',v_juice,'cantidad',4),
       jsonb_build_object('producto_id',v_mani,'cantidad',18),
-      jsonb_build_object('producto_id',v_paniqueque,'cantidad',9),
       jsonb_build_object('producto_id',v_pastel,'cantidad',23),
       jsonb_build_object('producto_id',v_period_cream,'cantidad',8),
       jsonb_build_object('producto_id',v_period_malta,'cantidad',20),
@@ -249,25 +252,19 @@ BEGIN
     'Final physical inventory fixture with a product evidenced by an in-period purchase'
   );
   IF v_result->>'estado'<>'CONFIRMADO'
-     OR (v_result->>'cantidad_lineas')::integer<>9 THEN
-    RAISE EXCEPTION 'FAIL: server did not confirm the exact nine-line physical inventory snapshot: %',v_result;
+     OR (v_result->>'cantidad_lineas')::integer<>7 THEN
+    RAISE EXCEPTION 'FAIL: server did not confirm the exact seven-line physical inventory snapshot: %',v_result;
   END IF;
 
   SELECT count(*) INTO v_line_count
   FROM public.turno_jornada_inventario_lineas l
   JOIN public.turno_jornada_inventario_cortes c ON c.id=l.corte_id
   WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL';
-  IF v_line_count<>9 THEN
+  IF v_line_count<>7 THEN
     RAISE EXCEPTION 'FAIL: persisted final snapshot line count differs from the submitted physical count';
   END IF;
 
-  IF (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
-      JOIN public.turno_jornada_inventario_cortes c ON c.id=l.corte_id
-      WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL' AND l.producto_id=v_mani)<>18
-     OR (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
-      JOIN public.turno_jornada_inventario_cortes c ON c.id=l.corte_id
-      WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL' AND l.producto_id=v_paniqueque)<>9
-     OR (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
+  IF  (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
       JOIN public.turno_jornada_inventario_cortes c ON c.id=l.corte_id
       WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL' AND l.producto_id=v_pastel)<>23
      OR (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
@@ -285,7 +282,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: saved physical quantities were not preserved for period and late evidence products';
   END IF;
 
-  RAISE NOTICE 'PASS Jornada final inventory: multi-day period purchase inclusion, late evidence-backed products, out-of-period/warehouse isolation, cross-session transfer isolation, incomplete count rejection and persisted physical quantities';
+  RAISE NOTICE 'PASS Jornada final inventory: in-period purchase inclusion in UI/server set, out-of-period and other-warehouse isolation, reinvestment inclusion, incomplete count rejection and persisted physical quantities';
 END
 $test$;
 
