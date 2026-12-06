@@ -173,6 +173,23 @@ BEGIN
     turno_sesion_id,transferencia_id,vinculado_por
   ) VALUES(v_session_day2,v_foreign_transfer,v_owner);
 
+  -- Complete the independent close prerequisites so this contract reaches the inventory gate as a normal assigned worker.
+  INSERT INTO public.turno_jornada_entregas_diarias(
+    turno_sesion_id,turno_tramo_id,almacen_id,fecha,monto_declarado,estado,creado_por,idempotency_key
+  )
+  SELECT v_session,v_tranche,v_warehouse,day::date,0,'PENDIENTE',v_worker,gen_random_uuid()
+  FROM generate_series(v_start::timestamp,v_end::timestamp,interval '1 day') day;
+  INSERT INTO public.turno_jornada_confirmaciones(
+    turno_sesion_id,gastos_completado,gastos_completado_por,gastos_completado_at,
+    reinversiones_completado,reinversiones_completado_por,reinversiones_completado_at,
+    bajas_completado,bajas_completado_por,bajas_completado_at
+  ) VALUES(
+    v_session,true,v_worker,now(),true,v_worker,now(),true,v_worker,now()
+  ) ON CONFLICT(turno_sesion_id) DO UPDATE SET
+    gastos_completado=true,gastos_completado_por=v_worker,gastos_completado_at=now(),
+    reinversiones_completado=true,reinversiones_completado_por=v_worker,reinversiones_completado_at=now(),
+    bajas_completado=true,bajas_completado_por=v_worker,bajas_completado_at=now();
+
   PERFORM set_config('request.jwt.claim.sub',v_worker::text,false);
   PERFORM set_config('test.bc_admin','false',false);
   PERFORM set_config('test.perms','turnos:ver',false);
@@ -218,9 +235,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: canonical final product helper should return seven period/opening/evidence-backed products; got %',v_line_count;
   END IF;
 
-  -- This focused contract isolates product-set validation from the separate daily-close gates.
-  PERFORM set_config('test.bc_admin','true',false);
-
+  -- The close prerequisites above let the assigned worker exercise the normal save path.
   -- A stale/partial client list must be rejected by a clear count error, not
   -- disguised as a schedule error.
   BEGIN
