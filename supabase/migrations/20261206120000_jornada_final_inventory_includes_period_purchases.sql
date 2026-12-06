@@ -14,7 +14,8 @@ BEGIN
     'public.bc7_jornada_productos_corte(uuid,text)'::regprocedure
   );
 
-  IF position('FROM public.lotes_compra lc' IN v_product_set)=0 THEN
+  -- The base product-set function already reads purchase lots for movement totals; detect this specific expected-set branch instead.
+  IF position('AND lc.fecha_compra >= (v_p.fecha::timestamp' IN v_product_set)=0 THEN
     v_marker:=$marker$    SELECT DISTINCT coalesce(p.producto_padre_id,p.id)
     FROM public.transferencias t$marker$;
     IF position(v_marker IN v_product_set)=0 THEN
