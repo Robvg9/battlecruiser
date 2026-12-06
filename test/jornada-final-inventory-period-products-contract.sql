@@ -38,7 +38,7 @@ DECLARE
   v_error boolean:=false;
   v_line_count integer;
   v_start date:=(now() AT TIME ZONE 'America/Havana')::date-5;
-  v_end date:=(now() AT TIME ZONE 'America/Havana')::date-1;
+  v_end date:=(now() AT TIME ZONE 'America/Havana')::date-3;
   v_cutoff timestamptz;
 BEGIN
   v_cutoff:=((v_end+1)::timestamp AT TIME ZONE 'America/Havana');
@@ -48,7 +48,7 @@ BEGIN
     (v_warehouse,'Jornada final inventory period products fixture','minorista',true),
     (v_source_warehouse,'Jornada transfer source fixture','mayorista',true);
 
-  -- The fixture spans five days. Two opening families predate the period;
+  -- The fixture spans multiple days. Two opening families predate the period;
   -- products created after its cutoff are admitted only when the Jornada has
   -- evidence for them (purchase, approved reinvestment, or unassigned transfer).
   UPDATE public.productos
@@ -92,7 +92,7 @@ BEGIN
     estado_maestro,dias_turno
   ) VALUES(
     v_turn,v_owner,'Dueño fixture',v_warehouse,v_start,'ABIERTO',v_owner,v_owner,
-    'EN_CURSO',5
+    'EN_CURSO',3
   );
 
   INSERT INTO public.turno_jornada_programacion(
@@ -267,7 +267,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: saved physical quantities were not preserved for period and late evidence products';
   END IF;
 
-  RAISE NOTICE 'PASS Jornada final inventory: five-day period purchase inclusion, late evidence-backed products, out-of-period/warehouse isolation, cross-session transfer isolation, incomplete count rejection and persisted physical quantities';
+  RAISE NOTICE 'PASS Jornada final inventory: multi-day period purchase inclusion, late evidence-backed products, out-of-period/warehouse isolation, cross-session transfer isolation, incomplete count rejection and persisted physical quantities';
 END
 $test$;
 
