@@ -64,7 +64,7 @@ test("PWA loader: app.js has one authoritative version per module", () => {
     "turno-cash-handover-ui.js": "1.5",
     "m35-turnos-asignaciones-fix.js": "35.3",
     "hotfix-pulido-20260903.js": "20261105.5",
-    "m73-reportes-ux-modal.js": "73.3",
+    "m73-reportes-ux-modal.js": "73.5",
     "jornada-price-changes.js": "1.0.10",
     "m29-turnos-organizacion.js": "29.23",
   };
