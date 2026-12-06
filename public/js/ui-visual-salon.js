@@ -1,4 +1,4 @@
-// BattleCruiser — UI Visual Salón (v9.2.54)
+// BattleCruiser — UI Visual Salón (v9.2.55)
 // Iconos menú. NO forzar display en tabs ocultos por permisos (.hidden / .tab-sin-permiso).
 (function () {
   'use strict';
@@ -94,7 +94,10 @@
       '.sidebar-nav .bc-nav-group.expanded .bc-nav-group-chevron{transform:rotate(180deg)}',
       '.sidebar-nav .bc-nav-group-items{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:2px 0 0 10px;padding-left:8px;border-left:1px solid rgba(201,162,77,.2)}',
       '.sidebar-nav .bc-nav-group.expanded .bc-nav-group-items{display:grid}',
-      '.sidebar-nav .bc-nav-group-items .tab-btn{padding-left:18px!important;font-size:13px!important}',
+      '#tabs .bc-nav-group-items{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;box-sizing:border-box}',
+      '#tabs .bc-nav-group-items .tab-btn{display:flex!important;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-width:0;max-width:100%;width:100%;min-height:62px;box-sizing:border-box;margin:0!important;padding:8px 4px!important;text-align:center;white-space:normal;line-height:1.2;font-size:11.5px!important;overflow-wrap:anywhere}',
+      '#tabs .bc-nav-group-items .tab-btn .bc-nav-icon{width:18px;height:18px;flex:0 0 18px}',
+      '#tabs .bc-nav-group-items .tab-btn .bc-nav-label{flex:0 1 auto;width:100%;min-width:0;text-align:center;overflow-wrap:anywhere}',
       '.sidebar-title{font-family:Cormorant Garamond,serif;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-dim)!important}',
       '.bc-header-logo{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;margin-right:2px;color:var(--gold)}',
       '.bc-header-logo svg{width:22px;height:22px}',
