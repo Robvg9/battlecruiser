@@ -437,7 +437,7 @@ test("B5.3 R1: venta SIN costo (cmv null) no muestra CMV 0 ni margen 100%", asyn
   const detalle = document.getElementById("rep-detalle");
   assert.ok(detalle.innerHTML.includes("Caja 2"), "muestra el almacén");
   assert.ok(detalle.innerHTML.includes("500.00"), "muestra ingresos");
-  assert.ok(/costo no disponible/.test(detalle.innerHTML), "marca el costo como no disponible (no inventa 0)");
+  assert.ok(/falta el costo real; no se calcula ganancia/i.test(detalle.innerHTML), "explica que el costo real falta y por eso no calcula ganancia");
   // CRÍTICO: nunca mostrar margen 100% ni CMV $0 cuando no hay costo.
   assert.ok(!/CMV \$0\.00/.test(detalle.innerHTML), "no muestra CMV $0.00 falso");
   assert.ok(!/100\.00%/.test(detalle.innerHTML), "no muestra margen 100% falso");
