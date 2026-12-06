@@ -48,7 +48,7 @@
   }
   function payrollPeriod(start,end){
     const a=payrollDate(start),b=payrollDate(end);
-    if(!a||!b)return esc(start||'—')+(end&&end!==start?' – '+esc(end):'');
+    if(!a||!b)return String(start||'—')+(end&&end!==start?' – '+String(end):'');
     if(a.year===b.year&&a.month===b.month)return a.day+'–'+b.day+' '+payrollMonths[b.month-1];
     const format=x=>x.day+' '+payrollMonths[x.month-1]+(a.year===x.year?'':' '+x.year);
     return format(a)+' – '+format(b);
@@ -77,7 +77,7 @@
       '<header class="bc-payroll-card-head"><div><h5>'+esc(item.empleado_nombre||'Dependienta')+'</h5><p>'+esc(payrollPeriod(item.fecha_inicio,item.fecha_fin))+' · '+esc(item.almacen_nombre||'Almacén')+'</p></div>'+
       '<span class="bc-payroll-status is-'+state.kind+'">'+esc(state.label)+'</span></header>'+
       '<p class="bc-payroll-state-copy">'+esc(state.message)+'</p>'+
-      '<div class="bc-payroll-net"><small>Neto a acreditar</small><strong>'+esc(netLabel)+'</strong></div>'+
+      '<div class="bc-payroll-net"><small>Neto del salario</small><strong>'+esc(netLabel)+'</strong></div>'+
       '<div class="bc-payroll-metrics">'+
         '<div><small>Ventas</small><strong>'+esc(money(item.ventas_total))+' <em>CUP</em></strong></div>'+
         '<div><small>Salario bruto</small><strong>'+esc(money(item.salario_bruto))+' <em>CUP</em></strong></div>'+
@@ -101,7 +101,7 @@
         (item.descripcion?'<p class="bc-payroll-successor"><small>Descripción</small><strong>'+esc(item.descripcion)+'</strong></p>':'')+
         (item.cuevacoin_pago_error?'<p class="bc-payroll-detail-note is-review">Revisión: '+esc(item.cuevacoin_pago_error)+'</p>':'')+
       '</div></details>':'')+
-      '<div class="bc-payroll-actions"><button type="button" class="cc-accion bc-payroll-primary" data-bcpay-withdraw="'+esc(item.id)+'">Confirmar efectivo entregado</button>'+
+      '<div class="bc-payroll-actions"><button type="button" class="cc-accion bc-payroll-primary" data-bcpay-withdraw="'+esc(item.id)+'">Confirmar efectivo y descontar saldo</button>'+
       '<button type="button" class="cc-accion bc-payroll-secondary" data-bcpay-reject="'+esc(item.id)+'">Rechazar</button></div>'+
       '<p class="bc-payroll-action-hint">Al confirmar, se descuenta el mismo monto del saldo en CuevaCoin.</p></article>';
   }
@@ -126,15 +126,15 @@
     const withdrawals=(data.retiros||[]).map(withdrawalCard).join('')||'<p class="lista-estado">No hay retiros de salario pendientes.</p>';
     const errorText=(data.errors||[]).map(x=>'<p class="lista-estado">No se pudo consultar '+esc(x)+'</p>').join('');
     return '<section class="bc-bloque bc-payroll-admin"><h3>💰 Nómina · BattleCruiser ↔ CuevaCoin</h3>'+
-      '<p class="muted">El salario se congela al aprobar el turno. La jornada sucesora debe cerrar con recepción física aceptada antes de liberar el pago.</p>'+
+      '<details class="bc-payroll-guide"><summary>Cómo funciona nómina</summary><p>El pago se habilita cuando la jornada sucesora acepta la recepción física. Confirmar un retiro significa que el efectivo ya se entregó y descuenta el mismo importe de CuevaCoin.</p></details>'+
       '<div class="bc-payroll-settings"><label class="field"><span>Modo de acreditación de salarios</span><select data-bcpay-mode>'+
         '<option value="MANUAL" '+(mode==='MANUAL'?'selected':'')+'>Manual · cada pago requiere aprobación</option>'+
         '<option value="AUTOMATICO" '+(mode==='AUTOMATICO'?'selected':'')+'>Automático · pagar al validarse la sucesión</option></select></label>'+
         '<button type="button" class="cc-accion" data-bcpay-mode-save>Guardar modalidad</button>'+
         '<p class="muted">Configuración actual: '+(mode==='MANUAL'?'Manual':'Automático')+'. El sistema comienza en Manual.</p></div>'+
       mappings+
-      '<h4>Salarios retenidos y pagos</h4>'+salaries+
-      '<h4>Retiros de salario pendientes</h4>'+withdrawals+
+      '<div class="bc-payroll-section-head"><h4>Salarios retenidos y pagos</h4><span>'+String((data.salarios||[]).length)+'</span></div>'+salaries+
+      '<div class="bc-payroll-section-head"><h4>Retiros de salario pendientes</h4><span>'+String((data.retiros||[]).length)+'</span></div>'+withdrawals+
       errorText+'<p class="muted" data-bcpay-status role="status" aria-live="polite"></p></section>';
   }
   async function refreshAdmin(target){
@@ -167,6 +167,12 @@
         '#bc-payroll-admin-modal .bc-payroll-admin-modal-content .bc-payroll-admin{margin:0!important}' +
         '#bc-payroll-admin-modal .bc-payroll-salary,#bc-payroll-admin-modal .bc-payroll-withdrawal{display:grid;gap:12px;margin:12px 0;padding:14px;border:1px solid rgba(212,176,92,.22);border-radius:14px;background:var(--stone-2,#1a3830)}' +
         '#bc-payroll-admin-modal .bc-payroll-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}' +
+        '#bc-payroll-admin-modal .bc-payroll-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}' +
+        '#bc-payroll-admin-modal .bc-payroll-section-head h4{margin:0!important}' +
+        '#bc-payroll-admin-modal .bc-payroll-section-head>span{min-width:26px;padding:3px 8px;border-radius:999px;background:rgba(212,176,92,.15);color:var(--gold-bright,var(--gold));text-align:center;font-size:.75rem;font-weight:750}' +
+        '#bc-payroll-admin-modal .bc-payroll-guide{margin:6px 0 12px;color:var(--mist,#c9c0a8)}' +
+        '#bc-payroll-admin-modal .bc-payroll-guide summary{cursor:pointer;color:var(--gold-bright,var(--gold));font-size:.82rem;font-weight:700}' +
+        '#bc-payroll-admin-modal .bc-payroll-guide p{max-width:70ch;margin:7px 0;font-size:.82rem}' +
         '#bc-payroll-admin-modal .bc-payroll-card-head h5{margin:0;font-family:Cormorant Garamond,serif;font-size:1.28rem;line-height:1.1;color:var(--gold-bright,var(--gold))}' +
         '#bc-payroll-admin-modal .bc-payroll-card-head p{margin:4px 0 0;color:var(--mist,#c9c0a8);font-size:.88rem}' +
         '#bc-payroll-admin-modal .bc-payroll-status{flex:0 0 auto;border-radius:999px;padding:5px 9px;font-size:.74rem;font-weight:750;background:rgba(201,192,168,.14);color:var(--text)}' +
