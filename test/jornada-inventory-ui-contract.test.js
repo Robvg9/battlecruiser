@@ -14,12 +14,24 @@ const legacyHistory = fs.readFileSync("public/js/bc7-legacy-history.js", "utf8")
 const legacyTurns = fs.readFileSync("public/js/m29-turnos-organizacion.js", "utf8");
 const warehouses = fs.readFileSync("public/js/almacenes.js", "utf8");
 const migration = fs.readFileSync("supabase/migrations/20261111031000_bc_jornada_current_inventory_and_unit_base.sql", "utf8");
+const countMigration = fs.readFileSync("supabase/migrations/20261206080000_bc_inventory_latest_final_count_readonly.sql", "utf8");
 
 test("M53 loads and is cached with one shared build key", () => {
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
-  assert.match(app, /\["m53-inventario-centro\.js","53\.9"\]/);
+  assert.match(app, /\["m53-inventario-centro\.js","53\.10"\]/);
   assert.match(sw, /\.\/js\/m53-inventario-centro\.js\?v=53\.9/);
-  assert.match(m53, /M53\.9/);
+  assert.match(m53, /M53\.10/);
+});
+
+test("inventory shows live balance separately from last confirmed physical count", () => {
+  assert.match(m53, /inventario_ultimo_cuadre_final/);
+  assert.match(m53, /Saldo operativo/);
+  assert.match(m53, /Último cuadre final/);
+  assert.match(countMigration, /tiene_permiso\(\x27reportes\x27, \x27ver\x27\)/);
+  assert.match(countMigration, /c\.tipo = \x27FINAL\x27/);
+  assert.match(countMigration, /c\.estado = \x27CONFIRMADO\x27/);
+  assert.match(countMigration, /DISTINCT ON \(s\.almacen_id, l\.producto_id\)/);
+  assert.match(countMigration, /REVOKE ALL ON FUNCTION public\.inventario_ultimo_cuadre_final/);
 });
 
 test("mixed family parent summary replaces both family and child ordinary rows", () => {
