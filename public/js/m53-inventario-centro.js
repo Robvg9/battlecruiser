@@ -663,6 +663,7 @@
       _allRows = [];
       _filtered = [];
       window._invFilas = [];
+      _hasLoadedInventory = false;
     }
 
     if (!navigator.onLine) {
