@@ -81,11 +81,11 @@ BEGIN
   -- product countable. Same product evidence outside the date/warehouse must
   -- not leak into this Jornada's final set.
   INSERT INTO public.lotes_compra(
-    almacen_id,producto_id,origen,fecha_compra,cantidad_inicial,cantidad_restante,costo_unitario
+    almacen_id,producto_id,origen,fecha_compra,cantidad_inicial,cantidad_restante,costo_unitario,usuario_id
   ) VALUES
-    (v_warehouse,v_period_purchase,'compra',((v_start+2)::timestamp+interval '10 hours') AT TIME ZONE 'America/Havana',24,24,1),
-    (v_warehouse,v_purchase_outside_period,'compra',v_cutoff+interval '1 hour',7,7,1),
-    (v_source_warehouse,v_purchase_other_warehouse,'compra',((v_start+2)::timestamp+interval '10 hours') AT TIME ZONE 'America/Havana',8,8,1);
+    (v_warehouse,v_period_purchase,'compra',((v_start+2)::timestamp+interval '10 hours') AT TIME ZONE 'America/Havana',24,24,1,v_worker),
+    (v_warehouse,v_purchase_outside_period,'compra',v_cutoff+interval '1 hour',7,7,1,v_worker),
+    (v_source_warehouse,v_purchase_other_warehouse,'compra',((v_start+2)::timestamp+interval '10 hours') AT TIME ZONE 'America/Havana',8,8,1,v_worker);
 
   INSERT INTO public.turnos(
     id,usuario_id,usuario_nombre,almacen_id,fecha,estado,creado_por,created_by,
