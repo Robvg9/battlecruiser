@@ -55,6 +55,7 @@ function mount() {
     rpc: async (name, params) => {
       calls.push({ name, params: params || {} });
       if (name === "inventario_mixto_enriquecido") return { data: [], error: null };
+      if (name === "inventario_ultimo_cuadre_final") return { data: [{ almacen_id: "lc", producto_id: "p-buc", cantidad_contada: 7, actualizado_en: "2026-12-05T18:00:00Z" }], error: null };
       if (name !== "inventario_enriquecido") {
         return { data: null, error: { message: "Unexpected RPC: " + name } };
       }
@@ -84,6 +85,9 @@ test("M53 inventory filters: state, search, warehouse Apply and Clear use read-o
 
   assert.equal(typeof window.refrescarInventario, "function", "M53 should expose the refresh hook");
   await window.refrescarInventario();
+  const bucCard = Array.from(document.querySelectorAll("#inv-detalle .bc-m53-card")).find((card) => card.textContent.includes("Cerveza Bucanero"));
+  assert.ok(bucCard.textContent.includes("Saldo operativo"), "current system balance is explicitly labeled");
+  assert.ok(bucCard.textContent.includes("Último cuadre final: 7"), "the last confirmed physical count is shown separately");
   assert.deepEqual(names(document), [
     "Cerveza Bucanero",
     "Masareal",
@@ -134,6 +138,6 @@ test("M53 inventory filters: state, search, warehouse Apply and Clear use read-o
     "Malta Guajira",
     "Cerveza Mayabe",
   ], "Clear restores the complete fixture list");
-  assert.ok(calls.every((call) => ["inventario_enriquecido","inventario_mixto_enriquecido"].includes(call.name)), "test issues only read-only inventory RPCs");
+  assert.ok(calls.every((call) => ["inventario_enriquecido","inventario_mixto_enriquecido","inventario_ultimo_cuadre_final"].includes(call.name)), "test issues only read-only inventory RPCs");
   assert.equal(window._invFilas.length, FIXTURES.length, "visible inventory cache matches the restored fixture rows");
 });
