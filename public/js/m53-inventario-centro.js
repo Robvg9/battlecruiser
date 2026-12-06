@@ -1,4 +1,4 @@
-// BattleCruiser — M53.10: saldo operativo separado del último cuadre físico
+// BattleCruiser — M53.11: actualización de inventario sin parpadeo
 // Única autoridad visual de #tab-inventario. Reutiliza RPC inventario_enriquecido.
 // Mantiene inventario-detalle.js (modal) y mision-d-stock-reposicion.js (stock bajo).
 (function () {
