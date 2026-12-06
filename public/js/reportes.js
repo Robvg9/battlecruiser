@@ -500,8 +500,6 @@ async function refrescarTrasReconexion() {
   actualizarIndicadorConexion();
 }
 
- + money(totalIng) + '</strong><small>Ingresos</small></div><div class="bc-report-metric"><strong>' + escHtml(totCmvTxt) + '</strong><small>Costo</small></div><div class="bc-report-metric"><strong>' + escHtml(totGanTxt) + '</strong><small>Ganancia</small></div><div class="bc-report-metric"><strong>' + escHtml(totMargenTxt) + '</strong><small>Margen</small></div></div>' + notaTotales;
-  el.appendChild(tot);
 }
 
 function renderPaginacionReporte(cargadas) {
