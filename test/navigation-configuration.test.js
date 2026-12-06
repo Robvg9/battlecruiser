@@ -105,7 +105,7 @@ test("Conectividad y Preferencias tienen iconos SVG, y el grupo tiene desplegabl
   assert.match(visual, /conectividad:\s*SVG\.pulse/);
   assert.match(visual, /preferencias:\s*SVG\.sliders/);
   assert.match(visual, /function wireConfigGroup\(\)/);
-  assert.match(visual, /bc-nav-group\.expanded \.bc-nav-group-items\{display:flex\}/);
+  assert.match(visual, /bc-nav-group\.expanded \.bc-nav-group-items\{display:grid/);
   const dom = new JSDOM(index, { runScripts: "outside-only", url: "https://battlecruiser.test/" });
   const { window } = dom;
   window.eval(visual);
