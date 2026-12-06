@@ -18,7 +18,7 @@ const countMigration = fs.readFileSync("supabase/migrations/20261206080000_bc_in
 
 test("M53 loads and is cached with one shared build key", () => {
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
-  assert.match(app, /\["m53-inventario-centro\.js","53\.10"\]/);
+  assert.match(app, /\["m53-inventario-centro\.js","53\.11"\]/);
   assert.match(sw, /\.\/js\/m53-inventario-centro\.js\?v=53\.10/);
   assert.match(m53, /M53\.10/);
 });
