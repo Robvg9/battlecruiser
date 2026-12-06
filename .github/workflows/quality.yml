@@ -232,8 +232,8 @@ jobs:
           const specs=[
             ["baseline-1.json",baseSha,"9.5.188"],
             ["baseline-2.json",baseSha,"9.5.188"],
-            ["candidate-1.json",mergeSha,"9.5.190"],
-            ["candidate-2.json",headSha,"9.5.190"]
+            ["candidate-1.json",mergeSha,"9.5.191"],
+            ["candidate-2.json",headSha,"9.5.191"]
           ];
           function ok(v,m){if(!v)throw Error(m);}
           function median(a){const s=a.slice().sort((x,y)=>x-y),n=s.length;return n%2?s[(n-1)/2]:Math.round((s[n/2-1]+s[n/2])/2*10)/10;}
@@ -284,7 +284,7 @@ jobs:
           else if(maxTotal>20&&maxTtfb>20)assessment="EDGE_OR_TOTAL_STARTUP_REGRESSION";
           else if(maxTotal<=20&&maxApp<=20)assessment="NO_MATERIAL_REGRESSION";
           const qualityGate=assessment==="NO_MATERIAL_REGRESSION"?"PASS":"FAIL";
-          const report={schema:"battlecruiser-phase3-matched-startup-ab-v1",status:"PASS",qualityGate,createdAt:new Date().toISOString(),preview:url,baseline:{sha:baseSha,version:"9.5.188"},candidate:{sha:headSha,mergeCheckSha:mergeSha,version:"9.5.190"},runner:reports[0].runner,design:{order:"candidate / baseline / candidate / baseline",samplesPerVersionAndGroup:6,oneRunnerOneBrowserOneWorker:true,productionChanged:false,thresholdPct:20},metrics:results,assessment,flaggedRegressions:flags,note:"Matched public unauthenticated shell only; excludes authenticated dashboard RPC and physical Android."};
+          const report={schema:"battlecruiser-phase3-matched-startup-ab-v1",status:"PASS",qualityGate,createdAt:new Date().toISOString(),preview:url,baseline:{sha:baseSha,version:"9.5.188"},candidate:{sha:headSha,mergeCheckSha:mergeSha,version:"9.5.191"},runner:reports[0].runner,design:{order:"candidate / baseline / candidate / baseline",samplesPerVersionAndGroup:6,oneRunnerOneBrowserOneWorker:true,productionChanged:false,thresholdPct:20},metrics:results,assessment,flaggedRegressions:flags,note:"Matched public unauthenticated shell only; excludes authenticated dashboard RPC and physical Android."};
           fs.writeFileSync(path.join(dir,"comparison.json"),JSON.stringify(report,null,2)+"\n");
           console.log("[PHASE3 A/B] cold core baseline/candidate: "+results.cold.comparison.coreReadyMs.baselineMedian+" / "+results.cold.comparison.coreReadyMs.candidateMedian+" ms");
           console.log("[PHASE3 A/B] cold post-TTFB core delta: "+results.cold.comparison.postTtfbCoreReadyMs.deltaPct+"%");
