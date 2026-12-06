@@ -83,7 +83,7 @@ async function refrescarResumenEjecutivo() {
     el.innerHTML = '<p class="lista-estado">⚪ Sin conexión — los reportes requieren datos de Supabase.</p>';
     return;
   }
-  el.innerHTML = '<p class="lista-estado">Cargando resumen…</p>';
+  setLoading("rep-resumen", "Cargando resumen…");
   const f = leerFiltrosReportes();
   try {
     const { data, error } = await client.rpc("reporte_resumen_ejecutivo", {
