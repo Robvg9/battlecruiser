@@ -194,17 +194,17 @@ test("late start remains date-preserving, reason-gated, sequential and requires 
 
 test("scheduled minorista workspace defers operation access checks until the Operation tab is selected", () => {
   const renderStart = UI.indexOf("function renderWorkspace(detail){");
-  const renderEnd = UI.indexOf("\\n  async function openWorkspace(sessionId){", renderStart);
+  const renderEnd = UI.indexOf("\n  async function openWorkspace(sessionId){", renderStart);
   assert.ok(renderStart >= 0 && renderEnd > renderStart);
   const render = UI.slice(renderStart, renderEnd);
-  assert.doesNotMatch(render, /ensureWorkspaceOperationData\\(detail\\)/);
+  assert.doesNotMatch(render, /ensureWorkspaceOperationData\(detail\)/);
 
   const activateStart = UI.indexOf("function activateWorkspaceTab(name){");
-  const activateEnd = UI.indexOf("\\n  async function openCurrentSession", activateStart);
+  const activateEnd = UI.indexOf("\n  async function openCurrentSession", activateStart);
   assert.ok(activateStart >= 0 && activateEnd > activateStart);
   const activate = UI.slice(activateStart, activateEnd);
-  assert.match(activate, /if\\(tab==='operacion'&&state\\.detail\\)/);
-  assert.match(activate, /ensureWorkspaceOperationData\\(state\\.detail\\);/);
+  assert.match(activate, /if\(tab==='operacion'&&state\.detail\)/);
+  assert.match(activate, /ensureWorkspaceOperationData\(state\.detail\);/);
   assert.match(UI, /bc7_entregas_diarias_jornada/);
   assert.match(UI, /Inventario inicial pendiente/);
   assert.match(UI, /fecha programada ya pasó o el inicio es fuera de hora/);
