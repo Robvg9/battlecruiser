@@ -419,7 +419,7 @@ test("B2.3-G: 'visto' quita el realce pero no borra el dato (visto ≠ resuelto)
 // R2 — Centro de Control refleja la actividad comercial (ventas)
 // ============================================================
 
-test("R2: el Centro de Control muestra el monto de ventas recientes en el grid", async () => {
+test("R2: el Centro de Control omite el KPI de ventas recientes en el grid", async () => {
   const { window, document } = montarEntorno();
   marcarOnline(window);
   await esperar(30);
@@ -429,21 +429,21 @@ test("R2: el Centro de Control muestra el monto de ventas recientes en el grid",
   ];
   window.renderResumen();
   const grid = document.getElementById("resumen-grid");
-  assert.ok(/Ventas recientes/.test(grid.innerHTML), "card de Ventas recientes presente");
-  assert.ok(grid.innerHTML.includes("$400.00"), "monto total de ventas (250+150)");
-  assert.ok(/2 venta\(s\)/.test(grid.innerHTML), "cantidad de ventas");
+  assert.equal(/Ventas recientes/.test(grid.innerHTML), false, "KPI de ventas ausente");
+  assert.equal(grid.innerHTML.includes("$400.00"), false, "Dashboard no agrega ingresos POS");
+  assert.equal(/2 venta\(s\)/.test(grid.innerHTML), false, "Dashboard no muestra cantidad POS");
 });
 
-test("R2: sin ventas, el card muestra $0.00 y 0 venta(s)", async () => {
+test("R2: sin ventas, el Dashboard no muestra un KPI de cero ventas", async () => {
   const { window, document } = montarEntorno();
   marcarOnline(window);
   await esperar(30);
   window._cache.ventas = [];
   window.renderResumen();
   const grid = document.getElementById("resumen-grid");
-  assert.ok(/Ventas recientes/.test(grid.innerHTML), "card presente");
-  assert.ok(grid.innerHTML.includes("$0.00"), "monto 0 cuando no hay ventas");
-  assert.ok(/0 venta\(s\)/.test(grid.innerHTML), "0 ventas");
+  assert.equal(/Ventas recientes/.test(grid.innerHTML), false, "KPI ausente");
+  assert.equal(grid.innerHTML.includes("$0.00"), false, "no hay cifra de ventas ficticia");
+  assert.equal(/0 venta\(s\)/.test(grid.innerHTML), false, "no hay contador de ventas ficticio");
 });
 
 test("R2: las ventas aparecen en Últimos movimientos del Centro de Control", async () => {
