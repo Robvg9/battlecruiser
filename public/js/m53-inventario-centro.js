@@ -546,7 +546,7 @@
           '<div class="bc-m53-warehouse-main"><span class="bc-m53-warehouse-name">' + esc(warehouse.almacen) + '</span>' +
           '<span><span class="bc-m53-balance-label">Saldo operativo</span><strong class="bc-m53-warehouse-qty">' + qtyFmt(warehouse.cantidad) + ' ' + esc(warehouse.unidad || unit) + '</strong></span></div>' +
           '<span class="bc-m53-last-count">' + esc(warehouse.variantes.length ? 'Cuadre físico por variante: ver detalle' : textoUltimoCuadre(warehouse)) + '</span>' +
-          '<div class="bc-m53-warehouse-meta">'
+          '<div class="bc-m53-warehouse-meta">' +
           (warehouse.variantes.length ? (warehouse.minimo != null ? '<span>mín. compuesto ' + qtyFmt(warehouse.minimo) + '</span>' : '<span>mín. compuesto pendiente</span>') : (warehouse.minimo != null ? '<span>mín ' + qtyFmt(warehouse.minimo) + '</span>' : '')) +
           '<span class="bc-m53-warehouse-status bc-m53-warehouse-status-' + status.cls + '">' + esc(status.label) + '</span>' +
           '</div></div>';
