@@ -147,7 +147,7 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.equal(swVersion[1], appVersion[1], "app and Service Worker release versions must match");
   assert.match(app, /m53-inventario-centro\.js","53\.10/);
   assert.match(app, /ui-operaciones-hub\.js","43\.5/);
-  assert.ok(app.includes('["operaciones-financieras.js","20261108.5"]'));
+  assert.ok(app.includes('["operaciones-financieras.js","20261206.1"]'));
   assert.ok(app.includes('["aprobaciones-admin.js","20261129.1"]'));
   assert.match(app, /inventario-detalle\.js","73"/);
   assert.match(app, /compra-multiple\.js","27\.17"/);
@@ -161,7 +161,7 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.ok(serviceWorker.includes('BC_SW_VERSION = "' + appVersion[1] + '"'));
   for (const asset of [
     "inventario-detalle.js?v=73",
-    "operaciones-financieras.js?v=20261108.5",
+    "operaciones-financieras.js?v=20261206.1",
     "bc7-jornada-ui.js?v=7.82",
     "ui-operaciones-hub.js?v=43.5",
     "almacenes.js?v=20261126.2",
