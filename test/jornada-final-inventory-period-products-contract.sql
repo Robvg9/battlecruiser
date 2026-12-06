@@ -82,11 +82,8 @@ BEGIN
     (v_pastel,v_warehouse,60,1),
     (v_foreign_product,v_warehouse,99,1);
 
-  -- A purchase lot inside this multi-day period must remain countable even when
--- the opening cut was recorded later that same day.
--- The late-created
-  -- product countable. Same product evidence outside the date/warehouse must
-  -- not leak into this Jornada's final set.
+  -- A purchase after opening within the programmed period must be countable.
+  -- Purchases outside the period or in another warehouse must stay excluded.
   INSERT INTO public.lotes_compra(
     almacen_id,producto_id,origen,fecha_compra,cantidad_inicial,cantidad_restante,costo_unitario,usuario_id
   ) VALUES
@@ -125,8 +122,8 @@ BEGIN
     id,turno_sesion_id,tipo,estado,creado_por,confirmado_por,observacion,creado_en,confirmado_en
   ) VALUES(
     v_initial_cut,v_session,'INICIAL','CONFIRMADO',v_worker,v_worker,'Opening physical count fixture',
-    ((v_start+2)::timestamp+interval '17 hours') AT TIME ZONE 'America/Havana',
-    ((v_start+2)::timestamp+interval '17 hours') AT TIME ZONE 'America/Havana'
+    ((v_start+2)::timestamp+interval '7 hours') AT TIME ZONE 'America/Havana',
+    ((v_start+2)::timestamp+interval '7 hours') AT TIME ZONE 'America/Havana'
   );
 
   INSERT INTO public.turno_jornada_inventario_lineas(corte_id,producto_id,cantidad_contada,stock_sistema)
