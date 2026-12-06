@@ -18,6 +18,8 @@
   let _lastError = null;
   let _view = 'grid';
   let _latestCountStatus = 'unavailable';
+  let _hasLoadedInventory = false;
+  let _loadedWarehouseId = null;
 
   function esc(v) {
     if (typeof window.escHtml === 'function') return window.escHtml(String(v == null ? '' : v));
@@ -426,7 +428,7 @@
   function renderMetrics() {
     const el = document.getElementById('inv-resumen');
     if (!el) return;
-    if (_loading) {
+    if (_loading && !_hasLoadedInventory) {
       el.innerHTML = '<div class="bc-m53-loading">Cargando resumen…</div>';
       return;
     }
@@ -464,7 +466,7 @@
         '</span><button type="button" class="bc-m53-alert-action" data-m53-filter="bajo">Ver</button>' +
         '<button type="button" class="bc-m53-alert-action" data-m53-open-stock-bajo="1">Reposición</button></div>';
     }
-    if (!html && !_loading && _allRows.length) {
+    if (!html && _hasLoadedInventory && _allRows.length) {
       html = '<div class="bc-m53-alert" style="cursor:default"><strong>🟢 Inventario en rango</strong><span>Sin alertas de stock bajo ni agotados.</span></div>';
     }
     el.innerHTML = html;
@@ -507,7 +509,7 @@
     const pag = document.getElementById('inv-paginacion-m53');
     if (!el) return;
     syncViewControls();
-    if (_loading) {
+    if (_loading && !_hasLoadedInventory) {
       el.className = '';
       el.innerHTML = '<div class="bc-m53-loading">Cargando inventario…</div>';
       if (pag) pag.innerHTML = '';
@@ -652,8 +654,39 @@
       return;
     }
 
+    const filterSelect = document.getElementById('inv-filtro-almacen');
+    const requestedWarehouse = filterSelect ? (filterSelect.value || null) : null;
+    const sameWarehouse = String(_loadedWarehouseId || '') === String(requestedWarehouse || '');
+    const hasMatchingSnapshot = _hasLoadedInventory && sameWarehouse;
+    const previousRows = hasMatchingSnapshot ? _allRows : null;
+    if (!hasMatchingSnapshot) {
+      _allRows = [];
+      _filtered = [];
+      window._invFilas = [];
+    }
+
     if (!navigator.onLine) {
-      if (conn) conn.textContent = '⚪ Sin conexión — datos no disponibles';
+      if (conn) conn.textContent = hasMatchingSnapshot
+        ? '⚪ Sin conexión · mostrando el último inventario cargado'
+        : '⚪ Sin conexión — datos no disponibles';
+      _loading = false;
+      _lastError = null;
+      if (hasMatchingSnapshot) {
+        window._invFilas = _allRows;
+        paint();
+      } else {
+        const el = document.getElementById('inv-detalle');
+        if (el) {
+          el.className = '';
+          el.innerHTML = '<div class="bc-m53-empty">⚪ Sin conexión — el inventario enriquecido requiere una carga previa.</div>';
+        }
+        const metrics = document.getElementById('inv-resumen');
+        if (metrics) metrics.innerHTML = '<div class="bc-m53-empty" style="padding:12px">Sin conexión.</div>';
+      }
+      return;
+    }
+
+    if (conn) conn.textContent = '⚪ Sin conexión — datos no disponibles';
       _allRows = [];
       _filtered = [];
       _lastError = null;
@@ -669,7 +702,7 @@
       return;
     }
 
-    if (conn) conn.textContent = '🟢 Datos de Supabase';
+    if (conn) conn.textContent = hasMatchingSnapshot ? '↻ Actualizando · se conserva lo visible' : '🟢 Conectado · cargando inventario';
     if (typeof window.poblarSelectAlmacenes === 'function') {
       window.poblarSelectAlmacenes(document.getElementById('inv-filtro-almacen'));
     }
@@ -844,17 +877,28 @@
       }) : [];
       _allRows = ordinaryVisibleRows.concat(mixedRowsWithWarehouseIds, unassignedProductRows);
       window._invFilas = _allRows;
+      _loadedWarehouseId = almacen;
+      _hasLoadedInventory = true;
       _page = 0;
       _loading = false;
       _lastError = null;
+      if (conn) conn.textContent = '🟢 Datos de Supabase';
       paint();
     } catch (e) {
       console.warn('[BattleCruiser] M53 inventario_enriquecido:', e);
-      _lastError = String(e && e.message ? e.message : e);
-      _allRows = [];
-      _filtered = [];
-      window._invFilas = [];
       _loading = false;
+      if (hasMatchingSnapshot) {
+        _allRows = previousRows;
+        window._invFilas = _allRows;
+        _lastError = null;
+        if (conn) conn.textContent = '⚠️ No se pudo actualizar · conservamos los datos anteriores';
+      } else {
+        _lastError = String(e && e.message ? e.message : e);
+        _allRows = [];
+        _filtered = [];
+        window._invFilas = [];
+        if (conn) conn.textContent = '⚠️ No se pudo cargar el inventario';
+      }
       paint();
     }
   }
