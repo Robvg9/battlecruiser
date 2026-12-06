@@ -10,6 +10,8 @@ DECLARE
   v_purchase text;
   v_old_eligibility text;
   v_new_eligibility text;
+  v_old_purchase_movement text;
+  v_new_purchase_movement text;
   v_timezone text:=$tz$coalesce(nullif(v_p.zona_horaria,''),'America/Havana')$tz$;
 BEGIN
   v_product_set:=pg_get_functiondef(
@@ -36,6 +38,21 @@ BEGIN
     UNION
 $purchase$;
     v_product_set:=replace(v_product_set,v_marker,v_purchase||v_marker);
+    EXECUTE v_product_set;
+  END IF;
+
+  v_product_set:=pg_get_functiondef(
+    'public.bc7_jornada_productos_corte(uuid,text)'::regprocedure
+  );
+  v_old_purchase_movement:=$purchase_movement_old$AND lc.fecha_compra>v_start_at AND lc.fecha_compra<=v_end_at$purchase_movement_old$;
+  v_new_purchase_movement:=$purchase_movement_new$AND lc.fecha_compra>v_start_at AND lc.fecha_compra<=v_end_at
+        AND lc.fecha_compra >= (v_p.fecha::timestamp AT TIME ZONE $purchase_movement_new$||v_timezone||$purchase_movement_new$)
+        AND lc.fecha_compra < ((coalesce(v_p.fecha_fin,v_p.fecha)+1)::timestamp AT TIME ZONE $purchase_movement_new$||v_timezone||$purchase_movement_new$)$purchase_movement_new$;
+  IF position(v_new_purchase_movement IN v_product_set)=0 THEN
+    IF position(v_old_purchase_movement IN v_product_set)=0 THEN
+      RAISE EXCEPTION 'Purchase inventory patch: movement purchase window boundary not found.';
+    END IF;
+    v_product_set:=replace(v_product_set,v_old_purchase_movement,v_new_purchase_movement);
     EXECUTE v_product_set;
   END IF;
 
