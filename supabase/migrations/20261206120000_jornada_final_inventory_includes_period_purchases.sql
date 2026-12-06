@@ -35,7 +35,6 @@ BEGIN
 $purchase$;
     v_product_set:=replace(v_product_set,v_marker,v_purchase||v_marker);
     EXECUTE v_product_set;
-    RAISE NOTICE 'Purchase expected branch SQL: %', substring(v_product_set FROM position('v_p.fecha::timestamp' IN v_product_set)-100 FOR 650);
   END IF;
 
   v_inventory_read:=pg_get_functiondef(
