@@ -164,6 +164,16 @@ BEGIN
   PERFORM set_config('test.bc_admin','false',false);
   PERFORM set_config('test.perms','turnos:ver',false);
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.bc7_jornada_productos_corte(v_session,'FINAL') expected
+    WHERE expected.producto_id=v_period_purchase
+  ) THEN
+    RAISE EXCEPTION 'FAIL: canonical product set omitted in-period purchase; origin %, purchase time %, period start %, cutoff %',
+      (SELECT origen FROM public.lotes_compra WHERE producto_id=v_period_purchase AND almacen_id=v_warehouse LIMIT 1),
+      (SELECT fecha_compra FROM public.lotes_compra WHERE producto_id=v_period_purchase AND almacen_id=v_warehouse LIMIT 1),
+      v_start,v_cutoff;
+  END IF;
+
   v_detail:=public.bc7_obtener_inventario_jornada(v_session);
   SELECT count(*) INTO v_line_count
   FROM jsonb_array_elements(v_detail->'productos') p;
