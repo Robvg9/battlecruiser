@@ -1,4 +1,4 @@
-// BattleCruiser — M53.9: Centro profesional de control de inventario
+// BattleCruiser — M53.10: saldo operativo separado del último cuadre físico
 // Única autoridad visual de #tab-inventario. Reutiliza RPC inventario_enriquecido.
 // Mantiene inventario-detalle.js (modal) y mision-d-stock-reposicion.js (stock bajo).
 (function () {
@@ -17,6 +17,7 @@
   let _loading = false;
   let _lastError = null;
   let _view = 'grid';
+  let _latestCountStatus = 'unavailable';
 
   function esc(v) {
     if (typeof window.escHtml === 'function') return window.escHtml(String(v == null ? '' : v));
@@ -36,6 +37,20 @@
     const n = num(v);
     if (typeof window.numberFmt === 'function') return window.numberFmt(n);
     return new Intl.NumberFormat('es-ES', { useGrouping: true, maximumFractionDigits: 2 }).formatToParts(n).map(function (part) { return part.type === 'group' ? '\u202f' : part.value; }).join('');
+  }
+
+  function fechaHoraFmt(value) {
+    const date = value ? new Date(value) : null;
+    if (!date || !Number.isFinite(date.getTime())) return 'fecha no disponible';
+    return date.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  function textoUltimoCuadre(row) {
+    if (_latestCountStatus !== 'ready') return 'Último cuadre físico no disponible';
+    if (row && row.__bc_latest_count && row.__bc_latest_count.actualizado_en) {
+      return 'Último cuadre final: ' + qtyFmt(row.__bc_latest_count.cantidad_contada) + ' ' + (row.unidad || 'u') + ' · ' + fechaHoraFmt(row.__bc_latest_count.actualizado_en);
+    }
+    return 'Sin cuadre final confirmado';
   }
 
   function injectCss() {
@@ -102,6 +117,8 @@
       '#tab-inventario.bc-m53 .bc-m53-warehouse-row{padding:4px 0;border-top:1px solid rgba(212,176,92,.1)}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-main{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;font-size:.69rem}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-name{color:var(--mist);min-width:0;overflow-wrap:anywhere}',
+      '#tab-inventario.bc-m53 .bc-m53-balance-label{display:block;color:var(--mist);font-size:.56rem;line-height:1.1;text-align:right}',
+      '#tab-inventario.bc-m53 .bc-m53-last-count{display:block;margin-top:2px;font-size:.57rem;line-height:1.25;color:var(--mist);text-align:right}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-qty{font-size:.73rem;color:var(--text);white-space:nowrap}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-meta{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:2px;font-size:.61rem;color:var(--mist)}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-status{padding:1px 5px;border-radius:999px;font-size:.55rem;font-weight:600;white-space:nowrap}',
@@ -360,7 +377,8 @@
         almacen_id: row.almacen_id || null, almacen: row.almacen || '—', cantidad: num(row.cantidad),
         minimo: row.minimo == null ? null : num(row.minimo), estado: estadoAlmacen(row),
         unidad: row.unidad || group.unidad, variantes: Array.isArray(row.variantes) ? row.variantes : [],
-        sin_asignacion: !!row.__bc_sin_asignacion
+        sin_asignacion: !!row.__bc_sin_asignacion,
+        __bc_latest_count: row.__bc_latest_count || null
       });
     });
     return Array.from(groups.values()).map(function (group) {
@@ -525,8 +543,9 @@
         const status = estadoMeta(warehouse.estado);
         return '<div class="bc-m53-warehouse-row">' +
           '<div class="bc-m53-warehouse-main"><span class="bc-m53-warehouse-name">' + esc(warehouse.almacen) + '</span>' +
-          '<strong class="bc-m53-warehouse-qty">' + qtyFmt(warehouse.cantidad) + ' ' + esc(warehouse.unidad || unit) + '</strong></div>' +
-          '<div class="bc-m53-warehouse-meta">' +
+          '<span><span class="bc-m53-balance-label">Saldo operativo</span><strong class="bc-m53-warehouse-qty">' + qtyFmt(warehouse.cantidad) + ' ' + esc(warehouse.unidad || unit) + '</strong></span></div>' +
+          '<span class="bc-m53-last-count">' + esc(warehouse.variantes.length ? 'Cuadre físico por variante: ver detalle' : textoUltimoCuadre(warehouse)) + '</span>' +
+          '<div class="bc-m53-warehouse-meta">'
           (warehouse.variantes.length ? (warehouse.minimo != null ? '<span>mín. compuesto ' + qtyFmt(warehouse.minimo) + '</span>' : '<span>mín. compuesto pendiente</span>') : (warehouse.minimo != null ? '<span>mín ' + qtyFmt(warehouse.minimo) + '</span>' : '')) +
           '<span class="bc-m53-warehouse-status bc-m53-warehouse-status-' + status.cls + '">' + esc(status.label) + '</span>' +
           '</div></div>';
@@ -674,11 +693,24 @@
             return { data: [], error: error };
           })
         : Promise.resolve({ data: [], error: null });
-      const [res, mixedRes, warehousesRes] = await Promise.all([
+      const latestCountRequest = Promise.resolve().then(function () {
+        return client.rpc('inventario_ultimo_cuadre_final', { p_almacen_id: almacen });
+      }).catch(function (error) { return { data: null, error: error }; });
+      const [res, mixedRes, warehousesRes, latestCountRes] = await Promise.all([
         client.rpc('inventario_enriquecido', { p_almacen_id: almacen }),
         client.rpc('inventario_mixto_enriquecido', { p_almacen_id: almacen }),
-        warehouseCatalogRequest
+        warehouseCatalogRequest,
+        latestCountRequest
       ]);
+      const latestCountByKey = new Map();
+      _latestCountStatus = latestCountRes && !latestCountRes.error && Array.isArray(latestCountRes.data) ? 'ready' : 'unavailable';
+      (Array.isArray(latestCountRes && latestCountRes.data) ? latestCountRes.data : []).forEach(function (row) {
+        if (!row || !row.almacen_id || !row.producto_id) return;
+        latestCountByKey.set(String(row.almacen_id) + '|' + String(row.producto_id), {
+          cantidad_contada: row.cantidad_contada,
+          actualizado_en: row.actualizado_en
+        });
+      });
       if (res.error) {
         if (typeof window.esRpcFaltante === 'function' && window.esRpcFaltante(res.error)) {
           _lastError = 'rpc_missing';
@@ -736,19 +768,24 @@
         if (warehouseIdByName.has(key)) warehouseIdByName.set(key, null);
         else warehouseIdByName.set(key, warehouse.id);
       });
+      function enrichLatestCount(row, warehouseId) {
+        const count = row && warehouseId && row.producto_id
+          ? latestCountByKey.get(String(warehouseId) + '|' + String(row.producto_id)) || null
+          : null;
+        return Object.assign({}, row, { almacen_id: warehouseId || null, __bc_latest_count: count });
+      }
       const ordinaryRowsWithWarehouseIds = ordinaryRows.map(function (row) {
-        if (row.almacen_id) return row;
-        const key = String(row.almacen || '').trim().toLocaleLowerCase('es');
-        const resolvedId = warehouseIdByName.get(key) || (almacen || null);
-        return Object.assign({}, row, { almacen_id: resolvedId });
+        const warehouseId = row.almacen_id || warehouseIdByName.get(String(row.almacen || '').trim().toLocaleLowerCase('es')) || almacen || null;
+        return enrichLatestCount(row, warehouseId);
       });
       // La RPC mixta entrega el nombre del almacén, no el UUID necesario para guardar mínimos.
       // Resolverlo con el mismo catálogo que se usa para las filas normales.
       const mixedRowsWithWarehouseIds = mixedRows.map(function (row) {
-        if (row && row.almacen_id) return row;
-        const key = String(row && row.almacen || '').trim().toLocaleLowerCase('es');
-        const resolvedId = warehouseIdByName.get(key) || (almacen || null);
-        return Object.assign({}, row, { almacen_id: resolvedId });
+        const warehouseId = row && row.almacen_id || warehouseIdByName.get(String(row && row.almacen || '').trim().toLocaleLowerCase('es')) || almacen || null;
+        const variants = Array.isArray(row && row.variantes) ? row.variantes.map(function (variant) {
+          return enrichLatestCount(variant, warehouseId);
+        }) : [];
+        return Object.assign(enrichLatestCount(row, warehouseId), { variantes: variants });
       });
       const mixedVariantIds = new Set();
       const mixedParentIds = new Set();
