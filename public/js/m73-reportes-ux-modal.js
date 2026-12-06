@@ -316,8 +316,8 @@
       unidades_asc: 'Menos unidades vendidas',
       ingresos_desc: 'Mayor facturación',
       ingresos_asc: 'Menor facturación',
-      ganancia_desc: 'Mayor ganancia conocida (FIFO)',
-      ganancia_asc: 'Menor ganancia conocida (FIFO)'
+      ganancia_desc: 'Mayor ganancia conocida por ventas (FIFO)',
+      ganancia_asc: 'Menor ganancia conocida por ventas (FIFO)'
     })[order] || 'Más unidades vendidas';
   }
   async function fetchRanking(order, limit, target, note) {
@@ -350,7 +350,7 @@
         target.innerHTML = rows.map(function (row, index) {
           var hasGain = row.ganancia_conocida !== null && row.ganancia_conocida !== undefined;
           var amount = gainSort ? (hasGain ? '$' + money(row.ganancia_conocida) : '—') : '$' + money(row.ingresos || 0);
-          var amountLabel = gainSort ? (hasGain ? 'Ganancia conocida' : 'Sin costo FIFO') : 'Facturación';
+          var amountLabel = gainSort ? (hasGain ? 'Ganancia de ventas FIFO (antes de bajas)' : 'Sin costo FIFO') : 'Facturación';
           var coverage = '';
           if (gainSort) {
             coverage = ' · ' + Number(row.lineas_con_costo || 0) + ' línea(s) con costo';
@@ -365,8 +365,8 @@
       }
       if (note) {
         note.textContent = gainSort
-          ? 'Ganancia conocida = ingresos menos costo FIFO sólo en líneas con costo registrado (' + knownLines + ' con costo; ' + unknownLines + ' sin costo entre los productos mostrados). Las líneas sin costo no se cuentan como ganancia cero. Orden: ' + rankingLabel(order) + '.'
-          : 'Los importes son facturación histórica, no ganancia. Ranking de todas las ventas del período. Orden: ' + rankingLabel(order) + '.';
+          ? 'Ganancia conocida de ventas = ingresos menos costo FIFO sólo en líneas con costo registrado (' + knownLines + ' con costo; ' + unknownLines + ' sin costo entre los productos mostrados). No resta bajas ni mermas: su costo FIFO histórico no está guardado. Las líneas sin costo no se cuentan como ganancia cero. Orden: ' + rankingLabel(order) + '.'
+          : 'Los importes son facturación histórica, no ganancia; no descuentan bajas ni mermas. Ranking de ventas del período. Orden: ' + rankingLabel(order) + '.';
       }
     } catch (error) {
       if (target.dataset.queryKey !== thisKey) return;
@@ -379,7 +379,7 @@
     ensureReportModalLayout();
     var modal = getRankingModal();
     var body = modal.querySelector('.bc-m73-modal-body');
-    body.innerHTML = '<div class="bc-m73-ranking-controls"><div><label for="bc-m73-ranking-sort">Ordenar productos por</label><select id="bc-m73-ranking-sort"><option value="unidades_desc">Más unidades vendidas</option><option value="unidades_asc">Menos unidades vendidas</option><option value="ingresos_desc">Mayor facturación</option><option value="ingresos_asc">Menor facturación</option><option value="ganancia_desc">Mayor ganancia conocida (FIFO)</option><option value="ganancia_asc">Menor ganancia conocida (FIFO)</option></select></div></div><p class="bc-m73-ranking-note">Ganancia conocida = ingreso menos costo FIFO en líneas con costo registrado. Las líneas sin costo se identifican y no se tratan como ganancia cero.</p><div class="bc-m73-ranking-list" id="bc-m73-ranking-list"></div>';
+    body.innerHTML = '<div class="bc-m73-ranking-controls"><div><label for="bc-m73-ranking-sort">Ordenar productos por</label><select id="bc-m73-ranking-sort"><option value="unidades_desc">Más unidades vendidas</option><option value="unidades_asc">Menos unidades vendidas</option><option value="ingresos_desc">Mayor facturación</option><option value="ingresos_asc">Menor facturación</option><option value="ganancia_desc">Mayor ganancia conocida por ventas (FIFO)</option><option value="ganancia_asc">Menor ganancia conocida por ventas (FIFO)</option></select></div></div><p class="bc-m73-ranking-note">Ganancia conocida de ventas = ingreso menos costo FIFO con costo registrado. No resta bajas ni mermas: su costo FIFO histórico no está guardado y no se puede calcular una ganancia neta completa.</p><div class="bc-m73-ranking-list" id="bc-m73-ranking-list"></div>';
     var select = body.querySelector('#bc-m73-ranking-sort');
     var list = body.querySelector('#bc-m73-ranking-list');
     var note = body.querySelector('.bc-m73-ranking-note');
