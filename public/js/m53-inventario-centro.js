@@ -686,22 +686,6 @@
       return;
     }
 
-    if (conn) conn.textContent = '⚪ Sin conexión — datos no disponibles';
-      _allRows = [];
-      _filtered = [];
-      _lastError = null;
-      _loading = false;
-      window._invFilas = [];
-      const el = document.getElementById('inv-detalle');
-      if (el) {
-        el.className = '';
-        el.innerHTML = '<div class="bc-m53-empty">⚪ Sin conexión — el inventario enriquecido requiere datos de Supabase.</div>';
-      }
-      const metrics = document.getElementById('inv-resumen');
-      if (metrics) metrics.innerHTML = '<div class="bc-m53-empty" style="padding:12px">Sin conexión.</div>';
-      return;
-    }
-
     if (conn) conn.textContent = hasMatchingSnapshot ? '↻ Actualizando · se conserva lo visible' : '🟢 Conectado · cargando inventario';
     if (typeof window.poblarSelectAlmacenes === 'function') {
       window.poblarSelectAlmacenes(document.getElementById('inv-filtro-almacen'));
