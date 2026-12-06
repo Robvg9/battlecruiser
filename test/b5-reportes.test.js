@@ -485,7 +485,8 @@ test("B5.3 R1: mixto — ventas con y sin costo; totales solo suman las que tien
   // La venta con costo muestra sus valores reales.
   assert.ok(detalle.innerHTML.includes("$600.00"), "venta con costo muestra CMV real");
   // La venta sin costo marca no disponible.
-  assert.ok(/falta el costo real; no se calcula ganancia/i.test(detalle.innerHTML), "venta sin costo explicada");
+  const tarjetaSinCosto = [...detalle.querySelectorAll(".bc-report-card:not(.bc-report-total)")].find(card => card.textContent.includes("Caja 2"));
+  assert.ok(tarjetaSinCosto && /falta el costo real; no se calcula ganancia/i.test(tarjetaSinCosto.innerHTML), "la tarjeta sin costo explica la limitación");
   // Totales: ingresos suman ambas (1500), pero CMV solo la que tiene costo (600).
   assert.ok(detalle.innerHTML.includes("1\u202f500.00"), "total ingresos suma ambas ventas");
   assert.ok(/totales del período[\s\S]*\$600\.00/i.test(detalle.innerHTML), "total muestra el costo conocido");
