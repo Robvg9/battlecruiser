@@ -223,7 +223,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
     './js/operacion-humana.js?v=9.5.65',
     './js/comunicacion.js?v=9.5.65',
   ]) assert.ok(sw.includes(asset), 'Service Worker must precache versioned preview asset ' + asset);
-  assert.match(index, /<script src="js\/reportes\.js\?v=20261206\.2"><\/script>/, "Reportes renderer must use a fresh cache key");
+  assert.match(index, /<script src="js\/reportes\.js\?v=20261206\.3"><\/script>/, "Reportes renderer must use a fresh cache key");
   assert.match(sw, /\.\/js\/bc-modal-manager\.js\?v=1\.0/);
   assert.match(sw, /\.\/js\/mi-cuenta\.js\?v=1\.3/);
   assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=7.84/, "the Step 7 workflow is available in the offline static cache");
