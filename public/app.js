@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.191 — Indexed dynamic module script lookup.
+// v9.5.192 — Pre-release dashboard and UX updates.
 (function hotfixV9475(){
-  const VERSION="9.5.191";
+  const VERSION="9.5.192";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){
