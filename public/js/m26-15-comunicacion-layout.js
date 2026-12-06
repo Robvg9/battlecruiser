@@ -1,4 +1,4 @@
-// BattleCruiser — M26.15c: layout y jerarquia visual de Comunicación
+// BattleCruiser — M26.15d: layout y jerarquia visual de Comunicación
 // FIX v9.3.18: elimina MutationObserver que mutaba class en el mismo nodo observado
 // (riesgo de cascada con ui-visual-salon al insertar .com-chat-empty).
 // Boot único + wrappers idempotentes. Nunca bloquea el arranque global.
@@ -113,7 +113,8 @@
       "#tab-comunicacion .bc-wa-shell{gap:12px!important}",
       "#tab-comunicacion .bc-wa-search{min-height:44px;padding:0 13px;border-radius:13px;border-color:var(--com-line);background:var(--com-soft)}",
       "#tab-comunicacion .bc-wa-search>span{font-size:14px;opacity:.72}",
-      "#tab-comunicacion .bc-wa-search input{min-width:0;height:42px}",
+      "#tab-comunicacion .bc-wa-search{gap:8px!important;min-height:48px!important;padding:4px 10px!important}",
+      "#tab-comunicacion .bc-wa-search input{min-width:0!important;height:40px!important;padding:0 8px!important;border:0!important;border-radius:10px!important;outline:none!important;background:transparent!important;box-shadow:none!important;font-size:15px!important}",
       "#tab-comunicacion .bc-wa-section{display:flex;align-items:center;gap:9px;padding:10px 3px 5px;color:var(--gold-dim);font-size:10px;letter-spacing:.12em}",
       "#tab-comunicacion .bc-wa-section:after{content:'';height:1px;flex:1;background:var(--com-line)}",
       "#tab-comunicacion .bc-wa-list{gap:5px;padding:0 2px 8px}",
