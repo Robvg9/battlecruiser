@@ -8,6 +8,8 @@ DECLARE
   v_new text;
   v_marker text;
   v_purchase text;
+  v_old_eligibility text;
+  v_new_eligibility text;
   v_timezone text:=$tz$coalesce(nullif(v_p.zona_horaria,''),'America/Havana')$tz$;
 BEGIN
   v_product_set:=pg_get_functiondef(
@@ -34,6 +36,35 @@ BEGIN
     UNION
 $purchase$;
     v_product_set:=replace(v_product_set,v_marker,v_purchase||v_marker);
+    EXECUTE v_product_set;
+  END IF;
+
+  -- A purchase dated inside the programmed period is evidence that the family must be counted,
+  -- even when its ledger timestamp falls before a late-recorded opening cut.
+  v_product_set:=pg_get_functiondef(
+    'public.bc7_jornada_productos_corte(uuid,text)'::regprocedure
+  );
+  v_old_eligibility:=$eligible_old$    WHERE coalesce(i.qty,0)<>0
+       OR coalesce(f.qty,0)<>0
+       OR m.product_id IS NOT NULL$eligible_old$;
+  v_new_eligibility:=$eligible_new$    WHERE coalesce(i.qty,0)<>0
+       OR coalesce(f.qty,0)<>0
+       OR m.product_id IS NOT NULL
+       OR EXISTS (
+         SELECT 1
+         FROM public.lotes_compra lc
+         JOIN public.productos bought ON bought.id=lc.producto_id
+         WHERE lc.almacen_id=v_s.almacen_id
+           AND lower(coalesce(lc.origen,'compra'))='compra'
+           AND lc.fecha_compra >= (v_p.fecha::timestamp AT TIME ZONE $eligible_new$||v_timezone||$eligible_new$)
+           AND lc.fecha_compra < ((coalesce(v_p.fecha_fin,v_p.fecha)+1)::timestamp AT TIME ZONE $eligible_new$||v_timezone||$eligible_new$)
+           AND coalesce(bought.producto_padre_id,bought.id)=e.producto_id
+       )$eligible_new$;
+  IF position(v_new_eligibility IN v_product_set)=0 THEN
+    IF position(v_old_eligibility IN v_product_set)=0 THEN
+      RAISE EXCEPTION 'Purchase inventory patch: final product eligibility boundary not found.';
+    END IF;
+    v_product_set:=replace(v_product_set,v_old_eligibility,v_new_eligibility);
     EXECUTE v_product_set;
   END IF;
 
