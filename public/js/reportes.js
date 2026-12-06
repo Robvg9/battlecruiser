@@ -335,8 +335,8 @@ function renderRentabilidad(filas) {
       cmvTxt = "$" + money(cmvNum);
       ganTxt = "$" + money(gan);
       margenTxt = money(margen) + "%";
-    } else {
       lineasSinCosto += 1;
+    } else {
       cmvTxt = "No disponible";
       ganTxt = "—";
       margenTxt = "—";
@@ -379,125 +379,6 @@ function renderRentabilidad(filas) {
     '<div class="bc-report-metric"><strong>' + escHtml(totMargenTxt) + '</strong><small>Margen</small></div>' +
     '</div>' + notaTotales;
   el.appendChild(tot);
-}
-
-function renderPaginacionReporte(cargadas) {
-  const el = document.getElementById("rep-paginacion");
-  if (!el) return;
-  el.innerHTML = "";
-  if (_repPagina > 0) {
-    const ant = document.createElement("button");
-    ant.type = "button"; ant.className = "cc-accion"; ant.textContent = "← Anterior";
-    ant.addEventListener("click", () => { _repPagina--; refrescarSubReporte(); });
-    el.appendChild(ant);
-  }
-  const span = document.createElement("span");
-  span.className = "muted"; span.textContent = "Página " + (_repPagina + 1);
-  el.appendChild(span);
-  if (cargadas >= _REP_POR_PAG) {
-    const sig = document.createElement("button");
-    sig.type = "button"; sig.className = "cc-accion"; sig.textContent = "Siguiente →";
-    sig.addEventListener("click", () => { _repPagina++; refrescarSubReporte(); });
-    el.appendChild(sig);
-  }
-}
-
-// Orquestador: carga resumen + sub-reporte. Un solo refresco consolidado.
-async function refrescarReportes() {
-  if (!appShell || !appShell.classList.contains("visible")) return;
-  poblarFiltrosReportes();
-  const conn = document.getElementById("reportes-conn-info");
-  if (conn) {
-    conn.textContent = estaRealmenteDesconectado() ? "⚪ Sin conexión — datos no disponibles" : "🟢 Datos de Supabase";
-  }
-  await refrescarResumenEjecutivo();
-  await refrescarSubReporte();
-}
-
-safeInit("reportes-init", () => {
-  poblarFiltrosReportes();
-  const aplicar = document.getElementById("rep-aplicar-btn");
-  if (aplicar) aplicar.addEventListener("click", () => { _repPagina = 0; refrescarReportes(); });
-  const limpiar = document.getElementById("rep-limpiar-btn");
-  if (limpiar) limpiar.addEventListener("click", () => { limpiarFiltrosReportes(); refrescarReportes(); });
-  // Sub-reportes (tabs internos).
-  document.querySelectorAll(".rep-tab-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".rep-tab-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      _repSubreporte = btn.dataset.rep;
-      _repPagina = 0;
-      refrescarSubReporte();
-    });
-  });
-});
-
-// Cargar todo cuando se confirma sesión real (se engancha a showApp existente)
-const _showAppOriginal = showApp;
-showApp = function (session) {
-  _showAppOriginal(session);
-  safeInit("carga-inicial-productos", () => { refrescarProductos(); });
-  safeInit("carga-inicial-almacenes", () => { refrescarAlmacenes().then(refrescarStockYSelects); });
-  safeInit("carga-inicial-transferencias", () => { refrescarTransferencias(); });
-  safeInit("carga-inicial-vales", () => { refrescarVales(); });
-  safeInit("carga-inicial-ventas", () => { refrescarVentas(); });
-  safeInit("carga-inicial-config", () => {
-    ["categorias", "unidades"].forEach((tabla) => {
-      const refrescar = window["_refrescarCatalogo_" + tabla];
-      if (refrescar) refrescar();
-    });
-  });
-  safeInit("carga-inicial-presentaciones", () => { inicializarPresentaciones(); });
-  safeInit("cola-offline-arranque", () => {
-    (async () => {
-      await recuperarOperacionesAtrapadas();
-      await actualizarContadorColaPendiente();
-      await refrescarOperacionesPendientesCache();
-      // refrescarPanelPendientes() no se llama aca: va despues de
-      if (typeof refrescarCentroControl === "function") refrescarCentroControl();
-      // B4: refrescar también el Centro de Mando al iniciar.
-      if (typeof refrescarCentroMando === "function") refrescarCentroMando();
-      // B7: cargar el turno actual del usuario al iniciar (si hay permiso).
-      if (typeof refrescarTurnoActual === "function") refrescarTurnoActual();
-      // B8: actualizar el badge de mensajes no leídos al iniciar.
-      if (typeof actualizarBadgeNoLeidos === "function") actualizarBadgeNoLeidos();
-      if (navigator.onLine) await sincronizarCola();
-    })();
-  });
-};
-
-async function refrescarTrasReconexion() {
-  actualizarIndicadorConexion("reconectando");
-  try {
-    await refrescarStockYSelects(); // productos + categorías + almacenes + stock
-    await Promise.all([
-      refrescarTransferencias(),
-      refrescarVales(),
-      refrescarVentas(),
-    ]);
-    ["categorias", "unidades"].forEach((tabla) => {
-      const refrescar = window["_refrescarCatalogo_" + tabla];
-      if (refrescar) refrescar();
-    });
-    if (document.querySelector(".presentaciones-panel")) {
-      await inicializarPresentaciones();
-      const ppSel = document.getElementById("pp-producto-select");
-      if (ppSel && ppSel.value) await refrescarAsociacionesProducto(ppSel.value);
-    }
-  } catch (e) {
-    console.warn("[Battlecruiser] Error al refrescar tras reconexión:", e);
-  }
-  await refrescarPanelPendientes();
-  // activo pueden haber cambiado en el backend mientras estuvimos sin
-  // conexión). Reutiliza cargarContextoUsuario (una sola fuente).
-  if (typeof cargarContextoUsuario === "function") await cargarContextoUsuario();
-  // B4: tras reconectar, refrescar el Centro de Mando (estado/auditoría).
-  if (typeof refrescarCentroMando === "function") refrescarCentroMando();
-  // B7: tras reconectar, refrescar el turno actual del usuario.
-  if (typeof refrescarTurnoActual === "function") refrescarTurnoActual();
-  // B8: tras reconectar, actualizar el badge de mensajes no leídos.
-  if (typeof actualizarBadgeNoLeidos === "function") actualizarBadgeNoLeidos();
-  actualizarIndicadorConexion();
 }
 
 function renderPaginacionReporte(cargadas) {
