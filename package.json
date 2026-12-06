@@ -1,0 +1,16 @@
+{
+  "name": "battlecruiser",
+  "private": true,
+  "scripts": {
+    "test": "node test/run-suite.js",
+    "check:change": "npm run assets:check && node scripts/validate-change.cjs",
+    "assets:sync": "node scripts/sync-asset-versions.js --fix",
+    "assets:check": "node scripts/sync-asset-versions.js --check",
+    "benchmark:startup": "node test/startup-benchmark.js"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.5",
+    "jsdom": "^25.0.0",
+    "wrangler": "4.151.0"
+  }
+}

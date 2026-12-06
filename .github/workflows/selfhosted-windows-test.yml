@@ -1,0 +1,123 @@
+name: BattleCruiser Windows Smoke & Fase C Regression
+# Fast Windows-specific diagnostics. The full suite is owned by quality.yml to avoid
+# running the same 200+ test files twice for every pull request.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, feat/jornada-planner-calendar-history-ux-20261127, fix/jornada-mobile-ux-polish-20261128]
+    paths:
+      - "public/**"
+      - "test/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/selfhosted-windows-test.yml"
+  push:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "test/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/selfhosted-windows-test.yml"
+
+concurrency:
+  group: battlecruiser-selfhosted-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  selfhosted-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          clean: true
+
+      - name: Verify checkout integrity
+        shell: cmd
+        run: |
+          echo GITHUB_SHA=%GITHUB_SHA%
+          node test/ci-preflight.js
+
+      - name: Verify runner environment
+        shell: cmd
+        run: |
+          echo Runner: %RUNNER_NAME%
+          echo OS: %RUNNER_OS%
+          echo Architecture: %RUNNER_ARCH%
+          node --version
+          npm --version
+
+      - name: Verify Windows runner identity
+        shell: cmd
+        run: |
+          if not defined RUNNER_NAME exit /b 1
+          if not "%RUNNER_OS%"=="Windows" exit /b 1
+          if not "%RUNNER_ARCH%"=="X64" exit /b 1
+          echo BATTLECRUISER_WINDOWS_RUNNER=ONLINE
+          echo RUNNER_NAME=%RUNNER_NAME%
+
+      - name: Install dependencies
+        shell: cmd
+        run: npm ci
+
+      - name: Syntax check
+        shell: cmd
+        run: |
+          node --check public/app.js
+          node --check public/service-worker.js
+          node --check public/js/bc7-jornada-ui.js
+          node --check scripts/validate-change.cjs
+          node --check scripts/sync-asset-versions.js
+
+      - name: Verify module asset versions
+        shell: cmd
+        run: npm run assets:check
+
+      - name: Isolated offline queue diagnostic
+        shell: cmd
+        run: node test/diag-offline-isolated.js
+
+      - name: Fase C module-by-module appendChild probe
+        shell: cmd
+        run: node -r ./test/node-global-compat.js test/diag-fase-c-modules.js
+
+      - name: Focused B2.3 diagnostics (manual only)
+        if: github.event_name == 'workflow_dispatch'
+        shell: cmd
+        run: node -r ./test/node-global-compat.js -r ./test/b23-sync-harness.js --test --test-force-exit --test-timeout=120000 test/b2.3-centro-control.test.js
+
+      - name: Focused B3 diagnostics (manual only)
+        if: github.event_name == 'workflow_dispatch'
+        shell: cmd
+        run: node -r ./test/node-global-compat.js --test --test-force-exit --test-timeout=120000 test/b3-usuarios-permisos.test.js
+
+      - name: Focused Fase C isolation bootstrap diagnostic
+        shell: cmd
+        run: |
+          set BC_DIAG_BOOT=1
+          node test/diag-fase-c-bootstrap.js fase-c-aislamiento.test.js
+          if errorlevel 1 exit /b 1
+          node test/diag-fase-c-bootstrap.js fase-c-regresion.test.js
+          if errorlevel 1 exit /b 1
+
+      # B2.3, B3 and the complete test suite run once in quality.yml.
+      # Keep a manual full-suite escape hatch for explicit workflow_dispatch runs.
+      - name: Full automated suite (manual dispatch only)
+        if: github.event_name == 'workflow_dispatch'
+        shell: cmd
+        run: |
+          set "NODE_OPTIONS=--require=./test/node-global-compat.js"
+          npm test
+          if errorlevel 1 exit /b 1
+          set "NODE_OPTIONS="
+
+      # Exact LIVE SHA verification is serialized in quality.yml's workflow_run,
+      # after Deploy BattleCruiser PWA has finished and uploaded its verified manifest.

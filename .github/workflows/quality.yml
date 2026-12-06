@@ -1,0 +1,375 @@
+name: BattleCruiser Quality
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, feat/jornada-planner-calendar-history-ux-20261127, fix/jornada-mobile-ux-polish-20261128]
+  # Run production E2E only after the separate deploy workflow has completed.
+  # A push trigger races the deploy and can compare old LIVE assets against new source files.
+  workflow_run:
+    workflows: ["Deploy BattleCruiser PWA"]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && 'battlecruiser-pr-quality-shared-preview' || format('battlecruiser-quality-{0}', github.ref) }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  quality:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    # Keep enough heap for the full JSDOM and integration suite.
+    env:
+      NODE_OPTIONS: --max-old-space-size=1536
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 1
+          clean: true
+
+      # Standard hosted Windows is free for this public repository and keeps
+      # product CI independent of local machine availability.
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+          cache: npm
+
+      - name: Setup Deno for bootstrap Edge Function type-check
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check first-owner bootstrap Edge Function
+        shell: cmd
+        run: deno check --config supabase/functions/deno.json supabase/functions/bc-bootstrap-admin/index.ts
+
+      - name: Type-check admin password recovery Edge Function
+        shell: cmd
+        run: deno check --config supabase/functions/deno.json supabase/functions/bc-password-recovery-admin/index.ts
+
+      - name: Production JS integrity and syntax
+        shell: cmd
+        run: node test/ci-preflight.js
+
+      - name: Install dependencies
+        shell: cmd
+        run: npm ci --prefer-offline
+
+      - name: Syntax check
+        shell: cmd
+        run: |
+          node --check public/app.js
+          node --check public/service-worker.js
+          node --check public/js/bootstrap.js
+          node --check public/js/password-recovery-admin.js
+          node --check public/js/m33-turnos-final.js
+          node --check public/js/bc7-jornada-ui.js
+          node --check public/js/jornada-owner-review.js
+          node --check public/js/almacenes.js
+          node --check public/js/inventario-auditoria.js
+          node --check public/js/movimiento-multiple.js
+          node --check public/js/turnos-maestro.js
+          node --check public/js/turno-cash-handover-ui.js
+          node --check test/verify-pr-preview-assets.js
+          node --check test/step7-jornada-postgres-windows-ci.js
+          node --check test/deploy-production-pwa.js
+          node --check test/verify-production-version.js
+          node --check test/live-offline-e2e.js
+          node --check test/startup-benchmark.js
+          node --check test/startup-benchmark.test.js
+          node --check test/pwa-startup-coherence.test.js
+          node --check test/release-provenance.test.js
+          node --check scripts/write-release-manifest.js
+          node --check scripts/sync-asset-versions.js
+
+      - name: Verify module asset versions
+        shell: cmd
+        run: npm run assets:check
+
+      - name: Focused B2.3
+        shell: cmd
+        run: node -r ./test/node-global-compat.js --test --test-force-exit --test-timeout=120000 test/b2.3-centro-control.test.js
+
+      - name: Focused B3
+        shell: cmd
+        run: node -r ./test/node-global-compat.js --test --test-force-exit --test-timeout=120000 test/b3-usuarios-permisos.test.js
+
+      - name: Full automated suite
+        shell: cmd
+        run: |
+          if not exist test-results mkdir test-results
+          set "NODE_OPTIONS=--max-old-space-size=1536 --require=./test/node-global-compat.js"
+          npm test > test-results\quality-suite.log 2>&1
+          set "SUITE_EXIT=%ERRORLEVEL%"
+          type test-results\quality-suite.log
+          set "NODE_OPTIONS="
+          exit /b %SUITE_EXIT%
+
+      # Pull requests have not been deployed yet, so production must still serve the base release.
+      # Keep release provenance verification post-deploy only.
+      - name: Download LIVE-verified release manifest from the deploy run
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: battlecruiser-release-provenance-${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          path: test-results
+
+      - name: Select exact LIVE Worker Version URL
+        if: github.event_name == 'workflow_run'
+        shell: pwsh
+        run: |
+          $deployment = Get-Content 'test-results/release/deployment.json' -Raw | ConvertFrom-Json
+          if ($deployment.worker_version_url -notmatch '^https://[0-9a-f]{8}-battlecruiser\.robvg9\.workers\.dev$') { throw 'Invalid exact Worker Version URL in deployment.json.' }
+          "BC_LIVE_BASE_URL=$($deployment.worker_version_url)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Verify production serves exact application release provenance
+        if: github.event_name == 'workflow_run'
+        env:
+          BC_EXPECTED_RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          BC_EXPECTED_DEPLOY_RUN_ID: ${{ github.event.workflow_run.id }}
+        shell: cmd
+        run: node test/verify-production-version.js
+
+      # Reuse the existing free-tier preview Worker for all PRs.
+      # Pull-request quality runs share one concurrency group above, so deployments
+      # to this Worker remain serialized and do not consume one Worker per PR.
+      - name: Deploy isolated PR preview
+        if: github.event_name == 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BC_PREVIEW_NAME: bc-pr-224-battlecruiser
+        shell: cmd
+        run: |
+          if not defined CLOUDFLARE_API_TOKEN exit /b 1
+          if not defined BC_PREVIEW_NAME exit /b 1
+          node_modules\.bin\wrangler.cmd deploy --config wrangler.preview.toml --name "%BC_PREVIEW_NAME%"
+          if errorlevel 1 exit /b 1
+
+      - name: Wait for isolated preview assets
+        if: github.event_name == 'pull_request'
+        env:
+          BC_PREVIEW_NAME: bc-pr-224-battlecruiser
+        shell: cmd
+        run: node test/verify-pr-preview-assets.js
+
+      - name: Select isolated preview URL
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        run: |
+          "BC_LIVE_BASE_URL=https://bc-pr-224-battlecruiser.robvg9.workers.dev" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run real-browser offline recovery E2E
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+        env:
+          BC_EXPECTED_RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+          BC_EXPECTED_DEPLOY_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
+        shell: cmd
+        run: node test/live-offline-e2e.js
+
+      - name: Checkout exact Phase 3 main baseline
+        if: github.event_name == 'pull_request' && github.head_ref == 'integration/phase3-m76-pwa-20261204'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: phase3-baseline
+          fetch-depth: 1
+          clean: true
+
+      - name: Run repeatable 3x cold / 3x warm startup benchmark
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+        shell: cmd
+        run: npm run benchmark:startup
+
+      - name: Run matched Phase 3 startup A/B on one Windows Edge runner
+        if: github.event_name == 'pull_request' && github.head_ref == 'integration/phase3-m76-pwa-20261204'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BC_PREVIEW_NAME: bc-pr-224-battlecruiser
+          BC_PHASE3_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BC_PHASE3_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BC_PHASE3_MERGE_SHA: ${{ github.sha }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workspace = $env:GITHUB_WORKSPACE
+          $candidate = $workspace
+          $baseline = Join-Path $workspace 'phase3-baseline'
+          $worker = $env:BC_PREVIEW_NAME
+          $previewUrl = "https://$worker.robvg9.workers.dev"
+          $wrangler = Join-Path $workspace 'node_modules\.bin\wrangler.cmd'
+          $outDir = Join-Path $workspace 'test-results\phase3-ab'
+          $baseSha = [string]$env:BC_PHASE3_BASE_SHA
+          $headSha = [string]$env:BC_PHASE3_HEAD_SHA
+          $mergeSha = [string]$env:BC_PHASE3_MERGE_SHA
+          if (!(Test-Path $baseline)) { throw 'The exact main baseline checkout is missing.' }
+          if ($worker -ne 'bc-pr-224-battlecruiser') { throw 'A/B is restricted to the isolated PR preview Worker.' }
+          if ([string]::IsNullOrWhiteSpace($env:CLOUDFLARE_API_TOKEN)) { throw 'Cloudflare preview token is unavailable.' }
+          if ($baseSha -notmatch '^[0-9a-f]{40}$' -or $headSha -notmatch '^[0-9a-f]{40}$' -or $mergeSha -notmatch '^[0-9a-f]{40}$') { throw 'A/B commit provenance is invalid.' }
+          if (!(Test-Path $wrangler)) { throw 'Wrangler CLI is missing from the candidate workspace.' }
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $comparator = @'
+          "use strict";
+          const fs=require("node:fs"),path=require("node:path");
+          const dir=path.join(process.cwd(),"test-results","phase3-ab");
+          const baseSha=String(process.env.BC_PHASE3_BASE_SHA||"").toLowerCase();
+          const headSha=String(process.env.BC_PHASE3_HEAD_SHA||"").toLowerCase();
+          const mergeSha=String(process.env.BC_PHASE3_MERGE_SHA||"").toLowerCase();
+          const url="https://bc-pr-224-battlecruiser.robvg9.workers.dev";
+          const specs=[
+            ["baseline-1.json",baseSha,"9.5.188"],
+            ["baseline-2.json",baseSha,"9.5.188"],
+            ["candidate-1.json",mergeSha,"9.5.191"],
+            ["candidate-2.json",headSha,"9.5.191"]
+          ];
+          function ok(v,m){if(!v)throw Error(m);}
+          function median(a){const s=a.slice().sort((x,y)=>x-y),n=s.length;return n%2?s[(n-1)/2]:Math.round((s[n/2-1]+s[n/2])/2*10)/10;}
+          function stat(a,fn){const v=a.map(fn).filter(Number.isFinite);return {median:median(v),min:Math.min(...v),max:Math.max(...v),count:v.length};}
+          ok(/^[0-9a-f]{40}$/.test(baseSha)&&/^[0-9a-f]{40}$/.test(headSha)&&/^[0-9a-f]{40}$/.test(mergeSha),"Missing exact A/B SHAs.");
+          const reports=specs.map(([file,sha,version])=>{
+            const p=path.join(dir,file);ok(fs.existsSync(p),"Missing "+file);
+            const r=JSON.parse(fs.readFileSync(p,"utf8"));
+            ok(r.status==="PASS"&&r.baseUrl===url&&String(r.sourceSha).toLowerCase()===sha,file+" status, URL or source SHA mismatch.");
+            for(const g of ["cold","warm"]){
+              ok(r[g]&&r[g].status==="PASS"&&r[g].completedSamples===3,file+" needs 3 "+g+" PASS samples.");
+              for(const s of r[g].samples){
+                ok(s.status==="PASS"&&s.health==="ready"&&s.version===version&&s.moduleStatus==="ready"&&s.coreDegraded===false,file+" has a degraded or wrong-version sample.");
+                ok(Number(s.network.httpErrorCount||0)===0&&s.network.duplicateScriptParsedPathnames.length===0&&s.network.startupApiCalls.length===0,file+" has HTTP errors, duplicate scripts or startup API calls.");
+                if(g==="warm")ok(s.serviceWorker&&s.serviceWorker.controlled===true,file+" warm sample is not Service Worker controlled.");
+              }
+            }
+            return r;
+          });
+          ok(new Set(reports.map(r=>JSON.stringify(r.runner))).size===1,"A/B samples did not use the same runner and browser.");
+          const results={},flags=[];
+          for(const g of ["cold","warm"]){
+            const b=reports.slice(0,2).flatMap(r=>r[g].samples);
+            const c=reports.slice(2).flatMap(r=>r[g].samples);
+            const metrics={
+              coreReadyMs:s=>s.timings.coreReadyMs,
+              backgroundReadyMs:s=>s.timings.backgroundReadyMs,
+              ttfbMs:s=>s.navigation.responseStartMs,
+              postTtfbCoreReadyMs:s=>s.timings.coreReadyMs-s.navigation.responseStartMs,
+              postTtfbBackgroundReadyMs:s=>s.timings.backgroundReadyMs-s.navigation.responseStartMs
+            };
+            results[g]={baseline:{},candidate:{},comparison:{}};
+            for(const [name,fn] of Object.entries(metrics)){
+              const bs=stat(b,fn),cs=stat(c,fn);
+              ok(bs.count===6&&cs.count===6,g+"."+name+" needs six finite samples per side.");
+              const delta=Math.round((cs.median-bs.median)/bs.median*1000)/10;
+              results[g].baseline[name]=bs;results[g].candidate[name]=cs;
+              results[g].comparison[name]={deltaPct:delta,baselineMedian:bs.median,candidateMedian:cs.median,baselineRange:[bs.min,bs.max],candidateRange:[cs.min,cs.max],samplesPerSide:6};
+              if(delta>20&&name!=="ttfbMs")flags.push(g+"."+name+" increased "+delta+"%.");
+            }
+          }
+          const max=field=>Math.max(...["cold","warm"].map(g=>results[g].comparison[field].deltaPct));
+          const maxTotal=Math.max(max("coreReadyMs"),max("backgroundReadyMs"));
+          const maxApp=Math.max(max("postTtfbCoreReadyMs"),max("postTtfbBackgroundReadyMs"));
+          const maxTtfb=max("ttfbMs");
+          let assessment="INCONCLUSIVE";
+          if(maxApp>20)assessment="APPLICATION_STARTUP_REGRESSION";
+          else if(maxTotal>20&&maxTtfb>20)assessment="EDGE_OR_TOTAL_STARTUP_REGRESSION";
+          else if(maxTotal<=20&&maxApp<=20)assessment="NO_MATERIAL_REGRESSION";
+          const qualityGate=assessment==="NO_MATERIAL_REGRESSION"?"PASS":"FAIL";
+          const report={schema:"battlecruiser-phase3-matched-startup-ab-v1",status:"PASS",qualityGate,createdAt:new Date().toISOString(),preview:url,baseline:{sha:baseSha,version:"9.5.188"},candidate:{sha:headSha,mergeCheckSha:mergeSha,version:"9.5.191"},runner:reports[0].runner,design:{order:"candidate / baseline / candidate / baseline",samplesPerVersionAndGroup:6,oneRunnerOneBrowserOneWorker:true,productionChanged:false,thresholdPct:20},metrics:results,assessment,flaggedRegressions:flags,note:"Matched public unauthenticated shell only; excludes authenticated dashboard RPC and physical Android."};
+          fs.writeFileSync(path.join(dir,"comparison.json"),JSON.stringify(report,null,2)+"\n");
+          console.log("[PHASE3 A/B] cold core baseline/candidate: "+results.cold.comparison.coreReadyMs.baselineMedian+" / "+results.cold.comparison.coreReadyMs.candidateMedian+" ms");
+          console.log("[PHASE3 A/B] cold post-TTFB core delta: "+results.cold.comparison.postTtfbCoreReadyMs.deltaPct+"%");
+          console.log("[PHASE3 A/B] warm core baseline/candidate: "+results.warm.comparison.coreReadyMs.baselineMedian+" / "+results.warm.comparison.coreReadyMs.candidateMedian+" ms");
+          console.log("[PHASE3 A/B] assessment="+assessment+" qualityGate="+qualityGate);
+          if(qualityGate!=="PASS")process.exitCode=1;
+          '@
+          $comparePath = Join-Path $outDir 'compare.js'
+          Set-Content -LiteralPath $comparePath -Value $comparator -Encoding utf8
+          & node --check $comparePath
+          if ($LASTEXITCODE -ne 0) { throw 'A/B comparator syntax check failed.' }
+
+          function Deploy-Preview([string]$source, [string]$label) {
+            $config = Join-Path $source 'wrangler.preview.toml'
+            if (!(Test-Path $config)) { throw "$label preview config missing." }
+            Write-Host "[PHASE3 A/B] Deploying $label to isolated preview."
+            Push-Location $source
+            try {
+              & $wrangler deploy --config $config --name $worker
+              if ($LASTEXITCODE -ne 0) { throw "Preview deployment failed for $label." }
+            } finally { Pop-Location }
+          }
+          function Verify-Preview([string]$source, [string]$sha, [string]$label) {
+            Push-Location $source
+            try {
+              $env:BC_PREVIEW_NAME = $worker
+              $env:BC_LIVE_BASE_URL = $previewUrl
+              $env:GITHUB_SHA = $sha
+              & node .\test\verify-pr-preview-assets.js
+              if ($LASTEXITCODE -ne 0) { throw "Preview verification failed for $label." }
+            } finally { Pop-Location }
+          }
+          function Measure-Preview([string]$source, [string]$sha, [string]$label, [string]$filename) {
+            Verify-Preview $source $sha $label
+            # The candidate harness measures both the base and the candidate builds.
+            Push-Location $candidate
+            try {
+              $env:BC_LIVE_BASE_URL = $previewUrl
+              $env:GITHUB_SHA = $sha
+              Write-Host "[PHASE3 A/B] Measuring $label with identical 3x cold / 3x warm harness."
+              & node .\test\startup-benchmark.js
+              if ($LASTEXITCODE -ne 0) { throw "Benchmark failed for $label." }
+              $sourceReport = Join-Path $candidate 'test-results\battlecruiser-startup-benchmark.json'
+              if (!(Test-Path $sourceReport)) { throw "Benchmark report missing for $label." }
+              Copy-Item $sourceReport (Join-Path $outDir $filename) -Force
+            } finally { Pop-Location }
+          }
+
+          $initial = Join-Path $candidate 'test-results\battlecruiser-startup-benchmark.json'
+          if (!(Test-Path $initial)) { throw 'Initial candidate benchmark from Quality is missing.' }
+          Copy-Item $initial (Join-Path $outDir 'candidate-1.json') -Force
+          $restored = $false
+          try {
+            Deploy-Preview $baseline 'baseline 9.5.188'
+            Measure-Preview $baseline $baseSha 'baseline 9.5.188' 'baseline-1.json'
+            Deploy-Preview $candidate 'candidate 9.5.190'
+            Measure-Preview $candidate $headSha 'candidate 9.5.190 repeat' 'candidate-2.json'
+            Deploy-Preview $baseline 'baseline 9.5.188 repeat'
+            Measure-Preview $baseline $baseSha 'baseline 9.5.188 repeat' 'baseline-2.json'
+          } finally {
+            try {
+              Deploy-Preview $candidate 'restore candidate 9.5.190'
+              Verify-Preview $candidate $headSha 'restored candidate 9.5.190'
+              $restored = $true
+              Write-Host '[PHASE3 A/B] Candidate restored and verified on the isolated preview.'
+            } catch {
+              Write-Error "CRITICAL: candidate preview restoration failed: $($_.Exception.Message)"
+            }
+          }
+          if (!$restored) { throw 'Candidate preview restoration was not verified.' }
+          Write-Host '[PHASE3 A/B] Comparing matched samples.'
+          & node $comparePath
+          if ($LASTEXITCODE -ne 0) { throw 'Matched A/B found a material regression or inconclusive result.' }
+
+      - name: Persist LIVE offline E2E and startup benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: battlecruiser-live-offline-e2e-${{ github.run_id }}
+          path: |
+            test-results/quality-suite.log
+            test-results/battlecruiser-live-offline-e2e.json
+            test-results/battlecruiser-startup-benchmark.json
+            test-results/battlecruiser-live-offline-e2e.png
+            test-results/battlecruiser-android-header-layout.png
+            test-results/phase3-ab/*.json
+          if-no-files-found: warn
+          retention-days: 90

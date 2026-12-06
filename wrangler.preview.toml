@@ -1,0 +1,12 @@
+name = "battlecruiser-preview"
+account_id = "8146f4242cfc2ac9c1f89aa44e7b823d"
+main = "./preview-worker.mjs"
+compatibility_date = "2026-09-24"
+
+[placement]
+mode = "off"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/", "/index.html", "/app.js", "/service-worker.js", "/style.css", "/__bc_preview/*"]
