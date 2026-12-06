@@ -36,14 +36,14 @@ test("Owner movement decisions are framed against the operational close, not FIN
   assert.doesNotMatch(MIG,/UPDATE public\.(bajas|mermas)|DELETE FROM public\.(bajas|mermas)/);
 });
 
-test("PWA 9.5.196 app, Service Worker, module URLs and HTML shell remain release-aligned",()=>{
-  assert.match(APP,/const VERSION="9\.5\.192"/);
-  assert.match(SW,/BC_SW_VERSION = "9\.5\.192"/);
+test("PWA 9.5.198 app, Service Worker, module URLs and HTML shell remain release-aligned",()=>{
+  assert.match(APP,/const VERSION="9\.5\.198"/);
+  assert.match(SW,/BC_SW_VERSION = "9\.5\.198"/);
   assert.match(APP,/\["bc7-jornada-ui\.js","7.84"\]/);
   assert.match(SW,/bc7-jornada-ui\.js\?v=7.84/);
-  assert.match(APP,/\["jornada-owner-review\.js","1.23"\]/);
+  assert.match(APP,/\["jornada-owner-review\.js","1.24"\]/);
   assert.match(SW,/jornada-owner-review\.js\?v=1.23/);
-  assert.match(INDEX,/app\.js\?v=9\.5\.192/);
-  assert.match(INDEX,/style\.css\?v=9\.5\.192/);
+  assert.match(INDEX,/app\.js\?v=9\.5\.198/);
+  assert.match(INDEX,/style\.css\?v=9\.5\.198/);
   assert.match(RUNNER,/jornada_owner_review_operational_cut_classification\.sql/);
 });

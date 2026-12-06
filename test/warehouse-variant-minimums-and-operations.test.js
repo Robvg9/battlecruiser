@@ -145,10 +145,10 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.ok(swVersion, "Service Worker must expose its release version");
   assert.ok(approvalVersion, "admin approvals module must expose its cache version");
   assert.equal(swVersion[1], appVersion[1], "app and Service Worker release versions must match");
-  assert.match(app, /m53-inventario-centro\.js","53\.10/);
+  assert.match(app, /m53-inventario-centro\.js","53\.11/);
   assert.match(app, /ui-operaciones-hub\.js","43\.5/);
   assert.ok(app.includes('["operaciones-financieras.js","20261206.1"]'));
-  assert.ok(app.includes('["aprobaciones-admin.js","20261129.1"]'));
+  assert.ok(app.includes('["aprobaciones-admin.js","20261206.1"]'));
   assert.match(app, /inventario-detalle\.js","73"/);
   assert.match(app, /compra-multiple\.js","27\.17"/);
   assert.ok(app.includes('["bc7-jornada-ui.js","7.84"]'));

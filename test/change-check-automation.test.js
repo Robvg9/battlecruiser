@@ -39,7 +39,7 @@ test("aligned PWA shell and Jornada module versions pass", () => {
     app: 'const VERSION="9.5.185"; const modules=[["bc7-jornada-ui.js","7.84"]];',
     sw: 'var BC_SW_VERSION = "9.5.185"; "./app.js?v=9.5.185"; "./js/bc7-jornada-ui.js?v=7.84";',
     index: '<script src="app.js?v=9.5.185"></script>',
-    jornada: '// v7.82 — multi-day dashboard'
+    jornada: '// v7.84 — multi-day dashboard'
   });
   assert.equal(result.ok, true, result.errors.join("; "));
 });
@@ -49,7 +49,7 @@ test("release validator detects stale Service Worker and source markers", () => 
     app: 'const VERSION="9.5.185"; const modules=[["bc7-jornada-ui.js","7.84"]];',
     sw: 'var BC_SW_VERSION = "9.5.184"; "./app.js?v=9.5.185"; "./js/bc7-jornada-ui.js?v=7.79";', // asset-version-sync:ignore intentional stale-cache fixture
     index: '<script src="app.js?v=9.5.185"></script>',
-    jornada: '// v7.82 — multi-day dashboard'
+    jornada: '// v7.84 — multi-day dashboard'
   });
   assert.equal(result.ok, false);
   assert.ok(result.errors.some((error) => error.includes("Global shell versions diverge")));
