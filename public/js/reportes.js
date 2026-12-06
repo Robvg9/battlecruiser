@@ -500,8 +500,6 @@ async function refrescarTrasReconexion() {
   actualizarIndicadorConexion();
 }
 
-}
-
 function renderPaginacionReporte(cargadas) {
   const el = document.getElementById("rep-paginacion");
   if (!el) return;
