@@ -18,5 +18,5 @@ test("approved closed turn review is read-only",()=>{
 });
 test("owner review module cache key is refreshed",()=>{
   assert.ok(app.includes('["jornada-owner-review.js","1.24"]'));
-  assert.ok(sw.includes('jornada-owner-review.js?v=1.23'));
+  assert.ok(sw.includes('jornada-owner-review.js?v=1.24'));
 });
