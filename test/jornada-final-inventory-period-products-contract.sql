@@ -48,6 +48,11 @@ BEGIN
     (v_warehouse,'Jornada final inventory period products fixture','minorista',true),
     (v_source_warehouse,'Jornada transfer source fixture','mayorista',true);
 
+  -- Required by the current programmed-Jornada salary trigger for dependientas.
+  INSERT INTO public.almacen_dependienta_configuracion(
+    almacen_id,usuario_id,activo,salario_porcentaje_permanente
+  ) VALUES(v_warehouse,v_worker,true,5);
+
   -- The fixture spans multiple days. Two opening families predate the period;
   -- products created after its cutoff are admitted only when the Jornada has
   -- evidence for them (purchase, approved reinvestment, or unassigned transfer).
