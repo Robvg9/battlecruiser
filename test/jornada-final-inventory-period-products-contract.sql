@@ -197,13 +197,13 @@ BEGIN
   END IF;
   IF EXISTS (
     SELECT 1
-    FROM unnest(ARRAY[v_pan,v_juice,v_mani,v_paniqueque,v_pastel,v_period_cream,v_period_malta,v_period_parranda,v_period_purchase]) expected(id)
+    FROM unnest(ARRAY[v_pan,v_juice,v_pastel,v_period_cream,v_period_malta,v_period_parranda,v_period_purchase]) expected(id)
     WHERE NOT EXISTS(
       SELECT 1 FROM jsonb_array_elements(v_detail->'productos') p
       WHERE (p->>'producto_id')::uuid=expected.id
     )
   ) THEN
-    RAISE EXCEPTION 'FAIL: UI product projection omitted an opening, transfer or reinvestment family';
+    RAISE EXCEPTION 'FAIL: UI product projection omitted an opening, reinvestment or in-period purchase family';
   END IF;
   IF EXISTS(
     SELECT 1 FROM jsonb_array_elements(v_detail->'productos') p
@@ -242,7 +242,6 @@ BEGIN
     jsonb_build_array(
       jsonb_build_object('producto_id',v_pan,'cantidad',8),
       jsonb_build_object('producto_id',v_juice,'cantidad',4),
-      jsonb_build_object('producto_id',v_mani,'cantidad',18),
       jsonb_build_object('producto_id',v_pastel,'cantidad',23),
       jsonb_build_object('producto_id',v_period_cream,'cantidad',8),
       jsonb_build_object('producto_id',v_period_malta,'cantidad',20),
@@ -264,7 +263,7 @@ BEGIN
     RAISE EXCEPTION 'FAIL: persisted final snapshot line count differs from the submitted physical count';
   END IF;
 
-  IF  (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
+  IF (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
       JOIN public.turno_jornada_inventario_cortes c ON c.id=l.corte_id
       WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL' AND l.producto_id=v_pastel)<>23
      OR (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
