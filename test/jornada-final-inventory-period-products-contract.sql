@@ -218,6 +218,9 @@ BEGIN
     RAISE EXCEPTION 'FAIL: canonical final product helper should return seven period/opening/evidence-backed products; got %',v_line_count;
   END IF;
 
+  -- This focused contract isolates product-set validation from the separate daily-close gates.
+  PERFORM set_config('test.bc_admin','true',false);
+
   -- A stale/partial client list must be rejected by a clear count error, not
   -- disguised as a schedule error.
   BEGIN
