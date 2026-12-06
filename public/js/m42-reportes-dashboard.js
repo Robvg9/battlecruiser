@@ -75,7 +75,7 @@
       }
       @media(max-width:640px){
         #tab-reportes.bc-m42 .bc-m42-hero{align-items:flex-start;flex-direction:column}
-        #tab-reportes.bc-m42 .bc-m42-filters{grid-template-columns:1fr}
+        #tab-reportes.bc-m42 .bc-m42-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
         #tab-reportes.bc-m42 .bc-m42-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
         #tab-reportes.bc-m42 .bc-m42-filter-btn{width:100%}
       }
