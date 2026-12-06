@@ -460,8 +460,8 @@ test("B5.3 R1: totales al pie respetan costo no disponible cuando ninguna venta 
   await esperar(30);
   const detalle = document.getElementById("rep-detalle");
   // El total de ingresos sí se muestra (500), pero el total de CMV/ganancia no se inventa.
-  assert.ok(/TOTALES/.test(detalle.innerHTML), "muestra fila de totales");
-  assert.ok(/costo no disponible/.test(detalle.innerHTML), "totales marcan costo no disponible");
+  assert.ok(/totales del período/i.test(detalle.innerHTML), "muestra el total del período");
+  assert.ok(/falta el costo real; no se calcula ganancia/i.test(detalle.innerHTML), "explica por qué no hay ganancia total");
   assert.ok(!/CMV \$0\.00/.test(detalle.innerHTML), "totales no muestran CMV $0.00");
   assert.ok(!/100\.00%/.test(detalle.innerHTML), "totales no muestran margen 100%");
 });
@@ -485,9 +485,12 @@ test("B5.3 R1: mixto — ventas con y sin costo; totales solo suman las que tien
   // La venta con costo muestra sus valores reales.
   assert.ok(detalle.innerHTML.includes("$600.00"), "venta con costo muestra CMV real");
   // La venta sin costo marca no disponible.
-  assert.ok(/costo no disponible/.test(detalle.innerHTML), "venta sin costo marcada");
+  assert.ok(/falta el costo real; no se calcula ganancia/i.test(detalle.innerHTML), "venta sin costo explicada");
   // Totales: ingresos suman ambas (1500), pero CMV solo la que tiene costo (600).
   assert.ok(detalle.innerHTML.includes("1\u202f500.00"), "total ingresos suma ambas ventas");
-  assert.ok(/TOTALES[\s\S]*\$600\.00/.test(detalle.innerHTML), "total CMV solo suma la venta con costo");
+  assert.ok(/totales del período[\s\S]*\$600\.00/i.test(detalle.innerHTML), "total muestra el costo conocido");
+  const total = detalle.querySelector(".bc-report-total");
+  assert.ok(/1 venta sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles/i.test(total.innerHTML), "no presenta una ganancia total incompleta como definitiva");
+  assert.ok(!/900\.00|60\.00%/.test(total.innerHTML), "no inventa ganancia ni margen con el costo desconocido");
   assert.ok(!/100\.00%/.test(detalle.innerHTML), "ningún margen 100% falso");
 });
