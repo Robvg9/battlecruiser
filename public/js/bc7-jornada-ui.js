@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.83 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.84 — multi-day personal Jornada grouping and paid-status calendar.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -862,7 +862,7 @@
         "#tab-jornada .bc7-jornada-period .bc7-period-days>summary{font-size:10px}",
         "#tab-jornada .bc7-jornada-period .bc7-period-day-records{display:grid;gap:6px;padding-top:7px}",
         "#tab-jornada .bc7-period-day-entry{display:grid;gap:6px;padding:8px;border:1px solid var(--gold-dim);border-radius:8px;background:rgba(255,255,255,.015)}",
-        "@media (max-width:650px),(hover:none) and (pointer:coarse){#tab-jornada .bc7-period-day-entry .bc7-jornada-top{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}#tab-jornada .bc7-period-day-entry .bc7-jornada-top>div{min-width:0;width:100%}#tab-jornada .bc7-period-day-entry .bc7-jornada-top strong{overflow-wrap:anywhere;line-height:1.35}#tab-jornada .bc7-period-day-entry .bc7-pill{justify-self:start;max-width:100%;white-space:normal;line-height:1.35}}",
+        "@media (max-width:650px),(hover:none) and (pointer:coarse){#tab-jornada .bc7-period-day-entry .bc7-jornada-top{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:7px}#tab-jornada .bc7-period-day-entry .bc7-jornada-top>div{min-width:0;width:100%}#tab-jornada .bc7-period-day-entry .bc7-jornada-top strong{overflow-wrap:anywhere;line-height:1.35}#tab-jornada .bc7-period-day-entry .bc7-pill{align-self:flex-start;justify-self:auto;max-width:100%;white-space:normal;line-height:1.35}}",
         "#tab-jornada .bc7-legacy-calendar-controls{display:none!important}",
         "#tab-jornada #bc7-schedule-list{display:grid!important}",
         ".bc7-visual-calendar-modal[hidden]{display:none!important}",
