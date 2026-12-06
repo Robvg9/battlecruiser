@@ -120,8 +120,12 @@ BEGIN
   VALUES(v_session,v_turn,v_worker,v_owner);
 
   INSERT INTO public.turno_jornada_inventario_cortes(
-    id,turno_sesion_id,tipo,estado,creado_por,confirmado_por,observacion
-  ) VALUES(v_initial_cut,v_session,'INICIAL','CONFIRMADO',v_worker,v_worker,'Opening physical count fixture');
+    id,turno_sesion_id,tipo,estado,creado_por,confirmado_por,observacion,creado_en,confirmado_en
+  ) VALUES(
+    v_initial_cut,v_session,'INICIAL','CONFIRMADO',v_worker,v_worker,'Opening physical count fixture',
+    (v_start::timestamp+interval '7 hours') AT TIME ZONE 'America/Havana',
+    (v_start::timestamp+interval '7 hours') AT TIME ZONE 'America/Havana'
+  );
 
   INSERT INTO public.turno_jornada_inventario_lineas(corte_id,producto_id,cantidad_contada,stock_sistema)
   VALUES(v_initial_cut,v_pan,10,10),(v_initial_cut,v_juice,5,5);
