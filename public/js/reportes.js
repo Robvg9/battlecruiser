@@ -371,7 +371,13 @@ function renderRentabilidad(filas) {
       ? lineasSinCosto + (lineasSinCosto === 1 ? " venta sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles." : " ventas sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles.")
       : "Falta el costo real; no se calcula ganancia.") + '</p>'
     : "";
-  tot.innerHTML = '<div class="bc-report-card-head"><strong class="bc-report-card-title">Totales del período</strong></div><div class="bc-report-metrics"><div class="bc-report-metric"><strong>
+  tot.innerHTML = '<div class="bc-report-card-head"><strong class="bc-report-card-title">Totales del período</strong></div>' +
+    '<div class="bc-report-metrics">' +
+    '<div class="bc-report-metric"><strong>$' + money(totalIng) + '</strong><small>Ingresos</small></div>' +
+    '<div class="bc-report-metric"><strong>' + escHtml(totCmvTxt) + '</strong><small>Costo</small></div>' +
+    '<div class="bc-report-metric"><strong>' + escHtml(totGanTxt) + '</strong><small>Ganancia</small></div>' +
+    '<div class="bc-report-metric"><strong>' + escHtml(totMargenTxt) + '</strong><small>Margen</small></div>' +
+    '</div>' + notaTotales;
   el.appendChild(tot);
 }
 
