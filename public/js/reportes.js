@@ -315,7 +315,7 @@ function renderRentabilidad(filas) {
   if (!el) return;
   ensureReportCardStyles();
   if (!filas || filas.length === 0) { el.innerHTML = '<p class="lista-estado">Sin datos de rentabilidad.</p>'; return; }
-  let totalIng = 0, totalCmv = 0;
+  let totalIng = 0, totalCmv = 0, lineasSinCosto = 0;
   let hayCostoAlguno = false;
   el.innerHTML = "";
   filas.forEach((r) => {
@@ -336,6 +336,7 @@ function renderRentabilidad(filas) {
       ganTxt = "$" + money(gan);
       margenTxt = money(margen) + "%";
     } else {
+      lineasSinCosto += 1;
       cmvTxt = "No disponible";
       ganTxt = "—";
       margenTxt = "—";
@@ -350,18 +351,150 @@ function renderRentabilidad(filas) {
   const tot = document.createElement("article");
   tot.className = "bc-report-card bc-report-total";
   let totCmvTxt, totGanTxt, totMargenTxt;
-  if (hayCostoAlguno) {
+  if (hayCostoAlguno && lineasSinCosto === 0) {
     const totGan = totalIng - totalCmv;
     const totMargen = totalIng > 0 ? (totGan / totalIng * 100) : 0;
     totCmvTxt = "$" + money(totalCmv);
     totGanTxt = "$" + money(totGan);
     totMargenTxt = money(totMargen) + "%";
+  } else if (hayCostoAlguno) {
+    totCmvTxt = "$" + money(totalCmv);
+    totGanTxt = "—";
+    totMargenTxt = "—";
   } else {
     totCmvTxt = "No disponible";
     totGanTxt = "—";
     totMargenTxt = "—";
   }
-  tot.innerHTML = '<div class="bc-report-card-head"><strong class="bc-report-card-title">Totales del período</strong></div><div class="bc-report-metrics"><div class="bc-report-metric"><strong>$' + money(totalIng) + '</strong><small>Ingresos</small></div><div class="bc-report-metric"><strong>' + escHtml(totCmvTxt) + '</strong><small>Costo</small></div><div class="bc-report-metric"><strong>' + escHtml(totGanTxt) + '</strong><small>Ganancia</small></div><div class="bc-report-metric"><strong>' + escHtml(totMargenTxt) + '</strong><small>Margen</small></div></div>';
+  const notaTotales = lineasSinCosto > 0
+    ? '<p class="bc-report-card-meta bc-report-unavailable">' + (hayCostoAlguno
+      ? lineasSinCosto + (lineasSinCosto === 1 ? " venta sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles." : " ventas sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles.")
+      : "Falta el costo real; no se calcula ganancia.") + '</p>'
+    : "";
+  tot.innerHTML = '<div class="bc-report-card-head"><strong class="bc-report-card-title">Totales del período</strong></div><div class="bc-report-metrics"><div class="bc-report-metric"><strong>
+  el.appendChild(tot);
+}
+
+function renderPaginacionReporte(cargadas) {
+  const el = document.getElementById("rep-paginacion");
+  if (!el) return;
+  el.innerHTML = "";
+  if (_repPagina > 0) {
+    const ant = document.createElement("button");
+    ant.type = "button"; ant.className = "cc-accion"; ant.textContent = "← Anterior";
+    ant.addEventListener("click", () => { _repPagina--; refrescarSubReporte(); });
+    el.appendChild(ant);
+  }
+  const span = document.createElement("span");
+  span.className = "muted"; span.textContent = "Página " + (_repPagina + 1);
+  el.appendChild(span);
+  if (cargadas >= _REP_POR_PAG) {
+    const sig = document.createElement("button");
+    sig.type = "button"; sig.className = "cc-accion"; sig.textContent = "Siguiente →";
+    sig.addEventListener("click", () => { _repPagina++; refrescarSubReporte(); });
+    el.appendChild(sig);
+  }
+}
+
+// Orquestador: carga resumen + sub-reporte. Un solo refresco consolidado.
+async function refrescarReportes() {
+  if (!appShell || !appShell.classList.contains("visible")) return;
+  poblarFiltrosReportes();
+  const conn = document.getElementById("reportes-conn-info");
+  if (conn) {
+    conn.textContent = estaRealmenteDesconectado() ? "⚪ Sin conexión — datos no disponibles" : "🟢 Datos de Supabase";
+  }
+  await refrescarResumenEjecutivo();
+  await refrescarSubReporte();
+}
+
+safeInit("reportes-init", () => {
+  poblarFiltrosReportes();
+  const aplicar = document.getElementById("rep-aplicar-btn");
+  if (aplicar) aplicar.addEventListener("click", () => { _repPagina = 0; refrescarReportes(); });
+  const limpiar = document.getElementById("rep-limpiar-btn");
+  if (limpiar) limpiar.addEventListener("click", () => { limpiarFiltrosReportes(); refrescarReportes(); });
+  // Sub-reportes (tabs internos).
+  document.querySelectorAll(".rep-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".rep-tab-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      _repSubreporte = btn.dataset.rep;
+      _repPagina = 0;
+      refrescarSubReporte();
+    });
+  });
+});
+
+// Cargar todo cuando se confirma sesión real (se engancha a showApp existente)
+const _showAppOriginal = showApp;
+showApp = function (session) {
+  _showAppOriginal(session);
+  safeInit("carga-inicial-productos", () => { refrescarProductos(); });
+  safeInit("carga-inicial-almacenes", () => { refrescarAlmacenes().then(refrescarStockYSelects); });
+  safeInit("carga-inicial-transferencias", () => { refrescarTransferencias(); });
+  safeInit("carga-inicial-vales", () => { refrescarVales(); });
+  safeInit("carga-inicial-ventas", () => { refrescarVentas(); });
+  safeInit("carga-inicial-config", () => {
+    ["categorias", "unidades"].forEach((tabla) => {
+      const refrescar = window["_refrescarCatalogo_" + tabla];
+      if (refrescar) refrescar();
+    });
+  });
+  safeInit("carga-inicial-presentaciones", () => { inicializarPresentaciones(); });
+  safeInit("cola-offline-arranque", () => {
+    (async () => {
+      await recuperarOperacionesAtrapadas();
+      await actualizarContadorColaPendiente();
+      await refrescarOperacionesPendientesCache();
+      // refrescarPanelPendientes() no se llama aca: va despues de
+      if (typeof refrescarCentroControl === "function") refrescarCentroControl();
+      // B4: refrescar también el Centro de Mando al iniciar.
+      if (typeof refrescarCentroMando === "function") refrescarCentroMando();
+      // B7: cargar el turno actual del usuario al iniciar (si hay permiso).
+      if (typeof refrescarTurnoActual === "function") refrescarTurnoActual();
+      // B8: actualizar el badge de mensajes no leídos al iniciar.
+      if (typeof actualizarBadgeNoLeidos === "function") actualizarBadgeNoLeidos();
+      if (navigator.onLine) await sincronizarCola();
+    })();
+  });
+};
+
+async function refrescarTrasReconexion() {
+  actualizarIndicadorConexion("reconectando");
+  try {
+    await refrescarStockYSelects(); // productos + categorías + almacenes + stock
+    await Promise.all([
+      refrescarTransferencias(),
+      refrescarVales(),
+      refrescarVentas(),
+    ]);
+    ["categorias", "unidades"].forEach((tabla) => {
+      const refrescar = window["_refrescarCatalogo_" + tabla];
+      if (refrescar) refrescar();
+    });
+    if (document.querySelector(".presentaciones-panel")) {
+      await inicializarPresentaciones();
+      const ppSel = document.getElementById("pp-producto-select");
+      if (ppSel && ppSel.value) await refrescarAsociacionesProducto(ppSel.value);
+    }
+  } catch (e) {
+    console.warn("[Battlecruiser] Error al refrescar tras reconexión:", e);
+  }
+  await refrescarPanelPendientes();
+  // activo pueden haber cambiado en el backend mientras estuvimos sin
+  // conexión). Reutiliza cargarContextoUsuario (una sola fuente).
+  if (typeof cargarContextoUsuario === "function") await cargarContextoUsuario();
+  // B4: tras reconectar, refrescar el Centro de Mando (estado/auditoría).
+  if (typeof refrescarCentroMando === "function") refrescarCentroMando();
+  // B7: tras reconectar, refrescar el turno actual del usuario.
+  if (typeof refrescarTurnoActual === "function") refrescarTurnoActual();
+  // B8: tras reconectar, actualizar el badge de mensajes no leídos.
+  if (typeof actualizarBadgeNoLeidos === "function") actualizarBadgeNoLeidos();
+  actualizarIndicadorConexion();
+}
+
+ + money(totalIng) + '</strong><small>Ingresos</small></div><div class="bc-report-metric"><strong>' + escHtml(totCmvTxt) + '</strong><small>Costo</small></div><div class="bc-report-metric"><strong>' + escHtml(totGanTxt) + '</strong><small>Ganancia</small></div><div class="bc-report-metric"><strong>' + escHtml(totMargenTxt) + '</strong><small>Margen</small></div></div>' + notaTotales;
   el.appendChild(tot);
 }
 
