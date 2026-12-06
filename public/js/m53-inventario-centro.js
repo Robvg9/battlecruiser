@@ -20,6 +20,15 @@
   let _latestCountStatus = 'unavailable';
   let _hasLoadedInventory = false;
   let _loadedWarehouseId = null;
+  let _loadedOwnerId = null;
+
+  function currentInventoryOwnerId() {
+    try {
+      if (typeof _usuarioActualId !== 'undefined' && _usuarioActualId) return String(_usuarioActualId);
+      if (typeof _bcSesionActivaId !== 'undefined' && _bcSesionActivaId) return String(_bcSesionActivaId);
+    } catch (_) {}
+    return String(window.__BC_OFFLINE_AUTH_USER_ID__ || '');
+  }
 
   function esc(v) {
     if (typeof window.escHtml === 'function') return window.escHtml(String(v == null ? '' : v));
@@ -656,8 +665,10 @@
 
     const filterSelect = document.getElementById('inv-filtro-almacen');
     const requestedWarehouse = filterSelect ? (filterSelect.value || null) : null;
+    const requestedOwner = currentInventoryOwnerId();
     const sameWarehouse = String(_loadedWarehouseId || '') === String(requestedWarehouse || '');
-    const hasMatchingSnapshot = _hasLoadedInventory && sameWarehouse;
+    const sameOwner = !!requestedOwner && String(_loadedOwnerId || '') === requestedOwner;
+    const hasMatchingSnapshot = _hasLoadedInventory && sameWarehouse && sameOwner;
     const previousRows = hasMatchingSnapshot ? _allRows : null;
     if (!hasMatchingSnapshot) {
       _allRows = [];
@@ -863,6 +874,7 @@
       _allRows = ordinaryVisibleRows.concat(mixedRowsWithWarehouseIds, unassignedProductRows);
       window._invFilas = _allRows;
       _loadedWarehouseId = almacen;
+      _loadedOwnerId = requestedOwner;
       _hasLoadedInventory = true;
       _page = 0;
       _loading = false;
