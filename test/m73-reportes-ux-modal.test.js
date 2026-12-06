@@ -95,8 +95,9 @@ test("M73 reportes: siete días por defecto, ranking agregado y modales sin scro
   const ranking = window.document.getElementById("bc-m73-ranking-modal");
   assert.ok(ranking && !ranking.hidden, "Ver todos opens a separate ranking modal");
   assert.match(ranking.textContent, /Cerveza Bucanero/);
-  assert.match(ranking.textContent, /Ganancia conocida \(FIFO\)/i);
+  assert.match(ranking.textContent, /Ganancia conocida por ventas \(FIFO\)/i);
   assert.match(ranking.textContent, /ganancia conocida/i);
+  assert.match(ranking.textContent, /No resta bajas ni mermas/i, "the ranking states that loss costs are not included");
   assert.ok(window.document.body.classList.contains("bc-m73-modal-open"), "background scrolling is locked");
   const sort = ranking.querySelector("#bc-m73-ranking-sort");
   sort.value = "ingresos_asc";
