@@ -468,6 +468,9 @@ function applySql(file) {
     applySql("supabase/migrations/20261207153749_jornada_accepted_handover_operational_boundary.sql");
     applySql("supabase/migrations/20261207154524_jornada_sealed_corrections_and_canonical_price_tranches.sql");
     applySql("test/jornada-accepted-handover-and-price-tranches-contract.sql");
+    applySql("supabase/migrations/20261207171501_jornada_initial_correction_before_financial_approval.sql");
+    applySql("supabase/migrations/20261207171628_jornada_late_price_change_documentation.sql");
+    applySql("test/jornada-owner-initial-late-price-contract.sql");
     log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");
     log("\r\nPASS Jornada period rescheduling: overlapping shifts, conflicts, inventory/activity freeze, audit, idempotency and RBAC.");
