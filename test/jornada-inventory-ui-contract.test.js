@@ -90,3 +90,8 @@ test("inventory RPC stalls finish in a retryable error instead of an endless loa
   assert.match(m53, /conTiempoLimite\(client\.rpc\('inventario_mixto_enriquecido'/);
   assert.match(m53, /id="inv-retry-btn"/);
 });
+
+test("inventory timeout never leaves a stale connected loading label", () => {
+  assert.match(m53, /connectionStatus && !_loading && _lastError/);
+  assert.match(m53, /connectionStatus.textContent = \'⚠️ No se pudo cargar el inventario\'/);
+});
