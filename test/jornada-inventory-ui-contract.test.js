@@ -18,9 +18,9 @@ const countMigration = fs.readFileSync("supabase/migrations/20261206080000_bc_in
 
 test("M53 loads and is cached with one shared build key", () => {
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
-  assert.match(app, /\["m53-inventario-centro\.js","53\.11"\]/);
-  assert.match(sw, /\.\/js\/m53-inventario-centro\.js\?v=53\.11/);
-  assert.match(m53, /M53\.11/);
+  assert.match(app, /\["m53-inventario-centro\.js","53\.12"\]/);
+  assert.match(sw, /\.\/js\/m53-inventario-centro\.js\?v=53\.12/);
+  assert.match(m53, /M53\.12/);
 });
 
 test("inventory shows live balance separately from last confirmed physical count", () => {
@@ -82,3 +82,11 @@ test("warehouse detail loads only the selected warehouse projection without chan
   assert.match(index, /js\/almacenes\.js\?v=20261126\.2/);
   assert.match(sw, /js\/almacenes\.js\?v=20261126\.2/);
 });;
+
+test("inventory RPC stalls finish in a retryable error instead of an endless loading state", () => {
+  assert.match(m53, /function conTiempoLimite\(promise, label\)/);
+  assert.match(m53, /BC_STOCK_TIMEOUT_MS\) \|\| 12000/);
+  assert.match(m53, /conTiempoLimite\(client\.rpc\('inventario_enriquecido'/);
+  assert.match(m53, /conTiempoLimite\(client\.rpc\('inventario_mixto_enriquecido'/);
+  assert.match(m53, /id="inv-retry-btn"/);
+});

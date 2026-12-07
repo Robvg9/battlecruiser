@@ -1,4 +1,4 @@
-// BattleCruiser — M53.11: actualización de inventario sin parpadeo
+// BattleCruiser — M53.12: actualización de inventario sin parpadeo
 // Única autoridad visual de #tab-inventario. Reutiliza RPC inventario_enriquecido.
 // Mantiene inventario-detalle.js (modal) y mision-d-stock-reposicion.js (stock bajo).
 (function () {
@@ -48,6 +48,34 @@
     const n = num(v);
     if (typeof window.numberFmt === 'function') return window.numberFmt(n);
     return new Intl.NumberFormat('es-ES', { useGrouping: true, maximumFractionDigits: 2 }).formatToParts(n).map(function (part) { return part.type === 'group' ? '\u202f' : part.value; }).join('');
+  }
+
+  function conTiempoLimite(promise, label) {
+    const ms = Math.max(1000, Number(window.BC_STOCK_TIMEOUT_MS) || 12000);
+    if (typeof window.bcConTimeoutLocal === 'function') {
+      return window.bcConTimeoutLocal(promise, ms, label);
+    }
+    return new Promise(function (resolve, reject) {
+      let done = false;
+      const timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        const error = new Error('timeout:' + (label || 'inventario'));
+        error.bcTimeout = true;
+        reject(error);
+      }, ms);
+      Promise.resolve(promise).then(function (value) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(value);
+      }, function (error) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
   }
 
   function fechaHoraFmt(value) {
@@ -717,18 +745,18 @@
       // minimum editor. Legacy/offline fixtures may expose RPC only; never let
       // the missing .from() method block the inventory RPC and its filters.
       const warehouseCatalogRequest = typeof client.from === 'function'
-        ? Promise.resolve().then(function () {
+        ? conTiempoLimite(Promise.resolve().then(function () {
             return client.from('almacenes').select('id, nombre, activo').eq('activo', true).order('nombre');
-          }).catch(function (error) {
+          }), 'almacenes').catch(function (error) {
             return { data: [], error: error };
           })
         : Promise.resolve({ data: [], error: null });
-      const latestCountRequest = Promise.resolve().then(function () {
+      const latestCountRequest = conTiempoLimite(Promise.resolve().then(function () {
         return client.rpc('inventario_ultimo_cuadre_final', { p_almacen_id: almacen });
-      }).catch(function (error) { return { data: null, error: error }; });
+      }), 'ultimo-cuadre').catch(function (error) { return { data: null, error: error }; });
       const [res, mixedRes, warehousesRes, latestCountRes] = await Promise.all([
-        client.rpc('inventario_enriquecido', { p_almacen_id: almacen }),
-        client.rpc('inventario_mixto_enriquecido', { p_almacen_id: almacen }),
+        conTiempoLimite(client.rpc('inventario_enriquecido', { p_almacen_id: almacen }), 'inventario'),
+        conTiempoLimite(client.rpc('inventario_mixto_enriquecido', { p_almacen_id: almacen }), 'inventario-mixto'),
         warehouseCatalogRequest,
         latestCountRequest
       ]);
