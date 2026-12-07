@@ -2,6 +2,13 @@ name: Android APK candidate
 on:
   push:
     branches: [feat/android-apk]
+    paths:
+      - 'android/app/**'
+      - 'android/build.gradle'
+      - 'android/settings.gradle'
+      - 'android/gradle.properties'
+      - 'android/prepare-assets.mjs'
+      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,5 +65,5 @@ jobs:
             adb shell svc data disable
             adb shell cmd connectivity airplane-mode enable
             sleep 5
-            adb shell am instrument -w -r dev.robvg9.battlecruiser.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
+            adb shell am instrument -w -r dev.robvg9.battlecruiser.qa.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
             grep -q 'OK (3 tests)' instrumentation.log

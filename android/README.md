@@ -53,3 +53,16 @@ queue; restart with pending writes; reconnect/re-authenticate; exactly-once
 replay, conflicts and denied permissions; successful signed upgrade and failed
 download/invalid signature; retained IndexedDB and rollback. No production
 transactions are created by these tests.
+
+
+## QA device versus the permanent installation
+
+Debug uses dev.robvg9.battlecruiser.qa; release uses
+dev.robvg9.battlecruiser. Keep the QA install and the existing PWA separate.
+The permanent install must never be signed with a temporary debug certificate.
+The manually dispatched signed release workflow is restricted to main and
+requires the android-release environment, owner-managed signing secrets and
+the expected certificate fingerprint. Do not provision secrets or publish a
+release before review. Keep the private keys backed up under owner control.
+The Android QA workflow runs only for native/build inputs or a manual request;
+routine web changes should use signed web packages, not rebuild the APK.
