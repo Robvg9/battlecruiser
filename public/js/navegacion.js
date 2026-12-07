@@ -178,7 +178,7 @@ safeInit("tabs", function () {
       var tab = canonicalTab(btn.getAttribute("data-tab"));
       if (!tab || tab === currentTab()) return;
       writeTabState(tab, false);
-    });
+    }, true);
 
     window.addEventListener("popstate", function (event) {
       var activeTab = currentTab();
