@@ -10,7 +10,7 @@ const app = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf
 const serviceWorker = fs.readFileSync(path.join(__dirname, "..", "public", "service-worker.js"), "utf8");
 const index = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
 
-test("release 9.5.198 versions the deferred Jornada UI consistently", () => {
+test("release 9.5.199 versions the deferred Jornada UI consistently", () => {
   assert.match(app, /const VERSION="9\.5\.198"/);
   assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.198"/);
   assert.match(index, /app\.js\?v=9\.5\.198/);
