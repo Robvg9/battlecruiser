@@ -51,9 +51,9 @@ test("PWA loader: app.js has one authoritative version per module", () => {
   const names = modules.map((item) => item.name);
   assert.ok(modules.length >= 118, "the audited base module inventory was unexpectedly reduced");
   assert.equal(new Set(names).size, names.length, "a module must appear once in app.js");
-  assert.ok(indexHtml.indexOf("js/bc-modal-manager.js?v=1.0") < indexHtml.indexOf("js/mi-cuenta.js?v=1.3"),
+  assert.ok(indexHtml.indexOf("js/bc-modal-manager.js?v=1.1") < indexHtml.indexOf("js/mi-cuenta.js?v=1.3"),
     "the shared modal dependency must precede Mi Cuenta in the static boot list");
-  assert.equal(precachedVersion("bc-modal-manager.js"), "1.0",
+  assert.equal(precachedVersion("bc-modal-manager.js"), "1.1",
     "the shared modal manager must be available to a clean offline installation");
 
   const expected = {
