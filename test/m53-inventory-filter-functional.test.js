@@ -196,3 +196,33 @@ test("D13 inventario: al perder conexión se descartan filas antiguas y al recon
   assert.match(window.document.getElementById("inv-conn-info").textContent, /Datos de Supabase/);
   assert.equal(window.document.querySelectorAll("#inv-detalle [data-inv-producto]").length, 1);
 });
+
+test("Paso 4 inventario: una lectura fallida no presenta los valores como ceros y Reintentar vuelve a leer", async (t) => {
+  const { window } = await boot(t);
+  let inventoryReads = 0;
+  window.client.rpc = async (name) => {
+    if (name === "inventario_enriquecido") {
+      inventoryReads++;
+      return { data: null, error: { message: "Fallo sintético de lectura" } };
+    }
+    if (name === "inventario_mixto_enriquecido") return { data: [], error: null };
+    if (name === "inventario_ultimo_cuadre_final") return { data: [], error: null };
+    throw new Error("RPC inesperada en prueba: " + name);
+  };
+
+  await window.refrescarInventario();
+  const metrics = window.document.getElementById("inv-resumen");
+  assert.match(metrics.textContent, /No disponible/);
+  assert.doesNotMatch(metrics.textContent, /\$0(?:\.00)?|Productos\s*0|Bajo mínimo\s*0|Agotados\s*0/);
+  assert.match(window.document.getElementById("inv-detalle").textContent, /No pudimos cargar el inventario/i);
+  assert.ok(window.document.getElementById("inv-retry-btn"), "el fallo debe ofrecer Reintentar");
+
+  const readsBeforeRetry = inventoryReads;
+  window.document.getElementById("inv-retry-btn").click();
+  assert.ok(await waitFor(() =>
+    inventoryReads === readsBeforeRetry + 1 &&
+    window.document.getElementById("inv-retry-btn") !== null
+  ), "Reintentar debe volver a consultar y restaurar el estado de error si la lectura sigue fallando");
+  assert.match(metrics.textContent, /No disponible/);
+  assert.doesNotMatch(metrics.textContent, /\$0(?:\.00)?|Productos\s*0|Bajo mínimo\s*0|Agotados\s*0/);
+});
