@@ -17,3 +17,39 @@ The Android CI uploads a signed debug APK and checksum, then verifies first
 launch without network on an emulator without using any real account or
 submitting production operations. Real login, local session, safe queue
 recovery and device acceptance remain separate validation steps.
+
+
+## Internal web updates (protocol 1)
+
+The native **Actualizar** button downloads only a signed compressed web resource
+bundle from the official production domain, verifies RSA/SHA-256 metadata and
+the package digest, stages the full release, and changes the active release
+pointer only on explicit confirmation. The WebView keeps its HTTPS origin and
+IndexedDB/localStorage; no Android reinstall or data clearing occurs. The
+previous local release is retained for rollback. An unsigned or failed download
+does not change the active release. Do not apply while unsaved forms are open.
+
+Production provisioning (not yet enabled):
+- Use a persistent owner-controlled Android APK signing keystore; debug builds
+  are only for acceptance testing. Keep applicationId unchanged.
+- Use a separate RSA signing key (private key never committed) for web bundles.
+  Set BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64 when building the first production APK.
+- After a verified web release, prepare assets from that exact source SHA, run
+  android/package-web-update.mjs with BC_WEB_UPDATE_PRIVATE_KEY_PEM in a secure
+  release environment, and publish the immutable web-<hash>.json.gz and then
+  latest.json to the production /android-updates/ path.
+- Publish only after test gates and verify the served bytes. Never accept
+  metadata from an arbitrary origin. The production publish workflow and keys
+  must be configured and verified before rollout.
+- Native Android SDK/permissions/bridge changes still require an Android update
+  signed with the same APK key; ordinary web changes do not.
+
+Acceptance is not limited to showing the login screen. Test with a synthetic
+account/environment: offline first start after online provisioning; process
+death; slow/broken backend with Wi-Fi still enabled; cached selectors for
+staff, warehouses, products, categories, presentations; sales, expenses,
+reinvestments, losses, transfers and inventory forms where supported by the
+queue; restart with pending writes; reconnect/re-authenticate; exactly-once
+replay, conflicts and denied permissions; successful signed upgrade and failed
+download/invalid signature; retained IndexedDB and rollback. No production
+transactions are created by these tests.

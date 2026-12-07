@@ -47,11 +47,6 @@ public final class MainActivity extends Activity {
         web = new WebView(this);
         web.setId(View.generateViewId());
         web.setBackgroundColor(Color.rgb(12,28,24));
-        web.setOnApplyWindowInsetsListener((view,insets) -> {
-            view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
-                insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
-            return insets.consumeSystemWindowInsets();
-        });
         releases=new WebReleaseStore(this);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
         LinearLayout bar=new LinearLayout(this);
@@ -66,9 +61,15 @@ public final class MainActivity extends Activity {
         bar.addView(update,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
         bar.addView(rollback,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
         layout.addView(bar);layout.addView(web,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,0,1));
+        layout.setOnApplyWindowInsetsListener((view,insets) -> {
+            view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
+                insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
         setContentView(layout);
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings settings=web.getSettings();
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
