@@ -43,6 +43,51 @@
     catch (_) { return String(n); }
   }
 
+  function messageNumber(value) {
+    return String(Number(value)).replace('.', ',');
+  }
+
+  function priceNotice(products, changes) {
+    return '🍋Cambios de precio🍋\n\n' + changes.map(function(change) {
+      const item = products.find(function(p) { return String(p.producto_id) === String(change.producto_id); });
+      return '- ' + item.nombre + ' $' + messageNumber(change.precio_nuevo);
+    }).join('\n') + '\n\nEn espera el mensaje de seguimiento de este cambio de precio';
+  }
+
+  function countNotice(products, counts) {
+    return '🪢Seguimiento 🪢\n' + counts.map(function(count) {
+      const item = products.find(function(p) { return String(p.producto_id) === String(count.producto_id); });
+      return item.nombre + '.....' + messageNumber(count.cantidad) + ' a ' + messageNumber(item.precio_nuevo) + '$';
+    }).join('\n');
+  }
+
+  function showShareMessage(message) {
+    try {
+      const id = 'bc-jpc-share-message';
+      document.getElementById(id)?.remove();
+      const panel = document.createElement('div');
+      panel.id = id;
+      panel.className = 'bc165-overlay';
+      panel.style.zIndex = '2147483000';
+      panel.innerHTML = '<section class="bc-jpc-dialog bc165-modal" role="dialog" aria-modal="true" aria-label="Compartir mensaje registrado">' +
+        '<header class="bc165-head"><div><h3>Operación guardada</h3><p>Comparte el mensaje en el grupo de trabajo. El envío es manual.</p></div></header>' +
+        '<div class="bc-jpc-body"><textarea readonly aria-label="Mensaje para WhatsApp" rows="10" style="width:100%;font:inherit"></textarea><p role="status" class="bc-jpc-status"></p></div>' +
+        '<footer class="bc-jpc-actions"><button type="button" class="bc-jpc-btn" data-share-close>Continuar</button><button type="button" class="bc-jpc-btn" data-share-copy>Copiar mensaje</button><a class="bc-jpc-btn primary" target="_blank" rel="noopener noreferrer" data-share-wa>Abrir WhatsApp</a></footer></section>';
+      panel.querySelector('textarea').value = message;
+      panel.querySelector('[data-share-wa]').href = 'https://wa.me/?text=' + encodeURIComponent(message);
+      panel.querySelector('[data-share-copy]').addEventListener('click', async function() {
+        const field = panel.querySelector('textarea');
+        try { await navigator.clipboard.writeText(message); panel.querySelector('[role=status]').textContent = 'Mensaje copiado.'; }
+        catch (_) { field.focus(); field.select(); panel.querySelector('[role=status]').textContent = 'Selecciona y copia el mensaje manualmente.'; }
+      });
+      panel.querySelector('[data-share-close]').addEventListener('click', function() { panel.remove(); });
+      document.body.appendChild(panel);
+      panel.querySelector('[data-share-wa]').focus();
+    } catch (_) {
+      window.prompt('Operación guardada. Copia este mensaje para WhatsApp:', message);
+    }
+  }
+
   function normalizeProductSearchText(value) {
     return String(value == null ? '' : value)
       .normalize('NFD')
@@ -454,6 +499,7 @@
       if (status) { status.textContent = 'Explica el motivo del cambio (mínimo 5 caracteres).'; status.className = 'bc-jpc-status error'; }
       return;
     }
+    const message = priceNotice(context.productos, changes);
     ownerBusy = true;
     button.disabled = true;
     button.textContent = 'Enviando solicitud…';
@@ -466,7 +512,8 @@
       });
       if (status) { status.textContent = 'Solicitud creada para ' + Number(result && result.productos_pendientes_de_conteo || changes.length) + ' producto(s). La dependienta recibirá la ventana obligatoria de conteo.'; status.className = 'bc-jpc-status success'; }
       window.dispatchEvent(new CustomEvent('bc:data-changed', { detail: { domains: ['stock', 'products', 'movements'] } }));
-      window.setTimeout(function () { document.getElementById(MODAL_ID)?.remove(); }, 1100);
+      document.getElementById(MODAL_ID)?.remove();
+      showShareMessage(message);
     } catch (error) {
       if (status) { status.textContent = 'No se pudo crear la solicitud: ' + (error && error.message || String(error)); status.className = 'bc-jpc-status error'; }
       button.disabled = false;
@@ -573,17 +620,18 @@
       if(status){status.textContent='No se puede activar el precio: el conteo deja unidades faltantes. Confirma expresamente que fueron ventas al precio anterior; si fueron bajas, mermas o un error de conteo, registra o corrige eso antes.';status.className='bc-jpc-status error';}
       return;
     }
+    const completedSessionId = currentGate.sesion_id;
+    const message = countNotice(currentGate.cambios, counts);
     workerBusy = true;
     button.disabled = true;
     button.textContent = 'Guardando conteo…';
     if (status) { status.textContent = 'Guardando el conteo físico y aplicando los nuevos valores…'; status.className = 'bc-jpc-status'; }
     try {
       await rpc('bc7_confirmar_cambios_precio_conteo', {
-        p_turno_sesion_id: currentGate.sesion_id,
+        p_turno_sesion_id: completedSessionId,
         p_conteos: counts.map(function (item) { return { producto_id: item.producto_id, cantidad: Number(item.cantidad), confirmar_venta_precio_anterior: item.confirmar_venta_precio_anterior }; })
       });
       if (status) { status.textContent = 'Conteo confirmado. Los nuevos valores ya están activos.'; status.className = 'bc-jpc-status success'; }
-      const completedSessionId = currentGate.sesion_id;
       document.getElementById(GATE_ID)?.remove();
       document.body.style.overflow = priorBodyOverflow;
       currentGate = null;
@@ -592,6 +640,7 @@
       if (workspace && typeof workspace.openForSession === 'function') {
         workspace.openForSession(completedSessionId);
       }
+      showShareMessage(message);
       refreshPending();
     } catch (error) {
       if (status) { status.textContent = 'No se pudo guardar el conteo: ' + (error && error.message || String(error)) + ' · No se activó ningún precio; puedes corregir las cantidades y reintentar.'; status.className = 'bc-jpc-status error'; }
@@ -640,6 +689,7 @@
         ownerActionAvailable = false;
         var button = document.querySelector('[data-bc-jpc-owner-open]');
         if (button) button.hidden = true;
+        document.getElementById('bc-jpc-share-message')?.remove();
         var gate = document.getElementById(GATE_ID);
         if (gate) gate.remove();
         document.body.style.overflow = priorBodyOverflow;
