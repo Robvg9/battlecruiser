@@ -17,3 +17,12 @@ test("exclusive Web Lock defers competing drains and ignores an abandoned legacy
  await run(async()=>{runs++});assert.equal(runs,1);finish();await first;
  await run(async()=>{runs++});assert.equal(runs,2);
 });
+
+test("unavailable IndexedDB lease fails closed without unhandled rejection or executing work",async()=>{
+ const start=s.indexOf("async function bcConBloqueoSincronizacion");
+ const end=s.indexOf("async function recuperarOperacionesAtrapadas()",start);
+ let runs=0;
+ const fn=new Function("navigator","crypto","bcSyncLease","console",s.slice(start,end)+";return bcConBloqueoSincronizacion;")({}, {randomUUID:()=>"qa"}, async()=>{throw new Error("InvalidStateError")}, {warn:()=>{}});
+ assert.equal(await fn(async()=>{runs++}),false);
+ assert.equal(runs,0);
+});

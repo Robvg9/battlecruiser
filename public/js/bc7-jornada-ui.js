@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.85 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.86 — multi-day personal Jornada grouping and paid-status calendar.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -4064,7 +4064,7 @@
       document.querySelectorAll('.tab-btn[data-tab="ventas"]').forEach(b=>{b.hidden=true;b.setAttribute('aria-hidden','true');b.title='El flujo ordinario pasa por Jornada e inventario; el historial legado permanece conservado.'});
       const sales=$('tab-ventas');if(sales&&sales.classList.contains('visible'))navTo('jornada');
     }
-    if(!users().length&&!/^(admin|administrador|dueno|owner)$/.test(role))setStatus('Acceso verificado. La lista local de personas aún se está cargando. Una asignación solo queda confirmada cuando la valida el servidor.','');
+    if(role.includes('dependienta')&&!state.admin)setStatus(offlineReadAvailable()?'Sin conexión: consulta tus jornadas guardadas; las operaciones compatibles quedan pendientes de sincronización.':'Acceso a tus jornadas asignadas. La programación y aprobación corresponden a Administración.','');
     if($('bc7-warehouse'))$('bc7-warehouse').addEventListener('change',loadHours);
     // Catalog caches may finish loading just after auth/UI boot. Refresh their labels without changing any user selection.
     const refreshCatalogs=()=>{fillWarehouses();refreshResponsibleSelectors();renderVisualWarehouseSelector();notifyVisualCalendarUpdated();};
@@ -4076,7 +4076,7 @@
     await Promise.all([loadCurrentSession(),loadCalendar(),loadWorkerPersonalJornadas()]);
     renderWorkerDashboard();
     window.addEventListener('online',()=>{setStatus('Conexión restaurada. Actualiza el calendario para leer el estado LIVE.','ok');ensureWarehouseCatalog();loadWorkerPersonalJornadas(true);});
-    window.addEventListener('offline',()=>setStatus('Sin conexión: las escrituras quedan bloqueadas.','error'));
+    window.addEventListener('offline',()=>setStatus('Sin conexión: las operaciones compatibles se guardan localmente; las confirmaciones que requieren servidor quedan bloqueadas.',''));
     return true;
   }
   document.addEventListener('click',async function(e){

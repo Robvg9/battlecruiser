@@ -116,9 +116,15 @@
     });
   }
 
+  function categoryCatalogCache() {
+    try { if(typeof _cache!=="undefined"&&_cache)return _cache; } catch (_) {}
+    return window._cache||{};
+  }
+
   function refreshCategoryOptions(select) {
     if (!select) return;
-    var rows = window._cache && Array.isArray(window._cache.categorias) ? window._cache.categorias : [];
+    var cache=categoryCatalogCache();
+    var rows=Array.isArray(cache.categorias)?cache.categorias:[];
     var current = select.value;
     var signature = rows.map(function (row) { return String(row.id) + ':' + String(row.nombre || row.name || ''); }).join('|');
     if (select.dataset.signature === signature) return;
@@ -143,7 +149,8 @@
     var list = document.getElementById('lista-productos');
     if (!select || !list) return;
     var categoryId = String(select.value || '');
-    var products = window._cache && Array.isArray(window._cache.productos) ? window._cache.productos : [];
+    var cache=categoryCatalogCache();
+    var products=Array.isArray(cache.productos)?cache.productos:[];
     list.querySelectorAll('[data-ctx-tipo="producto"][data-ctx-id]').forEach(function (card) {
       var product = products.find(function (row) { return String(row.id) === String(card.dataset.ctxId); });
       var matches = !categoryId || (product && String(product.categoria_id || '') === categoryId);

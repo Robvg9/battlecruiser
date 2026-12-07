@@ -1457,7 +1457,14 @@ async function bcConBloqueoSincronizacion(work) {
       lock=>lock?work(async()=>true):false);
   }
   const token=crypto.randomUUID();
-  if(!(await bcSyncLease(token,"acquire")))return false;
+  // A closed or temporarily unavailable IndexedDB must not cause an unhandled
+  // rejection during boot/reconnect, and must never authorize an unlocked drain.
+  try {
+    if(!(await bcSyncLease(token,"acquire")))return false;
+  } catch (error) {
+    console.warn("[BattleCruiser] No se pudo adquirir el bloqueo local de sincronización; la cola se conserva.",error);
+    return false;
+  }
   let lost=false;
   const renew=async()=>{
     if(lost)return false;
@@ -1469,6 +1476,7 @@ async function bcConBloqueoSincronizacion(work) {
   finally{clearInterval(timer);try{await bcSyncLease(token,"release");}catch(_){}}
 }
 async function recuperarOperacionesAtrapadas() {
+  if(!usuarioIdParaCola())return false;
   return bcConBloqueoSincronizacion(async()=>recuperarOperacionesAtrapadasBajoBloqueo());
 }
 // Legacy marker remains visible to old tabs but no longer blocks new releases forever.
@@ -1481,7 +1489,7 @@ function sincronizandoGlobal(activo) {
 }
 
 async function procesarColaSincronizacion() {
-  if (window.__BC_PREVIEW_READ_ONLY__ === true || window.__BC_OFFLINE_AUTH__ === true || !navigator.onLine) return;
+  if (window.__BC_PREVIEW_READ_ONLY__ === true || window.__BC_OFFLINE_AUTH__ === true || !navigator.onLine || !usuarioIdParaCola()) return;
   return bcConBloqueoSincronizacion(procesarColaBajoBloqueo);
 }
 async function procesarColaBajoBloqueo(leaseValid) {

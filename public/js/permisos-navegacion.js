@@ -34,8 +34,9 @@
     transferencias: "transferencias",
     compras: "stock",
     reportes: "reportes",
-    inventario: "stock",
-    movimientos: "stock",
+    // These global views expose financial history; match the RPC authorization.
+    inventario: "reportes",
+    movimientos: "reportes",
     pendientes: "auditoria",
     turnos: "turnos",
     jornada: "turnos",

@@ -402,6 +402,7 @@ async function refrescarProductos() {
     cargarProductos(), cargarCategorias(), cargarAlmacenes(),
   ]);
   _cache.productos = productos;
+  _cache.categorias = categorias;
   renderResumen();
 
   fillSelect(document.getElementById("prod-categoria"), categorias, "id", (c) => c.nombre, true);
@@ -422,6 +423,7 @@ async function refrescarProductos() {
   }
 
   renderProductosLista();
+  if(typeof window.__BCM75_apply === "function")window.__BCM75_apply();
 
   return { productos, almacenes };
 }
