@@ -56,7 +56,7 @@ test("Back closes the top modal and keeps the current tab before navigating away
   try {
     const win = dom.window;
     let closeCount = 0;
-    win.BCModalManager = { closeTopmost: () => { closeCount += 1; return true; } };
+    win.BCModalManager = { closeTopmost: () => { if (closeCount > 0) return false; closeCount += 1; return true; } };
     win.document.querySelector('[data-tab="reportes"]').click();
     win.history.back();
     await tick(win);
