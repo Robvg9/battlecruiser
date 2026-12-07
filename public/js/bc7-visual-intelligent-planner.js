@@ -367,7 +367,6 @@
   }
   function newDraft(date,model){
     if(!model||!model.admin){announce('Solo Administración puede crear jornadas desde este tablero.','error');return false;}
-    if(!model.online){announce('Conéctate para preparar y confirmar la programación.','error');return false;}
     if(state.draft){announce('Ya tienes un borrador abierto. Complétalo o descártalo antes de crear otro.','error');return false;}
     if(!isoDate(date)||date<today()){announce('Elige hoy o una fecha futura para comenzar la jornada.','error');return false;}
     if(!model.warehouseId){announce('Selecciona primero un almacén en la parte superior del tablero.','error');return false;}
@@ -414,12 +413,9 @@
       host.innerHTML='<p class="bc7-vp-muted">'+esc(message)+'</p>';
       return;
     }
-    if(!model.online){
-      host.innerHTML='<p class="bc7-vp-muted">Sin conexión. El calendario y los registros guardados siguen en modo de consulta. Conéctate para revisar conflictos y crear nuevas jornadas.</p>';
-      return;
-    }
     const staff=model.staff||[];
     host.innerHTML=
+      (!model.online?'<p class="bc7-vp-muted">Sin conexión: puedes preparar el borrador local y elegir responsable. Para revisar conflictos y confirmar, recupera Internet.</p>':'')+
       '<div class="bc7-vp-section-kicker">CREAR</div>'+
       '<button type="button" class="bc7-vp-palette-card" draggable="true" data-bc7-vp-tool="new" aria-label="Nueva jornada. Pulsa para elegir el primer día en el calendario">'+
         '<span class="bc7-vp-palette-icon" aria-hidden="true">✦</span><span class="bc7-vp-palette-copy"><strong>Nueva jornada</strong><small>Toca aquí y después elige la fecha en el calendario.</small></span>'+
@@ -594,7 +590,7 @@
   function renderDraftPanel(model){
     const host=$('bc7-visual-draft-panel');
     if(!host)return;
-    if(!state.draft){host.hidden=true;host.innerHTML='';return;}
+    if(!model?.admin||!state.draft){host.hidden=true;host.innerHTML='';return;}
     const draft=state.draft;
     normalizeSchedule(draft);
     const advancedOpen=host.querySelector('[data-bc7-vp-advanced]')?.open===true;
@@ -857,6 +853,8 @@
   function render(){
     const model=snapshot();
     if(!model)return;
+    if(!model.admin){state.draft=null;state.staffPickerOpen=false;state.placementMode=null;}
+    if(!model.online&&state.draft){state.draft.validated=false;state.draft.validatedSignature='';}
     ensureStyles();
     ensureSecondaryPanels();
     renderToolbox(model);
