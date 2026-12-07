@@ -54,13 +54,13 @@
     originalRootOverflow = "";
   }
 
-  function activateModal(owner, keydownHandler) {
+  function activateModal(owner, keydownHandler, closeHandler) {
     var existing = -1;
     for (var i = 0; i < activeModalStack.length; i += 1) {
       if (activeModalStack[i].owner === owner) { existing = i; break; }
     }
     if (existing >= 0) activeModalStack.splice(existing, 1);
-    activeModalStack.push({ owner: owner, keydownHandler: keydownHandler });
+    activeModalStack.push({ owner: owner, keydownHandler: keydownHandler, closeHandler: closeHandler });
   }
 
   function deactivateModal(owner) {
@@ -206,7 +206,9 @@
       open: function() {
         if (destroyed || opened) return false;
         opened = true;
-        activateModal(ownerToken, handleKeydown);
+        activateModal(ownerToken, handleKeydown, function() {
+          if (config.closeOnEscape) api.close();
+        });
         var configuredReturnFocus = config.returnFocusSelector
           ? document.querySelector(config.returnFocusSelector)
           : null;
@@ -259,7 +261,13 @@
   }
 
   window.BCModalManager = Object.freeze({
-    version: "1.0",
-    create: create
+    version: "1.1",
+    create: create,
+    closeTopmost: function() {
+      var active = activeModalStack.length ? activeModalStack[activeModalStack.length - 1] : null;
+      if (!active) return false;
+      if (typeof active.closeHandler === "function") active.closeHandler();
+      return true;
+    }
   });
 })(window, document);
