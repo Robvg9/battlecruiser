@@ -597,8 +597,6 @@
     if(!state.draft){host.hidden=true;host.innerHTML='';return;}
     const draft=state.draft;
     normalizeSchedule(draft);
-    const active=document.activeElement;
-    if(active&&host.contains(active)&&active.matches('select,input,textarea'))return;
     const advancedOpen=host.querySelector('[data-bc7-vp-advanced]')?.open===true;
     const reviewOpen=host.querySelector('[data-bc7-vp-review]')?.open===true;
     host.hidden=false;
@@ -1158,7 +1156,11 @@
     if(state.attached||!api())return;
     state.attached=true;
     ensureStyles();
-    window.addEventListener('bc7:visual-calendar-updated',render);
+    window.addEventListener('bc7:visual-calendar-updated',()=>{
+      const active=document.activeElement,host=$('bc7-visual-draft-panel');
+      if(active&&host?.contains(active)&&active.matches('select,input,textarea'))return;
+      render();
+    });
     document.addEventListener('dragstart',onDragStart);
     document.addEventListener('dragover',onDragOver);
     document.addEventListener('drop',onDrop);
