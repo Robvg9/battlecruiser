@@ -37,6 +37,7 @@ DECLARE
   v_start_date date;
   v_start_programs integer;
   v_start_sessions integer;
+  v_auto_close_count integer := 0;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_admin::text,false);
   PERFORM set_config('test.bc_admin','true',false);
@@ -344,10 +345,6 @@ BEGIN
   VALUES(v_start_warehouse,'Fixture Jornada Start Multi-day','minorista',true);
   INSERT INTO public.turno_jornada_configuracion(almacen_id)
   VALUES(v_start_warehouse) ON CONFLICT(almacen_id) DO NOTHING;
-  -- Keep the current-date fixture open until the test finishes, independent of CI start time.
-  UPDATE public.turno_jornada_configuracion
-  SET hora_fin=TIME '23:59:59'
-  WHERE almacen_id=v_start_warehouse;
   INSERT INTO public.almacen_dependienta_configuracion(
     almacen_id,usuario_id,activo,salario_porcentaje_permanente,creado_por,actualizado_por
   ) VALUES(v_start_warehouse,v_worker,true,5,v_admin,v_admin);
@@ -388,6 +385,17 @@ BEGIN
   -- The app's active-responsible path invokes bc5_iniciar_jornada as the assigned worker.
   PERFORM set_config('request.jwt.claim.sub',v_worker::text,false);
   PERFORM set_config('test.bc_admin','false',false);
+  v_auto_close_count := public.bc5_cerrar_jornadas_operativas_vencidas();
+  IF v_auto_close_count > 0 AND NOT EXISTS (
+    SELECT 1 FROM public.turno_eventos e
+    WHERE e.actor_user_id=v_worker
+      AND e.tipo='JORNADA_CERRADA_OPERATIVAMENTE'
+      AND e.payload->>'actor'='SYSTEM'
+      AND e.payload->>'origen'='AUTO_HORA_FIN'
+  ) THEN
+    RAISE EXCEPTION 'FAIL: automatic Jornada closure must attribute its system audit event to the initiating worker.';
+  END IF;
+
   SELECT (public.bc5_iniciar_jornada(
     v_start_session,
     'CI PostgreSQL 17: apertura fuera del minuto programado, con excepción auditada.'
