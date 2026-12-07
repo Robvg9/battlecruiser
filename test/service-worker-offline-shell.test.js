@@ -145,7 +145,7 @@ test('install precaches the document shell and essential static assets', async (
   for (const asset of ['/', '/index.html', '/app.js?v=' + appVersion, '/style.css?v=' + styleVersion]) {
     assert.ok(worker.entries.has(new URL(asset, ORIGIN).href), 'shell asset was not cached: ' + asset);
   }
-  for (const asset of ['/js/bc-modal-manager.js?v=1.0', '/js/mi-cuenta.js?v=1.3', '/js/hotfix-configuracion-20260902.js?v=20261020.4', '/js/configuracion-ajustes-migrados-20260903.js?v=9.2', '/js/hotfix-secciones-visibles-20260903.js?v=20261030.1']) {
+  for (const asset of ['/js/bc-modal-manager.js?v=1.1', '/js/mi-cuenta.js?v=1.3', '/js/hotfix-configuracion-20260902.js?v=20261020.4', '/js/configuracion-ajustes-migrados-20260903.js?v=9.2', '/js/hotfix-secciones-visibles-20260903.js?v=20261030.1']) {
     assert.ok(worker.entries.has(new URL(asset, ORIGIN).href), 'critical Android module was not cached: ' + asset);
   }
 });
