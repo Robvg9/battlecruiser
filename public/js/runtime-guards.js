@@ -6,6 +6,7 @@
   'use strict';
 
   function arrancarConectividad() {
+    if (window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__ === true) return;
     if (typeof sondearBackend !== 'function') {
       setTimeout(arrancarConectividad, 500);
       return;
