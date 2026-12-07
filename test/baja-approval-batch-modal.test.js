@@ -76,7 +76,7 @@ async function openBatchReview(t) {
   const ctx = setupApprovalWindow(t);
   const { w, calls } = ctx;
   await w.refrescarAprobacionesAdmin();
-  const rows = w.document.querySelectorAll("#admin-aprobaciones-lista .rep-fila");
+  const rows = w.document.querySelectorAll("#admin-aprobaciones-lista .bc-admin-approval-card");
   assert.equal(rows.length, 1, "one multi-line Baja submission must appear as one admin request");
   const open = Array.from(rows[0].querySelectorAll("button")).find(button => button.textContent.includes("Ver detalles y revisar"));
   assert.ok(open, "the grouped request must expose a single review action");

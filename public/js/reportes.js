@@ -83,7 +83,7 @@ async function refrescarResumenEjecutivo() {
     el.innerHTML = '<p class="lista-estado">⚪ Sin conexión — los reportes requieren datos de Supabase.</p>';
     return;
   }
-  el.innerHTML = '<p class="lista-estado">Cargando resumen…</p>';
+  setLoading("rep-resumen", "Cargando resumen…");
   const f = leerFiltrosReportes();
   try {
     const { data, error } = await client.rpc("reporte_resumen_ejecutivo", {
@@ -103,6 +103,14 @@ async function refrescarResumenEjecutivo() {
     el.innerHTML = '<p class="lista-estado">Error al cargar el resumen.</p>';
     console.warn("[Battlecruiser] reporte_resumen_ejecutivo:", e);
   }
+}
+
+function ensureReportCardStyles() {
+  if (document.getElementById("bc-report-card-style")) return;
+  const style = document.createElement("style");
+  style.id = "bc-report-card-style";
+  style.textContent = ".bc-report-card{display:grid;gap:8px;margin:8px 0;padding:12px;border:1px solid rgba(212,176,92,.2);border-radius:12px;background:var(--stone-2,#1a3830)}.bc-report-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.bc-report-card-title{font-weight:750;line-height:1.3}.bc-report-card-value{font-size:1.05rem;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}.bc-report-card-meta{display:flex;flex-wrap:wrap;gap:5px 12px;color:var(--mist,#c9c0a8);font-size:.8rem}.bc-report-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:7px}.bc-report-metric{display:grid;gap:2px;padding:8px;border-radius:8px;background:rgba(10,22,19,.18)}.bc-report-metric strong{font-size:.92rem;font-variant-numeric:tabular-nums}.bc-report-metric small{color:var(--mist,#c9c0a8);font-size:.72rem}.bc-report-card details{border-top:1px solid rgba(212,176,92,.12);padding-top:7px}.bc-report-card summary{cursor:pointer;color:var(--gold-bright,var(--gold));font-size:.8rem;font-weight:700}.bc-report-lines{display:grid;gap:5px;margin:8px 0 0;padding-left:18px;font-size:.82rem}.bc-report-unavailable{color:#edc679}.bc-report-total{border-color:rgba(212,176,92,.4);background:rgba(212,176,92,.08)}body.bc-theme-light .bc-report-card{background:#f5f3ec;border-color:#c8bea8}body.bc-theme-light .bc-report-card-meta,body.bc-theme-light .bc-report-metric small{color:#586157}";
+  document.head.appendChild(style);
 }
 
 function fmtNumReporte(v) { return typeof window.numberFmt === 'function' ? window.numberFmt(v) : String(v == null ? 0 : v); }
@@ -211,36 +219,34 @@ async function refrescarSubReporte() {
 function renderVentas(filas) {
   const el = document.getElementById("rep-detalle");
   if (!el) return;
+  ensureReportCardStyles();
   if (!filas || filas.length === 0) { el.innerHTML = '<p class="lista-estado">Sin ventas en el período.</p>'; return; }
   el.innerHTML = "";
   filas.forEach((v) => {
-    const div = document.createElement("div");
-    div.className = "rep-fila";
     const fecha = v.fecha ? fechaHoraReporte(v.fecha) : "—";
-    let lineasHtml = "";
-    if (Array.isArray(v.lineas)) {
-      lineasHtml = v.lineas.map((l) => '<div class="muted rep-linea">' + escHtml(l.producto || "—") + " · " + fmtNumReporte(l.cantidad || 0) + " u · $" + money(l.precio_unitario || 0) + " = $" + money(l.subtotal || 0) + "</div>").join("");
-    }
-    div.innerHTML = '<span class="rep-fila-principal"><span class="cc-asunto-tipo">' + escHtml(v.almacen || "—") + '</span><span class="muted">' + fecha + ' · Total $' + money(v.total || 0) + '</span>' + lineasHtml + '</span>';
-    el.appendChild(div);
+    const lineas = Array.isArray(v.lineas) ? v.lineas : [];
+    const detail = lineas.map((l) => '<li>' + escHtml(l.producto || "—") + ' · ' + fmtNumReporte(l.cantidad || 0) + ' u · $' + money(l.precio_unitario || 0) + ' c/u · $' + money(l.subtotal || 0) + '</li>').join("");
+    const card = document.createElement("article");
+    card.className = "bc-report-card";
+    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(v.almacen || "Venta") + '</span><strong class="bc-report-card-value">$' + money(v.total || 0) + '</strong></div><div class="bc-report-card-meta"><span>' + fecha + '</span><span>' + lineas.length + (lineas.length === 1 ? ' producto' : ' productos') + '</span></div>' + (lineas.length ? '<details><summary>Ver productos</summary><ul class="bc-report-lines">' + detail + '</ul></details>' : '');
+    el.appendChild(card);
   });
 }
 
 function renderTransferencias(filas) {
   const el = document.getElementById("rep-detalle");
   if (!el) return;
+  ensureReportCardStyles();
   if (!filas || filas.length === 0) { el.innerHTML = '<p class="lista-estado">Sin transferencias en el período.</p>'; return; }
   el.innerHTML = "";
   filas.forEach((t) => {
-    const div = document.createElement("div");
-    div.className = "rep-fila";
     const fecha = t.fecha ? fechaHoraReporte(t.fecha) : "—";
-    let lineasHtml = "";
-    if (Array.isArray(t.lineas)) {
-      lineasHtml = t.lineas.map((l) => '<div class="muted rep-linea">' + escHtml(l.producto || "—") + " · " + (l.cantidad || 0) + " u</div>").join("");
-    }
-    div.innerHTML = '<span class="rep-fila-principal"><span class="cc-asunto-tipo">' + escHtml(t.origen || "—") + ' → ' + escHtml(t.destino || "—") + '</span><span class="muted">' + fecha + ' · ' + escHtml(t.estado || "") + ' · ' + fmtNumReporte(t.unidades || 0) + ' u</span>' + lineasHtml + '</span>';
-    el.appendChild(div);
+    const lineas = Array.isArray(t.lineas) ? t.lineas : [];
+    const detail = lineas.map((l) => '<li>' + escHtml(l.producto || "—") + ' · ' + fmtNumReporte(l.cantidad || 0) + ' u</li>').join("");
+    const card = document.createElement("article");
+    card.className = "bc-report-card";
+    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(t.origen || "—") + ' → ' + escHtml(t.destino || "—") + '</span><span class="bc-report-card-value">' + fmtNumReporte(t.unidades || 0) + ' u</span></div><div class="bc-report-card-meta"><span>' + fecha + '</span><span>' + escHtml(t.estado || "Estado no disponible") + '</span><span>' + lineas.length + (lineas.length === 1 ? ' producto' : ' productos') + '</span></div>' + (lineas.length ? '<details><summary>Ver productos</summary><ul class="bc-report-lines">' + detail + '</ul></details>' : '');
+    el.appendChild(card);
   });
 }
 
@@ -290,78 +296,88 @@ function renderMovimiento(filas) {
 function renderCompras(filas) {
   const el = document.getElementById("rep-detalle");
   if (!el) return;
+  ensureReportCardStyles();
   if (!filas || filas.length === 0) { el.innerHTML = '<p class="lista-estado">Sin compras en el período.</p>'; return; }
   el.innerHTML = "";
-  const ESTADO_TXT = {
-    disponible: "Disponible",
-    parcial: "Parcial",
-    agotado: "Agotado",
-    inconsistente: "Inconsistente",
-  };
+  const ESTADO_TXT = { disponible: "Disponible", parcial: "Parcial", agotado: "Agotado", inconsistente: "Inconsistente" };
   filas.forEach((c) => {
-    const div = document.createElement("div");
-    div.className = "rep-fila";
     const fecha = c.fecha_compra ? fechaHoraReporte(c.fecha_compra) : "—";
     const estadoTxt = ESTADO_TXT[c.estado] || c.estado || "—";
-    div.innerHTML = '<span class="rep-fila-principal"><span class="cc-asunto-tipo">' + escHtml(c.producto || "—") + '</span><span class="muted">' + escHtml(c.almacen || "—") + ' · ' + fecha + ' · ' + fmtNumReporte(c.cantidad_restante ?? 0) + '/' + fmtNumReporte(c.cantidad_inicial ?? 0) + ' u (' + escHtml(estadoTxt) + ') · Costo unit. $' + money(c.costo_unitario || 0) + ' · Total $' + money(c.costo_total || 0) + '</span></span>';
-    el.appendChild(div);
+    const card = document.createElement("article");
+    card.className = "bc-report-card";
+    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(c.producto || "—") + '</span><span class="bc-report-card-meta">' + escHtml(estadoTxt) + '</span></div><div class="bc-report-card-meta"><span>' + escHtml(c.almacen || "—") + '</span><span>' + fecha + '</span><span>' + fmtNumReporte(c.cantidad_restante ?? 0) + ' de ' + fmtNumReporte(c.cantidad_inicial ?? 0) + ' u restantes</span></div><details><summary>Ver costos</summary><div class="bc-report-metrics"><div class="bc-report-metric"><strong>$' + money(c.costo_unitario || 0) + '</strong><small>Costo unitario</small></div><div class="bc-report-metric"><strong>$' + money(c.costo_total || 0) + '</strong><small>Costo total</small></div></div></details>';
+    el.appendChild(card);
   });
 }
 
 function renderRentabilidad(filas) {
   const el = document.getElementById("rep-detalle");
   if (!el) return;
+  ensureReportCardStyles();
   if (!filas || filas.length === 0) { el.innerHTML = '<p class="lista-estado">Sin datos de rentabilidad.</p>'; return; }
-  let totalIng = 0, totalCmv = 0;
+  let totalIng = 0, totalCmv = 0, lineasSinCosto = 0;
   let hayCostoAlguno = false;
   el.innerHTML = "";
   filas.forEach((r) => {
     const ingresos = Number(r.ingreso || 0);
     totalIng += ingresos;
     const costoDisponible = r.costo_disponible === true;
-    let gan, margen, cmvTxt, ganTxt, margenTxt;
+    let cmvTxt, ganTxt, margenTxt;
     if (costoDisponible) {
       const cmvNum = Number(r.costo_total || 0);
       totalCmv += cmvNum;
       hayCostoAlguno = true;
-      gan = Number(r.margen);
+      let gan = Number(r.margen);
       if (!Number.isFinite(gan)) gan = ingresos - cmvNum;
       const margenNum = Number(r.margen_porcentaje);
-      margen = Number.isFinite(margenNum) && r.margen_porcentaje !== null && r.margen_porcentaje !== undefined
-        ? margenNum
-        : (ingresos > 0 ? (gan / ingresos * 100) : 0);
+      const margen = Number.isFinite(margenNum) && r.margen_porcentaje !== null && r.margen_porcentaje !== undefined
+        ? margenNum : (ingresos > 0 ? (gan / ingresos * 100) : 0);
       cmvTxt = "$" + money(cmvNum);
       ganTxt = "$" + money(gan);
       margenTxt = money(margen) + "%";
+      lineasSinCosto += 1;
     } else {
-      // Sin costo real (costo_disponible=false): no inventar CMV 0, ganancia ni margen.
-      cmvTxt = "costo no disponible";
+      cmvTxt = "No disponible";
       ganTxt = "—";
       margenTxt = "—";
     }
-    const div = document.createElement("div");
-    div.className = "rep-fila";
-    const fecha = r.fecha ? fechaHoraReporte(r.fecha) : "—";
-    div.innerHTML = '<span class="rep-fila-principal"><span class="cc-asunto-tipo">' + escHtml(r.almacen || "—") + '</span><span class="muted">' + fecha + ' · Ing $' + money(ingresos) + ' · CMV ' + escHtml(cmvTxt) + ' · <b>Gan ' + escHtml(ganTxt) + '</b> (' + escHtml(margenTxt) + ')</span></span>';
-    el.appendChild(div);
+    const card = document.createElement("article");
+    card.className = "bc-report-card";
+    const title = r.producto || r.almacen || "Venta";
+    const sub = r.almacen && r.producto ? escHtml(r.almacen) + ' · ' : '';
+    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(title) + '</span><span class="bc-report-card-meta">' + sub + (r.fecha ? fechaHoraReporte(r.fecha) : "—") + '</span></div><div class="bc-report-metrics"><div class="bc-report-metric"><strong>$' + money(ingresos) + '</strong><small>Ingresos</small></div><div class="bc-report-metric"><strong>' + escHtml(cmvTxt) + '</strong><small>Costo</small></div><div class="bc-report-metric"><strong>' + escHtml(ganTxt) + '</strong><small>Ganancia</small></div><div class="bc-report-metric"><strong>' + escHtml(margenTxt) + '</strong><small>Margen</small></div></div>' + (!costoDisponible ? '<p class="bc-report-card-meta bc-report-unavailable">Falta el costo real; no se calcula ganancia.</p>' : '');
+    el.appendChild(card);
   });
-  // Totales al pie: solo se calculan sobre las ventas con costo disponible.
-  // Si ninguna venta tuvo costo, el total no inventa margen: lo deja sin costo.
-  const tot = document.createElement("div");
-  tot.className = "rep-fila rep-totales";
+  const tot = document.createElement("article");
+  tot.className = "bc-report-card bc-report-total";
   let totCmvTxt, totGanTxt, totMargenTxt;
-  if (hayCostoAlguno) {
+  if (hayCostoAlguno && lineasSinCosto === 0) {
     const totGan = totalIng - totalCmv;
     const totMargen = totalIng > 0 ? (totGan / totalIng * 100) : 0;
     totCmvTxt = "$" + money(totalCmv);
     totGanTxt = "$" + money(totGan);
     totMargenTxt = money(totMargen) + "%";
+  } else if (hayCostoAlguno) {
+    totCmvTxt = "$" + money(totalCmv);
+    totGanTxt = "—";
+    totMargenTxt = "—";
   } else {
-    totCmvTxt = "costo no disponible";
+    totCmvTxt = "No disponible";
     totGanTxt = "—";
     totMargenTxt = "—";
   }
-  tot.innerHTML = '<span class="rep-fila-principal"><span class="cc-asunto-tipo">TOTALES</span><span class="muted">Ing $' + money(totalIng) + ' · CMV ' + escHtml(totCmvTxt) + ' · <b>Gan ' + escHtml(totGanTxt) + '</b> (' + escHtml(totMargenTxt) + ')</span></span>';
+  const notaTotales = lineasSinCosto > 0
+    ? '<p class="bc-report-card-meta bc-report-unavailable">' + (hayCostoAlguno
+      ? lineasSinCosto + (lineasSinCosto === 1 ? " venta sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles." : " ventas sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles.")
+      : "Falta el costo real; no se calcula ganancia.") + '</p>'
+    : "";
+  tot.innerHTML = '<div class="bc-report-card-head"><strong class="bc-report-card-title">Totales del período</strong></div>' +
+    '<div class="bc-report-metrics">' +
+    '<div class="bc-report-metric"><strong>$' + money(totalIng) + '</strong><small>Ingresos</small></div>' +
+    '<div class="bc-report-metric"><strong>' + escHtml(totCmvTxt) + '</strong><small>Costo</small></div>' +
+    '<div class="bc-report-metric"><strong>' + escHtml(totGanTxt) + '</strong><small>Ganancia</small></div>' +
+    '<div class="bc-report-metric"><strong>' + escHtml(totMargenTxt) + '</strong><small>Margen</small></div>' +
+    '</div>' + notaTotales;
   el.appendChild(tot);
 }
 

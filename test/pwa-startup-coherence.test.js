@@ -51,9 +51,9 @@ test("PWA loader: app.js has one authoritative version per module", () => {
   const names = modules.map((item) => item.name);
   assert.ok(modules.length >= 118, "the audited base module inventory was unexpectedly reduced");
   assert.equal(new Set(names).size, names.length, "a module must appear once in app.js");
-  assert.ok(indexHtml.indexOf("js/bc-modal-manager.js?v=1.0") < indexHtml.indexOf("js/mi-cuenta.js?v=1.3"),
+  assert.ok(indexHtml.indexOf("js/bc-modal-manager.js?v=1.1") < indexHtml.indexOf("js/mi-cuenta.js?v=1.3"),
     "the shared modal dependency must precede Mi Cuenta in the static boot list");
-  assert.equal(precachedVersion("bc-modal-manager.js"), "1.0",
+  assert.equal(precachedVersion("bc-modal-manager.js"), "1.1",
     "the shared modal manager must be available to a clean offline installation");
 
   const expected = {
@@ -64,7 +64,7 @@ test("PWA loader: app.js has one authoritative version per module", () => {
     "turno-cash-handover-ui.js": "1.5",
     "m35-turnos-asignaciones-fix.js": "35.3",
     "hotfix-pulido-20260903.js": "20261105.5",
-    "m73-reportes-ux-modal.js": "73.3",
+    "m73-reportes-ux-modal.js": "73.5",
     "jornada-price-changes.js": "1.0.10",
     "m29-turnos-organizacion.js": "29.23",
   };
@@ -293,13 +293,13 @@ test("Saved light/dark preference is applied before first paint", () => {
     "critical CSS must render the persisted light theme without waiting for body classes");
   assert.match(theme, /setAttribute\('data-bc-theme', appearance\)/,
     "runtime theme changes must keep the first-paint state synchronized");
-  assert.ok(indexHtml.includes('js/core.js?v=9.5.118'));
+  assert.ok(indexHtml.includes('js/core.js?v=9.5.120'));
   const authVersion=indexHtml.split('js/auth.js?v=')[1]?.split('"')[0];
   assert.ok(authVersion,'HTML must expose the current auth script cache version');
   assert.ok(serviceWorker.includes('./js/auth.js?v='+authVersion),
     'the PWA shell must precache the exact auth script version loaded by HTML');
   assert.ok(indexHtml.includes('js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.118'));
+  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.120'));
   assert.ok(serviceWorker.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
 });
 

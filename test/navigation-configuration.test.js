@@ -105,7 +105,7 @@ test("Conectividad y Preferencias tienen iconos SVG, y el grupo tiene desplegabl
   assert.match(visual, /conectividad:\s*SVG\.pulse/);
   assert.match(visual, /preferencias:\s*SVG\.sliders/);
   assert.match(visual, /function wireConfigGroup\(\)/);
-  assert.match(visual, /bc-nav-group\.expanded \.bc-nav-group-items\{display:flex\}/);
+  assert.match(visual, /bc-nav-group\.expanded \.bc-nav-group-items\{display:grid/);
   const dom = new JSDOM(index, { runScripts: "outside-only", url: "https://battlecruiser.test/" });
   const { window } = dom;
   window.eval(visual);
@@ -266,14 +266,14 @@ test("app shell, application and Service Worker stay release-aligned and load re
   assert.ok(index.includes('href="style.css?v=' + appVersion + '"'));
   assert.match(app, /\["permisos-navegacion\.js","67\.9"\]/);
   assert.match(serviceWorker, /(?:\.\/)?js\/permisos-navegacion\.js\?v=67\.9/, "Service Worker debe precargar la misma versión de app.js");
-  assert.ok(index.includes("js/navegacion.js?v=9.5.65"));
-  assert.ok(serviceWorker.includes("js/navegacion.js?v=9.5.65"));
+  assert.ok(index.includes("js/navegacion.js?v=9.5.66"));
+  assert.ok(serviceWorker.includes("js/navegacion.js?v=9.5.66"));
   assert.ok(app.includes('["m29-turnos-organizacion.js","29.23"]'));
   assert.ok(app.includes('["bc7-legacy-history.js","1.0"]'));
   assert.ok(serviceWorker.includes("js/m29-turnos-organizacion.js?v=29.23"));
   assert.ok(serviceWorker.includes("js/bc7-legacy-history.js?v=1.0"));
-  assert.match(app, /\["bc7-jornada-ui\.js","7.82"\]/);
-  assert.match(app, /\["ui-visual-salon\.js","54\.2"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","7.84"\]/);
+  assert.match(app, /\["ui-visual-salon\.js","54\.4"\]/);
   assert.ok(app.includes('["hotfix-regresiones-20260902.js","20261120.2"]'));
   assert.ok(serviceWorker.includes("./js/hotfix-regresiones-20260902.js?v=20261120.2"));
   assert.match(app, /\["hotfix-secciones-visibles-20260903\.js","20261030\.1"\]/);

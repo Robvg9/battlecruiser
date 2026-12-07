@@ -9,13 +9,20 @@
   const rpc=async(name,params)=>{const r=await client.rpc(name,params||{});if(r.error)throw r.error;return r.data};
   const can=(s,a)=>typeof tienePermiso==='function'&&tienePermiso(s,a);
   const money=v=>typeof window.money==='function'?window.money(v):Number(v||0).toFixed(2);
+  function ensureFinanceCardStyles(){
+    if(document.getElementById('bc-finance-history-style'))return;
+    const style=document.createElement('style');style.id='bc-finance-history-style';
+    style.textContent='.bc-finance-legend{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 14px}.bc-finance-legend>span{display:flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid rgba(212,176,92,.2);border-radius:999px;background:rgba(10,22,19,.2);font-size:.78rem}.bc-finance-legend b{color:var(--gold-bright,var(--gold))}.bc-finance-history-card{display:grid;gap:7px;margin:7px 0;padding:11px 12px;border:1px solid rgba(212,176,92,.18);border-radius:11px;background:var(--stone-2,#1a3830)}.bc-finance-history-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.bc-finance-history-head strong{font-variant-numeric:tabular-nums;white-space:nowrap}.bc-finance-history-card p{margin:0;overflow-wrap:anywhere}.bc-finance-history-title{font-weight:700}.bc-finance-history-meta{display:flex;flex-wrap:wrap;gap:5px 12px;color:var(--mist,#c9c0a8);font-size:.78rem}.bc-finance-history-badge{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;background:rgba(201,192,168,.14);font-size:.74rem;font-weight:750}.bc-finance-history-badge.is-in{color:#9fd2aa;background:rgba(90,160,112,.16)}.bc-finance-history-badge.is-out{color:#f0b1a8;background:rgba(196,73,69,.14)}.bc-finance-history-card details{border-top:1px solid rgba(212,176,92,.12);padding-top:6px}.bc-finance-history-card summary{cursor:pointer;color:var(--gold-bright,var(--gold));font-size:.79rem;font-weight:700}.bc-finance-history-lines{display:grid;gap:5px;margin:8px 0 0;padding-left:18px;font-size:.82rem}.bc-finance-history-detail{color:var(--mist,#c9c0a8);font-size:.76rem}.bc-finance-history-card .bc-finance-history-date{color:var(--mist,#c9c0a8);font-size:.76rem}body.bc-theme-light .bc-finance-history-card{background:#f5f3ec;border-color:#c8bea8}body.bc-theme-light .bc-finance-history-meta,body.bc-theme-light .bc-finance-history-detail,body.bc-theme-light .bc-finance-history-date{color:#586157}';
+    document.head.appendChild(style);
+  }
 
   function ensure(){
+    ensureFinanceCardStyles();
     const tab=document.getElementById('tab-operacion');
     if(!tab||document.getElementById(ID))return;
     if(!(can('reinversiones','crear')||can('gastos','crear')||can('gastos','editar_any')||can('auditoria','editar_any')))return;
     const b=document.createElement('div');b.className='cc-bloque';b.id=ID;
-    b.innerHTML=`<h3>💰 Operaciones de caja e inventario</h3><p class="muted">Gasto = sale dinero. Baja = sale producto. Reinversión = sale dinero y entra producto.</p><div id="fin-gasto-wrap"></div><div id="fin-salida-wrap"></div><form id="form-reinversion" class="inline-form"><h4>🟢 Reinversión</h4><select id="rein-almacen" required><option value="" disabled selected hidden>Almacén</option></select><input id="rein-proveedor" placeholder="Proveedor (opcional)"><div id="rein-lineas" class="lista"></div><div class="btn-row"><button type="button" id="rein-add">+ Agregar producto</button><button type="submit">Registrar reinversión</button></div><p class="msg" id="rein-msg"></p></form><div class="cc-bloque" id="fin-historial"><h4>📒 Movimientos de caja</h4><div class="lista" id="fin-caja-lista"><p class="lista-estado">Cargando…</p></div><h4>📦 Reinversiones recientes</h4><div class="lista" id="fin-reinv-lista"><p class="lista-estado">Cargando…</p></div></div>`;
+    b.innerHTML=`<h3>💰 Operaciones de caja e inventario</h3><div class="bc-finance-legend" aria-label="Resumen de operaciones"><span><b>Gasto</b><small>sale dinero</small></span><span><b>Baja</b><small>sale producto</small></span><span><b>Reinversión</b><small>dinero → inventario</small></span></div><div id="fin-gasto-wrap"></div><div id="fin-salida-wrap"></div><form id="form-reinversion" class="inline-form"><h4>🟢 Reinversión</h4><select id="rein-almacen" required><option value="" disabled selected hidden>Almacén</option></select><input id="rein-proveedor" placeholder="Proveedor (opcional)"><div id="rein-lineas" class="lista"></div><div class="btn-row"><button type="button" id="rein-add">+ Agregar producto</button><button type="submit">Registrar reinversión</button></div><p class="msg" id="rein-msg"></p></form><div class="cc-bloque" id="fin-historial"><h4>📒 Movimientos de caja</h4><div class="lista" id="fin-caja-lista"><p class="lista-estado">Cargando…</p></div><h4>📦 Reinversiones recientes</h4><div class="lista" id="fin-reinv-lista"><p class="lista-estado">Cargando…</p></div></div>`;
     tab.insertBefore(b,tab.firstChild);
     const alm=document.getElementById('rein-almacen');alm.innerHTML='<option value="" disabled selected hidden>Almacén</option>'+almacenes().map(a=>`<option value="${esc(a.id)}">${esc(a.nombre)}</option>`).join('');
     document.getElementById('rein-add').onclick=addLine;
@@ -56,12 +63,28 @@
     const lineas=[];for(const row of rows){const producto_id=row.querySelector('.rein-prod').value,presentacion_id=row.querySelector('.rein-pres').value||null,cantidad=Number(row.querySelector('.rein-qty').value),costo=Number(row.querySelector('.rein-cost').value);if(!producto_id||!(cantidad>0)||!(costo>0)){msg.textContent='Completa correctamente todas las líneas.';return}lineas.push({producto_id,presentacion_id,cantidad_presentacion:presentacion_id?cantidad:null,cantidad_base:presentacion_id?null:cantidad,costo_total:costo})}
     try{await rpc('registrar_reinversion_multiple',{p_almacen_id:almacen,p_proveedor:document.getElementById('rein-proveedor').value||null,p_fecha:new Date().toISOString(),p_lineas:lineas,p_idempotency_key:key()});document.getElementById('form-reinversion').reset();document.getElementById('rein-lineas').innerHTML='';addLine();msg.textContent='✓ Reinversión registrada: inventario ↑, costo unitario calculado y caja ↓.';await refrescarFinanzas();}catch(err){msg.textContent='No se pudo registrar: '+(err.message||err)}}
 
+  function financeDate(value){
+    if(!value)return '—';
+    try{return new Date(value).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'})}catch(_){return String(value)}
+  }
+  function cashHistoryCard(m){
+    const direction=String(m.direccion||'').toLowerCase();
+    const kind=direction==='entrada'?'is-in':direction==='salida'?'is-out':'';
+    const directionLabel=direction==='entrada'?'Entrada':direction==='salida'?'Salida':(m.direccion||'Movimiento');
+    return `<article class="bc-finance-history-card"><div class="bc-finance-history-head"><span class="bc-finance-history-badge ${kind}">${esc(m.tipo||'Movimiento')} · ${esc(directionLabel)}</span><strong>${money(m.monto)} CUP</strong></div><p class="bc-finance-history-title">${esc(m.concepto||'Sin concepto')}</p><div class="bc-finance-history-meta"><span>${esc(m.almacen_nombre||'Almacén')}</span><span class="bc-finance-history-date">${esc(financeDate(m.fecha))}</span></div><details><summary>Ver registro</summary><p class="bc-finance-history-detail">${esc(m.creado_nombre||'Usuario no disponible')}</p></details></article>`;
+  }
+  function reinvestmentHistoryCard(r){
+    const lines=Array.isArray(r.lineas)?r.lineas:[];
+    const detail=lines.map(l=>`<li>${esc(l.producto_nombre||'Producto')} · ${esc(l.cantidad_base)} u · ${money(l.costo_total)} CUP</li>`).join('');
+    return `<article class="bc-finance-history-card"><div class="bc-finance-history-head"><span class="bc-finance-history-badge">Reinversión</span><strong>${money(r.total)} CUP</strong></div><p class="bc-finance-history-title">${esc(r.almacen_nombre||'Almacén')} · ${esc(r.proveedor||'Sin proveedor')}</p><div class="bc-finance-history-meta"><span>${esc(r.usuario_nombre||'Usuario no disponible')}</span><span class="bc-finance-history-date">${esc(financeDate(r.fecha))}</span></div><details><summary>Ver productos · ${lines.length}</summary>${detail?'<ul class="bc-finance-history-lines">'+detail+'</ul>':'<p class="bc-finance-history-detail">Sin líneas de producto.</p>'}</details></article>`;
+  }
+
   async function refrescarFinanzas(){
     const caja=document.getElementById('fin-caja-lista'),reinv=document.getElementById('fin-reinv-lista');if(!caja||!reinv||!navigator.onLine)return;
     try{
       const [movs,rs]=await Promise.all([rpc('listar_movimientos_caja',{p_limite:20,p_offset:0}),rpc('listar_reinversiones',{p_limite:10,p_offset:0})]);
-      caja.innerHTML=(Array.isArray(movs)&&movs.length)?movs.map(m=>`<div class="rep-fila"><span class="rep-fila-principal"><span class="cc-asunto-tipo">${esc(m.tipo||'MOVIMIENTO')} · ${esc(m.direccion||'')}</span><span class="muted">$${money(m.monto)} · ${esc(m.concepto||'')} · ${esc(m.almacen_nombre||'')}</span></span><span class="muted">${esc(m.creado_nombre||'')} · ${m.fecha?new Date(m.fecha).toLocaleString('es-ES'):''}</span></div>`).join(''):'<p class="lista-estado">No hay movimientos de caja registrados.</p>';
-      reinv.innerHTML=(Array.isArray(rs)&&rs.length)?rs.map(r=>{const lines=Array.isArray(r.lineas)?r.lineas:[];const detalle=lines.map(l=>`${esc(l.producto_nombre||'Producto')} × ${esc(l.cantidad_base)} · $${money(l.costo_total)} ($${Number(l.costo_unitario||0).toFixed(4)}/u)`).join(' · ');return `<div class="rep-fila"><span class="rep-fila-principal"><span class="cc-asunto-tipo">Reinversión · $${money(r.total)}</span><span class="muted">${esc(r.almacen_nombre||'')} · ${esc(r.proveedor||'Sin proveedor')} · ${esc(detalle)}</span></span><span class="muted">${esc(r.usuario_nombre||'')} · ${r.fecha?new Date(r.fecha).toLocaleString('es-ES'):''}</span></div>`}).join(''):'<p class="lista-estado">No hay reinversiones registradas.</p>';
+      caja.innerHTML=(Array.isArray(movs)&&movs.length)?movs.map(cashHistoryCard).join(''):'<p class="lista-estado">No hay movimientos de caja registrados.</p>';
+      reinv.innerHTML=(Array.isArray(rs)&&rs.length)?rs.map(reinvestmentHistoryCard).join(''):'<p class="lista-estado">No hay reinversiones registradas.</p>';
     }catch(e){caja.innerHTML='<p class="lista-estado">No se pudo cargar el historial de caja.</p>';reinv.innerHTML='<p class="lista-estado">No se pudo cargar el historial de reinversiones.</p>'}
   }
 

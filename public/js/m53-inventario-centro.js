@@ -1,4 +1,4 @@
-// BattleCruiser — M53.9: Centro profesional de control de inventario
+// BattleCruiser — M53.15: actualización de inventario sin parpadeo
 // Única autoridad visual de #tab-inventario. Reutiliza RPC inventario_enriquecido.
 // Mantiene inventario-detalle.js (modal) y mision-d-stock-reposicion.js (stock bajo).
 (function () {
@@ -17,6 +17,18 @@
   let _loading = false;
   let _lastError = null;
   let _view = 'grid';
+  let _latestCountStatus = 'unavailable';
+  let _hasLoadedInventory = false;
+  let _loadedWarehouseId = null;
+  let _loadedOwnerId = null;
+
+  function currentInventoryOwnerId() {
+    try {
+      if (typeof _usuarioActualId !== 'undefined' && _usuarioActualId) return String(_usuarioActualId);
+      if (typeof _bcSesionActivaId !== 'undefined' && _bcSesionActivaId) return String(_bcSesionActivaId);
+    } catch (_) {}
+    return String(window.__BC_OFFLINE_AUTH_USER_ID__ || '');
+  }
 
   function esc(v) {
     if (typeof window.escHtml === 'function') return window.escHtml(String(v == null ? '' : v));
@@ -36,6 +48,48 @@
     const n = num(v);
     if (typeof window.numberFmt === 'function') return window.numberFmt(n);
     return new Intl.NumberFormat('es-ES', { useGrouping: true, maximumFractionDigits: 2 }).formatToParts(n).map(function (part) { return part.type === 'group' ? '\u202f' : part.value; }).join('');
+  }
+
+  function conTiempoLimite(promise, label) {
+    const ms = Math.max(1000, Number(window.BC_STOCK_TIMEOUT_MS) || 12000);
+    if (typeof window.bcConTimeoutLocal === 'function') {
+      return window.bcConTimeoutLocal(promise, ms, label);
+    }
+    return new Promise(function (resolve, reject) {
+      let done = false;
+      const timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        const error = new Error('timeout:' + (label || 'inventario'));
+        error.bcTimeout = true;
+        reject(error);
+      }, ms);
+      Promise.resolve(promise).then(function (value) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(value);
+      }, function (error) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+  }
+
+  function fechaHoraFmt(value) {
+    const date = value ? new Date(value) : null;
+    if (!date || !Number.isFinite(date.getTime())) return 'fecha no disponible';
+    return date.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  function textoUltimoCuadre(row) {
+    if (_latestCountStatus !== 'ready') return 'Último cuadre físico no disponible';
+    if (row && row.__bc_latest_count && row.__bc_latest_count.actualizado_en) {
+      return 'Último cuadre final: ' + qtyFmt(row.__bc_latest_count.cantidad_contada) + ' ' + (row.unidad || 'u') + ' · ' + fechaHoraFmt(row.__bc_latest_count.actualizado_en);
+    }
+    return 'Sin cuadre final confirmado';
   }
 
   function injectCss() {
@@ -102,6 +156,8 @@
       '#tab-inventario.bc-m53 .bc-m53-warehouse-row{padding:4px 0;border-top:1px solid rgba(212,176,92,.1)}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-main{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;font-size:.69rem}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-name{color:var(--mist);min-width:0;overflow-wrap:anywhere}',
+      '#tab-inventario.bc-m53 .bc-m53-balance-label{display:block;color:var(--mist);font-size:.56rem;line-height:1.1;text-align:right}',
+      '#tab-inventario.bc-m53 .bc-m53-last-count{display:block;margin-top:2px;font-size:.57rem;line-height:1.25;color:var(--mist);text-align:right}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-qty{font-size:.73rem;color:var(--text);white-space:nowrap}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-meta{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:2px;font-size:.61rem;color:var(--mist)}',
       '#tab-inventario.bc-m53 .bc-m53-warehouse-status{padding:1px 5px;border-radius:999px;font-size:.55rem;font-weight:600;white-space:nowrap}',
@@ -114,6 +170,7 @@
       '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-warehouse-row{padding:3px 0}',
       '#tab-inventario.bc-m53 .bc-m53-variant-details{margin-top:4px;padding-top:4px;border-top:1px solid rgba(212,176,92,.1);font-size:.62rem}',
       '#tab-inventario.bc-m53 .bc-m53-variant-details summary{cursor:pointer;color:var(--gold-bright);font-size:.62rem}',
+      '#tab-inventario.bc-m53 .bc-m53-variant-last-count{display:block;margin:0 0 5px 6px;color:var(--mist);font-size:.57rem;line-height:1.25}',
       '@media(max-width:640px){#tab-inventario.bc-m53 .bc-m53-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#tab-inventario.bc-m53 .bc-m53-metric{padding:8px 9px}#tab-inventario.bc-m53 .bc-m53-metric-value{font-size:1rem}#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}#tab-inventario.bc-m53 .bc-m53-filter:nth-child(3){grid-column:1/-1}#tab-inventario.bc-m53 .bc-m53-filters>.bc-m53-btn{width:auto;height:34px;padding:0 8px}#tab-inventario.bc-m53 .bc-m53-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#tab-inventario.bc-m53 .bc-m53-card{padding:7px}#tab-inventario.bc-m53 .bc-m53-thumb{aspect-ratio:1.4}#tab-inventario.bc-m53 .bc-m53-view-btn{padding:0 7px;font-size:.63rem}}',
       '#tab-inventario.bc-m53 .bc-m53-empty,#tab-inventario.bc-m53 .bc-m53-error,#tab-inventario.bc-m53 .bc-m53-loading{padding:28px 12px;text-align:center;color:var(--mist);font-size:.8rem}',
       '#tab-inventario.bc-m53 .bc-m53-error{color:var(--wine)}',
@@ -360,7 +417,8 @@
         almacen_id: row.almacen_id || null, almacen: row.almacen || '—', cantidad: num(row.cantidad),
         minimo: row.minimo == null ? null : num(row.minimo), estado: estadoAlmacen(row),
         unidad: row.unidad || group.unidad, variantes: Array.isArray(row.variantes) ? row.variantes : [],
-        sin_asignacion: !!row.__bc_sin_asignacion
+        sin_asignacion: !!row.__bc_sin_asignacion,
+        __bc_latest_count: row.__bc_latest_count || null
       });
     });
     return Array.from(groups.values()).map(function (group) {
@@ -407,16 +465,26 @@
   function renderMetrics() {
     const el = document.getElementById('inv-resumen');
     if (!el) return;
-    if (_loading) {
+    if (_loading && !_hasLoadedInventory) {
       el.innerHTML = '<div class="bc-m53-loading">Cargando resumen…</div>';
       return;
     }
-    // Métricas globales sobre TODAS las filas del almacén (no del filtro de estado/búsqueda)
-    const t = totalsFrom(_allRows);
     function card(label, value, extraClass) {
       return '<div class="bc-m53-metric' + (extraClass ? ' ' + extraClass : '') + '"><div class="bc-m53-metric-label">' +
         esc(label) + '</div><div class="bc-m53-metric-value">' + esc(String(value)) + '</div></div>';
     }
+    if (_lastError) {
+      // A failed read means zero is unknown, not a confirmed empty inventory.
+      const unavailable = 'No disponible';
+      el.innerHTML =
+        card('Valor inventario', unavailable, 'is-unavailable') +
+        card('Productos', unavailable, 'is-unavailable') +
+        card('Bajo mínimo', unavailable, 'is-unavailable') +
+        card('Agotados', unavailable, 'is-unavailable');
+      return;
+    }
+    // Métricas globales sobre TODAS las filas del almacén (no del filtro de estado/búsqueda)
+    const t = totalsFrom(_allRows);
     el.innerHTML =
       card('Valor inventario', '$' + moneyFmt(t.totalValor)) +
       card('Productos', qtyFmt(t.productos)) +
@@ -445,7 +513,7 @@
         '</span><button type="button" class="bc-m53-alert-action" data-m53-filter="bajo">Ver</button>' +
         '<button type="button" class="bc-m53-alert-action" data-m53-open-stock-bajo="1">Reposición</button></div>';
     }
-    if (!html && !_loading && _allRows.length) {
+    if (!html && _hasLoadedInventory && _allRows.length) {
       html = '<div class="bc-m53-alert" style="cursor:default"><strong>🟢 Inventario en rango</strong><span>Sin alertas de stock bajo ni agotados.</span></div>';
     }
     el.innerHTML = html;
@@ -488,7 +556,7 @@
     const pag = document.getElementById('inv-paginacion-m53');
     if (!el) return;
     syncViewControls();
-    if (_loading) {
+    if (_loading && !_hasLoadedInventory) {
       el.className = '';
       el.innerHTML = '<div class="bc-m53-loading">Cargando inventario…</div>';
       if (pag) pag.innerHTML = '';
@@ -525,7 +593,8 @@
         const status = estadoMeta(warehouse.estado);
         return '<div class="bc-m53-warehouse-row">' +
           '<div class="bc-m53-warehouse-main"><span class="bc-m53-warehouse-name">' + esc(warehouse.almacen) + '</span>' +
-          '<strong class="bc-m53-warehouse-qty">' + qtyFmt(warehouse.cantidad) + ' ' + esc(warehouse.unidad || unit) + '</strong></div>' +
+          '<span><span class="bc-m53-balance-label">Saldo operativo</span><strong class="bc-m53-warehouse-qty">' + qtyFmt(warehouse.cantidad) + ' ' + esc(warehouse.unidad || unit) + '</strong></span></div>' +
+          '<span class="bc-m53-last-count">' + esc(warehouse.variantes.length ? 'Cuadre físico por variante: ver detalle' : textoUltimoCuadre(warehouse)) + '</span>' +
           '<div class="bc-m53-warehouse-meta">' +
           (warehouse.variantes.length ? (warehouse.minimo != null ? '<span>mín. compuesto ' + qtyFmt(warehouse.minimo) + '</span>' : '<span>mín. compuesto pendiente</span>') : (warehouse.minimo != null ? '<span>mín ' + qtyFmt(warehouse.minimo) + '</span>' : '')) +
           '<span class="bc-m53-warehouse-status bc-m53-warehouse-status-' + status.cls + '">' + esc(status.label) + '</span>' +
@@ -542,7 +611,7 @@
                 const meta = estadoMeta(state);
                 return '<div class="bc-m53-variant-row"><span>' + esc(variant.nombre || 'Variante') + '</span><strong>' +
                   qtyFmt(variant.cantidad) + ' ' + esc(variant.unidad || unit) + '</strong><span>mín. ' + qtyFmt(minimum) +
-                  ' · ' + esc(meta.label) + '</span></div>';
+                  ' · ' + esc(meta.label) + '</span></div><small class="bc-m53-variant-last-count">' + esc(textoUltimoCuadre(variant)) + '</small>';
               }).join('');
           }).join('') + '</div></details>'
         : '';
@@ -582,6 +651,8 @@
   }
 
   function paint() {
+    const connectionStatus = document.getElementById('inv-conn-info');
+    if (connectionStatus && !_loading && _lastError) connectionStatus.textContent = '⚠️ No se pudo cargar el inventario';
     ensureShell();
     relocateStockBajoBtn();
     applyFilters();
@@ -632,24 +703,42 @@
       return;
     }
 
-    if (!navigator.onLine) {
-      if (conn) conn.textContent = '⚪ Sin conexión — datos no disponibles';
+    const filterSelect = document.getElementById('inv-filtro-almacen');
+    const requestedWarehouse = filterSelect ? (filterSelect.value || null) : null;
+    const requestedOwner = currentInventoryOwnerId();
+    const sameWarehouse = String(_loadedWarehouseId || '') === String(requestedWarehouse || '');
+    const sameOwner = !!requestedOwner && String(_loadedOwnerId || '') === requestedOwner;
+    const hasMatchingSnapshot = _hasLoadedInventory && sameWarehouse && sameOwner;
+    const previousRows = hasMatchingSnapshot ? _allRows : null;
+    if (!hasMatchingSnapshot) {
       _allRows = [];
       _filtered = [];
-      _lastError = null;
-      _loading = false;
       window._invFilas = [];
-      const el = document.getElementById('inv-detalle');
-      if (el) {
-        el.className = '';
-        el.innerHTML = '<div class="bc-m53-empty">⚪ Sin conexión — el inventario enriquecido requiere datos de Supabase.</div>';
+      _hasLoadedInventory = false;
+    }
+
+    if (!navigator.onLine) {
+      if (conn) conn.textContent = hasMatchingSnapshot
+        ? '⚪ Sin conexión · mostrando el último inventario cargado'
+        : '⚪ Sin conexión — datos no disponibles';
+      _loading = false;
+      _lastError = null;
+      if (hasMatchingSnapshot) {
+        window._invFilas = _allRows;
+        paint();
+      } else {
+        const el = document.getElementById('inv-detalle');
+        if (el) {
+          el.className = '';
+          el.innerHTML = '<div class="bc-m53-empty">⚪ Sin conexión — el inventario enriquecido requiere una carga previa.</div>';
+        }
+        const metrics = document.getElementById('inv-resumen');
+        if (metrics) metrics.innerHTML = '<div class="bc-m53-empty" style="padding:12px">Sin conexión.</div>';
       }
-      const metrics = document.getElementById('inv-resumen');
-      if (metrics) metrics.innerHTML = '<div class="bc-m53-empty" style="padding:12px">Sin conexión.</div>';
       return;
     }
 
-    if (conn) conn.textContent = '🟢 Datos de Supabase';
+    if (conn) conn.textContent = hasMatchingSnapshot ? '↻ Actualizando · se conserva lo visible' : '🟢 Conectado · cargando inventario';
     if (typeof window.poblarSelectAlmacenes === 'function') {
       window.poblarSelectAlmacenes(document.getElementById('inv-filtro-almacen'));
     }
@@ -668,17 +757,30 @@
       // minimum editor. Legacy/offline fixtures may expose RPC only; never let
       // the missing .from() method block the inventory RPC and its filters.
       const warehouseCatalogRequest = typeof client.from === 'function'
-        ? Promise.resolve().then(function () {
+        ? conTiempoLimite(Promise.resolve().then(function () {
             return client.from('almacenes').select('id, nombre, activo').eq('activo', true).order('nombre');
-          }).catch(function (error) {
+          }), 'almacenes').catch(function (error) {
             return { data: [], error: error };
           })
         : Promise.resolve({ data: [], error: null });
-      const [res, mixedRes, warehousesRes] = await Promise.all([
-        client.rpc('inventario_enriquecido', { p_almacen_id: almacen }),
-        client.rpc('inventario_mixto_enriquecido', { p_almacen_id: almacen }),
-        warehouseCatalogRequest
+      const latestCountRequest = conTiempoLimite(Promise.resolve().then(function () {
+        return client.rpc('inventario_ultimo_cuadre_final', { p_almacen_id: almacen });
+      }), 'ultimo-cuadre').catch(function (error) { return { data: null, error: error }; });
+      const [res, mixedRes, warehousesRes, latestCountRes] = await Promise.all([
+        conTiempoLimite(client.rpc('inventario_enriquecido', { p_almacen_id: almacen }), 'inventario'),
+        conTiempoLimite(client.rpc('inventario_mixto_enriquecido', { p_almacen_id: almacen }), 'inventario-mixto'),
+        warehouseCatalogRequest,
+        latestCountRequest
       ]);
+      const latestCountByKey = new Map();
+      _latestCountStatus = latestCountRes && !latestCountRes.error && Array.isArray(latestCountRes.data) ? 'ready' : 'unavailable';
+      (Array.isArray(latestCountRes && latestCountRes.data) ? latestCountRes.data : []).forEach(function (row) {
+        if (!row || !row.almacen_id || !row.producto_id) return;
+        latestCountByKey.set(String(row.almacen_id) + '|' + String(row.producto_id), {
+          cantidad_contada: row.cantidad_contada,
+          actualizado_en: row.actualizado_en
+        });
+      });
       if (res.error) {
         if (typeof window.esRpcFaltante === 'function' && window.esRpcFaltante(res.error)) {
           _lastError = 'rpc_missing';
@@ -689,6 +791,7 @@
         _filtered = [];
         window._invFilas = [];
         _loading = false;
+        if (conn) conn.textContent = '⚠️ No se pudo cargar el inventario';
         paint();
         return;
       }
@@ -736,19 +839,24 @@
         if (warehouseIdByName.has(key)) warehouseIdByName.set(key, null);
         else warehouseIdByName.set(key, warehouse.id);
       });
+      function enrichLatestCount(row, warehouseId) {
+        const count = row && warehouseId && row.producto_id
+          ? latestCountByKey.get(String(warehouseId) + '|' + String(row.producto_id)) || null
+          : null;
+        return Object.assign({}, row, { almacen_id: warehouseId || null, __bc_latest_count: count });
+      }
       const ordinaryRowsWithWarehouseIds = ordinaryRows.map(function (row) {
-        if (row.almacen_id) return row;
-        const key = String(row.almacen || '').trim().toLocaleLowerCase('es');
-        const resolvedId = warehouseIdByName.get(key) || (almacen || null);
-        return Object.assign({}, row, { almacen_id: resolvedId });
+        const warehouseId = row.almacen_id || warehouseIdByName.get(String(row.almacen || '').trim().toLocaleLowerCase('es')) || almacen || null;
+        return enrichLatestCount(row, warehouseId);
       });
       // La RPC mixta entrega el nombre del almacén, no el UUID necesario para guardar mínimos.
       // Resolverlo con el mismo catálogo que se usa para las filas normales.
       const mixedRowsWithWarehouseIds = mixedRows.map(function (row) {
-        if (row && row.almacen_id) return row;
-        const key = String(row && row.almacen || '').trim().toLocaleLowerCase('es');
-        const resolvedId = warehouseIdByName.get(key) || (almacen || null);
-        return Object.assign({}, row, { almacen_id: resolvedId });
+        const warehouseId = row && row.almacen_id || warehouseIdByName.get(String(row && row.almacen || '').trim().toLocaleLowerCase('es')) || almacen || null;
+        const variants = Array.isArray(row && row.variantes) ? row.variantes.map(function (variant) {
+          return enrichLatestCount(variant, warehouseId);
+        }) : [];
+        return Object.assign(enrichLatestCount(row, warehouseId), { variantes: variants });
       });
       const mixedVariantIds = new Set();
       const mixedParentIds = new Set();
@@ -806,17 +914,29 @@
       }) : [];
       _allRows = ordinaryVisibleRows.concat(mixedRowsWithWarehouseIds, unassignedProductRows);
       window._invFilas = _allRows;
+      _loadedWarehouseId = almacen;
+      _loadedOwnerId = requestedOwner;
+      _hasLoadedInventory = true;
       _page = 0;
       _loading = false;
       _lastError = null;
+      if (conn) conn.textContent = '🟢 Datos de Supabase';
       paint();
     } catch (e) {
       console.warn('[BattleCruiser] M53 inventario_enriquecido:', e);
-      _lastError = String(e && e.message ? e.message : e);
-      _allRows = [];
-      _filtered = [];
-      window._invFilas = [];
       _loading = false;
+      if (hasMatchingSnapshot) {
+        _allRows = previousRows;
+        window._invFilas = _allRows;
+        _lastError = null;
+        if (conn) conn.textContent = '⚠️ No se pudo actualizar · conservamos los datos anteriores';
+      } else {
+        _lastError = String(e && e.message ? e.message : e);
+        _allRows = [];
+        _filtered = [];
+        window._invFilas = [];
+        if (conn) conn.textContent = '⚠️ No se pudo cargar el inventario';
+      }
       paint();
     }
   }

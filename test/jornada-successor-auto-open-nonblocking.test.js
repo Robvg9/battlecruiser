@@ -47,7 +47,7 @@ test("previous FINAL receives audit overlays; original cut and global stock rema
 
 test("retail Jornada payment automation remains out of scope",()=>{
   assert.doesNotMatch(migration,/CuevaCoin|pago_automatico|payroll|pago_salario/i);
-  assert.match(app,/VERSION="9\.5\.191"/);
-  assert.match(app,/bc7-jornada-ui\.js","7.82"/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.191"/);
+  assert.match(app,/VERSION="9\.5\.199"/);
+  assert.match(app,/bc7-jornada-ui\.js","7.84"/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.199"/);
 });

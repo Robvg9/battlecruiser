@@ -99,10 +99,10 @@ test("Mi Cuenta loads its shared modal dependency before the profile module and 
   const index = read("public/index.html");
   const css = read("public/style.css");
   const sw = read("public/service-worker.js");
-  assert.ok(!app.includes('["bc-modal-manager.js","1.0"]'), "the synchronous modal manager must not also be owned by the dynamic registry");
+  assert.ok(!/\["bc-modal-manager.js","[^"]+"\]/.test(app), "the synchronous modal manager must not also be owned by the dynamic registry");
   assert.ok(!app.includes('["mi-cuenta.js","1.3"]'), "the synchronous account feature must not also be owned by the dynamic registry");
   assert.ok(index.includes('id="mi-cuenta-btn"'), "header must expose Mi Cuenta");
-  assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.0"><\/script>[\s\S]*?<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/,
+  assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>[\s\S]*?<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/,
     "the shared manager must execute before the directly loaded profile feature");
   assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/,
     "critical Configuración scroll fix must load directly from the shell");
@@ -114,7 +114,7 @@ test("Mi Cuenta loads its shared modal dependency before the profile module and 
   assert.match(iconLock, /> svg/);
 
   assert.ok(css.includes(".bc-account-overlay.hidden") === false, "feature CSS must no longer own the generic hidden primitive");
-  assert.ok(sw.includes("./js/bc-modal-manager.js?v=1.0"), "the shared dependency must be in the offline shell");
+  assert.ok(sw.includes("./js/bc-modal-manager.js?v=1.1"), "the shared dependency must be in the offline shell");
   assert.ok(sw.includes("./js/mi-cuenta.js?v=1.3"), "the updated account module must be in the offline shell");
 });
 

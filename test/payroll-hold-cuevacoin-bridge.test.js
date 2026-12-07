@@ -49,10 +49,10 @@ test("Jornada expenses capture SALARIOS and cafeteria supplies separately; payro
   assert.match(jornada,/bc7_payroll_registrar_gasto_jornada/);
   assert.match(bridge,/data-bc7-expense-beneficiary/);
   assert.match(bridge,/No modifica CuevaCoin/);
-  assert.match(app,/\["payroll-bridge\.js","1\.2"\]/);
-  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=1\.2/);
-  assert.match(app,/\["bc7-jornada-ui\.js","7.82"\]/);
-  assert.match(sw,/\.\/js\/bc7-jornada-ui\.js\?v=7.82/);
+  assert.match(app,/\["payroll-bridge\.js","1\.3"\]/);
+  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=1\.3/);
+  assert.match(app,/\["bc7-jornada-ui\.js","7.84"\]/);
+  assert.match(sw,/\.\/js\/bc7-jornada-ui\.js\?v=7.84/);
 });
 
 test("Nómina is mounted from Administration and remains separate from approval requests",()=>{

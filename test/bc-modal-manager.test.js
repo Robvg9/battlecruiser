@@ -210,3 +210,27 @@ test("only the topmost nested modal handles Escape and traps keyboard focus", ()
     dom.window.close();
   }
 });
+
+
+test("Android Back closes only the topmost dismissible modal", () => {
+  const dom = createWindow(`<!doctype html><html><body>
+    <div id="one" class="hidden" aria-hidden="true"><section role="dialog" tabindex="-1"><button>One</button></section></div>
+    <div id="two" class="hidden" aria-hidden="true"><section role="dialog" tabindex="-1"><button>Two</button></section></div>
+  </body></html>`);
+  try {
+    const win = dom.window;
+    const one = win.BCModalManager.create(win.document.getElementById("one"));
+    const two = win.BCModalManager.create(win.document.getElementById("two"));
+    one.open();
+    two.open();
+
+    assert.equal(win.BCModalManager.closeTopmost(), true);
+    assert.equal(two.isOpen(), false);
+    assert.equal(one.isOpen(), true);
+    assert.equal(win.BCModalManager.closeTopmost(), true);
+    assert.equal(one.isOpen(), false);
+    assert.equal(win.BCModalManager.closeTopmost(), false);
+  } finally {
+    dom.window.close();
+  }
+});

@@ -366,7 +366,6 @@ function applySql(file) {
     applySql("supabase/migrations/20261118100000_jornada_cash_difference_excel_sign_convention.sql");
     log("Keep all active products created during the scheduled period in the final physical inventory set.");
     applySql("supabase/migrations/20261118190000_jornada_final_inventory_includes_period_products.sql");
-    applySql("test/jornada-final-inventory-period-products-contract.sql");
     log("Verify inclusive final-day acceptance for daily cash handovers in a multi-day Jornada.");
     applySql("supabase/migrations/20261118195000_jornada_daily_handover_inclusive_end_date.sql");
     applySql("test/jornada-daily-handover-inclusive-period-contract.sql");
@@ -453,6 +452,7 @@ function applySql(file) {
     applySql("supabase/migrations/20261202154834_jornada_allow_audited_late_start.sql");
     applySql("supabase/migrations/20261203030000_jornada_continuous_single_session_multiday.sql");
     applySql("supabase/migrations/20261203034000_jornada_consolidation_preserve_origin_turn_id.sql");
+    applySql("supabase/migrations/20261207042704_jornada_autoclose_audit_actor.sql");
     applySql("test/jornada-multiday-single-session-contract.sql");
     log("\\r\\n=== Verify in-period received transfer line attribution is Admin-only, audited, idempotent and stock-neutral ===");
     applySql("test/jornada-in-period-transfer-line-attribution-fixture.sql");
@@ -462,6 +462,9 @@ function applySql(file) {
     log("\\r\\n=== Apply append-only post-close inventory reconciliation and assert Excel-aligned ledger ===");
     applySql("supabase/migrations/20261203060000_jornada_post_close_inventory_reconciliation.sql");
     applySql("test/jornada-post-close-inventory-rectification-contract.sql");
+    log("\\r\\n=== Apply final purchase-backed product-set correction and verify read/write agreement ===");
+    applySql("supabase/migrations/20261206120000_jornada_final_inventory_includes_period_purchases.sql");
+    applySql("test/jornada-final-inventory-period-products-contract.sql");
     log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");
     log("\r\nPASS Jornada period rescheduling: overlapping shifts, conflicts, inventory/activity freeze, audit, idempotency and RBAC.");

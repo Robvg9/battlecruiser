@@ -1,4 +1,4 @@
-// BattleCruiser — M26.12-FE: Comunicación estilo WhatsApp
+// BattleCruiser — M26.12-FE: Comunicación estilo WhatsApp · search polish
 // Parche aislado. NO reescribe comunicacion.js. NO toca Supabase.
 // Reutiliza: ejecutarOperacion, abrirConversacion, enviarMensaje,
 // listar_usuarios_para_chat, listar_conversaciones_usuario, crear_conversacion (GENERAL/PRIVADA).
@@ -73,7 +73,6 @@
     var s = document.createElement("style");
     s.id = "bc-m2612-css";
     s.textContent = [
-      "#tab-comunicacion .muted{display:none!important}",
       "#tab-comunicacion .pendientes-header h3{font-size:18px}",
       "#com-nueva-btn,#com-soporte-btn,#com-nueva-panel{display:none!important}",
       ".bc-wa-shell{display:flex;flex-direction:column;gap:10px;min-height:min(62vh,640px)}",
@@ -125,7 +124,7 @@
     shell.innerHTML =
       '<div class="bc-wa-search">' +
       '<span aria-hidden="true">🔍</span>' +
-      '<input id="bc-wa-search-input" type="search" placeholder="Buscar usuario…" autocomplete="off" />' +
+      '<input id="bc-wa-search-input" type="search" placeholder="Buscar…" autocomplete="off" />' +
       "</div>" +
       '<div id="bc-wa-list" class="bc-wa-list" role="list"></div>';
 

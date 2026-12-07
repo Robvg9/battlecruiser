@@ -41,40 +41,69 @@
     });
     data.errors=errors;return data;
   }
+  const payrollMonths=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  function payrollDate(value){
+    const match=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return match?{year:match[1],month:Number(match[2]),day:Number(match[3])}:null;
+  }
+  function payrollPeriod(start,end){
+    const a=payrollDate(start),b=payrollDate(end);
+    if(!a||!b)return String(start||'—')+(end&&end!==start?' – '+String(end):'');
+    if(a.year===b.year&&a.month===b.month)return a.day+'–'+b.day+' '+payrollMonths[b.month-1];
+    const format=x=>x.day+' '+payrollMonths[x.month-1]+(a.year===x.year?'':' '+x.year);
+    return format(a)+' – '+format(b);
+  }
   function salaryCard(item,mode){
     const status=String(item.estado||'').toUpperCase();
-    const stateLabel=status==='RETENIDO'?'Retenido · espera validación de la jornada sucesora':
-      status==='LISTO_PARA_PAGO'?'Validado por la jornada sucesora · listo para pago':
-      status==='PROCESANDO'?'Pago en conciliación':
-      status==='PAGADO'?'Pagado en CuevaCoin':
-      status==='REVISION_MANUAL'?'Revisión manual requerida':status;
+    const states={
+      RETENIDO:{label:'En espera',kind:'held',message:'Esperando validación de la jornada sucesora.'},
+      LISTO_PARA_PAGO:{label:'Listo para acreditar',kind:'ready',message:'La jornada sucesora ya validó la recepción física.'},
+      PROCESANDO:{label:'En conciliación',kind:'processing',message:'El pago está siendo conciliado con CuevaCoin.'},
+      PAGADO:{label:'Acreditado',kind:'paid',message:'Pago registrado en CuevaCoin.'},
+      REVISION_MANUAL:{label:'Requiere revisión',kind:'review',message:'El cálculo necesita revisión antes de pagar.'}
+    };
+    const state=states[status]||{label:status||'Estado pendiente',kind:'neutral',message:''};
     const rates=Array.isArray(item.porcentaje_resumen)?item.porcentaje_resumen:[];
     const rateText=rates.map(x=>(x.porcentaje??'—')+'%').filter(Boolean).join(' / ')||'—';
     const successor=item.sucesor_turno_id
-      ?'Validó: '+(item.sucesor_empleado||'Otra dependienta')+' · '+(item.sucesor_almacen||item.almacen_nombre||'Almacén')+' · '+(item.sucesor_fecha||'Jornada sucesora')
-      :'Aún no existe una entrega física aceptada al siguiente turno.';
+      ?'Validó '+(item.sucesor_empleado||'la jornada sucesora')+' · '+(item.sucesor_almacen||item.almacen_nombre||'Almacén')+' · '+(item.sucesor_fecha||'fecha no disponible')
+      :'Aún no hay una recepción física aceptada de la jornada sucesora.';
     const canPay=mode!=='AUTOMATICO'&&status==='LISTO_PARA_PAGO'&&item.cc_vinculado===true&&Number(item.salario_neto)>0;
-    const btn=canPay?'<button type="button" class="cc-accion" data-bcpay-credit="'+esc(item.id)+'">Aprobar y pagar salario</button>':'';
-    const mappingNote=item.cc_vinculado?'Cuenta CuevaCoin vinculada':'Falta confirmar el vínculo con CuevaCoin.';
-    const problem=status==='REVISION_MANUAL'?'<p class="muted">No se habilita el pago automático cuando el cálculo no es válido o los descuentos superan el salario bruto.</p>':'';
-    return '<article class="rep-fila bc-payroll-salary"><div class="rep-fila-principal">'+
-      '<strong>'+esc(item.empleado_nombre||'Dependienta')+' · '+esc(item.fecha_inicio||'—')+' a '+esc(item.fecha_fin||'—')+'</strong>'+
-      '<span class="muted">'+esc(item.almacen_nombre||'Almacén')+' · '+esc(stateLabel)+'</span>'+
-      '<span class="muted">Ventas '+money(item.ventas_total)+' CUP · Porcentaje '+esc(rateText)+'</span>'+
-      '<span class="muted">Salario bruto '+money(item.salario_bruto)+' · Descuentos aprobados '+money(item.descuentos_aprobados)+' · Neto '+(item.salario_neto==null?'Revisión':money(item.salario_neto))+' CUP</span>'+
-      '<span class="muted">'+esc(successor)+'</span><span class="muted">'+esc(mappingNote)+'</span>'+
-      (item.ultimo_error?'<span class="muted">Último intento: '+esc(item.ultimo_error)+'</span>':'')+problem+'</div>'+
-      (btn?'<div class="btn-row">'+btn+'</div>':'')+'</article>';
+    const payButton=canPay?'<button type="button" class="cc-accion bc-payroll-primary" data-bcpay-credit="'+esc(item.id)+'">Aprobar y acreditar</button>':'';
+    const netLabel=item.salario_neto==null?'Requiere revisión':money(item.salario_neto)+' CUP';
+    const detailProblem=status==='REVISION_MANUAL'?'<p class="bc-payroll-detail-note is-review">No se habilita el pago mientras el cálculo sea inválido o los descuentos aprobados superen el salario bruto.</p>':'';
+    const lastError=item.ultimo_error?'<p class="bc-payroll-detail-note is-review">Último intento: '+esc(item.ultimo_error)+'</p>':'';
+    return '<article class="bc-payroll-salary">'+
+      '<header class="bc-payroll-card-head"><div><h5>'+esc(item.empleado_nombre||'Dependienta')+'</h5><p>'+esc(payrollPeriod(item.fecha_inicio,item.fecha_fin))+' · '+esc(item.almacen_nombre||'Almacén')+'</p></div>'+
+      '<span class="bc-payroll-status is-'+state.kind+'">'+esc(state.label)+'</span></header>'+
+      '<p class="bc-payroll-state-copy">'+esc(state.message)+'</p>'+
+      '<div class="bc-payroll-net"><small>Neto del salario</small><strong>'+esc(netLabel)+'</strong></div>'+
+      '<div class="bc-payroll-metrics">'+
+        '<div><small>Ventas</small><strong>'+esc(money(item.ventas_total))+' <em>CUP</em></strong></div>'+
+        '<div><small>Salario bruto</small><strong>'+esc(money(item.salario_bruto))+' <em>CUP</em></strong></div>'+
+        '<div><small>Descuento</small><strong>'+esc(money(item.descuentos_aprobados))+' <em>CUP</em></strong></div>'+
+      '</div>'+
+      '<details class="bc-payroll-more"><summary>Ver desglose y validación</summary><div class="bc-payroll-detail-grid">'+
+        '<p><small>Porcentaje salarial</small><strong>'+esc(rateText)+'</strong></p>'+
+        '<p><small>Cuenta CuevaCoin</small><strong class="'+(item.cc_vinculado?'is-ok':'is-review')+'">'+(item.cc_vinculado?'Vinculada':'Falta vincular')+'</strong></p>'+
+        '<p class="bc-payroll-successor"><small>Jornada sucesora</small><strong>'+esc(successor)+'</strong></p>'+
+        (detailProblem||'')+(lastError||'')+
+      '</div></details>'+
+      (payButton?'<div class="bc-payroll-actions">'+payButton+'</div>':'')+
+      '</article>';
   }
   function withdrawalCard(item){
-    return '<article class="rep-fila bc-payroll-withdrawal"><div class="rep-fila-principal">'+
-      '<strong>Retiro de salario · '+esc(item.beneficiario_nombre||'Dependienta')+'</strong>'+
-      '<span class="muted">'+esc(item.almacen_nombre||'Almacén')+' · '+esc(item.concepto||'Retiro de salario acumulado')+'</span>'+
-      '<span class="muted">'+money(item.monto)+' CUP · '+esc(item.estado||'PENDIENTE')+'</span>'+
-      (item.descripcion?'<span class="muted">'+esc(item.descripcion)+'</span>':'')+
-      (item.cuevacoin_pago_error?'<span class="muted">Revisión: '+esc(item.cuevacoin_pago_error)+'</span>':'')+
-      '</div><div class="btn-row"><button type="button" class="cc-accion" data-bcpay-withdraw="'+esc(item.id)+'">Confirmar débito y aprobar gasto</button>'+
-      '<button type="button" class="cc-accion" data-bcpay-reject="'+esc(item.id)+'">Rechazar gasto</button></div></article>';
+    return '<article class="bc-payroll-withdrawal">'+
+      '<header class="bc-payroll-card-head"><div><h5>'+esc(item.beneficiario_nombre||'Dependienta')+'</h5><p>'+esc(item.almacen_nombre||'Almacén')+' · '+esc(item.concepto||'Retiro de salario')+'</p></div>'+
+      '<span class="bc-payroll-status is-processing">'+esc(item.estado||'PENDIENTE')+'</span></header>'+
+      '<div class="bc-payroll-net"><small>Efectivo por confirmar</small><strong>'+esc(money(item.monto))+' CUP</strong></div>'+
+      ((item.descripcion||item.cuevacoin_pago_error)?'<details class="bc-payroll-more"><summary>Ver detalle</summary><div class="bc-payroll-detail-grid">'+
+        (item.descripcion?'<p class="bc-payroll-successor"><small>Descripción</small><strong>'+esc(item.descripcion)+'</strong></p>':'')+
+        (item.cuevacoin_pago_error?'<p class="bc-payroll-detail-note is-review">Revisión: '+esc(item.cuevacoin_pago_error)+'</p>':'')+
+      '</div></details>':'')+
+      '<div class="bc-payroll-actions"><button type="button" class="cc-accion bc-payroll-primary" data-bcpay-withdraw="'+esc(item.id)+'">Confirmar efectivo y descontar saldo</button>'+
+      '<button type="button" class="cc-accion bc-payroll-secondary" data-bcpay-reject="'+esc(item.id)+'">Rechazar</button></div>'+
+      '<p class="bc-payroll-action-hint">Al confirmar, se descuenta el mismo monto del saldo en CuevaCoin.</p></article>';
   }
   function adminHtml(data){
     const dependents=data.dependientes||[];
@@ -97,15 +126,15 @@
     const withdrawals=(data.retiros||[]).map(withdrawalCard).join('')||'<p class="lista-estado">No hay retiros de salario pendientes.</p>';
     const errorText=(data.errors||[]).map(x=>'<p class="lista-estado">No se pudo consultar '+esc(x)+'</p>').join('');
     return '<section class="bc-bloque bc-payroll-admin"><h3>💰 Nómina · BattleCruiser ↔ CuevaCoin</h3>'+
-      '<p class="muted">El salario se congela al aprobar el turno. La jornada sucesora debe cerrar con recepción física aceptada antes de liberar el pago.</p>'+
+      '<details class="bc-payroll-guide"><summary>Cómo funciona nómina</summary><p>El pago se habilita cuando la jornada sucesora acepta la recepción física. Confirmar un retiro significa que el efectivo ya se entregó y descuenta el mismo importe de CuevaCoin.</p></details>'+
       '<div class="bc-payroll-settings"><label class="field"><span>Modo de acreditación de salarios</span><select data-bcpay-mode>'+
         '<option value="MANUAL" '+(mode==='MANUAL'?'selected':'')+'>Manual · cada pago requiere aprobación</option>'+
         '<option value="AUTOMATICO" '+(mode==='AUTOMATICO'?'selected':'')+'>Automático · pagar al validarse la sucesión</option></select></label>'+
         '<button type="button" class="cc-accion" data-bcpay-mode-save>Guardar modalidad</button>'+
         '<p class="muted">Configuración actual: '+(mode==='MANUAL'?'Manual':'Automático')+'. El sistema comienza en Manual.</p></div>'+
       mappings+
-      '<h4>Salarios retenidos y pagos</h4>'+salaries+
-      '<h4>Retiros de salario pendientes</h4>'+withdrawals+
+      '<div class="bc-payroll-section-head"><h4>Salarios retenidos y pagos</h4><span>'+String((data.salarios||[]).length)+'</span></div>'+salaries+
+      '<div class="bc-payroll-section-head"><h4>Retiros de salario pendientes</h4><span>'+String((data.retiros||[]).length)+'</span></div>'+withdrawals+
       errorText+'<p class="muted" data-bcpay-status role="status" aria-live="polite"></p></section>';
   }
   async function refreshAdmin(target){
@@ -136,6 +165,45 @@
         '#bc-payroll-admin-modal .bc-payroll-admin-modal-content{min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px 18px}' +
         '#bc-payroll-admin-modal .bc-payroll-admin-modal-content>#bc-payroll-admin-host{max-width:100%}' +
         '#bc-payroll-admin-modal .bc-payroll-admin-modal-content .bc-payroll-admin{margin:0!important}' +
+        '#bc-payroll-admin-modal .bc-payroll-salary,#bc-payroll-admin-modal .bc-payroll-withdrawal{display:grid;gap:12px;margin:12px 0;padding:14px;border:1px solid rgba(212,176,92,.22);border-radius:14px;background:var(--stone-2,#1a3830)}' +
+        '#bc-payroll-admin-modal .bc-payroll-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}' +
+        '#bc-payroll-admin-modal .bc-payroll-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}' +
+        '#bc-payroll-admin-modal .bc-payroll-section-head h4{margin:0!important}' +
+        '#bc-payroll-admin-modal .bc-payroll-section-head>span{min-width:26px;padding:3px 8px;border-radius:999px;background:rgba(212,176,92,.15);color:var(--gold-bright,var(--gold));text-align:center;font-size:.75rem;font-weight:750}' +
+        '#bc-payroll-admin-modal .bc-payroll-guide{margin:6px 0 12px;color:var(--mist,#c9c0a8)}' +
+        '#bc-payroll-admin-modal .bc-payroll-guide summary{cursor:pointer;color:var(--gold-bright,var(--gold));font-size:.82rem;font-weight:700}' +
+        '#bc-payroll-admin-modal .bc-payroll-guide p{max-width:70ch;margin:7px 0;font-size:.82rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-card-head h5{margin:0;font-family:Cormorant Garamond,serif;font-size:1.28rem;line-height:1.1;color:var(--gold-bright,var(--gold))}' +
+        '#bc-payroll-admin-modal .bc-payroll-card-head p{margin:4px 0 0;color:var(--mist,#c9c0a8);font-size:.88rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-status{flex:0 0 auto;border-radius:999px;padding:5px 9px;font-size:.74rem;font-weight:750;background:rgba(201,192,168,.14);color:var(--text)}' +
+        '#bc-payroll-admin-modal .bc-payroll-status.is-held{background:rgba(212,176,92,.18);color:#f0ce75}' +
+        '#bc-payroll-admin-modal .bc-payroll-status.is-ready,#bc-payroll-admin-modal .bc-payroll-detail-grid .is-ok{background:rgba(90,160,112,.18);color:#9fd2aa}' +
+        '#bc-payroll-admin-modal .bc-payroll-status.is-review,#bc-payroll-admin-modal .bc-payroll-detail-grid .is-review{background:rgba(196,73,69,.16);color:#ffaaa4}' +
+        '#bc-payroll-admin-modal .bc-payroll-status.is-paid{background:rgba(90,160,112,.14);color:#9fd2aa}' +
+        '#bc-payroll-admin-modal .bc-payroll-status.is-processing{background:rgba(96,154,184,.16);color:#a7d7f0}' +
+        '#bc-payroll-admin-modal .bc-payroll-state-copy{margin:0;color:var(--mist,#c9c0a8);font-size:.85rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-net{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid rgba(212,176,92,.18);border-radius:10px;background:rgba(10,22,19,.28)}' +
+        '#bc-payroll-admin-modal .bc-payroll-net small,#bc-payroll-admin-modal .bc-payroll-metrics small,#bc-payroll-admin-modal .bc-payroll-detail-grid small{display:block;color:var(--mist,#c9c0a8);font-size:.74rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-net strong{font-size:1.38rem;line-height:1.15;color:var(--text);font-variant-numeric:tabular-nums}' +
+        '#bc-payroll-admin-modal .bc-payroll-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}' +
+        '#bc-payroll-admin-modal .bc-payroll-metrics>div{min-width:0;padding:9px 10px;border-radius:9px;background:rgba(10,22,19,.2)}' +
+        '#bc-payroll-admin-modal .bc-payroll-metrics strong{display:block;margin-top:3px;font-size:.96rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}' +
+        '#bc-payroll-admin-modal .bc-payroll-metrics em{font-size:.68rem;font-style:normal;color:var(--mist,#c9c0a8)}' +
+        '#bc-payroll-admin-modal .bc-payroll-more{border-top:1px solid rgba(212,176,92,.14);padding-top:9px}' +
+        '#bc-payroll-admin-modal .bc-payroll-more summary{cursor:pointer;color:var(--gold-bright,var(--gold));font-size:.82rem;font-weight:700}' +
+        '#bc-payroll-admin-modal .bc-payroll-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px;margin-top:8px}' +
+        '#bc-payroll-admin-modal .bc-payroll-detail-grid p{margin:0;min-width:0;font-size:.82rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-detail-grid p strong{display:block;margin-top:2px;overflow-wrap:anywhere}' +
+        '#bc-payroll-admin-modal .bc-payroll-detail-grid .bc-payroll-successor{grid-column:1/-1}' +
+        '#bc-payroll-admin-modal .bc-payroll-detail-note{grid-column:1/-1;margin:0;font-size:.8rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-actions{display:flex;flex-wrap:wrap;gap:8px}' +
+        '#bc-payroll-admin-modal .bc-payroll-primary{background:#315d4a;color:white;border-color:transparent;font-weight:750}' +
+        '#bc-payroll-admin-modal .bc-payroll-secondary{background:transparent}' +
+        '#bc-payroll-admin-modal .bc-payroll-action-hint{margin:-5px 0 0;color:var(--mist,#c9c0a8);font-size:.76rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-admin h4{margin:18px 0 8px;font-family:Cormorant Garamond,serif;font-size:1.12rem;color:var(--text)}' +
+        'body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-salary,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-withdrawal{background:#f5f3ec;color:#252b26;border-color:#c8bea8}' +
+        'body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-state-copy,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-card-head p,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-net small,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-metrics small,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-detail-grid small{color:#586157}' +
+        '@media(max-width:560px){#bc-payroll-admin-modal .bc-payroll-salary,#bc-payroll-admin-modal .bc-payroll-withdrawal{padding:11px}#bc-payroll-admin-modal .bc-payroll-card-head{gap:7px}#bc-payroll-admin-modal .bc-payroll-card-head h5{font-size:1.16rem}#bc-payroll-admin-modal .bc-payroll-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#bc-payroll-admin-modal .bc-payroll-metrics>div:first-child{grid-column:1/-1}#bc-payroll-admin-modal .bc-payroll-detail-grid{grid-template-columns:1fr}#bc-payroll-admin-modal .bc-payroll-detail-grid .bc-payroll-successor{grid-column:auto}#bc-payroll-admin-modal .bc-payroll-status{font-size:.68rem;padding:4px 7px}}' +
         '@media(max-width:560px){#bc-payroll-admin-modal{padding:6px}#bc-payroll-admin-modal .bc-payroll-admin-surface{max-height:96vh;border-radius:11px}#bc-payroll-admin-modal .bc-payroll-admin-head{padding:10px 12px}#bc-payroll-admin-modal .bc-payroll-admin-modal-content{padding:9px 10px 14px}}';
       document.head.appendChild(style);
     }

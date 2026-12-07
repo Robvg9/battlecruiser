@@ -45,7 +45,8 @@ test("Jornada e inventario is the only visible route for current and historical 
 
 test("M53 resolves warehouse UUIDs on mixed-family rows before enabling variant minimum edits", () => {
   assert.match(inventory, /const mixedRowsWithWarehouseIds = mixedRows\.map/);
-  assert.match(inventory, /warehouseIdByName\.get\(key\)/);
+  assert.match(inventory, /warehouseIdByName\.get\(/);
+  assert.match(inventory, /toLocaleLowerCase\('es'\)/);
   assert.match(inventory, /ordinaryVisibleRows\.concat\(mixedRowsWithWarehouseIds/);
   assert.match(inventoryDetail, /data-bc-save-variant-minimum/);
   assert.match(inventoryDetail, /data-variant-id/);
@@ -131,13 +132,13 @@ test("Empty dashboard queues disappear, but live approval, cash and communicatio
   assert.match(humanOperations, /function construirAlertasB7\(\)/);
 });
 
-test("All revised modules use matching online/offline cache keys in release 9.5.191", () => {
-  assert.equal(assertPwaReleaseAligned(assert, { app, serviceWorker, index }).appVersion, "9.5.191");
+test("All revised modules use matching online/offline cache keys in release 9.5.199", () => {
+  assert.equal(assertPwaReleaseAligned(assert, { app, serviceWorker, index }).appVersion, "9.5.199");
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "ui-operaciones-hub.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "bc-owner-quick-actions.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "jornada-price-changes.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "aprobaciones-admin.js" });
-  assert.match(index, /centro-control\.js\?v=9\.5\.71/);
+  assert.match(index, /centro-control\.js\?v=9\.5\.72/);
   assert.match(serviceWorker, /comunicacion\.js\?v=9\.5\.65/);
   assert.match(index, /operacion-humana\.js\?v=9\.5\.65/);
 });
