@@ -452,6 +452,7 @@ function applySql(file) {
     applySql("supabase/migrations/20261202154834_jornada_allow_audited_late_start.sql");
     applySql("supabase/migrations/20261203030000_jornada_continuous_single_session_multiday.sql");
     applySql("supabase/migrations/20261203034000_jornada_consolidation_preserve_origin_turn_id.sql");
+    applySql("supabase/migrations/20261207042704_jornada_autoclose_audit_actor.sql");
     applySql("test/jornada-multiday-single-session-contract.sql");
     log("\\r\\n=== Verify in-period received transfer line attribution is Admin-only, audited, idempotent and stock-neutral ===");
     applySql("test/jornada-in-period-transfer-line-attribution-fixture.sql");
