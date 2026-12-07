@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.84 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.85 — multi-day personal Jornada grouping and paid-status calendar.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -8,6 +8,7 @@
 
   const state={admin:false,rows:[],calendarRows:[],personalRows:[],personalLoaded:false,personalLoading:false,personalLoadError:'',personalPromise:null,personalRequestVersion:0,selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0};
   let warehouseLoadPromise=null,staffLoadPromise=null;
+  let localStaffOwner='',localStaffRows=null,localStaffFromSnapshot=false;
   const $=id=>document.getElementById(id);
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const arr=v=>Array.isArray(v)?v:(v==null?[]:[v]);
@@ -460,6 +461,9 @@
   function warehouses(){const cache=catalogCache();return arr(cache&&cache.almacenes).filter(x=>x&&x.activo!==false);}
   function users(){const cache=catalogCache();return arr(cache&&cache.usuarios).filter(x=>x&&x.activo!==false&&!x.archivado);}
   function eligibleStaff(){
+    const owner=staffOwner();
+    if(owner&&owner===localStaffOwner&&localStaffRows!==null)return localStaffRows;
+    if(offlineReadAvailable())return [];
     const hub=window.__BC_M29__;
     if(hub&&typeof hub.eligibleStaff==='function'){
       try{const current=arr(hub.eligibleStaff());if(current.length)return current;}catch(_){}
@@ -484,7 +488,7 @@
     const placeholder=state.staffLoading?'Cargando responsables…':state.staffError?'Responsables no disponibles':'Selecciona responsable';
     return '<option value="">'+placeholder+'</option>'+people.map(u=>'<option value="'+esc(u.id)+'"'+(String(u.id)===String(selected||'')?' selected':'')+'>'+esc(u.nombre||u.nombre_usuario||u.email||u.id)+'</option>').join('');
   }
-  function staffCatalogReady(){return state.staffLoaded&&!state.staffLoading&&eligibleStaff().length>0;}
+  function staffCatalogReady(){return state.staffLoaded&&!state.staffLoading&&!localStaffFromSnapshot&&eligibleStaff().length>0;}
   function staffFeedback(){
     const status=$('bc7-staff-status'),retry=$('bc7-staff-retry'),people=eligibleStaff();
     if(status){
@@ -506,37 +510,63 @@
     });
     staffFeedback();
   }
+  function staffOwner(){
+    return authenticatedContextReady()?String(_bcSesionActivaId):'';
+  }
+  const STAFF_SNAPSHOT='bc7_responsables_minimos_v1';
+  function minimalStaff(rows){
+    return staffRowsFrom(rows).filter(u=>{
+      if(!u||!u.id||u.activo===false||String(u.activo).toLowerCase()==='false'||u.activo===0||u.archivado===true||String(u.archivado).toLowerCase()==='true'||u.archivado===1)return false;
+      let role=u.rol||u.nombre_rol||u.role_name||u.role||'';
+      if(role&&typeof role==='object')role=role.nombre||role.name||role.rol||role.role_name||'';
+      role=String(role).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+      return role.includes('dependienta')||role.startsWith('dueno')||role==='admin'||role==='administrador';
+    }).map(u=>({id:String(u.id),nombre:String(u.nombre||u.nombre_usuario||u.email||u.id)})).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+  }
+  function staffNetworkError(error){
+    if([401,403].includes(Number(error?.status))||['42501','PGRST301','PGRST302','BC_AUTH_REQUIRED'].includes(String(error?.code||'')))return false;
+    return offlineReadAvailable()||error?.bcTimeout===true||error?.name==='AbortError'||(typeof esErrorDeRed==='function'&&esErrorDeRed(error));
+  }
   async function ensureResponsibleCatalog(forceRefresh){
-    const current=eligibleStaff();
-    if(current.length&&!forceRefresh){state.staffLoaded=true;state.staffError='';refreshResponsibleSelectors();return current;}
+    const owner=staffOwner();
+    if(!owner||!state.admin)throw new Error('No hay sesión administrativa validada.');
+    if(localStaffOwner!==owner){localStaffOwner=owner;localStaffRows=null;localStaffFromSnapshot=false;}
+    if(localStaffRows!==null&&!forceRefresh&&!localStaffFromSnapshot){state.staffLoaded=true;refreshResponsibleSelectors();return localStaffRows;}
     if(staffLoadPromise)return staffLoadPromise;
-    if(!navigator.onLine){
-      const error=new Error('Conecta el dispositivo para consultar la lista de responsables.');
-      state.staffLoaded=false;state.staffError=error.message;refreshResponsibleSelectors();throw error;
-    }
     state.staffLoading=true;state.staffError='';refreshResponsibleSelectors();
+    const install=(rows,fromSnapshot)=>{
+      if(staffOwner()!==owner||!state.admin)throw new Error('La sesión cambió durante la consulta.');
+      localStaffOwner=owner;localStaffRows=rows;localStaffFromSnapshot=fromSnapshot;state.staffLoaded=true;
+      state.staffError=fromSnapshot?'Lista local: requiere verificación online antes de confirmar.':'';
+      return rows;
+    };
+    const restore=async()=>{
+      if(localStaffRows!==null)return install(localStaffRows,true);
+      const saved=await window.bcOfflineReadRpcSnapshot?.(STAFF_SNAPSHOT,{});
+      if(!saved?.found||!Array.isArray(saved.data))throw new Error('No hay una copia local de responsables. Entra online una vez y actualiza el catálogo.');
+      const rows=saved.data.filter(u=>u&&typeof u.id==='string'&&typeof u.nombre==='string').map(u=>({id:u.id,nombre:u.nombre}));
+      return install(rows,true);
+    };
     staffLoadPromise=(async()=>{
-      const hub=window.__BC_M29__;
-      if(hub&&typeof hub.loadResponsibleStaff==='function'){
-        await hub.loadResponsibleStaff(!!forceRefresh);
-      }else{
-        const response=await rpc('listar_usuarios_admin',{p_incluir_archivados:false});
-        const rows=staffRowsFrom(response);
-        window.__BC_M29_STAFF_CACHE__=rows;
-        window.__BC_M29_STAFF_CACHE_LOADED__=true;
-        window._cache=window._cache||{};
-        window._cache.usuarios=rows;
+      if(window.__BC_OFFLINE_AUTH__===true||!navigator.onLine)return restore();
+      try{
+        if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente del servidor no disponible.');
+        const request=client.rpc('listar_usuarios_admin',{p_incluir_archivados:false});
+        const response=typeof bcConTimeout==='function'?await bcConTimeout(request,5000,'responsables'):await request;
+        if(response?.error){const e=new Error(response.error.message||'Consulta rechazada.');e.status=response.status;e.code=response.error.code;throw e;}
+        const rows=minimalStaff(response?.data);
+        install(rows,false);
+        await window.bcOfflineRememberRpcSnapshot?.(STAFF_SNAPSHOT,{},rows);
+        return rows;
+      }catch(error){
+        if(staffNetworkError(error))return restore();
+        if(staffOwner()===owner){localStaffRows=[];localStaffFromSnapshot=false;await window.bcOfflineRememberRpcSnapshot?.(STAFF_SNAPSHOT,{},[]);}
+        throw error;
       }
-      const people=eligibleStaff();
-      if(!people.length)throw new Error('El servidor respondió, pero no devolvió responsables activos con rol Dependienta o Dueño.');
-      state.staffLoaded=true;state.staffError='';
-      return people;
     })().catch(error=>{
-      state.staffLoaded=false;
-      state.staffError=String(error&&error.message||error||'');
-      throw error;
+      state.staffLoaded=false;state.staffError=String(error?.message||error||'');throw error;
     }).finally(()=>{
-      state.staffLoading=false;staffLoadPromise=null;refreshResponsibleSelectors();
+      state.staffLoading=false;staffLoadPromise=null;refreshResponsibleSelectors();notifyVisualCalendarUpdated();
     });
     return staffLoadPromise;
   }
@@ -4104,7 +4134,7 @@
   });
   async function validateVisualDraft(payload){
     if(!state.admin)throw new Error('Solo Administración puede crear una jornada desde el tablero visual.');
-    if(!navigator.onLine)throw new Error('Conéctate para revisar y confirmar la programación. El borrador permanece local.');
+    if(offlineReadAvailable())throw new Error('Conéctate para revisar y confirmar la programación. El borrador permanece local.');
     const warehouseId=String(payload&&payload.warehouseId||'');
     const startDate=String(payload&&payload.startDate||'').slice(0,10);
     const days=Number(payload&&payload.days);
@@ -4112,7 +4142,8 @@
     if(!warehouses().some(item=>String(item.id)===warehouseId))throw new Error('Selecciona un almacén activo disponible.');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(startDate)||startDate<dateHavana())throw new Error('La fecha inicial debe ser hoy o futura.');
     if(!Number.isInteger(days)||days<2||days>31||schedule.length!==days)throw new Error('El período debe tener entre 2 y 31 días asignados.');
-    if(!staffCatalogReady())await ensureResponsibleCatalog(false);
+    if(!staffCatalogReady())await ensureResponsibleCatalog(true);
+    if(!staffCatalogReady())throw new Error('No se pudo verificar online el catálogo de responsables. El borrador permanece local.');
     const people=new Map(eligibleStaff().map(person=>[String(person.id),person]));
     if(!responsableId||!people.has(responsableId))throw new Error('Selecciona una persona activa como responsable de toda la jornada.');
     const normalizedSchedule=schedule.map((item,index)=>{
@@ -4120,7 +4151,9 @@
       return {numero_dia:index+1,trabaja:true,responsable_id:responsableId};
     });
     const conflicts=[],endDate=addDays(startDate,days-1);
-    const existing=arr(await rpc('bc5_mis_jornadas',{p_fecha_inicio:startDate,p_fecha_fin:endDate}));
+    const existingResponse=await client.rpc('bc5_mis_jornadas',{p_fecha_inicio:startDate,p_fecha_fin:endDate});
+    if(existingResponse?.error)throw new Error(existingResponse.error.message||'No se pudo validar conflictos en el servidor.');
+    const existing=arr(existingResponse?.data);
     for(let index=0;index<days;index++){
       const date=addDays(startDate,index),item=normalizedSchedule[index];
       const onWarehouse=existing.filter(row=>String(row.almacen_id||'')===warehouseId&&jornadaCoversDate(row,date)&&!['CANCELADA','CANCELADO'].includes(String(row.sesion_estado||row.estado||'').toUpperCase()));
@@ -4158,7 +4191,7 @@
         return {
           admin:state.admin===true,
           profileAdmin:/^(admin|administrador|dueno|owner)$/.test(profileRole),
-          online:navigator.onLine===true,
+          online:!offlineReadAvailable(),
           month:String($('bc7-calendar-month')?.value||date.slice(0,7)),
           selectedDate:date,
           warehouseId:String(state.visualWarehouseId||''),
