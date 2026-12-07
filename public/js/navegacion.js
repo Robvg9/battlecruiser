@@ -139,7 +139,7 @@ safeInit("tabs", function () {
     window.__BC_BACK_NAV_INSTALLED__ = true;
 
     function canonicalTab(value) {
-      return value === "turnos" || value === "ciclos" ? "jornada" : value;
+      return value;
     }
     function currentTab() {
       var active = document.querySelector(".tab-btn.active[data-tab]");
