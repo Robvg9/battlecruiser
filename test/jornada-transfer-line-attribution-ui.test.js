@@ -27,6 +27,6 @@ test("Jornada module, loader and Service Worker share the line-attribution relea
   const app = fs.readFileSync("public/app.js", "utf8");
   const sw = fs.readFileSync("public/service-worker.js", "utf8");
   assert.match(ui, /^\/\/ v7.84/m);
-  assert.match(app, /\["bc7-jornada-ui\.js","7.84"\]/);
-  assert.match(sw, /bc7-jornada-ui\.js\?v=7.84/);
+  assert.match(app, /\["bc7-jornada-ui\.js","7.85"\]/);
+  assert.match(sw, /bc7-jornada-ui\.js\?v=7.85/);
 });
