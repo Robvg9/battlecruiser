@@ -3020,7 +3020,8 @@
       state.selected=sessionId;renderWorkspace(detail);return true;
     }catch(e){
       if(state.workspaceRequestVersion!==requestVersion)return false;
-      $('bc7-workspace-body').innerHTML='<div class="bc7-empty">'+esc(friendlyError(e,'calendar'))+' No se modificó ningún dato.</div>';
+      $('bc7-workspace-title').textContent='Jornada no disponible';
+      $('bc7-workspace-body').innerHTML='<div class="bc7-empty">'+esc(friendlyError(e,'calendar'))+' No se modificó ningún dato. <button type="button" class="bc7-btn" data-bc7-open="'+esc(sessionId)+'">Reintentar consulta</button></div>';
       return false;
     }
   }

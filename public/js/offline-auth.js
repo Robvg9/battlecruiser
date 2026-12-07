@@ -90,7 +90,7 @@ window.bcOfflineRestoreLastUser=async function(){
  try{
   var last=await read(LAST);if(!last||!last.userId||!(await window.bcOfflineLoadContext(last.userId)))return false;
   window.__BC_OFFLINE_AUTH__=true;window.__BC_OFFLINE_AUTH_USER_ID__=String(last.userId);window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;
-  if(typeof showApp!=="function")return false;showApp({user:{id:String(last.userId)},bcOffline:true});banner();return true;
+  if(typeof showApp!=="function")return false;showApp({user:{id:String(last.userId)},bcOffline:true});banner();scheduleOfflineReconnect(true);return true;
  }catch(e){console.warn("[BattleCruiser] No se pudo restaurar el último perfil:",e);return false;}
 };
 window.bcOfflineShowOnlineLogin=function(){
@@ -98,7 +98,7 @@ window.bcOfflineShowOnlineLogin=function(){
  window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;removeBanner();
  if(typeof showLogin==="function")showLogin();msg("Entra online para validar tu identidad y sincronizar las operaciones pendientes.");return true;
 };
-window.bcOfflineTryReconnect=async function(interactive){
+async function bcOfflineReconnectOnce(interactive){
  if(window.__BC_OFFLINE_AUTH__!==true)return false;
  if(!navigator.onLine){bannerMsg("Todavía no hay conexión. Las operaciones siguen guardadas localmente.");return false;}
  try{
@@ -110,7 +110,26 @@ window.bcOfflineTryReconnect=async function(interactive){
   if(typeof cargarContextoUsuario==="function")await cargarContextoUsuario(session);
   if(typeof sincronizarCola==="function")await sincronizarCola();return true;
  }catch(e){console.warn("[BattleCruiser] No se pudo revalidar la sesión online:",e);if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("Internet disponible; la sesión aún no se pudo validar. Pulsa «Validar sesión y sincronizar».");return false;}
+}
+var bcReconnectPending=null,bcReconnectTimer=null,bcReconnectAttempts=0;
+window.bcOfflineTryReconnect=function(interactive){
+ if(bcReconnectPending)return bcReconnectPending;
+ const run=bcOfflineReconnectOnce(interactive);
+ const pending=run.finally(function(){if(bcReconnectPending===pending)bcReconnectPending=null;});
+ bcReconnectPending=pending;return pending;
 };
+function scheduleOfflineReconnect(reset){
+ if(reset)bcReconnectAttempts=0;
+ if(bcReconnectTimer!==null||window.__BC_OFFLINE_AUTH__!==true||!navigator.onLine||bcReconnectAttempts>=4)return;
+ const delays=[500,2000,5000,10000];
+ bcReconnectTimer=setTimeout(async function(){
+  bcReconnectTimer=null;
+  if(window.__BC_OFFLINE_AUTH__!==true||!navigator.onLine)return;
+  bcReconnectAttempts++;
+  const ok=await window.bcOfflineTryReconnect(false).catch(function(){return false;});
+  if(!ok&&window.__BC_OFFLINE_AUTH__===true)scheduleOfflineReconnect(false);
+ },delays[bcReconnectAttempts]);
+}
 var logout=document.getElementById("logout-btn");
 if(logout)logout.addEventListener("click",function(){window.__BC_OFFLINE_EXPLICIT_LOGOUT__=true;window.bcOfflineClearLastUser();},true);
 if(typeof client!=="undefined"&&client.auth&&typeof client.auth.onAuthStateChange==="function"){
@@ -122,7 +141,12 @@ if(typeof client!=="undefined"&&client.auth&&typeof client.auth.onAuthStateChang
   if(event==="SIGNED_OUT"){window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;removeBanner();}
  });
 }
-window.addEventListener("online",function(){if(window.__BC_OFFLINE_AUTH__===true)window.bcOfflineTryReconnect(false).catch(function(){});});
+window.addEventListener("online",function(){scheduleOfflineReconnect(true);});
+window.addEventListener("bc:backend-reconnected",function(){
+ if(window.__BC_BACKEND_PROBE__?.status==="online")scheduleOfflineReconnect(true);
+});
+document.addEventListener("visibilitychange",function(){if(!document.hidden)scheduleOfflineReconnect(true);});
+
 window.addEventListener("offline",function(){if(window.__BC_OFFLINE_AUTH__===true)bannerMsg("Sin internet. La cola permanece guardada y sin enviar.");});
 window.addEventListener("bc:ui-ready",function(){window.bcOfflineRestoreLastUser().catch(function(){});});
 window.addEventListener("bc:auth-diagnostic",function(){window.bcOfflineRestoreLastUser().catch(function(){});});
