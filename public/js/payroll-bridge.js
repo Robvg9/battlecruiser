@@ -93,7 +93,7 @@
       '</article>';
   }
   function withdrawalCard(item){
-    return '<article class="bc-payroll-withdrawal">'+
+    return '<article class="bc-payroll-withdrawal" data-bcpay-withdrawal-id="'+esc(item.id)+'">'+
       '<header class="bc-payroll-card-head"><div><h5>'+esc(item.beneficiario_nombre||'Dependienta')+'</h5><p>'+esc(item.almacen_nombre||'Almacén')+' · '+esc(item.concepto||'Retiro de salario')+'</p></div>'+
       '<span class="bc-payroll-status is-processing">'+esc(item.estado||'PENDIENTE')+'</span></header>'+
       '<div class="bc-payroll-net"><small>Efectivo por confirmar</small><strong>'+esc(money(item.monto))+' CUP</strong></div>'+
@@ -104,6 +104,14 @@
       '<div class="bc-payroll-actions"><button type="button" class="cc-accion bc-payroll-primary" data-bcpay-withdraw="'+esc(item.id)+'">Confirmar efectivo y descontar saldo</button>'+
       '<button type="button" class="cc-accion bc-payroll-secondary" data-bcpay-reject="'+esc(item.id)+'">Rechazar</button></div>'+
       '<p class="bc-payroll-action-hint">Al confirmar, se descuenta el mismo monto del saldo en CuevaCoin.</p></article>';
+  }
+  function partitionSalaries(rows){
+    const pending=[],paid=[];
+    for(const item of rows||[]){
+      if(String(item.estado||'').toUpperCase()==='PAGADO')paid.push(item);
+      else pending.push(item);
+    }
+    return {pending,paid};
   }
   function adminHtml(data){
     const dependents=data.dependientes||[];
@@ -122,7 +130,10 @@
       (dependents.length?'':'<p class="lista-estado">No hay cuentas dependientes activas disponibles en CuevaCoin.</p>')+
       (employeeRows||'<p class="lista-estado">No hay dependientas activas en BattleCruiser.</p>')+'</details>';
     const mode=String(data.configuracion?.modo_pago||'MANUAL').toUpperCase();
-    const salaries=(data.salarios||[]).map(item=>salaryCard(item,mode)).join('')||'<p class="lista-estado">Todavía no hay liquidaciones salariales congeladas.</p>';
+    const {pending,paid}=partitionSalaries(data.salarios);
+    const salaries=pending.map(item=>salaryCard(item,mode)).join('')||'<p class="lista-estado">No hay salarios pendientes de acreditar.</p>';
+    const history='<details class="bc-payroll-history"><summary>Historial de salarios acreditados · '+paid.length+'</summary>'+
+      (paid.map(item=>salaryCard(item,mode)).join('')||'<p class="lista-estado">Todavía no hay salarios acreditados.</p>')+'</details>';
     const withdrawals=(data.retiros||[]).map(withdrawalCard).join('')||'<p class="lista-estado">No hay retiros de salario pendientes.</p>';
     const errorText=(data.errors||[]).map(x=>'<p class="lista-estado">No se pudo consultar '+esc(x)+'</p>').join('');
     return '<section class="bc-bloque bc-payroll-admin"><h3>💰 Nómina · BattleCruiser ↔ CuevaCoin</h3>'+
@@ -133,8 +144,8 @@
         '<button type="button" class="cc-accion" data-bcpay-mode-save>Guardar modalidad</button>'+
         '<p class="muted">Configuración actual: '+(mode==='MANUAL'?'Manual':'Automático')+'. El sistema comienza en Manual.</p></div>'+
       mappings+
-      '<div class="bc-payroll-section-head"><h4>Salarios retenidos y pagos</h4><span>'+String((data.salarios||[]).length)+'</span></div>'+salaries+
-      '<div class="bc-payroll-section-head"><h4>Retiros de salario pendientes</h4><span>'+String((data.retiros||[]).length)+'</span></div>'+withdrawals+
+      '<div class="bc-payroll-section-head"><h4>Salarios pendientes de acreditar</h4><span>'+String(pending.length)+'</span></div>'+salaries+
+      '<div class="bc-payroll-section-head"><h4>Retiros de salario pendientes</h4><span>'+String((data.retiros||[]).length)+'</span></div>'+withdrawals+history+
       errorText+'<p class="muted" data-bcpay-status role="status" aria-live="polite"></p></section>';
   }
   async function refreshAdmin(target){
@@ -170,6 +181,8 @@
         '#bc-payroll-admin-modal .bc-payroll-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}' +
         '#bc-payroll-admin-modal .bc-payroll-section-head h4{margin:0!important}' +
         '#bc-payroll-admin-modal .bc-payroll-section-head>span{min-width:26px;padding:3px 8px;border-radius:999px;background:rgba(212,176,92,.15);color:var(--gold-bright,var(--gold));text-align:center;font-size:.75rem;font-weight:750}' +
+        '#bc-payroll-admin-modal .bc-payroll-history{margin:18px 0 8px;padding:12px;border:1px solid rgba(212,176,92,.22);border-radius:10px}' +
+        '#bc-payroll-admin-modal .bc-payroll-history>summary{cursor:pointer;font-weight:700;color:var(--gold-bright,var(--gold))}' +
         '#bc-payroll-admin-modal .bc-payroll-guide{margin:6px 0 12px;color:var(--mist,#c9c0a8)}' +
         '#bc-payroll-admin-modal .bc-payroll-guide summary{cursor:pointer;color:var(--gold-bright,var(--gold));font-size:.82rem;font-weight:700}' +
         '#bc-payroll-admin-modal .bc-payroll-guide p{max-width:70ch;margin:7px 0;font-size:.82rem}' +
@@ -230,7 +243,7 @@
     const trigger=modal._trigger;
     if(trigger&&trigger.isConnected)trigger.focus();
   }
-  async function openAdminModal(trigger){
+  async function openAdminModal(trigger,withdrawalId){
     const modal=ensureAdminModal();
     modal._trigger=trigger||null;
     modal.hidden=false;
@@ -239,6 +252,13 @@
     if(surface)surface.focus();
     const host=modal.querySelector('.bc-payroll-admin-modal-content');
     await mountAdminPanel(host);
+    if(withdrawalId){
+      const withdrawal=Array.from(host.querySelectorAll('[data-bcpay-withdrawal-id]')).find(el=>el.dataset.bcpayWithdrawalId===String(withdrawalId));
+      if(withdrawal){
+        withdrawal.scrollIntoView?.({block:'nearest'});
+        withdrawal.querySelector('[data-bcpay-withdraw]')?.focus();
+      }
+    }
     return true;
   }
   async function mountAdminPanel(panel){
