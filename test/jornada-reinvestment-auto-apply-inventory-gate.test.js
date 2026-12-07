@@ -127,7 +127,7 @@ test("calendar maps each jornada to its distinct payment/reconciliation/live col
 });
 
 test("PWA and offline shell load the corrected Jornada, inventory and approval modules",()=>{
-  assert.match(ui,/^\/\/ v7\.84/m);
+  assert.match(ui,/^\/\/ v7\.85/m);
   assert.match(app,/\["bc7-jornada-ui\.js","7\.85"\]/);
   assert.match(app,/\["inventario-detalle\.js","73"\]/);
   assert.match(app,/\["aprobaciones-admin\.js","20261207\.1"\]/);
