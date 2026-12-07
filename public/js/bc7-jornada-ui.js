@@ -462,7 +462,8 @@
   function users(){const cache=catalogCache();return arr(cache&&cache.usuarios).filter(x=>x&&x.activo!==false&&!x.archivado);}
   function eligibleStaff(){
     const owner=staffOwner();
-    if(owner&&owner===localStaffOwner&&localStaffRows!==null)return localStaffRows;
+    if(!owner||!state.admin)return [];
+    if(owner===localStaffOwner&&localStaffRows!==null)return localStaffRows;
     if(offlineReadAvailable())return [];
     const hub=window.__BC_M29__;
     if(hub&&typeof hub.eligibleStaff==='function'){
@@ -4142,7 +4143,7 @@
     if(!warehouses().some(item=>String(item.id)===warehouseId))throw new Error('Selecciona un almacén activo disponible.');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(startDate)||startDate<dateHavana())throw new Error('La fecha inicial debe ser hoy o futura.');
     if(!Number.isInteger(days)||days<2||days>31||schedule.length!==days)throw new Error('El período debe tener entre 2 y 31 días asignados.');
-    if(!staffCatalogReady())await ensureResponsibleCatalog(true);
+    await ensureResponsibleCatalog(true);
     if(!staffCatalogReady())throw new Error('No se pudo verificar online el catálogo de responsables. El borrador permanece local.');
     const people=new Map(eligibleStaff().map(person=>[String(person.id),person]));
     if(!responsableId||!people.has(responsableId))throw new Error('Selecciona una persona activa como responsable de toda la jornada.');
