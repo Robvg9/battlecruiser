@@ -15,6 +15,12 @@ import androidx.webkit.ServiceWorkerControllerCompat;
 import androidx.webkit.ServiceWorkerClientCompat;
 import androidx.webkit.WebViewFeature;
 import android.widget.Toast;
+import android.widget.LinearLayout;
+import android.widget.Button;
+import android.app.AlertDialog;
+import java.io.File;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
 import android.view.View;
 import android.view.WindowInsets;
 import android.graphics.Color;
@@ -25,6 +31,9 @@ public final class MainActivity extends Activity {
     private static final String HOST = "battlecruiser.robvg9.workers.dev";
     private static final String HOME = "https://" + HOST + "/";
     private WebView web;
+    private WebReleaseStore releases;
+    private volatile WebViewAssetLoader loader;
+    private final ExecutorService updater=Executors.newSingleThreadExecutor();
 
     private static boolean local(Uri uri) {
         return "https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
@@ -43,7 +52,21 @@ public final class MainActivity extends Activity {
                 insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
-        setContentView(web);
+        releases=new WebReleaseStore(this);
+        LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout bar=new LinearLayout(this);
+        Button update=new Button(this);update.setText("Actualizar");
+        Button rollback=new Button(this);rollback.setText("Versión anterior");
+        update.setOnClickListener(v->checkUpdate(update));
+        rollback.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Volver a la versión anterior")
+            .setMessage("Guarda los formularios abiertos. Las operaciones guardadas localmente se conservan.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Volver",(d,w)->{
+                if(releases.rollback())reloadLocal();else Toast.makeText(this,"No hay una versión anterior.",Toast.LENGTH_SHORT).show();
+            }).show());
+        bar.addView(update,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
+        bar.addView(rollback,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
+        layout.addView(bar);layout.addView(web,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,0,1));
+        setContentView(layout);
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings settings=web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -54,10 +77,7 @@ public final class MainActivity extends Activity {
         settings.setSupportMultipleWindows(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSafeBrowsingEnabled(true);
-        WebViewAssetLoader.AssetsPathHandler assets=new WebViewAssetLoader.AssetsPathHandler(this);
-        WebViewAssetLoader loader=new WebViewAssetLoader.Builder().setDomain(HOST)
-            .addPathHandler("/", path -> assets.handle(path.isEmpty() ? "index.html" : path))
-            .build();
+        loader=makeLoader();
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return resolve(loader,request);
@@ -85,6 +105,41 @@ public final class MainActivity extends Activity {
         if(saved==null || web.restoreState(saved)==null) web.loadUrl(HOME);
     }
 
+    private WebViewAssetLoader makeLoader(){
+        File active=releases.activeDirectory();
+        WebViewAssetLoader.PathHandler handler=active==null?new WebViewAssetLoader.AssetsPathHandler(this):
+            new WebViewAssetLoader.InternalStoragePathHandler(this,active);
+        return new WebViewAssetLoader.Builder().setDomain(HOST)
+            .addPathHandler("/",path->handler.handle(path.isEmpty()?"index.html":path)).build();
+    }
+    private void reloadLocal(){
+        loader=makeLoader();web.stopLoading();
+        web.loadUrl(HOME+"?android_release="+releases.currentVersion()+"&t="+System.currentTimeMillis());
+    }
+    private void checkUpdate(Button button){
+        if(!releases.configured()){Toast.makeText(this,"Canal firmado de actualizaciones todavía no configurado.",Toast.LENGTH_LONG).show();return;}
+        button.setEnabled(false);button.setText("Comprobando…");
+        updater.submit(()->{
+            try{
+                String next=releases.stageLatest();
+                runOnUiThread(()->{
+                    if(isFinishing()||isDestroyed())return;
+                    button.setEnabled(true);button.setText("Actualizar");
+                    if(next==null){Toast.makeText(this,"No hay versión nueva disponible.",Toast.LENGTH_SHORT).show();return;}
+                    new AlertDialog.Builder(this).setTitle("Versión "+next+" lista")
+                        .setMessage("Guarda cualquier formulario abierto antes de aplicar. La sesión, datos locales y cola persistente no se borran.")
+                        .setNegativeButton("Más tarde",null).setPositiveButton("Aplicar y recargar",(d,w)->{
+                            if(releases.activateStaged())reloadLocal();
+                            else Toast.makeText(this,"No se pudo activar. Se conserva la versión actual.",Toast.LENGTH_LONG).show();
+                        }).show();
+                });
+            }catch(Exception error){runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                button.setEnabled(true);button.setText("Actualizar");
+                Toast.makeText(this,"No se pudo actualizar. Se conserva la versión actual.",Toast.LENGTH_LONG).show();
+            });}
+        });
+    }
     private static WebResourceResponse resolve(WebViewAssetLoader loader, WebResourceRequest request) {
         if(!local(request.getUrl())) return null;
         if(!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {
@@ -102,5 +157,5 @@ public final class MainActivity extends Activity {
     WebView webForTest() { return web; }
     @Override protected void onSaveInstanceState(Bundle out) { web.saveState(out); super.onSaveInstanceState(out); }
     @Override public void onBackPressed() { if(web.canGoBack()) web.goBack(); else super.onBackPressed(); }
-    @Override protected void onDestroy() { if(web!=null){ web.destroy(); web=null; } super.onDestroy(); }
+    @Override protected void onDestroy() { updater.shutdownNow(); if(web!=null){ web.destroy(); web=null; } super.onDestroy(); }
 }

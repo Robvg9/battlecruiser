@@ -27,3 +27,12 @@ sw=sw.replace('var PRECACHE_STATIC = [','var PRECACHE_STATIC = ["./vendor/supaba
 fs.writeFileSync(swPath,sw);
 if(!html.includes("vendor/supabase.js") || !sw.includes('"./vendor/supabase.js"'))throw new Error("Local SDK alignment failed");
 console.log("Bundled BattleCruiser web shell and offline SDK.");
+
+const authPath=path.join(dest,"js/auth.js");
+let auth=fs.readFileSync(authPath,"utf8");
+const gate='if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {';
+if(!auth.includes(gate))throw new Error("Native SW isolation gate not found");
+auth=auth.replace(gate,"if (false) { // Android serves a complete local release; never mix versions via a PWA worker.");
+fs.writeFileSync(authPath,auth);
+const key=process.env.BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64;
+if(key){const bytes=Buffer.from(key,"base64");if(bytes.length<256||bytes.length>8192)throw new Error("Invalid public update key");fs.writeFileSync(path.join(dest,"update-public-key.der"),bytes);}
