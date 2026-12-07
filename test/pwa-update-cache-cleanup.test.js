@@ -11,22 +11,25 @@ const app = read("public/app.js");
 const serviceWorker = read("public/service-worker.js");
 const index = read("public/index.html");
 
-test("manual PWA updater clears both app-owned release cache namespaces", () => {
-  assert.match(
-    auth,
-    /return k === "battlecruiser"\s*\|\|\s*k\.startsWith\("battlecruiser-shell-"\)\s*\|\|\s*k\.startsWith\("battlecruiser-static-"\);/,
-    "the original login updater must clear shell and static release caches"
-  );
-  assert.match(
-    cacheUpdater,
-    /return name === "battlecruiser"\s*\|\|\s*name\.startsWith\("battlecruiser-shell-"\)\s*\|\|\s*name\.startsWith\("battlecruiser-static-"\);/,
-    "the scoped updater must clear shell and static release caches"
-  );
-  assert.doesNotMatch(
-    cacheUpdater,
-    /startsWith\("battlecruiser"\)/,
-    "cleanup must not broaden to unrelated future caches"
-  );
+test("manual PWA updater preserves the last working shell and asks the new worker to update", () => {
+  const start=auth.indexOf("async function actualizarApp(btn)");
+  const end=auth.indexOf('safeInit("actualizar-app-login"',start);
+  const handler=auth.slice(start,end);
+  assert.match(handler,/if\(!navigator\.onLine\)/);
+  assert.match(handler,/await registration\.update\(\)/);
+  assert.match(handler,/bc:pwa-update-ready/);
+  assert.doesNotMatch(handler,/\.unregister\(|caches\.delete|location\.replace/);
+  assert.doesNotMatch(cacheUpdater,/\.unregister\(|caches\.delete|location\.replace/);
+  assert.match(cacheUpdater,/return original\(btn\)/);
+});
+test("offline update and failed network update retain current cached app",async()=>{
+  const source=auth.slice(auth.indexOf("async function actualizarApp(btn)"),auth.indexOf('safeInit("actualizar-app-login"'));
+  let attempted=0,events=0;
+  const navigator={onLine:false,serviceWorker:{getRegistration:async()=>({update:async()=>{attempted++;throw Error("offline")}})}};
+  const window={dispatchEvent:()=>events++};
+  const fn=new Function("navigator","window","setTimeout",source+";return actualizarApp;")(navigator,window,()=>0);
+  assert.equal(await fn(null),false);assert.equal(attempted,0);
+  navigator.onLine=true;assert.equal(await fn(null),false);assert.equal(attempted,1);assert.equal(events,0);
 });
 
 test("an active old Service Worker cannot prune caches while a new worker is waiting", () => {
@@ -47,10 +50,10 @@ test("an active old Service Worker cannot prune caches while a new worker is wai
 });
 
 test("cache updater and release assets use fresh immutable version keys", () => {
-  assert.match(app, /const VERSION="9\.5\.202"/);
-  assert.match(app, /\["cache-update-fix\.js","1\.1"\]/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.202"/);
-  assert.match(serviceWorker, /cache-update-fix\.js\?v=1\.1/);
-  assert.match(index, /style\.css\?v=9\.5\.202/);
-  assert.match(index, /app\.js\?v=9\.5\.202/);
+  assert.match(app, /const VERSION="9\.5\.203"/);
+  assert.match(app, /\["cache-update-fix\.js","1\.2"\]/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.203"/);
+  assert.match(serviceWorker, /cache-update-fix\.js\?v=1\.2/);
+  assert.match(index, /style\.css\?v=9\.5\.203/);
+  assert.match(index, /app\.js\?v=9\.5\.203/);
 });

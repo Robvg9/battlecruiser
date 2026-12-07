@@ -11,31 +11,9 @@
 
     var original = window.actualizarApp;
     async function actualizarAppScopada(btn){
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "Actualizando...";
-      }
-      try {
-        if ("serviceWorker" in navigator) {
-          var regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map(function(r){ return r.unregister(); }));
-        }
-        if ("caches" in window && window.caches && typeof window.caches.keys === "function") {
-          var keys = await window.caches.keys();
-          var propias = keys.filter(function(k){
-            var name = String(k);
-            return name === "battlecruiser" || name.startsWith("battlecruiser-shell-") || name.startsWith("battlecruiser-static-");
-          });
-          await Promise.all(propias.map(function(k){ return window.caches.delete(k); }));
-        }
-      } catch (e) {
-        console.warn("[BattleCruiser] actualización: limpieza parcial", e);
-      }
-
-      var ver = (typeof window.__BC_VERSION__ === "string" && window.__BC_VERSION__) || "9.2.80";
-      var u = new URL(location.href);
-      u.searchParams.set("bc_update", ver + "-" + Date.now());
-      location.replace(u.toString());
+      // The canonical updater now stages a new Service Worker without deleting
+      // active caches. Keep the compatibility wrapper for previously bound UI.
+      return original(btn);
     }
 
     actualizarAppScopada.__bcCacheScopeFix = true;

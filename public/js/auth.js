@@ -886,32 +886,32 @@ safeInit("nuevo-usuario", () => {
   });
 });
 
-/** M26.4: una sola ruta de actualización — limpia SW + caches y fuerza URL nueva. */
+// Manual update checks first; a complete waiting worker owns activation.
+// Never unregister a working service worker or delete the only offline shell.
 async function actualizarApp(btn) {
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = "Actualizando...";
-  }
+  const original=btn?.textContent||"Comprobar actualizaciones";
+  const status=message=>{if(btn)btn.textContent=message;};
+  if(btn)btn.disabled=true;
   try {
-    if ("serviceWorker" in navigator) {
-      var regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map(function (r) { return r.unregister(); }));
-    }
-    if ("caches" in window) {
-      var keys = await caches.keys();
-      await Promise.all(
-        keys.filter(function (k) {
-          return k === "battlecruiser" || k.startsWith("battlecruiser-shell-") || k.startsWith("battlecruiser-static-");
-        }).map(function (k) { return caches.delete(k); })
-      );
-    }
-  } catch (e) {
-    console.warn("[BattleCruiser] actualización: limpieza parcial", e);
+    if(!navigator.onLine){status("Sin conexión · versión conservada");return false;}
+    if(!("serviceWorker" in navigator)){status("No hay actualización disponible");return false;}
+    const registration=await navigator.serviceWorker.getRegistration();
+    if(!registration){status("Actualización desde la aplicación");return false;}
+    status("Comprobando…");
+    await registration.update();
+    if(registration.waiting){
+      window.dispatchEvent(new CustomEvent("bc:pwa-update-ready",{detail:{registration}}));
+      status("Nueva versión lista");
+    }else if(registration.installing)status("Preparando nueva versión…");
+    else status("Versión actual conservada");
+    return true;
+  } catch(error){
+    console.warn("[BattleCruiser] No se pudo comprobar la actualización",error);
+    status("Sin actualización · versión conservada");
+    return false;
+  } finally {
+    if(btn){btn.disabled=false;setTimeout(()=>{if(btn.isConnected)btn.textContent=original;},5000);}
   }
-  var ver = (typeof window.__BC_VERSION__ === "string" && window.__BC_VERSION__) || "9.2.80";
-  var u = new URL(location.href);
-  u.searchParams.set("bc_update", ver + "-" + Date.now());
-  location.replace(u.toString());
 }
 
 safeInit("actualizar-app-login", () => {
