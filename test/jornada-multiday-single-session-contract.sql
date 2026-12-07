@@ -344,6 +344,10 @@ BEGIN
   VALUES(v_start_warehouse,'Fixture Jornada Start Multi-day','minorista',true);
   INSERT INTO public.turno_jornada_configuracion(almacen_id)
   VALUES(v_start_warehouse) ON CONFLICT(almacen_id) DO NOTHING;
+  -- Keep the current-date fixture open until the test finishes, independent of CI start time.
+  UPDATE public.turno_jornada_configuracion
+  SET hora_fin=TIME '23:59:59'
+  WHERE almacen_id=v_start_warehouse;
   INSERT INTO public.almacen_dependienta_configuracion(
     almacen_id,usuario_id,activo,salario_porcentaje_permanente,creado_por,actualizado_por
   ) VALUES(v_start_warehouse,v_worker,true,5,v_admin,v_admin);
