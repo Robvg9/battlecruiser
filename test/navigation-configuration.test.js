@@ -266,8 +266,8 @@ test("app shell, application and Service Worker stay release-aligned and load re
   assert.ok(index.includes('href="style.css?v=' + appVersion + '"'));
   assert.match(app, /\["permisos-navegacion\.js","67\.9"\]/);
   assert.match(serviceWorker, /(?:\.\/)?js\/permisos-navegacion\.js\?v=67\.9/, "Service Worker debe precargar la misma versión de app.js");
-  assert.ok(index.includes("js/navegacion.js?v=9.5.65"));
-  assert.ok(serviceWorker.includes("js/navegacion.js?v=9.5.65"));
+  assert.ok(index.includes("js/navegacion.js?v=9.5.66"));
+  assert.ok(serviceWorker.includes("js/navegacion.js?v=9.5.66"));
   assert.ok(app.includes('["m29-turnos-organizacion.js","29.23"]'));
   assert.ok(app.includes('["bc7-legacy-history.js","1.0"]'));
   assert.ok(serviceWorker.includes("js/m29-turnos-organizacion.js?v=29.23"));
