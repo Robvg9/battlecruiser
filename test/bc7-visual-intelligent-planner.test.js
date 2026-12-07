@@ -646,10 +646,23 @@ test("non-admin sees no creation palette or staff amulets", (t) => {
   assert.match(window.document.getElementById("bc7-visual-tools").textContent, /Modo de consulta/);
 });
 
-test("offline mode cannot expose a draft creation tool", (t) => {
-  const { window } = setup(t, { online: false });
-  assert.equal(window.document.querySelector('[data-bc7-vp-tool="new"]'), null);
-  assert.match(window.document.getElementById("bc7-visual-tools").textContent, /Sin conexión|modo de consulta/);
+test("offline admin can prepare a local draft and select staff, but never validate or create it", async(t) => {
+  const {window,calls,model}=setup(t,{online:false,touch:true});
+  enableTouchLayout(window);
+  assert.match(window.document.getElementById("bc7-visual-tools").textContent,/Sin conexión/);
+  window.document.querySelector('[data-bc7-vp-tool="new"]').click();
+  window.document.querySelector('[data-date="2099-01-07"]').click();
+  window.document.querySelector('[data-bc7-vp-picker-person="staff-2"]').click();
+  assert.equal(window.document.querySelector('[data-bc7-vp-period-responsible]').value,"staff-2");
+  const preview=window.document.querySelector('[data-bc7-vp-preview]');
+  assert.equal(preview.disabled,true);
+  preview.click();
+  const create=window.document.querySelector('[data-bc7-vp-create]');
+  if(create){assert.equal(create.disabled,true);create.click();}
+  assert.equal(calls.preview.length,0);assert.equal(calls.create.length,0);
+  model.online=true;window.dispatchEvent(new window.Event("bc7:visual-calendar-updated"));
+  assert.equal(window.document.querySelector('[data-bc7-vp-period-responsible]').value,"staff-2");
+  assert.equal(window.document.querySelector('[data-bc7-vp-preview]').disabled,false);
 });
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
