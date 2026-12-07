@@ -654,8 +654,28 @@ test("offline mode cannot expose a draft creation tool", (t) => {
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
   assert.ok(APP.includes('["bc7-jornada-ui.js","7.84"]'));
-  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.9"]'));
+  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.10"]'));
   assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.84'));
-  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.9'));
-  assert.ok(SW.includes('BC_SW_VERSION = "9.5.200"'));
+  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.10'));
+  assert.ok(SW.includes('BC_SW_VERSION = "9.5.201"'));
+});
+
+test("explicit mobile responsible picker assigns without a native select",(t)=>{
+  const {window,calls}=setup(t,{touch:true});
+  enableTouchLayout(window);
+  window.document.querySelector('[data-bc7-vp-tool="new"]').click();
+  window.document.querySelector('[data-date="2099-01-07"]').click();
+  const person=window.document.querySelector('[data-bc7-vp-picker-person="staff-2"]');
+  assert.ok(person);person.click();
+  assert.equal(window.document.querySelector('[data-bc7-vp-period-responsible]').value,"staff-2");
+  assert.equal(window.document.querySelector('[data-bc7-vp-picker-toggle]').textContent,"Sheyla");
+  assert.equal(calls.create.length,0);
+});
+test("empty staff catalog refresh preserves the draft",async(t)=>{
+  const {window,model}=setup(t,{model:{staff:[]}});
+  window.__BC7_JORNADA__.refreshResponsibleStaff=async()=>{model.staff=[{id:"staff-3",name:"Dahiana"}];return model.staff;};
+  window.document.querySelector('[data-bc7-vp-tool="new"]').click();
+  assert.ok(await waitFor(()=>window.document.querySelector('[data-bc7-vp-picker-person="staff-3"]')));
+  window.document.querySelector('[data-bc7-vp-picker-person="staff-3"]').click();
+  assert.equal(window.document.querySelector('[data-bc7-vp-period-responsible]').value,"staff-3");
 });

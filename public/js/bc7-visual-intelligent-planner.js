@@ -16,6 +16,9 @@
     movementLoading:new Set(),
     movementRequest:0,
     placementMode:null,
+    staffPickerOpen:false,
+    staffRefreshPending:false,
+    staffRefreshError:'',
     touchDraftGesture:null,
     touchDraftSuppressClickUntil:0
   };
@@ -380,8 +383,11 @@
       message:'Borrador local. Asigna una responsable a toda la jornada; todas sus fechas pertenecen al mismo período.',
       messageKind:''
     };
+    state.staffPickerOpen=true;
+    state.staffRefreshError='';
     api().selectDate(date);
     render();
+    if(!(model.staff||[]).length)refreshStaffPicker();
     return true;
   }
 
@@ -616,7 +622,13 @@
         '<label class="bc7-vp-field"><span>Días</span><input type="number" min="2" max="31" inputmode="numeric" data-bc7-vp-days value="'+draft.days+'"></label>'+
       '</div>'+
       (!sameWarehouse?'<p class="bc7-vp-status error">Este borrador pertenece a '+esc(warehouseName(model,draft.warehouseId))+'. Selecciona ese almacén arriba para continuar.</p>':'')+
-      '<label class="bc7-vp-period-responsible"><span>RESPONSABLE DE TODA LA JORNADA</span><select data-bc7-vp-period-responsible>'+responsibleOptions+'</select><small class="bc7-vp-muted">La misma persona cubrirá todos los días del período.</small></label>'+
+      '<div class="bc7-vp-period-responsible"><span>RESPONSABLE DE TODA LA JORNADA</span>'+
+      '<button type="button" class="bc7-btn" data-bc7-vp-picker-toggle aria-expanded="'+(state.staffPickerOpen?'true':'false')+'">'+esc(draft.responsableId?personName(model,draft.responsableId):'Elegir dependienta')+'</button>'+
+      '<div data-bc7-vp-picker-list '+(state.staffPickerOpen?'':'hidden')+'>'+
+      (staff.length?'<div class="bc7-vp-staff-list">'+staff.map(person=>'<button type="button" class="bc7-vp-staff-chip'+(String(person.id)===String(draft.responsableId||'')?' is-selected':'')+'" data-bc7-vp-picker-person="'+esc(person.id)+'">'+esc(person.name)+'</button>').join('')+'</div>':'<p class="bc7-vp-muted">'+esc(state.staffRefreshPending?'Cargando responsables…':state.staffRefreshError||'No hay responsables cargados.')+'</p>')+
+      '<button type="button" class="bc7-btn" data-bc7-vp-refresh-staff '+(state.staffRefreshPending?'disabled':'')+'>Actualizar lista</button>'+
+      '<label class="bc7-vp-muted">Selector alternativo<select data-bc7-vp-period-responsible aria-label="Responsable de toda la jornada">'+responsibleOptions+'</select></label></div>'+
+      '<small class="bc7-vp-muted">La misma persona cubrirá todos los días del período.</small></div>'+
       '<details class="bc7-vp-disclosure bc7-vp-draft-advanced" data-bc7-vp-advanced '+(advancedOpen?'open':'')+'><summary>Más ajustes del período</summary><div class="bc7-vp-disclosure-body">'+
         '<div class="bc7-vp-range-actions"><button type="button" class="bc7-btn" data-bc7-vp-shift="-1" aria-label="Mover toda la jornada un día antes">← Mover 1 día</button><button type="button" class="bc7-btn" data-bc7-vp-shift="1" aria-label="Mover toda la jornada un día después">Mover 1 día →</button></div>'+
         '<div class="bc7-vp-day-list">'+rows+'</div>'+
@@ -998,7 +1010,26 @@
       else announce('No se puede mover el período a esa fecha.','error');
     }
   }
+  async function refreshStaffPicker(){
+    if(state.staffRefreshPending||!state.draft)return;
+    const refresh=window.__BC7_JORNADA__?.refreshResponsibleStaff;
+    if(typeof refresh!=='function'){state.staffRefreshError='No se pudo consultar la lista. Recarga Jornada.';render();return;}
+    state.staffRefreshPending=true;state.staffRefreshError='';render();
+    try{await refresh();if(!(snapshot()?.staff||[]).length)state.staffRefreshError='No hay responsables disponibles. Reintenta con conexión.';}
+    catch(error){state.staffRefreshError=readableMessage(error,'No se pudo cargar la lista.');}
+    finally{state.staffRefreshPending=false;render();}
+  }
   function onClick(event){
+    const picker=event.target?.closest?.('[data-bc7-vp-picker-toggle],[data-bc7-vp-picker-person],[data-bc7-vp-refresh-staff]');
+    if(picker&&state.draft){
+      event.preventDefault();
+      if(picker.hasAttribute('data-bc7-vp-picker-toggle')){
+        state.staffPickerOpen=!state.staffPickerOpen;render();
+        if(state.staffPickerOpen&&!(snapshot()?.staff||[]).length)refreshStaffPicker();
+      }else if(picker.hasAttribute('data-bc7-vp-refresh-staff'))refreshStaffPicker();
+      else {const id=picker.dataset.bc7VpPickerPerson;if((snapshot()?.staff||[]).some(person=>String(person.id)===String(id))&&assignStaff(state.draft.startDate,id)){state.staffPickerOpen=false;render();}}
+      return;
+    }
     const toggle=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-tools-toggle]'):null;
     if(toggle){event.preventDefault();setToolsOpen(!document.querySelector('.bc7-visual-calendar-layout')?.classList.contains('is-tools-open'));return;}
     const closeTools=event.target&&event.target.closest?event.target.closest('[data-bc7-vp-tools-close]'):null;
@@ -1114,6 +1145,7 @@
     }
     if(target.matches&&target.matches('[data-bc7-vp-period-responsible]')){
       state.draft.responsableId=target.value||null;
+      target.blur();state.staffPickerOpen=false;
       normalizeSchedule(state.draft);
       invalidate('Cambió la responsable de toda la jornada. Revisa de nuevo los conflictos.');
       render();
@@ -1124,7 +1156,11 @@
     if(state.attached||!api())return;
     state.attached=true;
     ensureStyles();
-    window.addEventListener('bc7:visual-calendar-updated',render);
+    window.addEventListener('bc7:visual-calendar-updated',()=>{
+      const active=document.activeElement,host=$('bc7-visual-draft-panel');
+      if(active&&host?.contains(active)&&active.matches('select,input,textarea'))return;
+      render();
+    });
     document.addEventListener('dragstart',onDragStart);
     document.addEventListener('dragover',onDragOver);
     document.addEventListener('drop',onDrop);
