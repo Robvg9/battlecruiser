@@ -49,8 +49,8 @@ test("Jornada expenses capture SALARIOS and cafeteria supplies separately; payro
   assert.match(jornada,/bc7_payroll_registrar_gasto_jornada/);
   assert.match(bridge,/data-bc7-expense-beneficiary/);
   assert.match(bridge,/No modifica CuevaCoin/);
-  assert.match(app,/\["payroll-bridge\.js","1\.3"\]/);
-  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=1\.3/);
+  assert.match(app,/\["payroll-bridge\.js","1\.4"\]/);
+  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=1\.4/);
   assert.match(app,/\["bc7-jornada-ui\.js","7.84"\]/);
   assert.match(sw,/\.\/js\/bc7-jornada-ui\.js\?v=7.84/);
 });
@@ -64,4 +64,30 @@ test("Nómina is mounted from Administration and remains separate from approval 
   assert.match(bridge,/bc-payroll-admin-modal/);
   assert.doesNotMatch(approvals,/bc-payroll-admin-host|mountAdminPanel/);
   assert.match(approvals,/payrollIds/);
+});
+
+test("pending payroll withdrawal is shown once in the dashboard and opens the payroll review",()=>{
+  const approvals=read("public/js/aprobaciones-admin.js");
+  assert.match(approvals,/if\(job\.k==='pw'\)data\.forEach\(x=>rows\.push\(\{rank:3,node:renderPayrollWithdrawal\(x\)\}\)\)/);
+  assert.match(approvals,/payrollIds\.has\(String\(x\.id\)\)/);
+  const code=approvals.slice(approvals.indexOf("function renderPayrollWithdrawal"),approvals.indexOf("function renderEntrega"));
+  let opened;
+  const card=new Function("row","money","window","alert",code+"\nreturn renderPayrollWithdrawal({id:'abc',beneficiario_nombre:'Dahiana',creado_nombre:'Adriana',monto:5960,estado:'PENDIENTE'});")((title,detail,buttons)=>({title,detail,buttons}),String,{BCPayrollBridge:{openAdminModal:async(trigger,id)=>{opened=id;}}},()=>{throw new Error("Unexpected alert");});
+  assert.match(card.detail,/Dahiana.*5960 CUP/);
+  assert.doesNotMatch(card.detail,/Adriana/);
+  assert.equal(card.buttons.length,1);
+  return card.buttons[0].fn().then(()=>assert.equal(opened,"abc"));
+});
+test("paid salaries are separated from active salaries without altering their records",()=>{
+  const start=bridge.indexOf("function partitionSalaries"),end=bridge.indexOf("function adminHtml");
+  const partition=new Function(bridge.slice(start,end)+"\nreturn partitionSalaries;")();
+  const items=["RETENIDO","PAGADO","LISTO_PARA_PAGO","PROCESANDO","REVISION_MANUAL","PAGADO","UNKNOWN"].map((estado,id)=>({estado,id}));
+  const result=partition(items);
+  assert.deepEqual(result.pending.map(x=>x.id),[0,2,3,4,6]);
+  assert.deepEqual(result.paid.map(x=>x.id),[1,5]);
+  assert.equal(items.length,7);
+  assert.match(bridge,/<details class="bc-payroll-history"><summary>Historial de salarios acreditados/);
+  assert.doesNotMatch(bridge,/<details[^>]*bc-payroll-history[^>]*\sopen/);
+  assert.match(bridge,/String\(pending\.length\)/);
+  assert.match(bridge,/paid\.map\(item=>salaryCard\(item,mode\)\)/);
 });
