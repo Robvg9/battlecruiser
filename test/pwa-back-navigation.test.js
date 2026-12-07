@@ -72,3 +72,36 @@ test("Back closes the top modal and keeps the current tab before navigating away
     dom.window.close();
   }
 });
+
+
+test("Back distinguishes Turnos and Jornada routes", async () => {
+  const dom = makeApp();
+  try {
+    const win = dom.window;
+    const tabs = win.document.getElementById("tabs");
+    for (const tab of ["jornada", "turnos"]) {
+      const button = win.document.createElement("button");
+      button.className = "tab-btn";
+      button.setAttribute("data-tab", tab);
+      button.setAttribute("data-bc-permiso", "1");
+      tabs.appendChild(button);
+      const panel = win.document.createElement("section");
+      panel.id = "tab-" + tab;
+      panel.className = "tab-panel";
+      win.document.body.appendChild(panel);
+    }
+
+    win.document.querySelector('[data-tab="jornada"]').click();
+    win.document.querySelector('[data-tab="turnos"]').click();
+    assert.equal(win.history.state.tab, "turnos");
+
+    win.history.back();
+    await tick(win);
+    assert.equal(activeTab(win), "jornada");
+    win.history.back();
+    await tick(win);
+    assert.equal(activeTab(win), "resumen");
+  } finally {
+    dom.window.close();
+  }
+});
