@@ -1,4 +1,5 @@
 // ==== Battlecruiser · js/navegacion.js ====
+// v9.5.66 — Android/PWA back navigation across tabs and transient UI.
 // Bloqueo en fase capture: ningún otro listener recibe una ruta sin permiso efectivo.
 document.addEventListener("click", function (event) {
   var denied = event.target && event.target.closest
@@ -130,6 +131,91 @@ safeInit("tabs", function () {
     }
     if (t !== "pendientes" && typeof cerrarDetalleOperacion === "function") cerrarDetalleOperacion();
   });
+
+  // Mirror in-app tab navigation in the browser history so Android Back returns
+  // to the previous BattleCruiser view instead of leaving the installed PWA.
+  (function instalarNavegacionAtrasPWA() {
+    if (!window.history || window.__BC_BACK_NAV_INSTALLED__) return;
+    window.__BC_BACK_NAV_INSTALLED__ = true;
+
+    function canonicalTab(value) {
+      return value === "turnos" || value === "ciclos" ? "jornada" : value;
+    }
+    function currentTab() {
+      var active = document.querySelector(".tab-btn.active[data-tab]");
+      return canonicalTab(active && active.getAttribute("data-tab"));
+    }
+    function writeTabState(tab, replace) {
+      if (!tab) return;
+      var state = Object.assign({}, window.history.state || {}, {
+        bcBattleCruiser: true,
+        tab: canonicalTab(tab)
+      });
+      if (replace) window.history.replaceState(state, "", window.location.href);
+      else window.history.pushState(state, "", window.location.href);
+    }
+
+    var initialTab = currentTab();
+    var initialState = window.history.state;
+    if (initialState && initialState.bcBattleCruiser === true) {
+      writeTabState(initialTab, true);
+    } else {
+      writeTabState(initialTab, true);
+      var rootState = Object.assign({}, window.history.state || {}, {
+        bcBattleCruiser: true,
+        bcBattleCruiserRoot: true,
+        tab: canonicalTab(initialTab)
+      });
+      window.history.pushState(rootState, "", window.location.href);
+    }
+
+    var restoring = false;
+    tabsEl.addEventListener("click", function (event) {
+      var btn = event.target && event.target.closest
+        ? event.target.closest(".tab-btn[data-tab]")
+        : null;
+      if (!btn || restoring) return;
+      var tab = canonicalTab(btn.getAttribute("data-tab"));
+      if (!tab || tab === currentTab()) return;
+      writeTabState(tab, false);
+    });
+
+    window.addEventListener("popstate", function (event) {
+      var activeTab = currentTab();
+      var manager = window.BCModalManager;
+      if (manager && typeof manager.closeTopmost === "function" && manager.closeTopmost()) {
+        writeTabState(activeTab, false);
+        return;
+      }
+      var sidebar = document.getElementById("sidebar");
+      if (sidebar && sidebar.classList.contains("open") &&
+          typeof window._battlecruiserCerrarMenuLateral === "function") {
+        window._battlecruiserCerrarMenuLateral();
+        writeTabState(activeTab, false);
+        return;
+      }
+
+      var state = event.state;
+      var targetTab = state && state.bcBattleCruiser === true
+        ? canonicalTab(state.tab)
+        : null;
+      if (!targetTab || targetTab === activeTab) return;
+
+      var target = document.querySelector('.tab-btn[data-tab="' + targetTab + '"]');
+      if (!target || target.getAttribute("data-bc-permiso") !== "1" ||
+          target.classList.contains("hidden") || target.classList.contains("tab-sin-permiso") ||
+          target.style.display === "none") {
+        writeTabState(activeTab, false);
+        return;
+      }
+      restoring = true;
+      try {
+        target.click();
+      } finally {
+        restoring = false;
+      }
+    });
+  })();
 });
 
 safeInit("resumen-alertas-accion", function () {
