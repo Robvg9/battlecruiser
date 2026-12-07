@@ -76,6 +76,7 @@ async function load(){
     const data=Array.isArray(result.value)?result.value:[];
     if(job.k==='e')data.filter(x=>['DECLARADA','CONTADA'].includes(x.estado)).forEach(x=>rows.push({rank:x.estado==='DECLARADA'?0:1,node:renderEntrega(x)}));
     if(job.k==='c')data.filter(x=>['CON_DIFERENCIA','EN_REVISION'].includes(x.estado)).forEach(x=>rows.push({rank:2,node:renderCuadre(x)}));
+    if(job.k==='pw')data.forEach(x=>rows.push({rank:3,node:renderPayrollWithdrawal(x)}));
     if(job.k==='o')data.filter(x=>!(String(x.tipo||'').toLowerCase()==='gasto'&&payrollIds.has(String(x.id)))).forEach(x=>rows.push({rank:3,node:renderOperativa(x)}));
   });
   rows.sort((a,b)=>a.rank-b.rank);
@@ -95,6 +96,16 @@ async function load(){
     note.textContent='No se pudo verificar una cola: '+message;
     el.appendChild(note);
   });
+}
+function renderPayrollWithdrawal(x){
+  return row('💰 Retiro salarial · pendiente',
+    (x.beneficiario_nombre||'Dependienta')+' · '+(x.almacen_nombre||'Almacén')+' · '+money(x.monto)+' CUP · '+(x.estado||'PENDIENTE'),
+    [{text:'Revisar retiro en Nómina',fn:async function(){
+      try{
+        if(typeof window.BCPayrollBridge?.openAdminModal!=='function')throw new Error('Nómina aún no está disponible. Actualiza la aplicación.');
+        await window.BCPayrollBridge.openAdminModal(this,x.id);
+      }catch(error){alert(error.message||error);}
+    }}]);
 }
 function renderEntrega(x){const estado=x.estado==='DECLARADA'?'DECLARADA — falta contar':'CONTADA — falta aprobar';const dif=x.diferencia==null?'':' · Diferencia $'+money(x.diferencia);return row('💵 Entrega de caja',(x.declarado_nombre||'Usuario')+' · '+(x.almacen_nombre||'Almacén')+' · '+estado+' · Declarado $'+money(x.monto_declarado)+dif,x.estado==='DECLARADA'?[{text:'Contar dinero',fn:()=>contarEntrega(x.id)}]:[{text:'Aprobar',fn:()=>revisarEntrega(x.id,'aprobar')},{text:'Rechazar',fn:()=>revisarEntrega(x.id,'rechazar')}])}
 function renderCuadre(x){const dif=Number(x.diferencia||0),s=dif<0?'Faltante $'+money(Math.abs(dif)):dif>0?'Sobrante $'+money(dif):'Exacto';return row('🧾 Cuadre pendiente','Esperado $'+money(x.dinero_esperado)+' · Declarado $'+money(x.dinero_declarado)+' · '+s,[{text:'Aprobar',fn:()=>revisarCuadre(x.id,'aprobar')},{text:'Rechazar',fn:()=>revisarCuadre(x.id,'rechazar')}])}
