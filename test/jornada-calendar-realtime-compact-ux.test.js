@@ -16,12 +16,12 @@ const migrationPath = "supabase/migrations/20261126012430_jornada_calendar_realt
 const migration = read(migrationPath);
 
 test("PWA 9.5.199 keeps shell, app and service-worker versions aligned", () => {
-  assert.match(app, /const VERSION="9\.5\.198"/);
-  assert.match(index, /app\.js\?v=9\.5\.198/);
-  assert.match(index, /style\.css\?v=9\.5\.198/);
-  assert.match(sw, /BC_SW_VERSION = "9\.5\.198"/);
-  assert.match(sw, /app\.js\?v=9\.5\.198/);
-  assert.match(sw, /style\.css\?v=9\.5\.198/);
+  assert.match(app, /const VERSION="9\.5\.199"/);
+  assert.match(index, /app\.js\?v=9\.5\.199/);
+  assert.match(index, /style\.css\?v=9\.5\.199/);
+  assert.match(sw, /BC_SW_VERSION = "9\.5\.199"/);
+  assert.match(sw, /app\.js\?v=9\.5\.199/);
+  assert.match(sw, /style\.css\?v=9\.5\.199/);
 });
 
 test("calendar assigns separate payment, reconciliation and live states", () => {
