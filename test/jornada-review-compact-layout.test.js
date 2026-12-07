@@ -51,7 +51,12 @@ test("Historical value and final-count editors show save progress and backend er
   assert.match(REVIEW,/Guardando corrección de inventario/);
   assert.match(REVIEW,/No se guardó: introduce un precio o costo válido/);
   assert.match(REVIEW,/No se guardó: introduce una cantidad final válida/);
-  assert.equal(REVIEW.split("finally{busy=false;if(report").length-1,4,"legacy historical editors retain their release/refresh finalizers");
+  const recon=REVIEW.slice(REVIEW.indexOf("function openReconciliationEditor"),REVIEW.indexOf("function openCountEditor"));
+  const legacy=REVIEW.replace(recon,"");
+  assert.equal(legacy.split("finally{busy=false;if(report").length-1,4,"legacy historical editors retain their release/refresh finalizers");
+  assert.match(recon,/finally\{busy=false;if\(report/,"new reconciliation editor releases the lock and refreshes");
+  assert.match(recon,/bc7_documentar_cambio_precio_tardio/);
+  assert.match(recon,/bc7_corregir_inventario_inicial_jornada/);
   const bulkSave=REVIEW.slice(REVIEW.indexOf("async function saveBulkCostsEditor"),REVIEW.indexOf("function openCountEditor"));
   assert.ok(bulkSave.includes("finally{") && bulkSave.includes("busy=false;"),"the bulk editor must release the shared busy lock in a finally block");
 });
