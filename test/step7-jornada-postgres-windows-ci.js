@@ -465,6 +465,9 @@ function applySql(file) {
     log("\\r\\n=== Apply final purchase-backed product-set correction and verify read/write agreement ===");
     applySql("supabase/migrations/20261206120000_jornada_final_inventory_includes_period_purchases.sql");
     applySql("test/jornada-final-inventory-period-products-contract.sql");
+    applySql("supabase/migrations/20261207153749_jornada_accepted_handover_operational_boundary.sql");
+    applySql("supabase/migrations/20261207154524_jornada_sealed_corrections_and_canonical_price_tranches.sql");
+    applySql("test/jornada-accepted-handover-and-price-tranches-contract.sql");
     log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");
     log("\r\nPASS Jornada period rescheduling: overlapping shifts, conflicts, inventory/activity freeze, audit, idempotency and RBAC.");
