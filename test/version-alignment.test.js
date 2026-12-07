@@ -171,12 +171,12 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.doesNotMatch(app, /\["ui-ajustes-panel\.js","96\.2"\]/, "legacy settings drawer must not load with the Preferences tab");
   assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
   assert.match(app, /\["configuracion\.js","20261104\.1"\]/, "connectivity panel must bypass stale cached layout");
-  assert.ok(index.includes('<script src="js/navegacion.js?v=9.5.65"></script>'), "canonical Jornada navigation needs a cache-busted script");
+  assert.ok(index.includes('<script src="js/navegacion.js?v=9.5.66"></script>'), "canonical Jornada navigation needs a cache-busted script");
   assert.match(index, /<script src="js\/operacion-humana\.js\?v=9\.5\.65"><\/script>/, "Turnos history must load the fixed warehouse-filter script");
   assert.match(sw, /\.\/js\/operacion-humana\.js\?v=9\.5\.65/, "the fixed Turnos module must be available in the offline shell");
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.0"><\/script>/);
   assert.match(index, /<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/);
-  assert.ok(index.indexOf("js/bc-modal-manager.js?v=1.0") < index.indexOf("js/mi-cuenta.js?v=1.3"));
+  assert.ok(index.indexOf("js/bc-modal-manager.js?v=1.1") < index.indexOf("js/mi-cuenta.js?v=1.3"));
   assert.match(app, /\["bc7-jornada-ui\.js","7.84"\]/, "the Step 7 jornada UI must be loaded dynamically");
   assert.match(app, /\["bc7-visual-intelligent-planner\.js","1.9"\]/, "the planner must load its refreshed responsive/touch implementation");
   assert.match(sw, /\.\/js\/bc7-visual-intelligent-planner\.js\?v=1.9/, "the offline shell must precache the refreshed planner");
