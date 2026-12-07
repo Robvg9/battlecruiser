@@ -165,7 +165,7 @@ test("Release cache keys and Service Worker precache match the modified inventor
     "bc7-jornada-ui.js?v=7.84",
     "ui-operaciones-hub.js?v=43.5",
     "almacenes.js?v=20261126.2",
-    "m53-inventario-centro.js?v=53.14",
+    "m53-inventario-centro.js?v=53.15",
     "movimiento-multiple.js?v=20261121.2",
     "productos.js?v=20261118.1",
     "compra-multiple.js?v=27.17",
