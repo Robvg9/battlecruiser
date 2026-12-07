@@ -1,4 +1,4 @@
-// BattleCruiser — M53.12: actualización de inventario sin parpadeo
+// BattleCruiser — M53.13: actualización de inventario sin parpadeo
 // Única autoridad visual de #tab-inventario. Reutiliza RPC inventario_enriquecido.
 // Mantiene inventario-detalle.js (modal) y mision-d-stock-reposicion.js (stock bajo).
 (function () {
@@ -779,6 +779,7 @@
         _filtered = [];
         window._invFilas = [];
         _loading = false;
+        if (conn) conn.textContent = '⚠️ No se pudo cargar el inventario';
         paint();
         return;
       }
