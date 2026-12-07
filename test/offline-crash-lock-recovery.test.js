@@ -1,0 +1,19 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const s=fs.readFileSync("public/js/offline.js","utf8");
+test("offline queue uses crash-released Web Locks and atomic IndexedDB lease fallback",()=>{
+ assert.match(s,/navigator\.locks\.request\(BC_SYNC_LOCK_NAME/);
+ assert.match(s,/db\.transaction\(IDB_STORE,"readwrite"\)/);
+ assert.match(s,/await recuperarOperacionesAtrapadasBajoBloqueo\(\)/);
+ assert.doesNotMatch(s,/if \(localStorage\.getItem\('battlecruiser-sincronizando'\)\) return/);
+});
+test("exclusive Web Lock defers competing drains and ignores an abandoned legacy marker",async()=>{
+ const start=s.indexOf("async function bcConBloqueoSincronizacion");
+ const end=s.indexOf("async function recuperarOperacionesAtrapadas()",start);
+ let busy=false,runs=0;
+ const navigator={locks:{request:async(_name,_opts,fn)=>{if(busy)return fn(null);busy=true;try{return await fn({})}finally{busy=false}}}};
+ const run=new Function("navigator","BC_SYNC_LOCK_NAME",s.slice(start,end)+";return bcConBloqueoSincronizacion;")(navigator,"qa");
+ let finish;const first=run(async()=>{runs++;await new Promise(r=>finish=r)});
+ await run(async()=>{runs++});assert.equal(runs,1);finish();await first;
+ await run(async()=>{runs++});assert.equal(runs,2);
+});

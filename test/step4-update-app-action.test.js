@@ -12,64 +12,32 @@ const END = AUTH.indexOf('\nsafeInit("actualizar-app-login"', START);
 assert.ok(START >= 0 && END > START, "auth.js debe contener el único helper de actualización de app");
 const UPDATE_SOURCE = AUTH.slice(START, END).trim();
 
-function createHarness() {
-  const removed = [];
-  const unregistered = [];
-  let navigatedTo = null;
-  const registrations = [
-    { unregister: async () => { unregistered.push("shell"); return true; } },
-    { unregister: async () => { unregistered.push("other"); return true; } }
-  ];
-  const caches = {
-    keys: async () => [
-      "battlecruiser-shell-9.5.33",
-      "battlecruiser-static-9.5.33",
-      "battlecruiser",
-      "unrelated-cache"
-    ],
-    delete: async (name) => { removed.push(name); return true; }
-  };
-  const win = { __BC_VERSION__: "9.5.34", caches };
-  const nav = {
-    serviceWorker: {
-      getRegistrations: async () => registrations
-    }
-  };
-  const location = {
-    href: "https://battlecruiser.robvg9.workers.dev/login?campaign=step4",
-    replace: (url) => { navigatedTo = url; }
-  };
-  const createFunction = new Function(
-    "window",
-    "navigator",
-    "caches",
-    "location",
-    "URL",
-    "return (" + UPDATE_SOURCE + ");"
-  );
-  const update = createFunction(win, nav, caches, location, URL);
-  const button = { disabled: false, textContent: "Actualizar app / borrar caché" };
-  return { update, button, removed, unregistered, get navigatedTo() { return navigatedTo; } };
+function createHarness(online=true, fail=false) {
+  const removed=[],unregistered=[],events=[];
+  let updates=0;
+  const registration={waiting:{state:"installed"},update:async()=>{updates++;if(fail)throw Error("network unavailable");},unregister:async()=>unregistered.push("shell")};
+  const caches={delete:async name=>removed.push(name)};
+  const win={dispatchEvent:event=>events.push(event),caches};
+  const nav={onLine:online,serviceWorker:{getRegistration:async()=>registration}};
+  const update=new Function("window","navigator","caches","CustomEvent","setTimeout","return ("+UPDATE_SOURCE+");")(win,nav,caches,class{constructor(type,options){this.type=type;this.detail=options.detail;}},()=>0);
+  return {update,button:{disabled:false,textContent:"Comprobar actualizaciones"},removed,unregistered,events,get updates(){return updates;}};
 }
 
-test("Paso 4 RWHT 006: Actualizar app desregistra Service Workers y borra solo las cachés BattleCruiser", async () => {
-  const h = createHarness();
-  await h.update(h.button);
-  assert.deepEqual(h.unregistered, ["shell", "other"]);
-  assert.deepEqual(
-    h.removed.sort(),
-    ["battlecruiser-shell-9.5.33", "battlecruiser-static-9.5.33", "battlecruiser"].sort()
-  );
-  assert.equal(h.removed.includes("unrelated-cache"), false, "no debe borrar cachés ajenas");
-  assert.equal(h.button.disabled, true);
-  assert.equal(h.button.textContent, "Actualizando...");
-  assert.ok(h.navigatedTo, "debe forzar navegación para descargar el shell nuevo");
-  const target = new URL(h.navigatedTo);
-  assert.equal(target.origin, "https://battlecruiser.robvg9.workers.dev");
-  assert.equal(target.pathname, "/login");
-  assert.equal(target.searchParams.get("campaign"), "step4", "conserva parámetros no relacionados");
-  assert.match(target.searchParams.get("bc_update") || "", /^9\.5\.34-\d+$/,
-    "la navegación debe invalidar la caché con la versión canónica");
+test("Paso 4 RWHT 006: comprueba nueva versión sin destruir la anterior",async()=>{
+  const h=createHarness();
+  assert.equal(await h.update(h.button),true);
+  assert.equal(h.updates,1);
+  assert.deepEqual(h.unregistered,[]);
+  assert.deepEqual(h.removed,[]);
+  assert.equal(h.events[0].type,"bc:pwa-update-ready");
+  assert.equal(h.button.disabled,false);
+});
+test("Paso 4 RWHT 006: offline o red débil conserva el shell",async()=>{
+  for(const h of [createHarness(false),createHarness(true,true)]){
+    assert.equal(await h.update(h.button),false);
+    assert.deepEqual(h.removed,[]);assert.deepEqual(h.unregistered,[]);
+    assert.deepEqual(h.events,[]);assert.equal(h.button.disabled,false);
+  }
 });
 
 test("Paso 4 RWHT 006: el botón de login está vinculado al helper único de actualización", () => {

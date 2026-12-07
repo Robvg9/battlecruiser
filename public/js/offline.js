@@ -1273,7 +1273,7 @@ async function ejecutarOperacion(tipo, payload) {
   }
 }
 
-async function recuperarOperacionesAtrapadas() {
+async function recuperarOperacionesAtrapadasBajoBloqueo() {
   try {
     const atrapadas = await obtenerOperacionesPorEstado("SINCRONIZANDO");
     for (const op of atrapadas) {
@@ -1424,14 +1424,67 @@ async function consolidarRefrescosPendientes() {
   }
 }
 
-// Mutex global entre pestañas: localStorage para evitar sincronizaciones
+// The old localStorage marker is advisory only: Android can kill a page without
+// running finally. Web Locks are automatically released on document death.
+// On older browsers an atomic IndexedDB lease expires and is renewed while active.
+const BC_SYNC_LOCK_NAME = "battlecruiser-sync-v2";
+const BC_SYNC_LEASE_KEY = "__bc_sync_lease_v2";
+const BC_SYNC_LEASE_MS = 120000;
+async function bcSyncLease(token, mode) {
+  const db = await idbAbrir();
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction(IDB_STORE,"readwrite");
+    const store = tx.objectStore(IDB_STORE);
+    const req = store.get(BC_SYNC_LEASE_KEY);
+    let granted=false;
+    req.onsuccess=()=>{
+      const lease=req.result?.datos,now=Date.now();
+      if(mode==="acquire"){
+        if(lease && lease.token!==token && Number(lease.expiresAt)>now)return;
+      }else if(!lease||lease.token!==token)return;
+      if(mode==="release")store.delete(BC_SYNC_LEASE_KEY);
+      else store.put({clave:BC_SYNC_LEASE_KEY,datos:{token,expiresAt:now+BC_SYNC_LEASE_MS},actualizado:new Date(now).toISOString()});
+      granted=true;
+    };
+    tx.oncomplete=()=>resolve(granted);
+    tx.onerror=()=>reject(tx.error||new Error("Sync lease transaction failed"));
+    tx.onabort=()=>reject(tx.error||new Error("Sync lease transaction aborted"));
+  });
+}
+async function bcConBloqueoSincronizacion(work) {
+  if(navigator.locks&&typeof navigator.locks.request==="function"){
+    return navigator.locks.request(BC_SYNC_LOCK_NAME,{mode:"exclusive",ifAvailable:true},
+      lock=>lock?work(async()=>true):false);
+  }
+  const token=crypto.randomUUID();
+  if(!(await bcSyncLease(token,"acquire")))return false;
+  let lost=false;
+  const renew=async()=>{
+    if(lost)return false;
+    try{if(!(await bcSyncLease(token,"renew")))lost=true;}catch(_){lost=true;}
+    return !lost;
+  };
+  const timer=setInterval(()=>{renew().catch(()=>{lost=true;});},15000);
+  try{return await work(renew);}
+  finally{clearInterval(timer);try{await bcSyncLease(token,"release");}catch(_){}}
+}
+async function recuperarOperacionesAtrapadas() {
+  return bcConBloqueoSincronizacion(async()=>recuperarOperacionesAtrapadasBajoBloqueo());
+}
+// Legacy marker remains visible to old tabs but no longer blocks new releases forever.
 let _sincronizando = false;
 function sincronizandoGlobal(activo) {
-  if (activo) { localStorage.setItem('battlecruiser-sincronizando', '1'); }
-  else { localStorage.removeItem('battlecruiser-sincronizando'); }
+  try {
+    if (activo) localStorage.setItem('battlecruiser-sincronizando', '1');
+    else localStorage.removeItem('battlecruiser-sincronizando');
+  } catch (_) {}
 }
 
 async function procesarColaSincronizacion() {
+  if (window.__BC_PREVIEW_READ_ONLY__ === true || window.__BC_OFFLINE_AUTH__ === true || !navigator.onLine) return;
+  return bcConBloqueoSincronizacion(procesarColaBajoBloqueo);
+}
+async function procesarColaBajoBloqueo(leaseValid) {
   // Preview operations are never replayed against LIVE.
   if (window.__BC_PREVIEW_READ_ONLY__ === true || window.__BC_OFFLINE_AUTH__ === true) return;
   if (_sincronizando) return;
@@ -1441,7 +1494,6 @@ async function procesarColaSincronizacion() {
   const usuarioIdSincronizacion = usuarioIdParaCola();
   if (!usuarioIdSincronizacion) return;
   const errorCambioUsuario = "La sesión cambió durante la sincronización; la operación se conserva pendiente para reintento idempotente.";
-  if (localStorage.getItem('battlecruiser-sincronizando')) return;
   _sincronizando = true;
   sincronizandoGlobal(true);
   _refrescosPendientes = new Set();
@@ -1449,11 +1501,12 @@ async function procesarColaSincronizacion() {
   try {
     // FIFO and one at a time. Abort a stale snapshot if identity changed while
     // IndexedDB was being read.
+    await recuperarOperacionesAtrapadasBajoBloqueo();
     const operaciones = await obtenerOperacionesPorEstado("PENDIENTE");
     if (usuarioIdParaCola() !== usuarioIdSincronizacion) return;
 
     for (const op of operaciones) {
-      if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true || window.__BC_PREVIEW_READ_ONLY__ === true) break;
+      if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true || window.__BC_PREVIEW_READ_ONLY__ === true || !(await leaseValid())) break;
       if (usuarioIdParaCola() !== usuarioIdSincronizacion) break;
       // Fail closed if the stored owner does not match the identity bound to
       // this pass, even if a future query/index regression returns a foreign op.
@@ -1488,6 +1541,8 @@ async function procesarColaSincronizacion() {
           });
           break;
         }
+        if(!(await leaseValid())) break;
+        if(usuarioIdParaCola()!==usuarioIdSincronizacion || op.usuario_id!==usuarioIdSincronizacion || !navigator.onLine || window.__BC_OFFLINE_AUTH__===true || window.__BC_PREVIEW_READ_ONLY__===true) break;
         const respuesta = await client.rpc(
           RPC_POR_TIPO[op.tipo],
           Object.assign({}, op.payload, { p_idempotency_key: op.idempotency_key })
@@ -1498,6 +1553,7 @@ async function procesarColaSincronizacion() {
         error = e;
       }
 
+      if(!(await leaseValid()))break;
       // If an identity transition happened while the RPC was in flight, keep
       // the item for a later idempotent retry. Do not run audit/cache follow-ups
       // or remove it from the queue under the new user's context.
