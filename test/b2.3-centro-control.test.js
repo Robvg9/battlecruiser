@@ -1122,34 +1122,18 @@ test("OFFLINE: doble sincronización simultánea → 1 sola ejecución real (mut
 
 
 // ============================================================
-// V1.3 — actualizarApp() solo borra caches de BattleCruiser
-// No debe tocar caches de otras aplicaciones del mismo origen.
+// V1.3 — never remove the active offline shell during a manual update check.
 // ============================================================
-
-test("V1.3: actualizarApp solo borra caches con prefijo battlecruiser-shell-", async () => {
-  const { window } = montarEntorno();
+test("V1.3: actualizarApp conserva todas las cachés hasta disponer de nueva versión", async()=>{
+  const {window}=montarEntorno();
   marcarOnline(window);
   await esperar(30);
-  const borradas = [];
-  Object.defineProperty(window, "caches", {
-    value: {
-      keys: async () => ["battlecruiser-shell-v29", "battlecruiser-shell-v28", "otra-app-cache", "mi-cache-personal"],
-      delete: async (k) => { borradas.push(k); return true; },
-    },
-    configurable: true,
-  });
-  window.location.reload = () => {};
-  const btn = window.document.getElementById("update-app-btn");
-  try {
-    await window.actualizarApp(btn);
-  } catch (e) {
-  }
-  assert.ok(borradas.includes("battlecruiser-shell-v29"), "borró la cache actual de BattleCruiser");
-  assert.ok(borradas.includes("battlecruiser-shell-v28"), "borró la cache vieja de BattleCruiser");
-  assert.ok(!borradas.includes("otra-app-cache"), "NO borró la cache de otra aplicación");
-  assert.ok(!borradas.includes("mi-cache-personal"), "NO borró una cache personal ajena");
+  const borradas=[];
+  Object.defineProperty(window,"caches",{value:{keys:async()=>["battlecruiser-shell-v29","battlecruiser-shell-v28","otra-app-cache","mi-cache-personal"],delete:async(k)=>{borradas.push(k);return true;}},configurable:true});
+  const btn=window.document.getElementById("update-app-btn");
+  await window.actualizarApp(btn);
+  assert.deepEqual(borradas,[],"no borra ninguna caché durante la comprobación");
 });
-
 
 test("Centro de Control separates status title from sync detail with responsive spacing",()=>{
   const css=require("fs").readFileSync(require("path").join(__dirname,"..","public","style.css"),"utf8");
