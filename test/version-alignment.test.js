@@ -174,7 +174,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(index.includes('<script src="js/navegacion.js?v=9.5.66"></script>'), "canonical Jornada navigation needs a cache-busted script");
   assert.match(index, /<script src="js\/operacion-humana\.js\?v=9\.5\.65"><\/script>/, "Turnos history must load the fixed warehouse-filter script");
   assert.match(sw, /\.\/js\/operacion-humana\.js\?v=9\.5\.65/, "the fixed Turnos module must be available in the offline shell");
-  assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.0"><\/script>/);
+  assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>/);
   assert.match(index, /<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/);
   assert.ok(index.indexOf("js/bc-modal-manager.js?v=1.1") < index.indexOf("js/mi-cuenta.js?v=1.3"));
   assert.match(app, /\["bc7-jornada-ui\.js","7.84"\]/, "the Step 7 jornada UI must be loaded dynamically");
