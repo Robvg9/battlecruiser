@@ -486,7 +486,10 @@
     // Métricas globales sobre TODAS las filas del almacén (no del filtro de estado/búsqueda)
     const t = totalsFrom(_allRows);
     el.innerHTML =
-      card('Valor inventario', '
+      card('Valor inventario', '$' + moneyFmt(t.totalValor)) +
+      card('Productos', qtyFmt(t.productos)) +
+      card('Bajo mínimo', qtyFmt(t.bajos), t.bajos > 0 ? 'is-warn' : '') +
+      card('Agotados', qtyFmt(t.agotados), t.agotados > 0 ? 'is-crit' : '');
   }
 
   function renderAlerts() {
