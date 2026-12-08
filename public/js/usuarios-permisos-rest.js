@@ -11,16 +11,21 @@ async function usuarioPuedeOperar(options) {
       String(_usuarioActual.id) === String(_usuarioActualId) && contextoB3Disponible());
   }
   if (!authReadyForAdminReads() || !_usuarioActual) return false;
+  const checkedProfile = _usuarioActual;
+  const checkedId = String(_usuarioActualId || "");
+  const sameProfile = () => authReadyForAdminReads() && _usuarioActual === checkedProfile &&
+    String(_usuarioActualId || "") === checkedId;
   if (!contextoB3Disponible()) return true;
-  if (!navigator.onLine) return _usuarioActual.activo !== false;
+  if (!navigator.onLine) return checkedProfile.activo !== false;
   try {
     const { data, error } = await client.rpc("usuario_esta_activo", {});
+    if (!sameProfile()) return false;
     if (!error) {
-      _usuarioActual.activo = data === true;
+      checkedProfile.activo = data === true;
       return data === true;
     }
   } catch (e) { }
-  return _usuarioActual.activo !== false;
+  return sameProfile() && checkedProfile.activo !== false;
 }
 
 function sincronizarUsuarioIdParaOperaciones() {

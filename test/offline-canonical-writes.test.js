@@ -64,3 +64,24 @@ test("network-core no longer creates a competing write owner",()=>{
   assert.doesNotMatch(network,/window\.ejecutarOperacion\s*=/);
   assert.match(source,/window\.withNetworkTimeout\(send, window\.BC_NETWORK_TIMEOUT_MS/);
 });
+
+test("late active response from an old account cannot change the new account",async()=>{
+  let done;const ctx={window:{},_usuarioActual:{id:"qa-A",activo:true},_usuarioActualId:"qa-A",
+    contextoB3Disponible:()=>true,authReadyForAdminReads:()=>true,navigator:{onLine:true},
+    client:{rpc:()=>new Promise(resolve=>{done=resolve;})}};
+  vm.runInNewContext(active,ctx);
+  const pending=ctx.usuarioPuedeOperar();
+  ctx._usuarioActual={id:"qa-B",activo:false};ctx._usuarioActualId="qa-B";
+  done({data:true,error:null});
+  assert.equal(await pending,false);assert.equal(ctx._usuarioActual.activo,false);
+});
+test("failed RPC from a previous account cannot authorize the new account",async()=>{
+  let fail;const ctx={window:{},_usuarioActual:{id:"qa-A",activo:true},_usuarioActualId:"qa-A",
+    contextoB3Disponible:()=>true,authReadyForAdminReads:()=>true,navigator:{onLine:true},
+    client:{rpc:()=>new Promise((_,reject)=>{fail=reject;})}};
+  vm.runInNewContext(active,ctx);
+  const pending=ctx.usuarioPuedeOperar();
+  ctx._usuarioActual={id:"qa-B",activo:true};ctx._usuarioActualId="qa-B";
+  fail(new Error("network"));
+  assert.equal(await pending,false);
+});
