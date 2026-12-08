@@ -26,3 +26,13 @@ test("unavailable IndexedDB lease fails closed without unhandled rejection or ex
  assert.equal(await fn(async()=>{runs++}),false);
  assert.equal(runs,0);
 });
+
+test("drain retries transient lock contention and stops if account changes",async()=>{
+ const a=s.indexOf("async function procesarColaSincronizacion()"),b=s.indexOf("async function procesarColaBajoBloqueo(",a);
+ let attempts=0,runs=0,uid="worker";
+ const fn=new Function("window","navigator","usuarioIdParaCola","bcConBloqueoSincronizacion","procesarColaBajoBloqueo","setTimeout",s.slice(a,b)+";return procesarColaSincronizacion;")({}, {onLine:true},()=>uid,async work=>{attempts++;if(attempts===1)return false;return work()},()=>{runs++},resolve=>resolve());
+ await fn();assert.equal(attempts,2);assert.equal(runs,1);
+ attempts=0;runs=0;
+ const stop=new Function("window","navigator","usuarioIdParaCola","bcConBloqueoSincronizacion","procesarColaBajoBloqueo","setTimeout",s.slice(a,b)+";return procesarColaSincronizacion;")({}, {onLine:true},()=>uid,async()=>{attempts++;uid="other";return false},()=>{runs++},resolve=>resolve());
+ await stop();assert.equal(attempts,1);assert.equal(runs,0);
+});

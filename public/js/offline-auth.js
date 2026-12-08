@@ -40,10 +40,11 @@ function banner(){
  var shell=document.getElementById("app-shell");if(!shell)return;
  var n=document.getElementById("bc-offline-auth-banner");
  if(!n){
-  n=document.createElement("aside");n.id="bc-offline-auth-banner";n.setAttribute("role","status");
-  n.style.cssText="margin:10px 12px;padding:11px 13px;border:1px solid #c9a24d;border-radius:8px;background:#3a301b;color:#ffedc5;font:600 12px/1.45 Inter,system-ui,sans-serif;";
-  n.innerHTML="<strong>MODO LOCAL · SINCRONIZACIÓN PAUSADA</strong><p style='margin:5px 0 9px;font-weight:400'>Las lecturas muestran la última copia guardada. Las operaciones nuevas quedan pendientes en este dispositivo y no cambian la base, el stock ni la caja hasta validar sesión y sincronización.</p><p data-bc-offline-status style='margin:0 0 9px;font-weight:400'></p><div style='display:flex;flex-wrap:wrap;gap:7px'><button type='button' data-reconnect style='border:1px solid #c9a24d;border-radius:6px;padding:7px 10px;background:#c9a24d;color:#171711;font-weight:700'>Validar sesión y sincronizar</button><button type='button' data-online-login style='border:1px solid #a9915c;border-radius:6px;padding:7px 10px;background:transparent;color:#ffedc5'>Entrar online</button></div>";
-  shell.insertBefore(n,shell.firstChild);
+  n=document.createElement("details");n.id="bc-offline-auth-banner";
+  n.style.cssText="box-sizing:border-box;max-width:100%;min-width:0;margin:0 0 8px;padding:0;border:1px solid #a9915c;border-radius:8px;background:#3a301b;color:#ffedc5;font:500 12px/1.4 Inter,system-ui,sans-serif;overflow-wrap:anywhere;";
+  n.innerHTML='<summary style="box-sizing:border-box;min-height:34px;padding:8px 10px;cursor:pointer;font-size:11px;line-height:16px;font-weight:650;">Modo local · sincronización pausada</summary><div style="padding:0 10px 10px"><p style="margin:0 0 6px;font-weight:400">Las lecturas muestran la última copia guardada. Las operaciones nuevas quedan pendientes en este dispositivo y no cambian la base, el stock ni la caja hasta validar sesión y sincronización.</p><p data-bc-offline-status role="status" style="margin:0 0 8px;font-weight:400"></p><div style="display:flex;flex-wrap:wrap;gap:6px"><button type="button" data-reconnect style="border:1px solid #c9a24d;border-radius:6px;padding:7px 10px;background:#c9a24d;color:#171711;font-weight:700">Validar sesión y sincronizar</button><button type="button" data-online-login style="border:1px solid #a9915c;border-radius:6px;padding:7px 10px;background:transparent;color:#ffedc5">Entrar online</button></div></div>';
+  var main=shell.querySelector("main.main-content");
+  if(main)main.insertBefore(n,main.firstChild);else shell.insertBefore(n,shell.firstChild);
   n.querySelector("[data-reconnect]").addEventListener("click",function(){window.bcOfflineTryReconnect(true).catch(function(){});});
   n.querySelector("[data-online-login]").addEventListener("click",function(){window.bcOfflineShowOnlineLogin();});
  }

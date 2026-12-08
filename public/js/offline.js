@@ -1489,8 +1489,18 @@ function sincronizandoGlobal(activo) {
 }
 
 async function procesarColaSincronizacion() {
-  if (window.__BC_PREVIEW_READ_ONLY__ === true || window.__BC_OFFLINE_AUTH__ === true || !navigator.onLine || !usuarioIdParaCola()) return;
-  return bcConBloqueoSincronizacion(procesarColaBajoBloqueo);
+  const owner=usuarioIdParaCola();
+  const allowed=()=>owner&&usuarioIdParaCola()===owner&&navigator.onLine&&window.__BC_PREVIEW_READ_ONLY__!==true&&window.__BC_OFFLINE_AUTH__!==true;
+  if(!allowed())return;
+  // Startup recovery or another tab may briefly hold the exclusive lock.
+  // Retry boundedly without bypassing the lock or changing the queued payload.
+  for(const delay of [0,80,200,400]){
+    if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+    if(!allowed())return;
+    const result=await bcConBloqueoSincronizacion(procesarColaBajoBloqueo);
+    if(result!==false)return result;
+  }
+  return false;
 }
 async function procesarColaBajoBloqueo(leaseValid) {
   // Preview operations are never replayed against LIVE.
