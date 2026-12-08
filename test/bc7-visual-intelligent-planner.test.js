@@ -744,12 +744,13 @@ test("BC-10 past day opens existing audited retroactive form bridge, without a w
   assert.deepEqual(retro,[["2026-12-07","warehouse-1"]]);assert.equal(calls.create.length,0);
 });
 test("BC-13/14 occupied date opens read-only day details, not a create action, and filters multi-day activity",async t=>{
-  const {window,calls,model}=setup(t,{touch:true,movements:[
+  const {window,calls,model,bridge}=setup(t,{touch:true,movements:[
     {tipo:"entrega_diaria",fecha:"2099-01-09T18:00:00Z",producto:"Efectivo recogido · 2099-01-07",costo_unitario:500},
     {tipo:"gasto",fecha:"2099-01-07T19:00:00Z",producto:"Gasto de prueba",costo_unitario:25},
     {tipo:"baja",fecha:"2099-01-08T18:00:00Z",producto:"Baja del otro día",cantidad:2}
   ]});enableTouchLayout(window);
   model.rows=[{fecha:"2099-01-07",sesion_id:"session-1",trabaja:true}];
+  const selectDate=bridge.selectDate;bridge.selectDate=(date)=>{selectDate(date);window.dispatchEvent(new window.Event('bc7:visual-calendar-updated'));};
   dayMenu(window,window.document.querySelector('[data-date="2099-01-07"]'));
   assert.ok(await waitFor(()=>window.document.querySelector('[data-bc7-vp-day-records]')?.textContent.includes("Efectivo recogido")));
   const host=window.document.querySelector('#bc7-vp-day-context');

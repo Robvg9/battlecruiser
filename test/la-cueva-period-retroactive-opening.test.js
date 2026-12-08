@@ -318,4 +318,3 @@ test("retroactive form loads role-bearing authorized catalog and excludes inacti
   assert.deepEqual(Array.from(w.document.getElementById("bc7-period-person").options,o=>o.value),["","d"]);
   assert.equal(w.document.getElementById("bc7-period-confirm").disabled,true);assert.equal(calls.length,1);assert.equal(calls[0][0],"listar_usuarios_admin");
 });
-

@@ -1223,9 +1223,9 @@
     const initial=snapshot();
     if(!initial||!isoDate(date)||date.slice(0,7)!==initial.month||initial.calendarLoading||initial.calendarError)return;
     const host=dayContextHost();if(!host)return;
-    const seq=++dayReadSequence;
     api().selectDate(date);
     const model=snapshot();if(!model||model.selectedDate!==date)return;
+    const seq=++dayReadSequence;
     const occupied=(model.selectedRows||[]).length>0;
     const past=date<today();
     host.hidden=false;
