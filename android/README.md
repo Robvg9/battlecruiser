@@ -66,3 +66,17 @@ the expected certificate fingerprint. Do not provision secrets or publish a
 release before review. Keep the private keys backed up under owner control.
 The Android QA workflow runs only for native/build inputs or a manual request;
 routine web changes should use signed web packages, not rebuild the APK.
+
+
+## Integrated OTA deployment (disabled until provisioned)
+
+The regular PWA deploy may include the signed Android bundle in the same
+Cloudflare asset deployment. Set repository variable BC_ANDROID_OTA_ENABLED
+to true only after permanent key provisioning and QA acceptance. Configure
+BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64 and the secret BC_WEB_UPDATE_PRIVATE_KEY_PEM.
+The deployment checks signature, key match, version, exact git SHA, compressed
+bytes, required assets and then verifies the exact deployed Worker's bytes.
+The packager excludes generated OTA directories and release manifests to
+prevent recursive growth. No signing secret is needed by the device or the
+normal PWA when this flag is disabled. A separate ephemeral-key QA workflow
+tests packaging and corruption without rebuilding Android or publishing LIVE.

@@ -21,9 +21,11 @@ function walk(current,prefix=""){
 }
 walk(dir);
 const body=gzipSync(Buffer.from(JSON.stringify({version,files})),{level:9});
-if(body.length>30*1024*1024)throw new Error("Package exceeds device limit");
+if(body.length>24*1024*1024)throw new Error("Package exceeds deployment asset limit");
 const sha256=createHash("sha256").update(body).digest("hex"),file="web-"+sha256+".json.gz";
-const metadata=Buffer.from(JSON.stringify({protocol:1,version,bytes:body.length,sha256,file}));
+const source_sha=process.env.GITHUB_SHA;
+if(!/^[0-9a-f]{40}$/.test(source_sha||""))throw new Error("An exact source SHA is required");
+const metadata=Buffer.from(JSON.stringify({protocol:1,version,bytes:body.length,sha256,file,source_sha}));
 const key=createPrivateKey(secret);
 if(key.asymmetricKeyType!=="rsa"||key.asymmetricKeyDetails.modulusLength<2048)throw new Error("RSA key of at least 2048 bits required");
 const expected=process.env.BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64;

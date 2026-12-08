@@ -1,0 +1,23 @@
+name: Android OTA package QA
+on:
+  push:
+    branches: [feat/android-release-integration]
+    paths:
+      - 'android/prepare-assets.mjs'
+      - 'android/package-web-update.mjs'
+      - 'android/verify-web-update.mjs'
+      - 'android/test-web-update.mjs'
+      - '.github/workflows/android-ota-package.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node android/test-web-update.mjs
