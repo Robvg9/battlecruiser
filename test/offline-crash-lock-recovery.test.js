@@ -9,7 +9,7 @@ test("offline queue uses crash-released Web Locks and atomic IndexedDB lease fal
 });
 test("exclusive Web Lock defers competing drains and ignores an abandoned legacy marker",async()=>{
  const start=s.indexOf("async function bcConBloqueoSincronizacion");
- const end=s.indexOf("async function recuperarOperacionesAtrapadas()",start);
+ const end=s.indexOf("let bcRecoveryInProgress",start);
  let busy=false,runs=0;
  const navigator={locks:{request:async(_name,_opts,fn)=>{if(busy)return fn(null);busy=true;try{return await fn({})}finally{busy=false}}}};
  const run=new Function("navigator","BC_SYNC_LOCK_NAME",s.slice(start,end)+";return bcConBloqueoSincronizacion;")(navigator,"qa");
@@ -20,7 +20,7 @@ test("exclusive Web Lock defers competing drains and ignores an abandoned legacy
 
 test("unavailable IndexedDB lease fails closed without unhandled rejection or executing work",async()=>{
  const start=s.indexOf("async function bcConBloqueoSincronizacion");
- const end=s.indexOf("async function recuperarOperacionesAtrapadas()",start);
+ const end=s.indexOf("let bcRecoveryInProgress",start);
  let runs=0;
  const fn=new Function("navigator","crypto","bcSyncLease","console",s.slice(start,end)+";return bcConBloqueoSincronizacion;")({}, {randomUUID:()=>"qa"}, async()=>{throw new Error("InvalidStateError")}, {warn:()=>{}});
  assert.equal(await fn(async()=>{runs++}),false);
