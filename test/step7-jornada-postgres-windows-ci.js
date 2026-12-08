@@ -331,9 +331,7 @@ function applySql(file) {
     log("\r\n=== Apply the attendant checklist and owner cash-count phase, then verify its isolated end-to-end contract ===");
     applySql("supabase/migrations/20261113160000_jornada_owner_checklist_cash_reorder.sql");
     applySql("supabase/migrations/20261113180000_admin_show_pending_jornada_cash_declarations.sql");
-    const operationalStockMigration = fs.existsSync(path.join(ROOT,"supabase/migrations/20261113203616_jornada_bajas_use_operational_stock_and_handover.sql"))
-      ? "supabase/migrations/20261113203616_jornada_bajas_use_operational_stock_and_handover.sql"
-      : "supabase/migrations/20261113190000_jornada_bajas_use_operational_stock_and_handover.sql";
+    const operationalStockMigration = "supabase/migrations/20261113203616_jornada_bajas_use_operational_stock_and_handover.sql";
     applySql(operationalStockMigration);
     applySql("supabase/migrations/20261113230500_jornada_owner_review_continuity.sql");
     applySql("supabase/migrations/20261114160000_jornada_integral_review_diagnostics.sql");
@@ -436,7 +434,7 @@ function applySql(file) {
     applySql("supabase/migrations/20261125224135_warehouse_dependent_salary_configuration.sql");
     applySql("test/warehouse-dependent-salary-config-contract.sql");
     log("\r\n=== Apply owner-only successor-receipt reconciliation and verify cut, receipt, audit and ACL invariants ===");
-    applySql("supabase/migrations/20261126035000_jornada_successor_receipt_safe_reconciliation.sql");
+    applySql("supabase/migrations/20261126041713_jornada_successor_receipt_safe_reconciliation.sql");
     applySql("test/jornada-successor-receipt-safe-reconciliation-contract.sql");
     log("\r\n=== Apply payroll bridge and verify dependent-only identity mapping and sequential handover release ===");
     applySql("supabase/migrations/20261126162000_jornada_payroll_hold_cuevacoin_bridge.sql");

@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 
-const migration=fs.readFileSync("supabase/migrations/20261126035000_jornada_successor_receipt_safe_reconciliation.sql","utf8");
+const migration=fs.readFileSync("supabase/migrations/20261126041713_jornada_successor_receipt_safe_reconciliation.sql","utf8");
 const contract=fs.readFileSync("test/jornada-successor-receipt-safe-reconciliation-contract.sql","utf8");
 const owner=fs.readFileSync("public/js/jornada-owner-review.js","utf8");
 const app=fs.readFileSync("public/app.js","utf8");
@@ -91,8 +91,8 @@ test("the historical accounting sign is preserved: a 3,480 CUP revenue reduction
 test("PWA caches the updated owner review module and Step 7 applies the new migration",()=>{
   assert.match(app,/\["jornada-owner-review\.js","1\.25"\]/);
   assert.match(sw,/jornada-owner-review\.js\?v=1\.25/);
-  assert.match(workflow,/20261126035000_jornada_successor_receipt_safe_reconciliation\.sql/);
+  assert.match(workflow,/20261126041713_jornada_successor_receipt_safe_reconciliation\.sql/);
   assert.match(workflow,/jornada-successor-receipt-safe-reconciliation-contract\.sql/);
-  assert.match(runner,/applySql\("supabase\/migrations\/20261126035000_jornada_successor_receipt_safe_reconciliation\.sql"\)/);
+  assert.match(runner,/applySql\("supabase\/migrations\/20261126041713_jornada_successor_receipt_safe_reconciliation\.sql"\)/);
   assert.match(runner,/applySql\("test\/jornada-successor-receipt-safe-reconciliation-contract\.sql"\)/);
 });
