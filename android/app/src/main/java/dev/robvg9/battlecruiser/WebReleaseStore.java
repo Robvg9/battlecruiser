@@ -142,6 +142,7 @@ final class WebReleaseStore {
             .putString("active_version",version).putString("highest_version",version)
             .remove("staged_dir").remove("staged_version").commit();
     }
+    synchronized boolean hasPrevious(){return !prefs.getString("previous_version","").isEmpty();}
     synchronized boolean rollback(){
         String previous=prefs.getString("previous_version","");
         if(previous.isEmpty())return false;

@@ -21,7 +21,7 @@ recovery and device acceptance remain separate validation steps.
 
 ## Internal web updates (protocol 1)
 
-The native **Actualizar** button downloads only a signed compressed web resource
+The **Preferencias > Actualizaciones de Battlecruiser > Gestionar actualizaciones** option downloads only a signed compressed web resource
 bundle from the official production domain, verifies RSA/SHA-256 metadata and
 the package digest, stages the full release, and changes the active release
 pointer only on explicit confirmation. The WebView keeps its HTTPS origin and

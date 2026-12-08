@@ -16,7 +16,7 @@ import androidx.webkit.ServiceWorkerClientCompat;
 import androidx.webkit.WebViewFeature;
 import android.widget.Toast;
 import android.widget.LinearLayout;
-import android.widget.Button;
+
 import android.app.AlertDialog;
 import java.io.File;
 import java.util.concurrent.Executors;
@@ -34,6 +34,8 @@ public final class MainActivity extends Activity {
     private WebReleaseStore releases;
     private volatile WebViewAssetLoader loader;
     private final ExecutorService updater=Executors.newSingleThreadExecutor();
+    private boolean updateInProgress;
+    private AlertDialog updateMenu;
 
     private static boolean local(Uri uri) {
         return "https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
@@ -49,18 +51,7 @@ public final class MainActivity extends Activity {
         web.setBackgroundColor(Color.rgb(12,28,24));
         releases=new WebReleaseStore(this);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout bar=new LinearLayout(this);
-        Button update=new Button(this);update.setText("Actualizar");
-        Button rollback=new Button(this);rollback.setText("Versión anterior");
-        update.setOnClickListener(v->checkUpdate(update));
-        rollback.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Volver a la versión anterior")
-            .setMessage("Guarda los formularios abiertos. Las operaciones guardadas localmente se conservan.")
-            .setNegativeButton("Cancelar",null).setPositiveButton("Volver",(d,w)->{
-                if(releases.rollback())reloadLocal();else Toast.makeText(this,"No hay una versión anterior.",Toast.LENGTH_SHORT).show();
-            }).show());
-        bar.addView(update,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
-        bar.addView(rollback,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
-        layout.addView(bar);layout.addView(web,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,0,1));
+        layout.addView(web,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,0,1));
         layout.setOnApplyWindowInsetsListener((view,insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
@@ -86,6 +77,11 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
                 Uri uri=request.getUrl();
+                if (local(uri) && "/__bc_native_updates__".equals(uri.getPath())) {
+                    if (request.hasGesture() && uri.getQuery()==null && uri.getFragment()==null
+                            && "GET".equals(request.getMethod())) showUpdateMenu();
+                    return true;
+                }
                 if (local(uri)) return false;
                 if (request.hasGesture() && ("https".equals(uri.getScheme()) || "whatsapp".equals(uri.getScheme()))) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW,uri)); }
@@ -117,30 +113,56 @@ public final class MainActivity extends Activity {
         loader=makeLoader();web.stopLoading();
         web.loadUrl(HOME+"?android_release="+releases.currentVersion()+"&t="+System.currentTimeMillis());
     }
-    private void checkUpdate(Button button){
-        if(!releases.configured()){Toast.makeText(this,"Canal firmado de actualizaciones todavía no configurado.",Toast.LENGTH_LONG).show();return;}
-        button.setEnabled(false);button.setText("Comprobando…");
+    private void showUpdateMenu(){
+        if(isFinishing()||isDestroyed()||(updateMenu!=null&&updateMenu.isShowing()))return;
+        updateMenu=new AlertDialog.Builder(this)
+            .setTitle("Actualizaciones de Battlecruiser")
+            .setMessage("Versi\u00f3n instalada: "+releases.currentVersion())
+            .setPositiveButton("Buscar actualizaci\u00f3n",(d,w)->checkUpdate())
+            .setNeutralButton("Versi\u00f3n anterior",(d,w)->confirmRollback())
+            .setNegativeButton("Cerrar",null).create();
+        updateMenu.show();
+        updateMenu.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!updateInProgress);
+        updateMenu.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(!updateInProgress&&releases.hasPrevious());
+    }
+
+    private void confirmRollback(){
+        if(updateInProgress||!releases.hasPrevious())return;
+        new AlertDialog.Builder(this).setTitle("Volver a la versi\u00f3n anterior")
+            .setMessage("Guarda los formularios abiertos. Las operaciones guardadas localmente se conservan.")
+            .setNegativeButton("Cancelar",null).setPositiveButton("Volver",(d,w)->{
+                if(releases.rollback())reloadLocal();
+                else Toast.makeText(this,"No hay una versi\u00f3n anterior.",Toast.LENGTH_SHORT).show();
+            }).show();
+    }
+
+    private void checkUpdate(){
+        if(updateInProgress)return;
+        if(!releases.configured()){Toast.makeText(this,"Canal firmado de actualizaciones todav\u00eda no configurado.",Toast.LENGTH_LONG).show();return;}
+        updateInProgress=true;
+        Toast.makeText(this,"Comprobando actualizaciones...",Toast.LENGTH_SHORT).show();
         updater.submit(()->{
             try{
                 String next=releases.stageLatest();
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
-                    button.setEnabled(true);button.setText("Actualizar");
-                    if(next==null){Toast.makeText(this,"No hay versión nueva disponible.",Toast.LENGTH_SHORT).show();return;}
-                    new AlertDialog.Builder(this).setTitle("Versión "+next+" lista")
-                        .setMessage("Guarda cualquier formulario abierto antes de aplicar. La sesión, datos locales y cola persistente no se borran.")
-                        .setNegativeButton("Más tarde",null).setPositiveButton("Aplicar y recargar",(d,w)->{
+                    updateInProgress=false;
+                    if(next==null){Toast.makeText(this,"No hay versi\u00f3n nueva disponible.",Toast.LENGTH_SHORT).show();return;}
+                    new AlertDialog.Builder(this).setTitle("Versi\u00f3n "+next+" lista")
+                        .setMessage("Guarda cualquier formulario abierto antes de aplicar. La sesi\u00f3n, datos locales y cola persistente no se borran.")
+                        .setNegativeButton("M\u00e1s tarde",null).setPositiveButton("Aplicar y recargar",(d,w)->{
                             if(releases.activateStaged())reloadLocal();
-                            else Toast.makeText(this,"No se pudo activar. Se conserva la versión actual.",Toast.LENGTH_LONG).show();
+                            else Toast.makeText(this,"No se pudo activar. Se conserva la versi\u00f3n actual.",Toast.LENGTH_LONG).show();
                         }).show();
                 });
             }catch(Exception error){runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
-                button.setEnabled(true);button.setText("Actualizar");
-                Toast.makeText(this,"No se pudo actualizar. Se conserva la versión actual.",Toast.LENGTH_LONG).show();
+                updateInProgress=false;
+                Toast.makeText(this,"No se pudo actualizar. Se conserva la versi\u00f3n actual.",Toast.LENGTH_LONG).show();
             });}
         });
     }
+
     private static WebResourceResponse resolve(WebViewAssetLoader loader, WebResourceRequest request) {
         if(!local(request.getUrl())) return null;
         if(!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {

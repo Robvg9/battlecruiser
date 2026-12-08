@@ -26,6 +26,18 @@ public class OfflineStartupTest {
                 Thread.sleep(1000);
             }
             assertEquals("Bundled login, Supabase SDK and secure offline context must work without connectivity","true",state);
+            scenario.onActivity(a -> {
+                android.view.ViewGroup root=(android.view.ViewGroup)a.webForTest().getParent();
+                assertEquals("WebView fills the app; no permanent update toolbar",1,root.getChildCount());
+                assertSame(a.webForTest(),root.getChildAt(0));
+            });
+            CountDownLatch menuLatch=new CountDownLatch(1);
+            AtomicReference<String> menuState=new AtomicReference<>("");
+            scenario.onActivity(a -> a.webForTest().evaluateJavascript(
+                "Boolean(document.querySelector('#tab-preferencias #bc-native-update-settings a[href=\\"/__bc_native_updates__\\"]') && !document.querySelector('body > #bc-native-update-settings'))",
+                value -> { menuState.set(value); menuLatch.countDown(); }));
+            assertTrue("Preferences callback timeout",menuLatch.await(10,TimeUnit.SECONDS));
+            assertEquals("Update option exists only in Preferences","true",menuState.get());
         }
     }
 }
