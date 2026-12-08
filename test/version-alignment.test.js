@@ -216,14 +216,14 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
     'js/navegacion.js?v=9.5.66',
     'js/mando.js?v=9.5.139',
     'js/operacion-humana.js?v=9.5.65',
-    'js/comunicacion.js?v=9.5.65',
+    'js/comunicacion.js?v=9.5.210-alerts',
   ]) assert.ok(index.includes(asset), 'index must load versioned preview asset ' + asset);
   for (const asset of [
     './js/centro-control.js?v=9.5.210-economics',
     './js/navegacion.js?v=9.5.66',
     './js/mando.js?v=9.5.139',
     './js/operacion-humana.js?v=9.5.65',
-    './js/comunicacion.js?v=9.5.65',
+    './js/comunicacion.js?v=9.5.210-alerts',
   ]) assert.ok(sw.includes(asset), 'Service Worker must precache versioned preview asset ' + asset);
   assert.match(index, /<script src="js\/reportes\.js\?v=20261208\.1"><\/script>/, "Reportes renderer must use a fresh cache key");
   assert.match(sw, /\.\/js\/bc-modal-manager\.js\?v=1\.1/);

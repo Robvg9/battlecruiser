@@ -26,83 +26,46 @@ async function refrescarComunicacion() {
   }
 }
 
+function b8CurrentOwner() {
+  return typeof bcCurrentRefreshOwnerId === "function" ? bcCurrentRefreshOwnerId() : String(typeof _usuarioActualId !== "undefined" ? _usuarioActualId || "" : "");
+}
+function b8CanRead() { return navigator.onLine && typeof tienePermiso === "function" && tienePermiso("comunicacion","ver"); }
+let _comBadgeOwner = "";
+let _comBadgeGeneration = 0;
 async function actualizarBadgeNoLeidos() {
+  const owner = b8CurrentOwner();
+  const badge = document.getElementById("com-tab-badge");
+  function render() {
+    if (!badge) return;
+    badge.classList.toggle("hidden", _comNoLeidosTotal <= 0);
+    badge.textContent = _comNoLeidosTotal > 0 ? String(_comNoLeidosTotal) : "";
+    if (_comNoLeidosTotal > 0) badge.classList.add("atencion");
+  }
+  if (!b8CanRead()) {
+    ++_comBadgeGeneration; _comBadgeOwner = ""; _comNoLeidosFlight = null;
+    _comNoLeidosTotal = 0; _comNoLeidosError = null; render(); return;
+  }
+  if (_comBadgeOwner !== owner) {
+    ++_comBadgeGeneration; _comNoLeidosFlight = null; _comBadgeOwner = owner;
+    _comNoLeidosTotal = 0; _comNoLeidosError = null; render();
+  }
   if (_comNoLeidosFlight) return _comNoLeidosFlight;
-  _comNoLeidosFlight = (async function () {
-    const badge = document.getElementById("com-tab-badge");
-    const autorizado = typeof tienePermiso === "function" && tienePermiso("comunicacion", "ver");
-    if (!navigator.onLine || !autorizado) {
-      _comNoLeidosTotal = 0;
-      _comNoLeidosError = null;
-      if (badge) {
-        badge.classList.add("hidden");
-        badge.textContent = "";
-      }
-      return;
-    }
+  const gen = ++_comBadgeGeneration;
+  const current = () => gen === _comBadgeGeneration && b8CurrentOwner() === owner && b8CanRead();
+  const flight = (async function () {
     try {
       const { data, error } = await client.rpc("contar_no_leidos_global", {});
-      if (error) throw error;
-      _comNoLeidosError = null;
-      _comNoLeidosTotal = Math.max(0, Number(data) || 0);
-      if (!badge) return;
-      if (_comNoLeidosTotal > 0) {
-        badge.classList.remove("hidden");
-        badge.textContent = String(_comNoLeidosTotal);
-        badge.classList.add("atencion");
-      } else {
-        badge.classList.add("hidden");
-        badge.textContent = "";
-      }
-    } catch (e) {
-      _comNoLeidosTotal = 0;
-      _comNoLeidosError = String(e && (e.message || e.details) || e || "Error desconocido");
-      if (badge) {
-        badge.classList.add("hidden");
-        badge.textContent = "";
-      }
+      if (!current()) return;
+      if (error || data === null || data === undefined || !Number.isFinite(Number(data)) || Number(data)<0) throw Error("Contador no disponible");
+      _comNoLeidosTotal = Number(data); _comNoLeidosError = null;
+    } catch (_) {
+      if (!current()) return;
+      _comNoLeidosTotal = 0; _comNoLeidosError = "Contador no disponible";
     }
+    if (current()) render();
   })();
-  try {
-    await _comNoLeidosFlight;
-  } finally {
-    _comNoLeidosFlight = null;
-  }
-}
-
-async function refrescarAlertasB8() {
-  const autorizado = typeof tienePermiso === "function" && tienePermiso("comunicacion", "ver");
-  if (!navigator.onLine || !autorizado) {
-    _comNoLeidosTotal = 0;
-    _comNoLeidosError = null;
-    return;
-  }
-  await actualizarBadgeNoLeidos();
-}
-
-function construirAlertasB8() {
-  const avisos = [];
-  if (_comNoLeidosError) {
-    avisos.push({
-      nivel: "atencion",
-      tipo: "No se pudo comprobar Comunicación",
-      texto: "No se pudo consultar el contador de mensajes sin leer: " + _comNoLeidosError,
-      op: null,
-      tab: "comunicacion"
-    });
-  }
-  if (_comNoLeidosTotal > 0) {
-    avisos.push({
-      nivel: "atencion",
-      tipo: "Mensajes sin leer",
-      texto: _comNoLeidosTotal === 1
-        ? "Tienes 1 mensaje pendiente de leer."
-        : "Tienes " + _comNoLeidosTotal + " mensajes pendientes de leer.",
-      op: null,
-      tab: "comunicacion"
-    });
-  }
-  return avisos;
+  _comNoLeidosFlight = flight;
+  try { await flight; } finally { if (_comNoLeidosFlight === flight) _comNoLeidosFlight = null; }
 }
 
 async function refrescarListaConversaciones() {
@@ -417,31 +380,33 @@ function volverListaConversaciones() {
   _comConvActual = null;
 }
 
-let _b8CacheAlertas = { soportePendiente: 0, convRecientes: 0 };
-
+let _b8CacheAlertas = { owner: "", soportePendiente: 0, error: false };
+let _b8AlertGeneration = 0;
 async function refrescarAlertasB8() {
-  if (!navigator.onLine) return;
-  // Never carry unread counts into a different user's session or permission set.
-  _b8CacheAlertas = { soportePendiente: 0, convRecientes: 0 };
-  if (!tienePermiso("comunicacion", "ver")) return;
+  const gen = ++_b8AlertGeneration, owner = b8CurrentOwner();
+  _b8CacheAlertas = { owner, soportePendiente: 0, error: false };
+  if (!b8CanRead()) { await actualizarBadgeNoLeidos(); return; }
+  const current = () => gen === _b8AlertGeneration && b8CurrentOwner() === owner && b8CanRead();
+  const badge = actualizarBadgeNoLeidos();
   try {
-    const { data } = await client.rpc("listar_conversaciones_usuario", { p_solo_activas: true, p_limite: 50 });
-    const convs = data || [];
-    _b8CacheAlertas.soportePendiente = convs.filter((c) => c.tipo === "SOPORTE" && Number(c.no_leidos || 0) > 0).length;
-    _b8CacheAlertas.convRecientes = convs.filter((c) => Number(c.no_leidos || 0) > 0).length;
-  } catch (e) {
-    // Do not retain unread counts after an unsuccessful refresh.
-    _b8CacheAlertas = { soportePendiente: 0, convRecientes: 0 };
-  }
+    const { data, error } = await client.rpc("listar_conversaciones_usuario", { p_solo_activas: true, p_limite: 50 });
+    if (!current()) return;
+    if (error || !Array.isArray(data)) throw Error("Conversaciones no disponibles");
+    _b8CacheAlertas.soportePendiente = data.filter(c => c.tipo === "SOPORTE" && Number(c.no_leidos || 0) > 0).length;
+  } catch (_) { if (current()) _b8CacheAlertas.error = true; }
+  finally { await badge; }
 }
-
 function construirAlertasB8() {
-  const a = [];
-  if (_b8CacheAlertas.soportePendiente > 0) {
-    a.push({ nivel: "atencion", tipo: "Soporte pendiente", texto: _b8CacheAlertas.soportePendiente + " conversación(es) de soporte con mensajes nuevos.", op: null, tab: "comunicacion" });
+  const a = [], owner = b8CurrentOwner();
+  if (!b8CanRead() || _b8CacheAlertas.owner !== owner) return a;
+  if (_b8CacheAlertas.error || (_comBadgeOwner === owner && _comNoLeidosError)) {
+    a.push({nivel:"atencion",tipo:"No se pudo comprobar Comunicación",texto:"No se pudo completar la consulta de mensajes y conversaciones. Reintenta al recuperar la conexión.",op:null,tab:"comunicacion"});
   }
-  if (_b8CacheAlertas.convRecientes > 0 && _b8CacheAlertas.convRecientes !== _b8CacheAlertas.soportePendiente) {
-    a.push({ nivel: "normal", tipo: "Mensajes nuevos", texto: "Tenés " + _comNoLeidosTotal + " mensaje(s) sin leer.", op: null, tab: "comunicacion" });
+  if (_b8CacheAlertas.soportePendiente > 0) {
+    a.push({nivel:"atencion",tipo:"Soporte pendiente",texto:_b8CacheAlertas.soportePendiente+" conversación(es) de soporte con mensajes nuevos.",op:null,tab:"comunicacion"});
+  }
+  if (_comBadgeOwner === owner && !_comNoLeidosError && _comNoLeidosTotal > 0) {
+    a.push({nivel:"atencion",tipo:"Mensajes sin leer",texto:_comNoLeidosTotal===1?"Tienes 1 mensaje pendiente de leer.":"Tienes "+_comNoLeidosTotal+" mensajes pendientes de leer.",op:null,tab:"comunicacion"});
   }
   return a;
 }

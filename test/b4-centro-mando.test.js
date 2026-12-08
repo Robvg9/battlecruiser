@@ -54,6 +54,7 @@ function mockCliente({ perfil, permisos, usuarios, roles, auditoria, alertas } =
       };
       if (nombre === "listar_responsabilidades") return { data: (alertas && alertas.responsabilidades) || [], error: null };
       if (nombre === "listar_incidencias") return { data: (alertas && alertas.incidencias) || [], error: null };
+      if (nombre === "contar_no_leidos_global") return { data: ((alertas && alertas.conversaciones) || []).reduce((n,c)=>n+Number(c.no_leidos||0),0), error: null };
       if (nombre === "listar_conversaciones_usuario") return { data: (alertas && alertas.conversaciones) || [], error: null };
       if (nombre === "asignar_rol_usuario" || nombre === "cambiar_estado_usuario") return { data: null, error: null };
       // Fase 1 (fix data.id): crear_producto en producción devuelve UUID
@@ -175,7 +176,8 @@ test("B4.0: un único Dashboard integra estado, jornada, comunicación e inventa
   assert.ok(avisos.textContent.includes("Soporte pendiente"), "includes unread support conversations");
   assert.ok(avisos.textContent.includes("Pendientes prolongados"), "keeps the unique >24h warning from the former dashboard");
   assert.ok(avisos.textContent.includes("Transferencias pendientes"), "keeps the unique queued-transfer warning");
-  assert.equal(avisos.querySelectorAll(".cc-aviso").length, 7, "shows each unique alert once");
+  assert.match(avisos.textContent, /3 mensajes pendientes de leer/);
+  assert.equal(avisos.querySelectorAll(".cc-aviso").length, 8, "shows each unique alert once");
   const destinations = [...avisos.querySelectorAll("button[data-ir-tab]")].map((button) => button.dataset.irTab);
   for (const tab of ["ciclos", "operacion", "turnos", "comunicacion"]) {
     assert.ok(destinations.includes(tab), "alert action leads to " + tab);
