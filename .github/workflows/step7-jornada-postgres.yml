@@ -30,6 +30,8 @@ on:
       - 'public/js/bc7-jornada-ui.js'
       - 'test/jornada-linked-postcut-transfer-contract.sql'
       - 'test/step7-jornada-postgres-windows-ci.js'
+      - 'supabase/migrations/20261208151000_payroll_economic_monthly_candidate.sql'
+      - 'test/payroll-economic-monthly-contract.sql'
       - 'test/jornada-sealed-checklist-live-shape-compat-fixture.sql'
       - 'test/jornada-sealed-final-inventory-admin-contract.sql'
       - 'test/jornada-responsible-five-step-contract.sql'

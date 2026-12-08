@@ -148,13 +148,19 @@
       '<div class="bc-payroll-section-head"><h4>Retiros de salario pendientes</h4><span>'+String((data.retiros||[]).length)+'</span></div>'+withdrawals+history+
       errorText+'<p class="muted" data-bcpay-status role="status" aria-live="polite"></p></section>';
   }
+  function mountEconomic(target){
+    if(!window.BCPayrollEconomic)return;
+    let host=target.querySelector('[data-bcecon-host]');
+    if(!host){host=document.createElement('section');host.dataset.bceconHost='1';target.prepend(host);}
+    window.BCPayrollEconomic.mount(host);
+  }
   async function refreshAdmin(target){
-    const data=await loadAdminData();target.innerHTML=adminHtml(data);
+    const data=await loadAdminData();target.innerHTML=adminHtml(data);mountEconomic(target);
     if(data.errors.length)target.dataset.hasErrors='true';else delete target.dataset.hasErrors;
     const mode=String(data.configuracion?.modo_pago||'MANUAL').toUpperCase();
     if(mode==='AUTOMATICO'&&!autoProcessing&&navigator.onLine){
       autoProcessing=true;
-      try{const processed=await invoke({action:'process_automatic'});if(processed.processed>0){const updated=await loadAdminData();target.innerHTML=adminHtml(updated);}}
+      try{const processed=await invoke({action:'process_automatic'});if(processed.processed>0){const updated=await loadAdminData();target.innerHTML=adminHtml(updated);mountEconomic(target);}}
       catch(error){const status=target.querySelector('[data-bcpay-status]');if(status)status.textContent='Automático pendiente de conciliación: '+(error.message||error);}
       finally{autoProcessing=false;}
     }

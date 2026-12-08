@@ -330,6 +330,7 @@ async function refrescarCentroControl() {
   renderPendientesCompacto(asuntos);
   await refrescarAvisosOperativosControl(ops);
   refrescarBadgeCentroControl(asuntos);
+  if(window.BCPayrollEconomic)void window.BCPayrollEconomic.refreshDashboard();
 }
 
 // El badge del Centro de Control agrega alertas críticas y aprobaciones administrativas.

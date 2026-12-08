@@ -1,0 +1,43 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const {JSDOM}=require("jsdom");
+const source=fs.readFileSync("public/js/payroll-economic.js","utf8");
+function fixture(t,permission=true){
+ const dom=new JSDOM('<div id="bc-economic-dashboard" hidden></div><section id="host"></section>',{url:"https://bc-economics.test/",runScripts:"outside-only"});
+ t.after(()=>dom.window.close());
+ const w=dom.window;let uid="qa-owner",allowed=permission;
+ w.bcCurrentRefreshOwnerId=()=>uid;w.tienePermiso=(s,a)=>allowed&&s==="configuracion"&&a==="editar";
+ w.eval(source);return {w,api:w.BCPayrollEconomic,change:(id,permit)=>{uid=id;allowed=permit;}};
+}
+test("signed balance and unavailable data remain distinct",t=>{
+ const {api}=fixture(t);
+ assert.match(api.balance(-41),/^Sobrante/);assert.match(api.balance(41),/^Faltante/);
+ assert.match(api.balance(0),/^Cuadre perfecto/);assert.equal(api.balance(null),"Sin balance certificado");
+});
+test("monthly summary shows payment states, source traces and unknown clean profit without fake zero",t=>{
+ const {api}=fixture(t);
+ const markup=api.reportHtml({resumen:{ganancia_limpia:null,salario_bruto:10000,salario_neto:9500,pagados:0,salarios:1},almacenes:[{almacen:"QA",saldo_apertura:-2000,saldo_cierre:500,sobrante_disponible:0}],filas:[{salario_id:"x",dependienta:"<img src=x onerror=alert(1)>",almacen:"QA",fecha_inicio:"2026-12-01",fecha_fin:"2026-12-02",diferencia:2500,salario_bruto:10000,compensacion:2000,descuentos:500,salario_neto:9500,estado:"LISTO_PARA_PAGO",fuentes_compensacion:[{fecha:"2026-12-03",importe:2000}]}]});
+ assert.match(markup,/Ganancia limpia/);assert.match(markup,/Pendiente/);assert.match(markup,/Listo para acreditar/);
+ assert.match(markup,/2026-12-03/);assert.match(markup,/Faltante/);assert.doesNotMatch(markup,/<img src=x/);
+});
+test("dashboard discards delayed reports from previous account, never reveals them to worker",async t=>{
+ const {w,api,change}=fixture(t);
+ let finish;w.BCPayrollBridge={rpc:()=>new Promise(resolve=>{finish=resolve;})};
+ const waiting=api.refreshDashboard();
+ change("qa-worker",false);await api.refreshDashboard();
+ finish({almacenes:[{almacen:"private QA name",saldo_cierre:0}],resumen:{}});
+ await waiting;
+ const el=w.document.getElementById("bc-economic-dashboard");assert.equal(el.hidden,true);assert.equal(el.textContent,"");
+});
+test("dashboard and monthly report call read-only admin RPC, not credit actions",async t=>{
+ const {w,api}=fixture(t);const calls=[];
+ w.BCPayrollBridge={rpc:async(name,args)=>{calls.push([name,args]);return {filas:[],almacenes:[],resumen:{}};}};
+ await api.refreshDashboard();api.mount(w.document.getElementById("host"));
+ await new Promise(resolve=>w.setTimeout(resolve,20));
+ assert.equal(calls.length,2);assert.ok(calls.every(c=>c[0]==="bc7_payroll_economic_month"&&/^\d{4}-\d{2}-01$/.test(c[1].p_mes)));
+ assert.match(w.document.getElementById("host").textContent,/Resumen económico mensual/);
+});
+test("loader and Service Worker use same economic module",()=>{
+ const a=fs.readFileSync("public/app.js","utf8"),s=fs.readFileSync("public/service-worker.js","utf8");
+ assert.match(a,/\["payroll-economic\.js","1\.0"\]/);assert.match(s,/payroll-economic\.js\?v=1\.0/);
+});
