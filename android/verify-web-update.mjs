@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {createPublicKey,createHash,verify} from "node:crypto";
 import {gunzipSync} from "node:zlib";
+import {execFileSync} from "node:child_process";
 const local=path.resolve(process.argv[2]||"public/android-updates");
 const expected=process.env.BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64;
 if(!expected)throw new Error("Missing trusted public key");
@@ -10,9 +11,25 @@ const raw=fs.readFileSync(path.join(local,"latest.json"));
 const wrapper=JSON.parse(raw),metadata=Buffer.from(wrapper.metadata,"base64");
 if(!verify("sha256",metadata,key,Buffer.from(wrapper.signature,"base64")))throw new Error("Invalid signature");
 const m=JSON.parse(metadata);
-if(m.protocol!==1||m.source_sha!==process.env.GITHUB_SHA||!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(m.version)||!/^[0-9a-f]{64}$/.test(m.sha256)||m.file!=="web-"+m.sha256+".json.gz")throw new Error("Incorrect package metadata");
-const version=fs.readFileSync("public/app.js","utf8").match(/const VERSION="([^"]+)"/)?.[1];
+const retained=process.argv.includes("--retained");
+const currentSha=process.env.GITHUB_SHA;
+if(!/^[0-9a-f]{40}$/.test(currentSha||"")||!/^[0-9a-f]{40}$/.test(m.source_sha||""))throw new Error("Invalid source SHA");
+if(retained){
+  const actual=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
+  if(actual!==currentSha)throw new Error("Deployment checkout does not match source SHA");
+  // A retained owner-signed package may lag a web deploy, never precede it.
+  execFileSync("git",["merge-base","--is-ancestor",m.source_sha,currentSha],{stdio:"pipe"});
+}
+if(m.protocol!==1||(!retained&&m.source_sha!==currentSha)||!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(m.version)||!/^[0-9a-f]{64}$/.test(m.sha256)||m.file!=="web-"+m.sha256+".json.gz")throw new Error("Incorrect package metadata");
+const source=retained?execFileSync("git",["show",m.source_sha+":public/app.js"],{encoding:"utf8"}):fs.readFileSync("public/app.js","utf8");
+const version=source.match(/const VERSION="([^"]+)"/)?.[1];
 if(version!==m.version)throw new Error("Incorrect release version");
+if(retained){
+ const current=fs.readFileSync("public/app.js","utf8").match(/const VERSION="([0-9]+\.[0-9]+\.[0-9]+)"/)?.[1];
+ if(!current)throw new Error("No current PWA version");
+ const a=m.version.split(".").map(Number),b=current.split(".").map(Number);
+ for(let i=0;i<3;i++){if(a[i]>b[i])throw new Error("OTA version ahead of current PWA");if(a[i]<b[i])break;}
+}
 const packed=fs.readFileSync(path.join(local,m.file));
 if(packed.length!==m.bytes||createHash("sha256").update(packed).digest("hex")!==m.sha256)throw new Error("Package integrity error");
 const body=JSON.parse(gunzipSync(packed,{maxOutputLength:80*1024*1024}));
@@ -23,7 +40,7 @@ for(const file of Object.keys(body.files)){
 }
 if(process.argv.includes("--live")){
  const deployment=JSON.parse(fs.readFileSync("test-results/release/deployment.json","utf8"));
- if(deployment.source_sha!==m.source_sha)throw new Error("Wrong deployed source SHA");
+ if(deployment.source_sha!==currentSha)throw new Error("Wrong deployed source SHA");
  const origin=new URL(deployment.worker_version_url);
  if(origin.protocol!=="https:"||!origin.hostname.endsWith(".workers.dev"))throw new Error("Unexpected deployed Worker URL");
  for(const [name,bytes] of [["latest.json",raw],[m.file,packed]]){

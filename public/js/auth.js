@@ -690,13 +690,17 @@ function bcInitRememberAccess(input, checkbox) {
     }
   });
 }
-function bcRememberLoginAccess(username, password, checkbox, clearPassword) {
-  // Never persist a password ourselves. Offer it only to the OS/browser credential manager.
+function bcRememberIdentifier(username, checkbox) {
   const remember = Boolean(checkbox && checkbox.checked);
   try {
     if (remember) window.localStorage.setItem(BC_REMEMBERED_USERNAME_KEY, username);
     else window.localStorage.removeItem(BC_REMEMBERED_USERNAME_KEY);
   } catch (_) {}
+  return remember;
+}
+function bcRememberLoginAccess(username, password, checkbox, clearPassword) {
+  // Never persist a password ourselves. Offer it only to the OS/browser credential manager.
+  const remember = bcRememberIdentifier(username, checkbox);
   if (!remember) { clearPassword(); return; }
   try {
     if (window.BcNativeAutofill && typeof window.BcNativeAutofill.postMessage === "function") {
@@ -754,7 +758,10 @@ safeInit("login", () => {
       }
 
       if (!navigator.onLine && typeof window.bcOfflineLogin === "function" &&
-          await window.bcOfflineLogin(nombreUsuario, password)) return;
+          await window.bcOfflineLogin(nombreUsuario, password)) {
+        bcRememberIdentifier(nombreUsuario, rememberAccess);
+        return;
+      }
       let respuestaLogin;
       try {
         const controller = typeof AbortController === "function" ? new AbortController() : null;
@@ -769,7 +776,10 @@ safeInit("login", () => {
           });
         } finally { if (timeoutId) window.clearTimeout(timeoutId); }
       } catch (errorRed) {
-        if (typeof window.bcOfflineLogin === "function" && await window.bcOfflineLogin(nombreUsuario, password)) return;
+        if (typeof window.bcOfflineLogin === "function" && await window.bcOfflineLogin(nombreUsuario, password)) {
+        bcRememberIdentifier(nombreUsuario, rememberAccess);
+        return;
+      }
         loginError.textContent = "No se pudo conectar al servicio de acceso. Comprueba la red o usa el acceso local de este dispositivo si ya fue preparado.";
         return;
       }
@@ -785,7 +795,10 @@ safeInit("login", () => {
       }
       if (!respuestaLogin.ok || !resultadoLogin?.session?.access_token || !resultadoLogin?.session?.refresh_token) {
         if (respuestaLogin.status >= 500 && typeof window.bcOfflineLogin === "function" &&
-            await window.bcOfflineLogin(nombreUsuario, password)) return;
+            await window.bcOfflineLogin(nombreUsuario, password)) {
+        bcRememberIdentifier(nombreUsuario, rememberAccess);
+        return;
+      }
         loginError.textContent = (!navigator.onLine || respuestaLogin.status >= 500)
           ? "El servicio de acceso no está disponible temporalmente. Intenta de nuevo en un momento."
           : "Usuario o contraseña incorrectos.";
