@@ -16,7 +16,6 @@
 
   function errorEsRed(error) {
     if (typeof esErrorTimeout === "function" && esErrorTimeout(error)) return true;
-    if (typeof esErrorDeRed === "function") return esErrorDeRed(error);
     var msg = String((error && (error.message || error.code)) || error || "").toLowerCase();
     return !navigator.onLine || /failed to fetch|fetch failed|networkerror|network request failed|load failed|timeout|err_internet_disconnected|err_network|aborterror|network|network_timeout/.test(msg);
   }
@@ -30,12 +29,16 @@
     return esErrorDeRedOriginal ? esErrorDeRedOriginal(error) : errorEsRed(error);
   };
 
+  // network-core owns health probes and offline.js owns confirmed recovery.
+  // Keep the legacy authenticated probe only for shells without that owner.
+  if (window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__ === true) return;
+
   async function comprobarBackendReal() {
     if (!navigator.onLine) {
       if (typeof marcarConectividadReal === "function") marcarConectividadReal("offline");
       return false;
     }
-    if (sondeoEnCurso) return typeof _conectividadReal !== "undefined" && _conectividadReal === "online";
+    if (sondeoEnCurso || window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__ === true) return false;
     sondeoEnCurso = true;
     try {
       if (typeof client === "undefined" || !client || !client.auth) {
@@ -77,6 +80,10 @@
   async function recuperarYComprobar(reason) {
     // The login screen has no app session. Avoid polling Auth's /user endpoint
     // anonymously while the user is still entering credentials.
+    if (window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__ === true) {
+      if (timer !== null) { clearInterval(timer); timer = null; }
+      return;
+    }
     if (!appShellAuthenticated()) return;
     if (!navigator.onLine) {
       if (typeof marcarConectividadReal === "function") marcarConectividadReal("offline");
@@ -96,10 +103,12 @@
   }
 
   window.addEventListener("offline", function () {
+    if (window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__ === true) return;
     if (typeof marcarConectividadReal === "function") marcarConectividadReal("offline");
   });
 
   window.addEventListener("online", function () {
+    if (window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__ === true) return;
     if (typeof marcarConectividadReal === "function") marcarConectividadReal(null);
     setTimeout(recuperarYComprobar, 250);
   });

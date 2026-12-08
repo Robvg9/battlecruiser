@@ -180,7 +180,7 @@ jobs:
         run: node test/live-offline-e2e.js
 
       - name: Checkout exact Phase 3 main baseline
-        if: github.event_name == 'pull_request' && github.head_ref == 'integration/phase3-m76-pwa-20261204'
+        if: github.event_name == 'pull_request' && (github.head_ref == 'integration/phase3-m76-pwa-20261204' || github.head_ref == 'feat/block-c-scheduler-20261208')
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -194,13 +194,14 @@ jobs:
         run: npm run benchmark:startup
 
       - name: Run matched Phase 3 startup A/B on one Windows Edge runner
-        if: github.event_name == 'pull_request' && github.head_ref == 'integration/phase3-m76-pwa-20261204'
+        if: github.event_name == 'pull_request' && (github.head_ref == 'integration/phase3-m76-pwa-20261204' || github.head_ref == 'feat/block-c-scheduler-20261208')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           BC_PREVIEW_NAME: bc-pr-224-battlecruiser
           BC_PHASE3_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           BC_PHASE3_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BC_PHASE3_MERGE_SHA: ${{ github.sha }}
+          BC_PHASE3_IS_BLOCK_C: ${{ github.head_ref == 'feat/block-c-scheduler-20261208' }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -229,11 +230,13 @@ jobs:
           const headSha=String(process.env.BC_PHASE3_HEAD_SHA||"").toLowerCase();
           const mergeSha=String(process.env.BC_PHASE3_MERGE_SHA||"").toLowerCase();
           const url="https://bc-pr-224-battlecruiser.robvg9.workers.dev";
+          const blockC=process.env.BC_PHASE3_IS_BLOCK_C==="true";
+          const baselineVersion=blockC?"9.5.213":"9.5.188",candidateVersion=blockC?"9.5.214":"9.5.191";
           const specs=[
-            ["baseline-1.json",baseSha,"9.5.188"],
-            ["baseline-2.json",baseSha,"9.5.188"],
-            ["candidate-1.json",mergeSha,"9.5.191"],
-            ["candidate-2.json",headSha,"9.5.191"]
+            ["baseline-1.json",baseSha,baselineVersion],
+            ["baseline-2.json",baseSha,baselineVersion],
+            ["candidate-1.json",mergeSha,candidateVersion],
+            ["candidate-2.json",headSha,candidateVersion]
           ];
           function ok(v,m){if(!v)throw Error(m);}
           function median(a){const s=a.slice().sort((x,y)=>x-y),n=s.length;return n%2?s[(n-1)/2]:Math.round((s[n/2-1]+s[n/2])/2*10)/10;}
@@ -284,7 +287,7 @@ jobs:
           else if(maxTotal>20&&maxTtfb>20)assessment="EDGE_OR_TOTAL_STARTUP_REGRESSION";
           else if(maxTotal<=20&&maxApp<=20)assessment="NO_MATERIAL_REGRESSION";
           const qualityGate=assessment==="NO_MATERIAL_REGRESSION"?"PASS":"FAIL";
-          const report={schema:"battlecruiser-phase3-matched-startup-ab-v1",status:"PASS",qualityGate,createdAt:new Date().toISOString(),preview:url,baseline:{sha:baseSha,version:"9.5.188"},candidate:{sha:headSha,mergeCheckSha:mergeSha,version:"9.5.191"},runner:reports[0].runner,design:{order:"candidate / baseline / candidate / baseline",samplesPerVersionAndGroup:6,oneRunnerOneBrowserOneWorker:true,productionChanged:false,thresholdPct:20},metrics:results,assessment,flaggedRegressions:flags,note:"Matched public unauthenticated shell only; excludes authenticated dashboard RPC and physical Android."};
+          const report={schema:"battlecruiser-phase3-matched-startup-ab-v1",status:"PASS",qualityGate,createdAt:new Date().toISOString(),preview:url,baseline:{sha:baseSha,version:baselineVersion},candidate:{sha:headSha,mergeCheckSha:mergeSha,version:candidateVersion},runner:reports[0].runner,design:{order:"candidate / baseline / candidate / baseline",samplesPerVersionAndGroup:6,oneRunnerOneBrowserOneWorker:true,productionChanged:false,thresholdPct:20},metrics:results,assessment,flaggedRegressions:flags,note:"Matched public unauthenticated shell only; excludes authenticated dashboard RPC and physical Android."};
           fs.writeFileSync(path.join(dir,"comparison.json"),JSON.stringify(report,null,2)+"\n");
           console.log("[PHASE3 A/B] cold core baseline/candidate: "+results.cold.comparison.coreReadyMs.baselineMedian+" / "+results.cold.comparison.coreReadyMs.candidateMedian+" ms");
           console.log("[PHASE3 A/B] cold post-TTFB core delta: "+results.cold.comparison.postTtfbCoreReadyMs.deltaPct+"%");
@@ -338,16 +341,16 @@ jobs:
           Copy-Item $initial (Join-Path $outDir 'candidate-1.json') -Force
           $restored = $false
           try {
-            Deploy-Preview $baseline 'baseline 9.5.188'
-            Measure-Preview $baseline $baseSha 'baseline 9.5.188' 'baseline-1.json'
-            Deploy-Preview $candidate 'candidate 9.5.190'
-            Measure-Preview $candidate $headSha 'candidate 9.5.190 repeat' 'candidate-2.json'
-            Deploy-Preview $baseline 'baseline 9.5.188 repeat'
-            Measure-Preview $baseline $baseSha 'baseline 9.5.188 repeat' 'baseline-2.json'
+            Deploy-Preview $baseline 'exact baseline'
+            Measure-Preview $baseline $baseSha 'exact baseline' 'baseline-1.json'
+            Deploy-Preview $candidate 'candidate'
+            Measure-Preview $candidate $headSha 'candidate repeat' 'candidate-2.json'
+            Deploy-Preview $baseline 'exact baseline repeat'
+            Measure-Preview $baseline $baseSha 'exact baseline repeat' 'baseline-2.json'
           } finally {
             try {
-              Deploy-Preview $candidate 'restore candidate 9.5.190'
-              Verify-Preview $candidate $headSha 'restored candidate 9.5.190'
+              Deploy-Preview $candidate 'restore candidate'
+              Verify-Preview $candidate $headSha 'restored candidate'
               $restored = $true
               Write-Host '[PHASE3 A/B] Candidate restored and verified on the isolated preview.'
             } catch {
