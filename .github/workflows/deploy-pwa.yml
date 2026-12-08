@@ -92,7 +92,7 @@ jobs:
         run: |
           node android/verify-web-update.mjs owner-ota-artifact --retained
           if errorlevel 1 exit /b 1
-          node -e "const fs=require('fs'),p=require('path'),d='owner-ota-artifact',o='public/android-updates';const m=JSON.parse(Buffer.from(JSON.parse(fs.readFileSync(p.join(d,'latest.json'))).metadata,'base64'));fs.mkdirSync(o,{recursive:true});for(const n of ['latest.json',m.file])fs.copyFileSync(p.join(d,n),p.join(o,n));"
+          node -e "const fs=require('fs'),p=require('path'),d='owner-ota-artifact',o='public/android-updates';const m=JSON.parse(Buffer.from(JSON.parse(fs.readFileSync(p.join(d,'latest.json'))).metadata,'base64'));for(const n of ['latest.json',m.file])if(!fs.readFileSync(p.join(d,n)).equals(fs.readFileSync(p.join(o,n))))throw Error('Tracked OTA differs from immutable signed ref: '+n);"
           if errorlevel 1 exit /b 1
       - name: Deploy PWA and verify exact production release SHA
         shell: cmd

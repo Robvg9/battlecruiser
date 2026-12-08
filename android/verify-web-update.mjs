@@ -43,9 +43,17 @@ if(process.argv.includes("--live")){
  if(deployment.source_sha!==currentSha)throw new Error("Wrong deployed source SHA");
  const origin=new URL(deployment.worker_version_url);
  if(origin.protocol!=="https:"||!origin.hostname.endsWith(".workers.dev"))throw new Error("Unexpected deployed Worker URL");
- for(const [name,bytes] of [["latest.json",raw],[m.file,packed]]){
-   const response=await fetch(new URL("/android-updates/"+name,origin),{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000)});
-   if(!response.ok||!Buffer.from(await response.arrayBuffer()).equals(bytes))throw new Error("LIVE OTA bytes mismatch: "+name);
+ for(const target of [origin,new URL("https://battlecruiser.robvg9.workers.dev")]){
+   for(const [name,bytes] of [["latest.json",raw],[m.file,packed]]){
+     let matched=false;
+     for(let attempt=0;attempt<8&&!matched;attempt++){
+       const response=await fetch(new URL("/android-updates/"+name,target),{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000)});
+       matched=response.ok&&Buffer.from(await response.arrayBuffer()).equals(bytes);
+       if(!matched&&attempt<7)await new Promise(resolve=>setTimeout(resolve,3000));
+     }
+     if(!matched)throw new Error("LIVE OTA bytes mismatch: "+target.host+"/"+name);
+   }
+   console.log("OTA endpoint verified:",target.host);
  }
 }
-console.log("OTA verified:",m.version,m.source_sha,m.bytes,"bytes",process.argv.includes("--live")?"LIVE exact Worker":"local package");
+console.log("OTA verified:",m.version,m.source_sha,m.bytes,"bytes",process.argv.includes("--live")?"LIVE exact Worker and stable Android endpoint":"local package");
