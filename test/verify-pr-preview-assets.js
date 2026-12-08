@@ -20,7 +20,7 @@ if (!expectedAppVersion || !expectedSwVersion) {
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function fetchText(assetPath, attempt) {
-  const url = base + assetPath + "?bc_preview_ready=" + attempt;
+  const url = base + assetPath;
   const response = await fetch(url, {
     cache: "no-store",
     headers: { "cache-control": "no-cache", pragma: "no-cache" },
@@ -80,7 +80,8 @@ async function verifyPreviewAuthProxies() {
 }
 
 (async () => {
-  for (let attempt = 1; attempt <= 30; attempt++) {
+  let consecutive = 0;
+  for (let attempt = 1; attempt <= 60; attempt++) {
     try {
       const [root, index, app, sw] = await Promise.all([
         fetchText("/", attempt),
@@ -92,15 +93,16 @@ async function verifyPreviewAuthProxies() {
         index.body.includes('<script src="app.js?v=' + expectedAppVersion + '"></script>') &&
         index.body.includes('v' + expectedAppVersion + ' — BattleCruiser');
       const rootMatchesIndex = root.status === 200 && index.status === 200 &&
-        sha256(root.body) === sha256(index.body);
+        sha256(root.body) === sha256(index.body) && sha256(index.body) === sha256(indexSource);
       const aligned =
         rootMatchesIndex &&
         indexShellAligned &&
         app.status === 200 &&
         sw.status === 200 &&
-        app.body.includes('const VERSION="' + expectedAppVersion + '"') &&
-        sw.body.includes('BC_SW_VERSION = "' + expectedSwVersion + '"');
-      if (aligned) {
+        app.body.includes('const VERSION="' + expectedAppVersion + '"') && sha256(app.body) === sha256(appSource) &&
+        sw.body.includes('BC_SW_VERSION = "' + expectedSwVersion + '"') && sha256(sw.body) === sha256(swSource);
+      consecutive = aligned ? consecutive + 1 : 0;
+      if (consecutive >= 4) {
         console.log(
           "[preview] PASS — / and /index.html share the exact shell; app.js and Service Worker HTTP 200; app=" +
           expectedAppVersion + " sw=" + expectedSwVersion
@@ -110,17 +112,18 @@ async function verifyPreviewAuthProxies() {
         return;
       }
       console.log(
-        "[preview] attempt " + attempt + "/30: root=" + root.status +
+        "[preview] attempt " + attempt + "/60: root=" + root.status +
         " index=" + index.status + " root_matches_index=" + rootMatchesIndex +
         " app=" + app.status + " service-worker=" + sw.status +
         " expected app=" + expectedAppVersion + " sw=" + expectedSwVersion
       );
     } catch (error) {
-      console.log("[preview] attempt " + attempt + "/30: " + (error?.message || String(error)));
+      consecutive = 0;
+      console.log("[preview] attempt " + attempt + "/60: " + (error?.message || String(error)));
     }
     await delay(2000);
   }
-  throw new Error("Preview assets or authenticated Edge Function proxy failed within 60 seconds.");
+  throw new Error("Preview assets or authenticated Edge Function proxy failed within 120 seconds.");
 })().catch((error) => {
   console.error("[preview] FAIL:", error && error.stack ? error.stack : error);
   process.exitCode = 1;
