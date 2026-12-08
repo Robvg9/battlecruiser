@@ -1,6 +1,17 @@
-name: Android signed release APK
+name: Android signed release artifacts
 on:
-  workflow_dispatch:
+  workflow_call:
+    secrets:
+      BC_ANDROID_KEYSTORE_BASE64:
+        required: false
+      BC_ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      BC_ANDROID_KEY_ALIAS:
+        required: false
+      BC_ANDROID_KEY_PASSWORD:
+        required: false
+      BC_WEB_UPDATE_PRIVATE_KEY_PEM:
+        required: false
 permissions:
   contents: read
 jobs:
@@ -60,6 +71,20 @@ jobs:
           test "$actual" = "$expected"
           "$tools/aapt" dump badging dist/BattleCruiser-release.apk | grep "package: name='dev.robvg9.battlecruiser'"
           (cd dist && sha256sum BattleCruiser-release.apk > SHA256SUMS)
+      - name: Verify APK version and build signed OTA from same assets
+        env:
+          BC_WEB_UPDATE_PRIVATE_KEY_PEM: ${{ secrets.BC_WEB_UPDATE_PRIVATE_KEY_PEM }}
+          BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64 }}
+          BC_ANDROID_CERT_SHA256: ${{ vars.BC_ANDROID_CERT_SHA256 }}
+        run: |
+          set -eu
+          version=$(node -e 'const fs=require("fs");console.log(fs.readFileSync("public/app.js","utf8").match(/const VERSION="([0-9.]+)"/)[1])')
+          code=$(node -e 'const [a,b,c]=process.argv[1].split(".").map(Number);console.log(a*1000000+b*10000+c)' "$version")
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/BattleCruiser-release.apk > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='dev.robvg9.battlecruiser' versionCode='$code' versionName='$version'" "$RUNNER_TEMP/apk-badging.txt"
+          node android/package-web-update.mjs dist/android-updates
+          node android/verify-web-update.mjs dist/android-updates
+          node android/unified-release.mjs create dist
       - uses: actions/upload-artifact@v4
         with:
           name: BattleCruiser-signed-release
