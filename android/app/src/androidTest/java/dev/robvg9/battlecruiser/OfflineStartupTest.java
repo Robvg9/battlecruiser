@@ -34,7 +34,7 @@ public class OfflineStartupTest {
             CountDownLatch menuLatch=new CountDownLatch(1);
             AtomicReference<String> menuState=new AtomicReference<>("");
             scenario.onActivity(a -> a.webForTest().evaluateJavascript(
-                "Boolean(document.querySelector('#tab-preferencias #bc-native-update-settings a')?.getAttribute('href')===' /__bc_native_updates__'.trim() && !document.querySelector('body > #bc-native-update-settings'))",
+                "Boolean(document.querySelector('#tab-preferencias #bc-native-update-settings a')?.getAttribute('href')==='/__bc_native_updates__' && !document.querySelector('body > #bc-native-update-settings'))",
                 value -> { menuState.set(value); menuLatch.countDown(); }));
             assertTrue("Preferences callback timeout",menuLatch.await(10,TimeUnit.SECONDS));
             assertEquals("Update option exists only in Preferences","true",menuState.get());

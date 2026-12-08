@@ -59,6 +59,7 @@ transactions are created by these tests.
 
 Debug uses dev.robvg9.battlecruiser.qa; release uses
 dev.robvg9.battlecruiser. Keep the QA install and the existing PWA separate.
+A separate physical-device QA build uses dev.robvg9.battlecruiser.physicalqa (Gradle -PbcPhysicalQa=true), so an older QA install with a different debug certificate is never removed or overwritten. Use only synthetic data.
 The permanent install must never be signed with a temporary debug certificate.
 The manually dispatched signed release workflow is restricted to main and
 requires the android-release environment, owner-managed signing secrets and
