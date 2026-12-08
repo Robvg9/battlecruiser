@@ -85,6 +85,24 @@ BEGIN
  IF (v->>'monto')::numeric<>9800 OR (v->>'cc_perfil_id')::uuid<>v_profile THEN RAISE EXCEPTION 'credit net mismatch %',v;END IF;
  v:=public.bc7_payroll_begin_credit(na);
  IF (v->>'idempotency_key')::uuid<>v_key OR (v->>'monto')::numeric<>9800 THEN RAISE EXCEPTION 'credit retry changed';END IF;
+ -- A mapping change cannot redirect a prepared transfer, including after retry resets state.
+ UPDATE public.bc_cuevacoin_vinculos SET cc_perfil_id=gen_random_uuid() WHERE bc_usuario_id=worker_id;
+ rejected:=false;
+ BEGIN PERFORM public.bc7_payroll_begin_credit(na); EXCEPTION WHEN check_violation THEN rejected:=true;END;
+ IF NOT rejected THEN RAISE EXCEPTION 'processing retry redirected payee'; END IF;
+ PERFORM public.bc7_payroll_retry_credit(na,'QA external confirmation uncertain');
+ rejected:=false;
+ BEGIN PERFORM public.bc7_payroll_begin_credit(na); EXCEPTION WHEN check_violation THEN rejected:=true;END;
+ IF NOT rejected OR (SELECT cuevacoin_perfil_id FROM public.bc_nomina_salarios WHERE id=na) IS DISTINCT FROM v_profile THEN
+   RAISE EXCEPTION 'ready retry redirected frozen payee'; END IF;
+ UPDATE public.bc_cuevacoin_vinculos SET cc_perfil_id=v_profile,activo=false WHERE bc_usuario_id=worker_id;
+ rejected:=false;
+ BEGIN PERFORM public.bc7_payroll_begin_credit(na); EXCEPTION WHEN check_violation THEN rejected:=true;END;
+ IF NOT rejected THEN RAISE EXCEPTION 'retry accepted inactive link'; END IF;
+ UPDATE public.bc_cuevacoin_vinculos SET activo=true WHERE bc_usuario_id=worker_id;
+ v:=public.bc7_payroll_begin_credit(na);
+ IF (v->>'cc_perfil_id')::uuid<>v_profile OR (v->>'idempotency_key')::uuid<>v_key OR (v->>'monto')::numeric<>9800 THEN
+   RAISE EXCEPTION 'restored original retry changed transaction identity'; END IF;
  PERFORM public.bc7_payroll_finish_credit(na,v_tx);
  v:=public.bc7_payroll_begin_credit(na);
  IF v->>'ya_pagado'<>'true' OR (v->>'transaccion_id')::uuid<>v_tx THEN RAISE EXCEPTION 'paid retry not idempotent';END IF;

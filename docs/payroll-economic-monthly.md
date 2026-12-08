@@ -21,3 +21,5 @@ No llamar al servicio CuevaCoin real para pruebas. Exportación CSV compatible c
 Antes de publicar: conciliación histórica, fórmula contable, CI, firma y prueba de dispositivo. El informe muestra cobertura de turnos cerrados con nómina, separa netos retenidos de importes acreditables y no certifica un saldo si falta evidencia gestionada. El saldo histórico es recalculado, no cierre contable inmutable. No activar automáticamente al instalar la migración.
 
 Auditoría LIVE de solo lectura (2026-12-08): noviembre, 9 turnos cerrados con jornada completada y programación trabajada, 2 con nómina congelada, 7 sin ella; diciembre, 2 de 2. No equiparar cobertura de nómina con totalidad de datos comerciales históricos ni con la hoja privada.
+
+La preparación de acreditaciones bloquea reintentos si el vínculo activo de CuevaCoin cambia, desaparece o no coincide con el beneficiario ya fijado. El administrador debe conciliar el intento original; no se cambia automáticamente el destinatario ni la clave de idempotencia.

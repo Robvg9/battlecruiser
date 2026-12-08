@@ -321,7 +321,7 @@ ALTER FUNCTION public.bc7_payroll_begin_credit(uuid) RENAME TO bc7_payroll_begin
 REVOKE ALL ON FUNCTION public.bc7_payroll_begin_credit_before_economic(uuid) FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION public.bc7_payroll_begin_credit(p_salary_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public','pg_temp' AS $credit$
-DECLARE n public.bc_nomina_salarios%ROWTYPE;
+DECLARE n public.bc_nomina_salarios%ROWTYPE;v_mapping uuid;
 BEGIN
  PERFORM public.bc7_payroll_assert_admin();
  SELECT * INTO n FROM public.bc_nomina_salarios WHERE id=p_salary_id;
@@ -333,6 +333,19 @@ BEGIN
    WHERE c.almacen_id=n.almacen_id AND n.fecha_inicio>=c.inicio)
    AND NOT EXISTS(SELECT 1 FROM public.bc_payroll_economic_resolution r WHERE r.salario_id=n.id AND r.estado='RESUELTO') THEN
    RAISE EXCEPTION 'Compensación económica pendiente; no se puede acreditar.' USING ERRCODE='23514';
+ END IF;
+ -- Freeze the payee from the first credit attempt. A changed or missing link
+ -- must be reconciled by an administrator; never reuse a key for a new payee.
+ IF n.estado IN ('LISTO_PARA_PAGO','PROCESANDO') THEN
+   SELECT cc_perfil_id INTO v_mapping FROM public.bc_cuevacoin_vinculos
+     WHERE bc_usuario_id=n.usuario_id AND activo FOR SHARE;
+   IF v_mapping IS NULL THEN
+     RAISE EXCEPTION 'Falta confirmar el vínculo CuevaCoin.' USING ERRCODE='23514';
+   END IF;
+   IF (n.estado='PROCESANDO' AND n.cuevacoin_perfil_id IS NULL)
+     OR (n.cuevacoin_perfil_id IS NOT NULL AND n.cuevacoin_perfil_id IS DISTINCT FROM v_mapping) THEN
+     RAISE EXCEPTION 'Beneficiario salarial cambió o no está certificado; conciliar el intento original antes de reintentar.' USING ERRCODE='23514';
+   END IF;
  END IF;
  RETURN public.bc7_payroll_begin_credit_before_economic(p_salary_id);
 END $credit$;
