@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+def source = file('../../public/app.js').getText('UTF-8')
+def match = source =~ /const VERSION="([0-9]+)\.([0-9]+)\.([0-9]+)"/
+if (!match.find()) throw new GradleException('Missing canonical web version')
+def major = match.group(1).toInteger()
+def minor = match.group(2).toInteger()
+def patch = match.group(3).toInteger()
+if (major > 2000 || minor > 99 || patch > 9999) throw new GradleException('Web version cannot map to Android versionCode')
+def webVersion = "${major}.${minor}.${patch}"
+android {
+    buildFeatures { buildConfig true }
+    namespace 'dev.robvg9.battlecruiser'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'dev.robvg9.battlecruiser'
+        minSdk 26
+        targetSdk 35
+        versionCode major * 1000000 + minor * 10000 + patch
+        versionName webVersion
+        buildConfigField 'String', 'BUNDLED_WEB_VERSION', '"' + webVersion + '"'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix (project.findProperty('bcPhysicalQa') == 'true' ? '.physicalqa' : '.qa')
+            versionNameSuffix '-qa'
+        }
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

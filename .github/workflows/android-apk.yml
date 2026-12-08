@@ -1,0 +1,83 @@
+name: Android APK candidate
+on:
+  push:
+    branches: [feat/android-release-integration]
+    paths:
+      - 'android/app/**'
+      - 'android/build.gradle'
+      - 'android/settings.gradle'
+      - 'android/gradle.properties'
+      - 'android/prepare-assets.mjs'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: node android/prepare-assets.mjs
+      - run: gradle -p android --no-daemon assembleDebug assembleDebugAndroidTest
+      - name: Verify APK signature and package
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/BattleCruiser-QA.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/BattleCruiser-QA.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/BattleCruiser-QA.apk
+          (cd dist && sha256sum BattleCruiser-QA.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BattleCruiser-QA-apk
+          path: dist/
+          if-no-files-found: error
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android cold start without network
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb shell cmd connectivity airplane-mode enable
+            sleep 5
+            adb shell am instrument -w -r dev.robvg9.battlecruiser.qa.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
+            grep -q 'OK (4 tests)' instrumentation.log
+      - name: Build isolated physical-device QA packages
+        run: |
+          gradle -p android --no-daemon -PbcPhysicalQa=true assembleDebug assembleDebugAndroidTest
+          mkdir -p physical-qa
+          cp android/app/build/outputs/apk/debug/app-debug.apk physical-qa/BattleCruiser-physical-QA.apk
+          cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk physical-qa/BattleCruiser-physical-QA-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose physical-qa/BattleCruiser-physical-QA.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging physical-qa/BattleCruiser-physical-QA.apk | grep "package: name='dev.robvg9.battlecruiser.physicalqa'"
+          (cd physical-qa && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BattleCruiser-physical-QA
+          path: physical-qa/
+          if-no-files-found: error
