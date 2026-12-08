@@ -22,7 +22,7 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix (project.findProperty('bcPhysicalQa') == 'true' ? '.physicalqa' : '.qa')
+            applicationIdSuffix (project.findProperty('bcPhysicalQa') == 'true' ? '.physicalqa206' : '.qa')
             versionNameSuffix '-qa'
         }
         release { minifyEnabled false }
