@@ -100,6 +100,12 @@ The owner signs web bundles on the trusted workstation, using the permanent
 encrypted private key. Only latest.json and its content-addressed gzip package
 are published on the dedicated public artifact branch. Set BC_ANDROID_OTA_SIGNED_REF
 to that immutable 40-character artifact commit and enable BC_ANDROID_OTA_ENABLED.
+Commit the same two signed public files into public/android-updates/ on main
+through a reviewed PR; remove the obsolete content-addressed package when replacing
+it. This keeps the stable Android endpoint intact even when Cloudflare Workers
+Builds publishes independently of GitHub Actions. Deploy fails closed if the
+tracked files differ from the immutable artifact. Both the version-specific and
+stable production endpoints must return the exact signed bytes.
 Deploy verifies the signature, source commit ancestry, version, package hash and
 required assets before publication. Later PWA deployments retain the last signed
 Android version until a new owner-signed artifact is published. The public
