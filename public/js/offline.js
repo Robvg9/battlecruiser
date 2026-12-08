@@ -335,25 +335,33 @@ function crearOperacionPendiente(tipo, payload, idempotencyKeyExistente) {
 
 // Guarda (crea o reemplaza) una operación completa en la cola. No bloquea
 async function guardarOperacionPendiente(operacion) {
-  if (!operacion || !operacion.usuario_id) {
-    console.warn(
-      "[Battlecruiser] No se guarda operación pendiente sin usuario_id (huérfana). tipo=",
-      operacion && operacion.tipo
-    );
+  return bcGuardarOperacionDeUsuario(operacion, usuarioIdParaCola(), false);
+}
+
+// A request already sent under an account may be ambiguous after a network
+// failure. Preserve that original account's pending operation, never the next
+// account's. Ordinary UI writes require the active account.
+async function bcGuardarOperacionDeUsuario(operacion, owner, preservar) {
+  if (!operacion || !owner || operacion.usuario_id !== owner ||
+      (!preservar && usuarioIdParaCola() !== owner)) {
+    console.warn("[BattleCruiser] No se guarda una operacion sin propietario valido.");
     return null;
   }
   try {
     const db = await idbAbrir();
-    await new Promise((resolve, reject) => {
+    if (!preservar && usuarioIdParaCola() !== owner) return null;
+    const stored = await new Promise((resolve, reject) => {
       const tx = db.transaction(IDB_OPS_STORE, "readwrite");
-      tx.objectStore(IDB_OPS_STORE).put(operacion);
-      tx.oncomplete = () => resolve();
+      // New operations have unique IDs; do not overwrite another existing row.
+      tx.objectStore(IDB_OPS_STORE).add(operacion);
+      tx.oncomplete = () => resolve(true);
+      tx.onabort = () => reject(tx.error || new Error("Queue transaction aborted"));
       tx.onerror = () => reject(tx.error);
     });
-    actualizarContadorColaPendiente();
-    return operacion;
+    if (stored && usuarioIdParaCola() === owner) actualizarContadorColaPendiente();
+    return stored ? operacion : null;
   } catch (e) {
-    console.error("[Battlecruiser] No se pudo guardar la operación pendiente en la cola offline:", e);
+    console.error("[BattleCruiser] No se pudo guardar la operacion pendiente:", e);
     return null;
   }
 }
@@ -365,16 +373,22 @@ function usuarioIdParaCola() {
 // Trae una operación puntual por su id, o null si no existe / si falló la
 // lectura (mismo criterio que idbGet: no lanzar, avisar y devolver vacío).
 async function obtenerOperacionPendiente(id) {
+  const owner = usuarioIdParaCola();
+  if (!owner || !id) return null;
   try {
     const db = await idbAbrir();
+    if (usuarioIdParaCola() !== owner) return null;
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(IDB_OPS_STORE, "readonly");
       const req = tx.objectStore(IDB_OPS_STORE).get(id);
-      req.onsuccess = () => resolve(req.result || null);
+      req.onsuccess = () => {
+        const op = req.result;
+        resolve(usuarioIdParaCola() === owner && op && op.usuario_id === owner ? op : null);
+      };
       req.onerror = () => reject(req.error);
     });
   } catch (e) {
-    console.error("[Battlecruiser] No se pudo leer la operación pendiente '" + id + "':", e);
+    console.error("[BattleCruiser] No se pudo leer la operacion pendiente:", e);
     return null;
   }
 }
@@ -423,41 +437,57 @@ async function obtenerOperacionesPorEstado(estado) {
 
 // Actualiza una operación existente (ej. cambiar estado, sumar un intento,
 async function actualizarOperacionPendiente(id, cambios) {
+  const owner = usuarioIdParaCola();
+  return bcMutarOperacionDeUsuario(id, owner, cambios, false, false);
+}
+
+// Only the synchronizer uses captured-owner recovery after an account change.
+// UI calls bind to the active account, with owner check and mutation in one
+// IndexedDB transaction; IDs, owner, original payload and idempotency never change.
+async function bcMutarOperacionDeUsuario(id, owner, cambios, eliminar, recuperar) {
+  if (!id || !owner) return eliminar ? false : null;
   try {
-    const existente = await obtenerOperacionPendiente(id);
-    if (!existente) {
-      console.warn("[Battlecruiser] No se encontró la operación pendiente '" + id + "' para actualizar.");
-      return null;
-    }
-    const actualizada = Object.assign({}, existente, cambios, {
-      id: existente.id,
-      idempotency_key: existente.idempotency_key,
-      actualizado_en: new Date().toISOString(),
+    const db = await idbAbrir();
+    if (!recuperar && usuarioIdParaCola() !== owner) return eliminar ? false : null;
+    const result = await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_OPS_STORE, "readwrite");
+      const store = tx.objectStore(IDB_OPS_STORE);
+      let outcome = eliminar ? false : null;
+      const req = store.get(id);
+      req.onsuccess = () => {
+        const existente = req.result;
+        if (!existente || existente.usuario_id !== owner || (!recuperar && usuarioIdParaCola() !== owner)) return;
+        if (eliminar) {
+          store.delete(id);
+          outcome = true;
+        } else {
+          const actualizada = Object.assign({}, existente, cambios, {
+            id: existente.id,
+            usuario_id: existente.usuario_id,
+            tipo: existente.tipo,
+            payload: existente.payload,
+            idempotency_key: existente.idempotency_key,
+            creado_en: existente.creado_en,
+            actualizado_en: new Date().toISOString(),
+          });
+          store.put(actualizada);
+          outcome = actualizada;
+        }
+      };
+      tx.oncomplete = () => resolve(outcome);
+      tx.onabort = () => reject(tx.error || new Error("Queue transaction aborted"));
+      tx.onerror = () => reject(tx.error);
     });
-    return await guardarOperacionPendiente(actualizada);
+    if (result) actualizarContadorColaPendiente();
+    return result;
   } catch (e) {
-    console.error("[Battlecruiser] No se pudo actualizar la operación pendiente '" + id + "':", e);
-    return null;
+    console.error("[BattleCruiser] No se pudo modificar la operacion pendiente:", e);
+    return eliminar ? false : null;
   }
 }
 
-// Elimina una operación de la cola (ej. una vez confirmada SINCRONIZADA y
-// ya no hace falta conservarla). No lanza si falla, solo avisa.
 async function eliminarOperacionPendiente(id) {
-  try {
-    const db = await idbAbrir();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_OPS_STORE, "readwrite");
-      tx.objectStore(IDB_OPS_STORE).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    actualizarContadorColaPendiente();
-    return true;
-  } catch (e) {
-    console.error("[Battlecruiser] No se pudo eliminar la operación pendiente '" + id + "':", e);
-    return false;
-  }
+  return bcMutarOperacionDeUsuario(id, usuarioIdParaCola(), null, true, false);
 }
 
 let _contadorColaRequestSeq = 0;
@@ -1203,50 +1233,54 @@ try {
 }
 
 async function ejecutarOperacion(tipo, payload) {
-  // frontend lo refleja devolviendo un error claro. Reutiliza
-  // usuarioPuedeOperar() (que consulta el contexto, no hace RPC nuevo).
-  if (typeof usuarioPuedeOperar === "function") {
-    const puede = await usuarioPuedeOperar();
-    if (!puede) {
-      return { ok: false, error: { message: "Tu usuario está inactivo. Contactá al administrador." } };
-    }
-  }
   if (typeof sincronizarUsuarioIdParaOperaciones === "function") sincronizarUsuarioIdParaOperaciones();
+  const owner = usuarioIdParaCola();
+  const changed = { ok: false, error: { message: "La sesion cambio. Comprueba la operacion desde tu cuenta original." } };
+  if (!owner) return { ok: false, error: { message: "Inicia sesion antes de registrar operaciones." } };
+  if (typeof usuarioPuedeOperar === "function") {
+    const puede = await usuarioPuedeOperar({ localQueue: true });
+    if (usuarioIdParaCola() !== owner) return changed;
+    if (!puede) return { ok: false, error: { message: "Tu usuario est\u00e1 inactivo o no est\u00e1 habilitado para operar. Contacta al administrador." } };
+  }
   const idempotency_key = String(payload && payload.p_idempotency_key || crypto.randomUUID());
   const rpcNombre = RPC_POR_TIPO[tipo];
+  if (!rpcNombre) return { ok: false, error: { message: "Tipo de operacion no reconocido." } };
+  const pendiente = crearOperacionPendiente(tipo, payload, idempotency_key);
+  if (pendiente.usuario_id !== owner) return changed;
 
-  async function encolar() {
-    const operacion = await guardarOperacionPendiente(
-      crearOperacionPendiente(tipo, payload, idempotency_key)
-    );
+  async function encolar(preservar = false) {
+    const operacion = preservar
+      ? await bcGuardarOperacionDeUsuario(pendiente, owner, true)
+      : await guardarOperacionPendiente(pendiente);
     if (!operacion) {
-      return { ok: false, offline: false, error: { message: "No se pudo guardar en este dispositivo. No se registró la operación; comprueba el espacio disponible y vuelve a intentarlo." } };
+      return { ok: false, offline: false, error: { message: "No se pudo guardar en este dispositivo. Comprueba el espacio disponible y vuelve a intentarlo." } };
     }
+    if (usuarioIdParaCola() !== owner) return changed;
     await refrescarOperacionesPendientesCache();
+    if (usuarioIdParaCola() !== owner) return changed;
     bcNotificarCambioDatos(tipo, true);
+    if (typeof window.__bcRefrescarProyeccionUiTrasOffline === "function") window.__bcRefrescarProyeccionUiTrasOffline();
     return { ok: true, offline: true, operacion };
   }
 
-  if (window.__BC_PREVIEW_READ_ONLY__ === true) {
-    // Preview writes stay in IndexedDB and are never sent to the production project.
-    return encolar();
-  }
+  if (window.__BC_PREVIEW_READ_ONLY__ === true) return encolar();
   if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true) {
     marcarConectividadReal("offline");
     return encolar();
   }
 
   try {
-    const { data, error } = await client.rpc(
-      rpcNombre,
-      Object.assign({}, payload, { p_idempotency_key: idempotency_key })
-    );
+    if (usuarioIdParaCola() !== owner) return changed;
+    const send = () => client.rpc(rpcNombre, Object.assign({}, payload, { p_idempotency_key: idempotency_key }));
+    const { data, error } = typeof window.withNetworkTimeout === "function"
+      ? await window.withNetworkTimeout(send, window.BC_NETWORK_TIMEOUT_MS, "ejecutarOperacion:" + tipo)
+      : await send();
 
     if (!error) {
-      // B4: registrar auditoría de la operación exitosa (trazabilidad).
+      if (usuarioIdParaCola() !== owner) return changed;
       if (tipoAuditableFrontend(tipo) && typeof registrarAuditoria === "function") {
         const entidadId = typeof data === "string" ? data : String((data && data.id) || "");
-        registrarAuditoria(tipo, "Operación " + (ETIQUETA_TIPO_OP[tipo] || tipo) + " ejecutada online.", "exito", entidadId, idempotency_key, null);
+        registrarAuditoria(tipo, "Operacion " + (ETIQUETA_TIPO_OP[tipo] || tipo) + " ejecutada online.", "exito", entidadId, idempotency_key, null);
       }
       marcarConectividadReal("online");
       bcNotificarCambioDatos(tipo, false);
@@ -1254,22 +1288,20 @@ async function ejecutarOperacion(tipo, payload) {
     }
 
     if (esErrorDeRed(error)) {
-      // Error real de red — se guarda en la cola con la misma clave.
       marcarConectividadReal("offline");
-      return encolar();
+      return encolar(true);
     }
 
-    // Error de negocio: el backend respondió → estamos online.
+    if (usuarioIdParaCola() !== owner) return changed;
     marcarConectividadReal("online");
     if (tipoAuditableFrontend(tipo) && typeof registrarAuditoria === "function") {
-      registrarAuditoria(tipo, "Operación " + (ETIQUETA_TIPO_OP[tipo] || tipo) + " rechazada: " + (error.message || "error de negocio"), "requiere_atencion", null, idempotency_key, null);
+      registrarAuditoria(tipo, "Operacion " + (ETIQUETA_TIPO_OP[tipo] || tipo) + " rechazada: " + (error.message || "error de negocio"), "requiere_atencion", null, idempotency_key, null);
     }
     return { ok: false, error };
   } catch (e) {
-    // Algunas fallas de red llegan como excepción (fetch rechazado por el
-    // Service Worker, "Failed to fetch" como TypeError) en vez de {error}.
+    if (!esErrorDeRed(e)) return { ok: false, error: e };
     marcarConectividadReal("offline");
-    return encolar();
+    return encolar(true);
   }
 }
 
@@ -1553,20 +1585,21 @@ async function procesarColaBajoBloqueo(leaseValid) {
       // this pass, even if a future query/index regression returns a foreign op.
       if (!op || op.usuario_id !== usuarioIdSincronizacion) continue;
 
-      await actualizarOperacionPendiente(op.id, {
+      const claimed = await actualizarOperacionPendiente(op.id, {
         estado: "SINCRONIZANDO",
         intentos: (op.intentos || 0) + 1,
         ultimo_intento: new Date().toISOString(),
       });
+      if (!claimed) break;
 
       // The IndexedDB write above is asynchronous: re-check identity immediately
       // before the RPC, and restore PENDIENTE instead of sending under a new
       // login if the account changed while that write was in flight.
       if (usuarioIdParaCola() !== usuarioIdSincronizacion) {
-        await actualizarOperacionPendiente(op.id, {
+        await bcMutarOperacionDeUsuario(op.id, usuarioIdSincronizacion, {
           estado: "PENDIENTE",
           ultimo_error: errorCambioUsuario,
-        });
+        }, false, true);
         break;
       }
 
@@ -1576,10 +1609,10 @@ async function procesarColaBajoBloqueo(leaseValid) {
         // Keep this guard adjacent to the backend call; do not dispatch a
         // previous user's payload after logout/login has changed the context.
         if (usuarioIdParaCola() !== usuarioIdSincronizacion || op.usuario_id !== usuarioIdSincronizacion) {
-          await actualizarOperacionPendiente(op.id, {
+          await bcMutarOperacionDeUsuario(op.id, usuarioIdSincronizacion, {
             estado: "PENDIENTE",
             ultimo_error: errorCambioUsuario,
-          });
+          }, false, true);
           break;
         }
         if(!(await leaseValid())) break;
@@ -1599,20 +1632,20 @@ async function procesarColaBajoBloqueo(leaseValid) {
       // the item for a later idempotent retry. Do not run audit/cache follow-ups
       // or remove it from the queue under the new user's context.
       if (usuarioIdParaCola() !== usuarioIdSincronizacion) {
-        await actualizarOperacionPendiente(op.id, {
+        await bcMutarOperacionDeUsuario(op.id, usuarioIdSincronizacion, {
           estado: "PENDIENTE",
           ultimo_error: errorCambioUsuario,
-        });
+        }, false, true);
         break;
       }
 
       if (!error) {
         await actualizarOperacionPendiente(op.id, { estado: "SINCRONIZADA" });
         if (usuarioIdParaCola() !== usuarioIdSincronizacion) {
-          await actualizarOperacionPendiente(op.id, {
+          await bcMutarOperacionDeUsuario(op.id, usuarioIdSincronizacion, {
             estado: "PENDIENTE",
             ultimo_error: errorCambioUsuario,
-          });
+          }, false, true);
           break;
         }
         // B4: registrar auditoría de la sincronización exitosa (trazabilidad
