@@ -22,6 +22,9 @@ import java.io.File;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import android.view.View;
+import android.view.autofill.AutofillManager;
+import java.util.Collections;
+import androidx.webkit.WebViewCompat;
 import android.view.WindowInsets;
 import android.graphics.Color;
 import java.io.ByteArrayInputStream;
@@ -48,6 +51,7 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(12,28,24));
         web = new WebView(this);
         web.setId(View.generateViewId());
+        web.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
         web.setBackgroundColor(Color.rgb(12,28,24));
         releases=new WebReleaseStore(this);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
@@ -69,6 +73,17 @@ public final class MainActivity extends Activity {
         settings.setSupportMultipleWindows(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSafeBrowsingEnabled(true);
+        // Only the exact bundled HTTPS origin can request an Autofill save prompt.
+        // The message contains no user name, password, token or other secret.
+        if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
+            WebViewCompat.addWebMessageListener(web,"BcNativeAutofill",Collections.singleton(HOME.substring(0,HOME.length()-1)),
+                (view,message,sourceOrigin,isMainFrame,reply)->{
+                    if(!isMainFrame||!local(sourceOrigin)||!"login-success".equals(message.getData()))return;
+                    AutofillManager manager=getSystemService(AutofillManager.class);
+                    try { if(manager!=null&&manager.isEnabled())manager.commit(); }
+                    finally { reply.postMessage("finished"); }
+                });
+        }
         loader=makeLoader();
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
