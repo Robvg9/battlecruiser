@@ -55,7 +55,7 @@ test("all six preference inputs remain connected to their existing preference ke
     ['cfg-aj-auto-refresh', 'autoRefresh', 'Actualización automática'],
     ['cfg-aj-sync-auto', 'syncAuto', 'Sincronización automática'],
     ['cfg-aj-sync-open', 'syncOnOpen', 'Sincronizar al abrir app'],
-    ['cfg-aj-sync-wifi', 'syncWifiOnly', 'Envío automático solo en Wi‑Fi'],
+    ['cfg-aj-sync-wifi', 'syncWifiOnly', 'Sincronizar solo en Wi‑Fi'],
     ['cfg-aj-notify', 'notifications', 'Notificaciones'],
     ['cfg-aj-compact', 'compacto', 'Modo compacto']
   ]) {
