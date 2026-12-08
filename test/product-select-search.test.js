@@ -64,9 +64,9 @@ test("module and cache manifest are versioned together",()=>{
 });
 test("warehouse and receiver pickers leave the keyboard closed, product search retains focus",()=>{
  const {JSDOM}=require("jsdom");
- const dom=new JSDOM('<body>'+["mov-multiple-origen","mov-multiple-destino","mov-multiple-receptor","trf-producto"].map(id=>'<label><select id="'+id+'"><option value="">Elegir</option><option value="1">Opción 1</option><option value="2">Opción 2</option></select></label>').join("")+'</body>',{runScripts:"outside-only"});
+ const dom=new JSDOM('<body>'+["mov-multiple-origen","mov-multiple-destino","mov-multiple-recibido-por","trf-producto"].map(id=>'<label><select id="'+id+'"><option value="">Elegir</option><option value="1">Opción 1</option><option value="2">Opción 2</option></select></label>').join("")+'</body>',{runScripts:"outside-only"});
  try{const w=dom.window,d=w.document;w.eval(manager);w.eval(source);
-  for(const id of ["mov-multiple-origen","mov-multiple-destino","mov-multiple-receptor","trf-producto","mov-multiple-origen"]){
+  for(const id of ["mov-multiple-origen","mov-multiple-destino","mov-multiple-recibido-por","trf-producto","mov-multiple-origen"]){
    const select=d.getElementById(id);select.parentElement.querySelector("button").click();
    const search=d.getElementById("bc-product-picker-search"),modal=d.getElementById("bc-product-picker-modal");
    assert.equal(d.activeElement===search,id==="trf-producto",id);
