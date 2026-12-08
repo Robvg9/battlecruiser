@@ -229,3 +229,28 @@ test("C2-1: idbSet/idbGet aislan por usuario (B no lee caché de A)", async () =
   assert.ok(cacheA && cacheA.datos && cacheA.datos.length === 1, "Usuario A debe ver SU caché");
   assert.strictEqual(cacheA.datos[0].nombre, "Producto de A");
 });
+
+test("C3-2B: direct queue IDs cannot read, edit or delete another user's operation", async () => {
+  const { window } = montarEntorno({ perfil: PERFIL, permisos: PERMISOS_TODOS });
+  marcarOnline(window);
+  await esperar(80);
+  Object.defineProperty(window.navigator, "onLine", { value: false, configurable: true });
+  setUsuario(window, "usuario-A");
+  const op = await window.guardarOperacionPendiente(
+    window.crearOperacionPendiente("venta", { p_almacen_id: "a1", p_lineas: [] }, "key-A-direct")
+  );
+  assert.ok(op);
+  setUsuario(window, "usuario-B");
+  assert.strictEqual(await window.obtenerOperacionPendiente(op.id), null);
+  assert.strictEqual(await window.actualizarOperacionPendiente(op.id, { estado: "SINCRONIZADA" }), null);
+  assert.strictEqual(await window.eliminarOperacionPendiente(op.id), false);
+  setUsuario(window, "usuario-A");
+  assert.strictEqual((await window.obtenerOperacionPendiente(op.id)).estado, "PENDIENTE");
+  const updated = await window.actualizarOperacionPendiente(op.id, {
+    estado: "REQUIERE_ATENCION", usuario_id: "usuario-B", idempotency_key: "changed", payload: {}
+  });
+  assert.strictEqual(updated.usuario_id, "usuario-A");
+  assert.strictEqual(updated.idempotency_key, "key-A-direct");
+  assert.strictEqual(updated.payload.p_almacen_id, "a1");
+  assert.strictEqual(await window.eliminarOperacionPendiente(op.id), true);
+});

@@ -2,7 +2,14 @@
 // v9.2.61 — authenticated boundary for admin roles and users
 function authReadyForAdminReads() { var guard = window.__BC_AUTH_REQUEST_GUARD__; return !!(guard && guard.isAuthenticated()); }
 
-async function usuarioPuedeOperar() {
+async function usuarioPuedeOperar(options) {
+  // Local queue use only, based on a previously verified profile/permissions.
+  // Backend writes still require authenticated session and server permissions.
+  if (options && options.localQueue === true && window.__BC_OFFLINE_AUTH__ === true) {
+    return !!(_usuarioActual && _usuarioActual.activo === true && _permisosCargaExitosa === true &&
+      _usuarioActual.id && String(_usuarioActual.id) === String(window.__BC_OFFLINE_AUTH_USER_ID__) &&
+      String(_usuarioActual.id) === String(_usuarioActualId) && contextoB3Disponible());
+  }
   if (!authReadyForAdminReads() || !_usuarioActual) return false;
   if (!contextoB3Disponible()) return true;
   if (!navigator.onLine) return _usuarioActual.activo !== false;
