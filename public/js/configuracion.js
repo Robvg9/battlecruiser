@@ -128,7 +128,7 @@ safeInit("config-mantenimiento", function () {
 (function cargarRevisionUI() {
   function load() {
     if (document.getElementById("bc-ui-revision-script")) return;
-    var s = document.createElement("script"); s.id = "bc-ui-revision-script"; s.src = "js/ui-revision-2026-08.js"; s.defer = true; document.head.appendChild(s);
+    var s = document.createElement("script"); s.id = "bc-ui-revision-script"; s.src = "js/ui-revision-2026-08.js?v=9.2.23"; s.defer = true; document.head.appendChild(s);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", load, { once: true }); else load();
 })();
@@ -138,7 +138,7 @@ safeInit("config-mantenimiento", function () {
     if (document.getElementById("bc-config-ajustes-migrados-script")) return;
     var s = document.createElement("script");
     s.id = "bc-config-ajustes-migrados-script";
-    s.src = "js/configuracion-ajustes-migrados-20260903.js?v=9.2";
+    s.src = "js/configuracion-ajustes-migrados-20260903.js?v=9.4";
     s.defer = true;
     document.head.appendChild(s);
   }

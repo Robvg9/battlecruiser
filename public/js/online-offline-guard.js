@@ -74,7 +74,7 @@
     return !!(shell && shell.classList.contains("visible"));
   }
 
-  async function recuperarYComprobar() {
+  async function recuperarYComprobar(reason) {
     // The login screen has no app session. Avoid polling Auth's /user endpoint
     // anonymously while the user is still entering credentials.
     if (!appShellAuthenticated()) return;
@@ -85,7 +85,8 @@
     var online = await comprobarBackendReal();
     if (online && typeof sincronizarCola === "function" && typeof usuarioIdParaCola === "function" && usuarioIdParaCola()) {
       try {
-        await sincronizarCola();
+        if(typeof window.bcAutoSyncQueue==="function") await window.bcAutoSyncQueue(reason==="open"?"open":"reconnect");
+
       } catch (e) {
         if (window.esErrorDeRed(e)) {
           if (typeof marcarConectividadReal === "function") marcarConectividadReal("offline");
@@ -105,7 +106,7 @@
 
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && Date.now() - ultimoSondeo >= UMBRAL_VISIBILIDAD_MS) {
-      recuperarYComprobar();
+      recuperarYComprobar("open");
     }
   });
 
@@ -114,5 +115,5 @@
     if (Date.now() - ultimoSondeo >= UMBRAL_SONDEO_MS) recuperarYComprobar();
   }, UMBRAL_SONDEO_MS);
 
-  setTimeout(recuperarYComprobar, 800);
+  setTimeout(function(){recuperarYComprobar("open");}, 800);
 })();

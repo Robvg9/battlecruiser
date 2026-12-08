@@ -49,8 +49,8 @@ test("Jornada expenses capture SALARIOS and cafeteria supplies separately; payro
   assert.match(jornada,/bc7_payroll_registrar_gasto_jornada/);
   assert.match(bridge,/data-bc7-expense-beneficiary/);
   assert.match(bridge,/No modifica CuevaCoin/);
-  assert.match(app,/\["payroll-bridge\.js","1\.4"\]/);
-  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=1\.4/);
+  assert.match(app,/\["payroll-bridge\.js","1\.5"\]/);
+  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=1\.5/);
   assert.match(app,/\["bc7-jornada-ui\.js","7.86"\]/);
   assert.match(sw,/\.\/js\/bc7-jornada-ui\.js\?v=7.86/);
 });

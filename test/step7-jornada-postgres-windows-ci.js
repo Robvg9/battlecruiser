@@ -475,6 +475,9 @@ function applySql(file) {
     applySql("supabase/migrations/20261207171501_jornada_initial_correction_before_financial_approval.sql");
     applySql("supabase/migrations/20261207171628_jornada_late_price_change_documentation.sql");
     applySql("test/jornada-owner-initial-late-price-contract.sql");
+    applySql("supabase/migrations/20261208151000_payroll_economic_monthly_candidate.sql");
+    applySql("test/payroll-economic-monthly-contract.sql");
+    applySql("test/payroll-withdrawal-replay-contract.sql");
     log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");
     log("\r\nPASS Jornada period rescheduling: overlapping shifts, conflicts, inventory/activity freeze, audit, idempotency and RBAC.");

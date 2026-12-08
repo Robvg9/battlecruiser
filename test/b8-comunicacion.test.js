@@ -115,14 +115,14 @@ function mockClienteB8(opciones = {}) {
         try { return { data: estado.enviarMensaje(params.p_conversacion_id, "u-test", "Roberto", params.p_contenido, params.p_idempotency_key), error: null }; }
         catch (e) { return { data: null, error: { message: e.message } }; }
       }
-      if (nombre === "listar_conversaciones_usuario") return { data: estado.listarConversaciones("u-test"), error: null };
+      if (nombre === "listar_conversaciones_usuario") { if(opciones.b8AlertasListarResponse) return typeof opciones.b8AlertasListarResponse==="function"?await opciones.b8AlertasListarResponse(params):opciones.b8AlertasListarResponse; return { data: estado.listarConversaciones("u-test"), error: null }; }
       if (nombre === "listar_mensajes_conversacion") {
         try { return { data: estado.listarMensajes(params.p_conversacion_id, "u-test"), error: null }; }
         catch (e) { return { data: null, error: { message: e.message } }; }
       }
       if (nombre === "marcar_conversacion_leida") { try { estado.marcarLeida(params.p_conversacion_id, "u-test"); return { data: null, error: null }; } catch (e) { return { data: null, error: { message: e.message } }; } }
       if (nombre === "cerrar_conversacion") { try { estado.cerrarConversacion(params.p_conversacion_id, "u-test"); return { data: null, error: null }; } catch (e) { return { data: null, error: { message: e.message } }; } }
-      if (nombre === "contar_no_leidos_global") return { data: 0, error: null };
+      if (nombre === "contar_no_leidos_global") return opciones.b8AlertasUnreadCountResponse || { data: 0, error: null };
       if (nombre === "listar_usuarios_para_chat") return { data: [{ id: "u2", nombre: "Juan" }], error: null };
       return { data: null, error: { message: "Could not find the function" } };
     },
@@ -630,4 +630,17 @@ test("R1 B8: no quedan llamadas directas a client.rpc(crear_conversacion) fuera 
   for (const c of calls) {
     assert.ok(c.params.p_idempotency_key, "toda llamada a crear_conversacion lleva idempotency_key (vía ejecutarOperacion)");
   }
+});
+
+test("B8: dashboard reads global unread count without opening communication",async()=>{
+ const {window,document}=montarEntorno({...perfil(),b8AlertasListarResponse:{data:[{tipo:"PRIVADA",no_leidos:5},{tipo:"SOPORTE",no_leidos:1}],error:null},b8AlertasUnreadCountResponse:{data:6,error:null}});
+ marcarOnline(window);await esperarUsuarioOperativo(window);await window.refrescarAlertasB8();
+ const a=window.construirAlertasB8();assert.ok(a.some(x=>x.tipo==="Mensajes sin leer"&&x.texto.includes("6 mensajes")&&x.nivel==="atencion"));assert.ok(a.some(x=>x.tipo==="Soporte pendiente"));
+ window.renderAvisosOperativosControl([]);assert.match(document.getElementById("cc-avisos-operativos").textContent,/Mensajes sin leer/);
+});
+test("B8: dashboard differentiates RPC and network errors from zero unread",async()=>{
+ for(const response of [{data:null,error:{message:"permission denied"}},async()=>{throw Error("network unavailable");}]){
+ const {window}=montarEntorno({...perfil(),b8AlertasListarResponse:response});marcarOnline(window);await esperarUsuarioOperativo(window);await window.refrescarAlertasB8();
+ assert.ok(window.construirAlertasB8().some(x=>x.tipo==="No se pudo comprobar Comunicación"));
+ }
 });
