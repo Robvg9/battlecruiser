@@ -18,7 +18,7 @@ test("Pastel correction is audit-overlaid and Picapau 48 is guarded",()=>{
  assert.match(migration,/IS DISTINCT FROM 48/);assert.match(migration,/INVENTARIO_FINAL_CORREGIDO/);
  assert.match(migration,/cantidad_final_fisica',23/);assert.match(migration,/v_system IS DISTINCT FROM 100/);
 });
-test("PWA cache keys align with 9.5.204",()=>{
+test("PWA cache keys align with 9.5.205",()=>{
  assert.match(app,/const VERSION="9\.5\.204"/);assert.match(sw,/BC_SW_VERSION = "9\.5\.204"/);
  assert.match(index,/app\.js\?v=9\.5\.204/);assert.match(sw,/app\.js\?v=9\.5\.204/);
  assert.match(app,/m51-movimientos-centro\.js","51\.12"/);assert.match(sw,/m51-movimientos-centro\.js\?v=51\.12/);
