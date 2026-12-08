@@ -1583,6 +1583,49 @@ async function main() {
     assert(last.fromServiceWorker, "La respuesta offline de " + assetPath + " no acredita al Service Worker/cache.");
   }
   report.evidence.offlineCoreResponses = offlineCoreEvidence;
+  // Protect the dynamic runtime cache, not only the four static shell paths.
+  // Every same-origin script/stylesheet requested during the online journey
+  // must be available from this release's Service Worker after an offline reload.
+  const sameOrigin = new URL(BASE_URL).origin;
+  const onlineSameOriginAssetUrls = Array.from(new Set(
+    responses.slice(initialResponseStart)
+      .filter((item) => item.phase === "online_initial" && (item.type === "Script" || item.type === "Stylesheet"))
+      .map((item) => {
+        try {
+          const url = new URL(item.url);
+          return url.origin === sameOrigin ? url.href : null;
+        } catch (_) {
+          return null;
+        }
+      })
+      .filter(Boolean)
+  )).sort();
+  assert(onlineSameOriginAssetUrls.length > 0, "No se registraron recursos Script/Stylesheet locales durante la navegaci├│n online inicial.");
+
+  const offlineSameOriginAssetResponses = onlineSameOriginAssetUrls.map((assetUrl) => {
+    const matching = offlineResponses.filter((item) => {
+      try { return new URL(item.url).href === assetUrl; } catch (_) { return false; }
+    });
+    return {
+      url: assetUrl,
+      response: matching.length ? matching[matching.length - 1] : null,
+    };
+  });
+  report.evidence.offlineSameOriginAssetResponses = offlineSameOriginAssetResponses;
+  report.evidence.offlineSameOriginAssetSummary = {
+    expected: onlineSameOriginAssetUrls.length,
+    servedByServiceWorker: offlineSameOriginAssetResponses.filter((item) =>
+      item.response && item.response.status === 200 && item.response.fromServiceWorker
+    ).length,
+    missingOrNotFromServiceWorker: offlineSameOriginAssetResponses
+      .filter((item) => !item.response || item.response.status !== 200 || !item.response.fromServiceWorker)
+      .map((item) => item.url),
+  };
+  assert(
+    report.evidence.offlineSameOriginAssetSummary.missingOrNotFromServiceWorker.length === 0,
+    "Algunos recursos Script/Stylesheet locales solicitados online no se sirvieron desde el Service Worker al recargar offline: " +
+      JSON.stringify(report.evidence.offlineSameOriginAssetSummary.missingOrNotFromServiceWorker)
+  );
   const offlineSupabaseResponses = offlineResponses.filter((item) => {
     try {
       const parsed = new URL(item.url);
