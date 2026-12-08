@@ -676,9 +676,59 @@ function bcPasswordRecoveryEndpoint() {
     : SUPABASE_URL + "/functions/v1/bc-password-recovery-admin";
 }
 
+const BC_REMEMBERED_USERNAME_KEY = "bc-remembered-username-v1";
+function bcInitRememberAccess(input, checkbox) {
+  if (!input || !checkbox) return;
+  try {
+    const saved = window.localStorage.getItem(BC_REMEMBERED_USERNAME_KEY);
+    checkbox.checked = Boolean(saved);
+    if (saved && !input.value) input.value = saved;
+  } catch (_) { checkbox.checked = false; }
+  checkbox.addEventListener("change", function () {
+    if (!checkbox.checked) {
+      try { window.localStorage.removeItem(BC_REMEMBERED_USERNAME_KEY); } catch (_) {}
+    }
+  });
+}
+function bcRememberLoginAccess(username, password, checkbox, clearPassword) {
+  // Never persist a password ourselves. Offer it only to the OS/browser credential manager.
+  const remember = Boolean(checkbox && checkbox.checked);
+  try {
+    if (remember) window.localStorage.setItem(BC_REMEMBERED_USERNAME_KEY, username);
+    else window.localStorage.removeItem(BC_REMEMBERED_USERNAME_KEY);
+  } catch (_) {}
+  if (!remember) { clearPassword(); return; }
+  try {
+    if (window.BcNativeAutofill && typeof window.BcNativeAutofill.postMessage === "function") {
+      // Let Android finish its platform Autofill commit before clearing the field.
+      let cleared = false;
+      const finish = function () {
+        if (cleared) return;
+        cleared = true;
+        window.BcNativeAutofill.onmessage = null;
+        clearPassword();
+      };
+      window.BcNativeAutofill.onmessage = function (event) {
+        if (event.data === "finished") finish();
+      };
+      window.setTimeout(finish, 1500);
+      window.BcNativeAutofill.postMessage("login-success");
+      return;
+    } else if (typeof window.PasswordCredential === "function" && navigator.credentials &&
+               typeof navigator.credentials.store === "function") {
+      Promise.resolve(navigator.credentials.store(new window.PasswordCredential({
+        id: username, password: password
+      }))).catch(function () {});
+    }
+  } catch (_) { /* A disabled or unavailable credential manager must not break login. */ }
+  clearPassword();
+}
+
 safeInit("login", () => {
   const usuarioInput = document.getElementById("email");
   const usuarioLabel = document.querySelector('label[for="email"]');
+  const rememberAccess = document.getElementById("bc-remember-access");
+  bcInitRememberAccess(usuarioInput, rememberAccess);
   if (usuarioInput) {
     usuarioInput.type = "text";
     usuarioInput.autocomplete = "username";
@@ -750,6 +800,10 @@ safeInit("login", () => {
         loginError.textContent = "No se pudo establecer la sesión. Intenta nuevamente.";
         return;
       }
+      const passwordField = document.getElementById("password");
+      bcRememberLoginAccess(nombreUsuario, password, rememberAccess, function () {
+        if (passwordField && passwordField.value === password) passwordField.value = "";
+      });
       window.__BC_OFFLINE_AUTH__ = false;
       window.__BC_OFFLINE_AUTH_USER_ID__ = null;
       if (typeof window.bcOfflineRememberCredentials === "function" &&
@@ -823,6 +877,8 @@ safeInit("logout", () => {
     if (userEmailEl) userEmailEl.textContent = "";
     _bcSesionActivaId = null;
     _bcPendingSession = null;
+    const passwordField = document.getElementById("password");
+    if (passwordField) passwordField.value = "";
     await client.auth.signOut();
   });
 });

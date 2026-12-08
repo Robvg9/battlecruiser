@@ -2387,3 +2387,18 @@ html[data-bc-theme="light"] select optgroup {
   font-size: 10px;
 }
 .bc-alm-stock-page-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+/* Remembered login is an opt-in; only the username is stored by BattleCruiser. */
+#login-form .bc-remember-access {
+  display:flex; align-items:center; justify-content:flex-start; gap:8px;
+  text-align:left; cursor:pointer; margin:6px 0 4px; font-size:12px; line-height:1.35;
+}
+#login-form .bc-remember-access input {
+  appearance:auto; width:18px; height:18px; flex:0 0 18px; margin:0; padding:0;
+  accent-color:var(--gold);
+}
+#login-form .bc-remember-help { margin:0 0 6px; text-align:left; line-height:1.25; }
+@media (max-height: 520px) {
+  #login-form .bc-remember-access, #login-form .bc-remember-help { grid-column:2; }
+  #login-form .bc-remember-access { margin:2px 0; }
+}
