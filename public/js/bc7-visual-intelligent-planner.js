@@ -853,6 +853,8 @@
   function render(){
     const model=snapshot();
     if(!model)return;
+    const context=$('bc7-vp-day-context');
+    if(context&&(context.dataset.date!==model.selectedDate||context.dataset.warehouse!==String(model.warehouseId||'')||context.dataset.viewer!==String(model.viewerId||'')||context.dataset.admin!==String(!!model.admin)||model.calendarLoading||model.calendarError)){context.hidden=true;dayReadSequence++;}
     if(!model.admin){state.draft=null;state.staffPickerOpen=false;state.placementMode=null;}
     if(!model.online&&state.draft){state.draft.validated=false;state.draft.validatedSignature='';}
     ensureStyles();
@@ -1150,6 +1152,127 @@
     }
   }
 
+
+  // Calendar day inspector: preserve existing chip drag and explicit write confirmation.
+  let dayPress=null, dayClickBlock=0, dayReadSequence=0;
+  function dayCell(target){
+    const cell=target?.closest?.('#bc7-month-board .bc7-month-day[data-date]');
+    if(!cell||cell.classList.contains('bc7-month-day--outside')||target.closest('[data-bc7-period-drag],[data-bc7-vp-draft-segment]'))return null;
+    const modal=$('bc7-visual-calendar-modal');
+    if(modal?.hidden||$('bc7-month-board')?.getAttribute('aria-busy')==='true')return null;
+    return cell;
+  }
+  function cancelDayPress(){
+    if(dayPress){clearTimeout(dayPress.timer);dayPress=null;}
+  }
+  function dayPointerDown(e){
+    if(e.isPrimary===false){cancelDayPress();return;}
+    dayClickBlock=0;
+    if(e.button!==0||e.pointerType==='mouse')return;
+    const cell=dayCell(e.target);if(!cell||state.placementMode||state.drag)return;
+    cancelDayPress();
+    const press={id:e.pointerId,x:e.clientX,y:e.clientY,date:cell.dataset.date};
+    press.timer=setTimeout(()=>{
+      if(dayPress!==press)return;
+      dayPress=null;dayClickBlock=Date.now()+900;
+      openDayContext(press.date);
+    },550);
+    dayPress=press;
+  }
+  function dayPointerMove(e){
+    if(dayPress&&e.pointerId===dayPress.id&&Math.hypot(e.clientX-dayPress.x,e.clientY-dayPress.y)>10)cancelDayPress();
+  }
+  function dayPointerEnd(e){if(dayPress&&e.pointerId===dayPress.id)cancelDayPress();}
+  function dayContextMenu(e){
+    const cell=dayCell(e.target);if(!cell)return;
+    e.preventDefault();cancelDayPress();
+    if(Date.now()<dayClickBlock||state.placementMode||state.drag)return;
+    dayClickBlock=Date.now()+900;openDayContext(cell.dataset.date);
+  }
+  function daySuppressClick(e){
+    if(Date.now()<dayClickBlock&&e.target?.closest?.('#bc7-month-board')){
+      e.preventDefault();e.stopImmediatePropagation();dayClickBlock=0;
+    }
+  }
+  function dayKeyboard(e){
+    if(e.key!=='ContextMenu'&&!(e.shiftKey&&e.key==='F10'))return;
+    const cell=dayCell(e.target);if(!cell)return;
+    e.preventDefault();e.stopImmediatePropagation();openDayContext(cell.dataset.date);
+  }
+  function dayRecordDate(item){
+    const value=String(item.fecha_registro_real||item.fecha_registro||item.fecha||'');
+    if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
+    if(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)){
+      const time=new Date(value);if(!Number.isNaN(time.getTime()))return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Havana',year:'numeric',month:'2-digit',day:'2-digit'}).format(time);
+    }
+    return /^\d{4}-\d{2}-\d{2}/.test(value)?value.slice(0,10):'';
+  }
+  // Cash has an explicit operational date in the existing RPC's canonical concept.
+  function dayOperationalDate(item){
+    const explicit=String(item.fecha_operativa||item.fecha_entrega||'');if(isoDate(explicit))return explicit;
+    const cash=/^entrega_diaria(?:_|$)/.test(String(item.tipo||''))&&String(item.producto||'').match(/^Efectivo recogido\s*·\s*(\d{4}-\d{2}-\d{2})$/);
+    return cash&&isoDate(cash[1])?cash[1]:'';
+  }
+  function dayContextHost(){
+    const side=$('bc7-visual-calendar-side');if(!side)return null;
+    let host=$('bc7-vp-day-context');
+    if(!host){host=document.createElement('section');host.id='bc7-vp-day-context';host.className='bc7-visual-activity';host.hidden=true;side.insertBefore(host,$('bc7-visual-tools')||side.firstChild);}
+    return host;
+  }
+  async function openDayContext(date){
+    const initial=snapshot();
+    if(!initial||!isoDate(date)||date.slice(0,7)!==initial.month||initial.calendarLoading||initial.calendarError)return;
+    const host=dayContextHost();if(!host)return;
+    const seq=++dayReadSequence;
+    api().selectDate(date);
+    const model=snapshot();if(!model||model.selectedDate!==date)return;
+    const occupied=(model.selectedRows||[]).length>0;
+    const past=date<today();
+    host.hidden=false;
+    host.dataset.date=date;host.dataset.warehouse=String(model.warehouseId||'');host.dataset.viewer=String(model.viewerId||'');host.dataset.admin=String(!!model.admin);
+    host.innerHTML='<div class="bc7-vp-section-kicker">DÍA SELECCIONADO</div><h4>'+esc(humanDate(date))+' · '+esc(warehouseName(model,model.warehouseId))+'</h4>'+
+      '<p class="bc7-vp-muted">'+(occupied?'Jornada existente':'Sin jornada visible')+'</p>'+
+      (model.admin&&!occupied&&model.warehouseId?'<div class="bc7-vp-draft-actions"><button type="button" class="bc7-btn primary" data-bc7-vp-day-action="'+(past?'retro':'new')+'">'+(past?'Agregar jornada atrasada':'Asignar jornada')+'</button><button type="button" class="bc7-btn" data-bc7-vp-day-action="'+(past?'retro':'staff')+'">Asignar dependienta</button></div>':'')+
+      (occupied?'<div data-bc7-vp-day-records role="status" aria-live="polite">Consultando actividad del día…</div>':'<p class="bc7-vp-muted">No hay sesión vinculada visible. Esto no demuestra que no existan operaciones sin atribución.</p>');
+    setToolsOpen(true);
+    const details=$('bc7-calendar-detail')?.closest('details');if(details)details.open=occupied;
+    host.scrollIntoView?.({block:'nearest'});
+    if(!occupied)return;
+    const ids=[...new Set(model.selectedRows.filter(r=>r&&r.sesion_id&&r.trabaja!==false).map(r=>String(r.sesion_id)))];
+    const results=await Promise.allSettled(ids.map(id=>api().loadMovements(id)));
+    if(seq!==dayReadSequence||snapshot()?.selectedDate!==date||String(snapshot()?.warehouseId||'')!==host.dataset.warehouse||String(snapshot()?.viewerId||'')!==host.dataset.viewer||String(!!snapshot()?.admin)!==host.dataset.admin)return;
+    const list=host.querySelector('[data-bc7-vp-day-records]');if(!list)return;
+    const rows=results.flatMap(result=>result.status==='fulfilled'&&Array.isArray(result.value)?result.value:[]);
+    const day=rows.filter(item=>(dayOperationalDate(item)||dayRecordDate(item))===date),other=rows.length-day.length;
+    const renderRecord=item=>'<div class="bc7-vp-movement-item"><span>'+esc(item.producto||item.tipo||'Movimiento')+'<small>'+esc(item.tipo||'')+' · Fecha servidor: '+esc(item.fecha_registro_real||item.fecha_registro||item.fecha||'')+(dayOperationalDate(item)?' · Día operativo: '+esc(dayOperationalDate(item)):'')+'</small></span><span class="bc7-vp-movement-value">'+(item.costo_unitario!=null?esc(item.costo_unitario)+' CUP'+(/^(gasto|reinversion|entrega_diaria|dinero_)/.test(String(item.tipo||''))?'':'/u'):'')+(item.cantidad!=null?' · '+esc(item.cantidad):'')+'</span></div>';
+    const grouped=new Map();
+    day.forEach(item=>{const info=movementTypeInfo(item.tipo),group=grouped.get(info.name)||{info,rows:[]};group.rows.push(item);grouped.set(info.name,group);});
+    const failed=results.filter(r=>r.status==='rejected').length;
+    list.innerHTML='<p class="bc7-vp-muted">Actividad atribuida a las sesiones visibles. El efectivo diario usa su fecha operativa cuando está disponible; los demás registros usan la fecha que devuelve el servidor (puede ser de revisión, no de operación). No equivale al total del período.</p>'+
+      (failed?'<p class="bc7-vp-status error">Consulta '+(failed===results.length?'no disponible':'parcial')+': no se pudo consultar '+failed+' sesión(es).</p>':'')+
+      (day.length?Array.from(grouped.values()).map(g=>'<details class="bc7-vp-disclosure" open><summary>'+esc(g.info.name)+' · '+g.rows.length+'</summary><div class="bc7-vp-disclosure-body">'+g.rows.map(renderRecord).join('')+'</div></details>').join(''):!ids.length?'<p class="bc7-vp-muted">Todavía no hay una sesión laborable vinculada.</p>':failed===results.length?'<p class="bc7-vp-muted">No se puede confirmar si existen registros.</p>':'<p class="bc7-vp-muted">No hay registros fechados en este día entre las sesiones consultadas.</p>')+
+      (other?'<details class="bc7-vp-disclosure"><summary>Otros registros del período · '+other+'</summary><div class="bc7-vp-disclosure-body"><p class="bc7-vp-muted">Estos registros tienen otra fecha o no tienen fecha verificable. No se suman a este día.</p>'+rows.filter(item=>(dayOperationalDate(item)||dayRecordDate(item))!==date).map(renderRecord).join('')+'</div></details>':'')+
+      '<button type="button" class="bc7-btn" data-bc7-vp-day-refresh>Actualizar actividad</button>';
+  }
+  async function handleDayAction(event){
+    const refresh=event.target?.closest?.('[data-bc7-vp-day-refresh]');if(refresh){event.preventDefault();event.stopImmediatePropagation();const context=$('bc7-vp-day-context');if(context&&!context.hidden)await openDayContext(context.dataset.date);return;}
+    const button=event.target?.closest?.('[data-bc7-vp-day-action]');if(!button)return;
+    event.preventDefault();event.stopImmediatePropagation();
+    const host=$('bc7-vp-day-context'),model=snapshot(),date=host?.dataset.date;
+    if(!model?.admin||!date||model.selectedDate!==date||String(model.warehouseId||'')!==host.dataset.warehouse||model.selectedRows?.length||model.calendarLoading||model.calendarError)return;
+    if(button.dataset.bc7VpDayAction==='retro'){
+      if(date>=today())return;
+      if(!model.online){announce('Conéctate para regularizar una jornada atrasada.','error');return;}
+      if(typeof api().openRetroactive!=='function')return;
+      button.disabled=true;
+      try{await api().openRetroactive(date,model.warehouseId);}catch(error){const p=document.createElement('p');p.className='bc7-vp-status error';p.textContent=readableMessage(error);host.appendChild(p);}
+      finally{button.disabled=false;}
+      return;
+    }
+    if(date<today())return;
+    if(newDraft(date,model)){host.hidden=true;setToolsOpen(true);$('bc7-visual-draft-panel')?.scrollIntoView?.({block:'start'});}
+  }
+
   function attach(){
     if(state.attached||!api())return;
     state.attached=true;
@@ -1159,6 +1282,15 @@
       if(active&&host?.contains(active)&&active.matches('select,input,textarea'))return;
       render();
     });
+    document.addEventListener('pointerdown',dayPointerDown,{passive:true});
+    document.addEventListener('pointermove',dayPointerMove,{passive:true});
+    document.addEventListener('pointerup',dayPointerEnd,{passive:true});
+    document.addEventListener('pointercancel',dayPointerEnd,{passive:true});
+    document.addEventListener('scroll',cancelDayPress,true);
+    document.addEventListener('contextmenu',dayContextMenu,true);
+    document.addEventListener('click',daySuppressClick,true);
+    document.addEventListener('click',handleDayAction,true);
+    document.addEventListener('keydown',dayKeyboard,true);
     document.addEventListener('dragstart',onDragStart);
     document.addEventListener('dragover',onDragOver);
     document.addEventListener('drop',onDrop);

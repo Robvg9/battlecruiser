@@ -460,15 +460,25 @@
     const p=list.find(x=>x&&String(x.id)===String(id));
     return p?(p.nombre||p.nombre_usuario||p.email||'responsable'):'responsable seleccionada';
   }
-  async function open(){
+  async function open(context){
+    if(modal)return false;
+    if(context&&(!window.__BC7_JORNADA__?.visualPlanner?.getSnapshot()?.admin||String(context.warehouseId)!==currentWarehouse()))return false;
     if(!navigator.onLine){notify('Conecta el dispositivo para registrar una apertura.','error');return;}
     if(!currentWarehouse()){notify('Selecciona el almacén en el panel administrativo antes de abrir el formulario.','error');return;}
     try{
       const people=await loadPeople();
       if(!people.length)throw new Error('No se pudo cargar la lista de dependientas activas.');
+      if(modal||context&&(!window.__BC7_JORNADA__?.visualPlanner?.getSnapshot()?.admin||String(context.warehouseId)!==currentWarehouse()))return false;
       showModal(people);
+      if(context&&context.start){
+        const start=$("bc7-period-start"),end=$("bc7-period-end");
+        start.value=context.start;const next=new Date(context.start+"T12:00:00Z");next.setUTCDate(next.getUTCDate()+1);end.value=next.toISOString().slice(0,10);
+        updateConfirm();
+      }
+      return true;
     }catch(e){notify(e.message||'No se pudo abrir el formulario.','error');}
   }
+  window.__BC7_OPEN_EXISTING_PERIOD__=open;
   document.addEventListener('click',e=>{
     const b=e.target&&e.target.closest?e.target.closest('#bc7-period-open-button'):null;
     if(b){e.preventDefault();open();}

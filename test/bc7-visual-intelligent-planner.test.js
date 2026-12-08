@@ -666,11 +666,11 @@ test("offline admin can prepare a local draft and select staff, but never valida
 });
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
-  assert.ok(APP.includes('["bc7-jornada-ui.js","7.86"]'));
-  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.11"]'));
-  assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.86'));
-  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.11'));
-  assert.ok(SW.includes('BC_SW_VERSION = "9.5.212"'));
+  assert.ok(APP.includes('["bc7-jornada-ui.js","7.87"]'));
+  assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.12"]'));
+  assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.87'));
+  assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.12'));
+  assert.ok(SW.includes('BC_SW_VERSION = "9.5.213"'));
 });
 
 test("explicit mobile responsible picker assigns without a native select",(t)=>{
@@ -691,4 +691,81 @@ test("empty staff catalog refresh preserves the draft",async(t)=>{
   assert.ok(await waitFor(()=>window.document.querySelector('[data-bc7-vp-picker-person="staff-3"]')));
   window.document.querySelector('[data-bc7-vp-picker-person="staff-3"]').click();
   assert.equal(window.document.querySelector('[data-bc7-vp-period-responsible]').value,"staff-3");
+});
+
+function dayPointer(window,target,type,x=10,y=10){
+  const e=new window.MouseEvent(type,{bubbles:true,cancelable:true,button:0,clientX:x,clientY:y});
+  Object.defineProperties(e,{pointerId:{value:31},pointerType:{value:'touch'},isPrimary:{value:true}});
+  target.dispatchEvent(e);return e;
+}
+function dayMenu(window,target){
+  target.dispatchEvent(new window.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+}
+test("BC-09 long press selects exact day and opens tools without writing",async t=>{
+  const {window,calls,model}=setup(t,{touch:true});const layout=enableTouchLayout(window);
+  dayPointer(window,window.document.querySelector('[data-date="2099-01-07"]'),'pointerdown');
+  await new Promise(resolve=>setTimeout(resolve,620));
+  assert.equal(model.selectedDate,"2099-01-07");
+  assert.equal(layout.classList.contains("is-tools-open"),true);
+  assert.match(window.document.querySelector('#bc7-vp-day-context').textContent,/Asignar jornada/);
+  assert.equal(calls.create.length,0);
+});
+test("BC-09 moving or releasing early cancels a day long press",async t=>{
+  const {window}=setup(t,{touch:true});enableTouchLayout(window);
+  const cell=window.document.querySelector('[data-date="2099-01-07"]');
+  dayPointer(window,cell,'pointerdown');dayPointer(window,cell,'pointermove',10,35);
+  await new Promise(resolve=>setTimeout(resolve,620));
+  assert.equal(window.document.querySelector('#bc7-vp-day-context'),null);
+  dayPointer(window,cell,'pointerdown');dayPointer(window,cell,'pointerup');
+  await new Promise(resolve=>setTimeout(resolve,620));
+  assert.equal(window.document.querySelector('#bc7-vp-day-context'),null);
+});
+test("BC-11/12 future day action opens a local draft with exact date, warehouse and selectable person",t=>{
+  const {window,calls}=setup(t,{touch:true});enableTouchLayout(window);
+  dayMenu(window,window.document.querySelector('[data-date="2099-01-07"]'));
+  window.document.querySelector('[data-bc7-vp-day-action="new"]').click();
+  assert.equal(window.document.querySelector('[data-bc7-vp-start]').value,"2099-01-07");
+  assert.match(window.document.querySelector('#bc7-visual-draft-panel').textContent,/La Cueva/);
+  assert.equal(window.document.querySelector('[data-bc7-vp-days]').value,"2");
+  window.document.querySelector('[data-bc7-vp-picker-person="staff-2"]').click();
+  assert.equal(window.document.querySelector('[data-bc7-vp-period-responsible]').value,"staff-2");
+  assert.equal(calls.create.length,0);
+});
+test("BC-10 past day opens existing audited retroactive form bridge, without a write",async t=>{
+  const {window,calls,bridge,model}=setup(t,{touch:true,model:{month:"2026-12"}});
+  enableTouchLayout(window);
+  const cell=window.document.querySelector('[data-date="2099-01-07"]');cell.dataset.date="2026-12-07";
+  // Use a fixed business date, regardless of CI execution date.
+  const RealDate=window.Date;window.Date=class extends RealDate{constructor(...a){super(...(a.length?a:["2026-12-08T16:00:00Z"]))}};
+  const retro=[];bridge.openRetroactive=async (...a)=>{retro.push(a);return true;};
+  dayMenu(window,cell);
+  assert.match(window.document.querySelector('#bc7-vp-day-context').textContent,/Agregar jornada atrasada/);
+  window.document.querySelector('[data-bc7-vp-day-action="retro"]').click();
+  assert.deepEqual(retro,[["2026-12-07","warehouse-1"]]);assert.equal(calls.create.length,0);
+});
+test("BC-13/14 occupied date opens read-only day details, not a create action, and filters multi-day activity",async t=>{
+  const {window,calls,model}=setup(t,{touch:true,movements:[
+    {tipo:"entrega_diaria",fecha:"2099-01-09T18:00:00Z",producto:"Efectivo recogido · 2099-01-07",costo_unitario:500},
+    {tipo:"gasto",fecha:"2099-01-07T19:00:00Z",producto:"Gasto de prueba",costo_unitario:25},
+    {tipo:"baja",fecha:"2099-01-08T18:00:00Z",producto:"Baja del otro día",cantidad:2}
+  ]});enableTouchLayout(window);
+  model.rows=[{fecha:"2099-01-07",sesion_id:"session-1",trabaja:true}];
+  dayMenu(window,window.document.querySelector('[data-date="2099-01-07"]'));
+  assert.ok(await waitFor(()=>window.document.querySelector('[data-bc7-vp-day-records]')?.textContent.includes("Efectivo recogido")));
+  const host=window.document.querySelector('#bc7-vp-day-context');
+  assert.match(host.textContent,/500 CUP/);assert.match(host.textContent,/Día operativo: 2099-01-07/);assert.match(host.textContent,/Gasto de prueba/);
+  assert.doesNotMatch(host.querySelector('details[open]').textContent,/Baja del otro día/);assert.match(host.textContent,/otra fecha/);assert.ok(host.querySelector('details:not([open])').textContent.includes('Baja del otro día'));
+  assert.equal(host.querySelector('[data-bc7-vp-day-action]'),null);
+  assert.equal(window.document.querySelector('#bc7-calendar-detail').closest('details').open,true);
+  assert.deepEqual(calls.movements,['session-1']);assert.equal(calls.create.length,0);
+});
+test("BC-09/13 no create actions for restricted user, or on a loading calendar",t=>{
+  const {window,model}=setup(t,{touch:true,admin:false});enableTouchLayout(window);
+  model.calendarLoading=true;const cell=window.document.querySelector('[data-date="2099-01-07"]');
+  dayMenu(window,cell);assert.equal(window.document.querySelector('#bc7-vp-day-context'),null);
+  // An independent interaction after the suppressed-click window.
+  model.calendarLoading=false;
+  const e=new window.KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true,cancelable:true});cell.dispatchEvent(e);
+  assert.ok(window.document.querySelector('#bc7-vp-day-context'));
+  assert.equal(window.document.querySelector('[data-bc7-vp-day-action]'),null);
 });

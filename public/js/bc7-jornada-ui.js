@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.86 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.87 — multi-day personal Jornada grouping and paid-status calendar.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -4196,6 +4196,9 @@
           online:!offlineReadAvailable(),
           month:String($('bc7-calendar-month')?.value||date.slice(0,7)),
           selectedDate:date,
+          viewerId:String(currentUser()?.id||""),
+          calendarLoading:state.calendarLoading===true,
+          calendarError:!!state.calendarLoadError,
           warehouseId:String(state.visualWarehouseId||''),
           warehouses:warehouses().map(item=>({id:String(item.id),name:String(item.nombre||item.id)})),
           staff:state.admin?eligibleStaff().map(person=>({id:String(person.id),name:String(person.nombre||person.nombre_usuario||person.email||person.id)})):[],
@@ -4215,6 +4218,15 @@
         return true;
       },
       selectDate:function(date){selectCalendarDate(date);},
+      openRetroactive:async function(date,warehouseId){
+        if(!state.admin||offlineReadAvailable())throw new Error('Solo Administración con conexión puede registrar una jornada atrasada.');
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>=dateHavana()||!warehouses().some(w=>String(w.id)===String(warehouseId)))throw new Error('Fecha o almacén inválidos.');
+        if(visualBoardRows().some(row=>jornadaCoversDate(row,date)))throw new Error('Ya existe una jornada visible para esta fecha.');
+        const open=window.__BC7_OPEN_EXISTING_PERIOD__;if(typeof open!=='function')throw new Error('El formulario de apertura aún no está disponible.');
+        const warehouse=$('bc7-warehouse');if(!warehouse)throw new Error('Selector de almacén no disponible.');
+        warehouse.value=warehouseId;
+        const opened=await open({start:date,warehouseId});if(opened===true){closeVisualCalendar();$('bc7-period-start')?.focus();}return opened;
+      },
       previewDraft:validateVisualDraft,
       createDraft:createVisualDraft,
       loadMovements:async function(sessionId){
