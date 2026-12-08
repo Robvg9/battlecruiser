@@ -1699,6 +1699,25 @@ let _sincronizacionSolicitada = false;
 // listener de conectividad ya estaba drenando la cola cuando se guardó una
 // operación nueva, el llamador espera el pase actual y fuerza un pase adicional
 // para incluir la operación que pudo quedar fuera de la instantánea FIFO.
+// Automatic queue transfers honor local preferences. Manual retry remains explicit.
+// Unknown network type is not proof of Wi-Fi (notably on Android WebView).
+function bcAutoSyncAllowed(reason) {
+  let prefs={};
+  try { prefs=JSON.parse(localStorage.getItem("bc-ui-preferences-v2")||"{}")||{}; } catch(_) {}
+  if (!navigator.onLine || prefs.syncAuto===false) return false;
+  if (reason==="open" && prefs.syncOnOpen===false) return false;
+  if (prefs.syncWifiOnly===true) {
+    const network=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+    if (!network || String(network.type||"").toLowerCase()!=="wifi") return false;
+  }
+  return true;
+}
+function bcAutoSyncQueue(reason) {
+  if (!bcAutoSyncAllowed(reason)) return Promise.resolve(false);
+  return sincronizarCola();
+}
+window.bcAutoSyncQueue=bcAutoSyncQueue;
+
 function sincronizarCola() {
   if (_sincronizacionEnCurso) {
     _sincronizacionSolicitada = true;
@@ -1803,7 +1822,7 @@ safeInit("estado-conexion", () => {
     if (recuperacionBackendEnCurso) return recuperacionBackendEnCurso;
     var tarea = (async function () {
       await recuperarOperacionesAtrapadas();
-      await sincronizarCola();
+      await bcAutoSyncQueue("reconnect");
       if (appShell.classList.contains("visible")) await refrescarTrasReconexion();
       else actualizarIndicadorConexion();
       return true;

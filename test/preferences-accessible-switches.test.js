@@ -55,7 +55,7 @@ test("all six preference inputs remain connected to their existing preference ke
     ['cfg-aj-auto-refresh', 'autoRefresh', 'Actualización automática'],
     ['cfg-aj-sync-auto', 'syncAuto', 'Sincronización automática'],
     ['cfg-aj-sync-open', 'syncOnOpen', 'Sincronizar al abrir app'],
-    ['cfg-aj-sync-wifi', 'syncWifiOnly', 'Sincronizar solo en Wi‑Fi'],
+    ['cfg-aj-sync-wifi', 'syncWifiOnly', 'Envío automático solo en Wi‑Fi'],
     ['cfg-aj-notify', 'notifications', 'Notificaciones'],
     ['cfg-aj-compact', 'compacto', 'Modo compacto']
   ]) {
@@ -178,8 +178,8 @@ test("theme buttons and Restore Preferences persist then reset isolated preferen
 
 test("PWA deployment invalidates the cached switch script and keeps shell versions aligned", () => {
   const resource = "configuracion-ajustes-migrados-20260903.js";
-  assert.ok(loader.includes(resource + "?v=9.3"));
-  assert.ok(serviceWorker.includes("./js/" + resource + "?v=9.3"));
+  assert.ok(loader.includes(resource + "?v=9.4"));
+  assert.ok(serviceWorker.includes("./js/" + resource + "?v=9.4"));
   assert.ok(!loader.includes(resource + "?v=6"));
   assert.ok(!serviceWorker.includes(resource + "?v=6"));
   const appVersion = appSource.match(/const VERSION="([^"]+)"/);

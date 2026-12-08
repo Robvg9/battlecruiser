@@ -109,7 +109,7 @@ async function bcOfflineReconnectOnce(interactive){
   if(!user||verified.error||String(user.id)!==String(session.user.id)){if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("La sesión necesita validación. Entra online.");return false;}
   window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;removeBanner();
   if(typeof cargarContextoUsuario==="function")await cargarContextoUsuario(session);
-  if(typeof sincronizarCola==="function")await sincronizarCola();return true;
+  if(interactive&&typeof sincronizarCola==="function")await sincronizarCola();else if(typeof window.bcAutoSyncQueue==="function")await window.bcAutoSyncQueue("reconnect");return true;
  }catch(e){console.warn("[BattleCruiser] No se pudo revalidar la sesión online:",e);if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("Internet disponible; la sesión aún no se pudo validar. Pulsa «Validar sesión y sincronizar».");return false;}
 }
 var bcReconnectPending=null,bcReconnectTimer=null,bcReconnectAttempts=0;
@@ -137,7 +137,7 @@ if(typeof client!=="undefined"&&client.auth&&typeof client.auth.onAuthStateChang
  client.auth.onAuthStateChange(function(event,session){
   if(event==="SIGNED_IN"&&session&&session.user){
    window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;removeBanner();
-   setTimeout(function(){if(typeof sincronizarCola==="function")sincronizarCola().catch(function(){});},250);
+   setTimeout(function(){if(typeof window.bcAutoSyncQueue==="function")window.bcAutoSyncQueue("open").catch(function(){});},250);
   }
   if(event==="SIGNED_OUT"){window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;removeBanner();}
  });

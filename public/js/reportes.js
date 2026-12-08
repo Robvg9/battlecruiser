@@ -461,7 +461,7 @@ showApp = function (session) {
       if (typeof refrescarTurnoActual === "function") refrescarTurnoActual();
       // B8: actualizar el badge de mensajes no leídos al iniciar.
       if (typeof actualizarBadgeNoLeidos === "function") actualizarBadgeNoLeidos();
-      if (navigator.onLine) await sincronizarCola();
+      if (navigator.onLine && typeof window.bcAutoSyncQueue==="function") await window.bcAutoSyncQueue("open");
     })();
   });
 };

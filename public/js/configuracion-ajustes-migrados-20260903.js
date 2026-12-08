@@ -91,7 +91,7 @@
         rowToggle("cfg-aj-auto-refresh", "Actualización automática", "Actualizar mientras la app está activa; el segundo plano depende del sistema.") +
         rowToggle("cfg-aj-sync-auto", "Sincronización automática", "Sincronizar cambios cuando el backend responda.") +
         rowToggle("cfg-aj-sync-open", "Sincronizar al abrir app", "Comprobar y sincronizar al volver a abrir la aplicación.") +
-        rowToggle("cfg-aj-sync-wifi", "Sincronizar solo en Wi‑Fi", "Limitar la sincronización a redes Wi‑Fi.") +
+        rowToggle("cfg-aj-sync-wifi", "Envío automático solo en Wi‑Fi", "Limitar los envíos automáticos a Wi‑Fi identificada. Si no se detecta el tipo de red, puedes reintentar manualmente.") +
       "</div>" +
       "<div class=\"cfg-aj-sec\"><h4>☰ Preferencias</h4>" +
         rowToggle("cfg-aj-notify", "Notificaciones", "Recibir alertas sobre actividades importantes.") +
