@@ -56,6 +56,8 @@ function stage(dir,id){
   const m=validateManifest(readJson(path.join(dir,"release.json")),id);
   if(m.certificate_sha256!==checkedCertificate())throw Error("Wrong permanent certificate");
   verifyOta(path.join(dir,"android-updates"));
+  const signed=JSON.parse(Buffer.from(readJson(path.join(dir,"android-updates/latest.json")).metadata,"base64"));
+  if(signed.source_sha!==id.source_sha||signed.version!==id.version||signed.file!==m.ota.file||signed.sha256!==m.ota.sha256||signed.bytes!==m.ota.bytes)throw Error("Manifest does not describe the signed OTA");
   for(const [p,d] of inputs(dir,m))assertBytes(fs.readFileSync(p),d);
   const otaDir=path.join(root,"public/android-updates"),apkDir=path.join(root,"public/android-release");
   // Only generated deployment staging directories in the ephemeral checkout.
@@ -82,6 +84,21 @@ async function live(id){
       }
       if(!ok)throw Error("LIVE release asset mismatch "+target.host+url);
     }
+  }
+  for(const target of [exact,stable]){
+    let ok=false;
+    for(let attempt=0;attempt<8&&!ok;attempt++){
+      try{
+        const [app,res]=await Promise.all([fetch(new URL("/app.js",target),{cache:"no-store",signal:AbortSignal.timeout(30000)}),fetch(new URL("/release-"+id.source_sha+".json",target),{cache:"no-store",signal:AbortSignal.timeout(30000)})]);
+        if(app.ok&&res.ok){
+          const manifest=await res.json(),version=(await app.text()).match(/const VERSION="([0-9.]+)"/)?.[1];
+          const entries=[["android-release/"+m.apk.file,m.apk],["android-updates/"+m.ota.file,m.ota],["android-updates/latest.json",m.ota_metadata],["android-release/latest.json",descriptor("latest.json",raw)]];
+          ok=version===id.version&&manifest.source_sha===id.source_sha&&manifest.app_version===id.version&&entries.every(([p,d])=>manifest.asset_inventory?.[p]?.sha256===d.sha256&&manifest.asset_inventory?.[p]?.bytes===d.bytes);
+        }
+      }catch{}
+      if(!ok&&attempt<7)await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+    if(!ok)throw Error("LIVE PWA and Android release provenance mismatch "+target.host);
   }
   console.log("Unified release verified on exact and stable endpoints",id.version,id.source_sha);
 }
