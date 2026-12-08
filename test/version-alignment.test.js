@@ -170,7 +170,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(sw, /\.\/js\/section-scope-fix\.js\?v=20261030\.1/);
   assert.doesNotMatch(app, /\["ui-ajustes-panel\.js","96\.2"\]/, "legacy settings drawer must not load with the Preferences tab");
   assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
-  assert.match(app, /\["configuracion\.js","20261104\.1"\]/, "connectivity panel must bypass stale cached layout");
+  assert.match(app, /\["configuracion\.js","20261208\.1"\]/, "connectivity panel must bypass stale cached layout");
   assert.ok(index.includes('<script src="js/navegacion.js?v=9.5.66"></script>'), "canonical Jornada navigation needs a cache-busted script");
   assert.match(index, /<script src="js\/operacion-humana\.js\?v=9\.5\.65"><\/script>/, "Turnos history must load the fixed warehouse-filter script");
   assert.match(sw, /\.\/js\/operacion-humana\.js\?v=9\.5\.65/, "the fixed Turnos module must be available in the offline shell");
@@ -304,8 +304,8 @@ test('Conectividad compacta: estilos y recursos críticos comparten caché renov
   assert.ok(index.includes('app.js?v=9.5.210'));
   assert.ok(sw.includes('./style.css?v=9.5.210'));
   assert.ok(sw.includes('./app.js?v=9.5.210'));
-  assert.ok(sw.includes('./js/configuracion.js?v=20261104.1'));
-  assert.ok(app.includes('["configuracion.js","20261104.1"]'));
+  assert.ok(sw.includes('./js/configuracion.js?v=20261208.1'));
+  assert.ok(app.includes('["configuracion.js","20261208.1"]'));
 });
 
 

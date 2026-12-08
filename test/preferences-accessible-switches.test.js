@@ -178,8 +178,8 @@ test("theme buttons and Restore Preferences persist then reset isolated preferen
 
 test("PWA deployment invalidates the cached switch script and keeps shell versions aligned", () => {
   const resource = "configuracion-ajustes-migrados-20260903.js";
-  assert.ok(loader.includes(resource + "?v=9.2"));
-  assert.ok(serviceWorker.includes("./js/" + resource + "?v=9.2"));
+  assert.ok(loader.includes(resource + "?v=9.3"));
+  assert.ok(serviceWorker.includes("./js/" + resource + "?v=9.3"));
   assert.ok(!loader.includes(resource + "?v=6"));
   assert.ok(!serviceWorker.includes(resource + "?v=6"));
   const appVersion = appSource.match(/const VERSION="([^"]+)"/);
