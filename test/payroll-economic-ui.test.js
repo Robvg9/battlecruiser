@@ -39,5 +39,10 @@ test("dashboard and monthly report call read-only admin RPC, not credit actions"
 });
 test("loader and Service Worker use same economic module",()=>{
  const a=fs.readFileSync("public/app.js","utf8"),s=fs.readFileSync("public/service-worker.js","utf8");
- assert.match(a,/\["payroll-economic\.js","1\.0"\]/);assert.match(s,/payroll-economic\.js\?v=1\.0/);
+ assert.match(a,/\["payroll-economic\.js","1\.1"\]/);assert.match(s,/payroll-economic\.js\?v=1\.1/);
+});
+test("partial coverage is explicit and retained wage is provisional",t=>{
+ const {api}=fixture(t);
+ const markup=api.reportHtml({cobertura:{turnos_aprobados:12,turnos_con_nomina:2,turnos_sin_nomina:10},resumen:{neto_listo:0,salario_pagado:0,neto_retenido_provisional:10000},filas:[{estado:"REVISION_MANUAL",salario_neto:10000,revision:"EVIDENCIA_ANTERIOR_INCOMPLETA"}]});
+ assert.match(markup,/Cobertura parcial/);assert.match(markup,/2 de 12/);assert.match(markup,/Retenido · provisional/);assert.match(markup,/turnos anteriores sin evidencia/);assert.match(markup,/no son un cierre contable inmutable/);
 });

@@ -136,7 +136,7 @@ BEGIN
  IF EXISTS(SELECT 1 FROM public.bc_payroll_economic_turn WHERE turno_id=t.id) THEN RETURN; END IF;
  SELECT min(fecha_inicio),max(fecha_fin),count(*) INTO v_start,v_end,v_rows
  FROM public.bc_nomina_salarios WHERE turno_id=t.id;
- IF v_rows=0 OR v_start<c.inicio THEN RETURN; END IF;
+ IF v_rows=0 OR v_start IS NULL OR v_end IS NULL OR v_start<c.inicio THEN RETURN; END IF;
  SELECT count(*) INTO v_expected FROM public.turno_sesiones
  WHERE turno_id=t.id AND bloque='JORNADA' AND estado='COMPLETADA';
  SELECT count(DISTINCT s->>'id'),
@@ -201,6 +201,9 @@ BEGIN
  OR b.almacen_id IS DISTINCT FROM n.almacen_id OR b.fecha_inicio<=a.fecha_fin
  OR n.salario_neto IS NULL OR n.salario_bruto<n.descuentos_aprobados THEN
    v_reason:='EVIDENCIA_INCOMPLETA';
+ ELSIF public.bc7_payroll_economic_has_gap(n.almacen_id,
+   (SELECT inicio FROM public.bc_payroll_economic_policy WHERE almacen_id=n.almacen_id),a.fecha_inicio) THEN
+   v_reason:='EVIDENCIA_ANTERIOR_INCOMPLETA';
  ELSIF EXISTS(SELECT 1 FROM public.bc_nomina_salarios earlier
    JOIN public.bc_payroll_economic_turn et ON et.turno_id=earlier.turno_id
    LEFT JOIN public.bc_payroll_economic_resolution er ON er.salario_id=earlier.id
@@ -321,6 +324,9 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public','pg_
 DECLARE n public.bc_nomina_salarios%ROWTYPE;
 BEGIN
  PERFORM public.bc7_payroll_assert_admin();
+ SELECT * INTO n FROM public.bc_nomina_salarios WHERE id=p_salary_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Pago salarial no encontrado.' USING ERRCODE='23503'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('bc-payroll-econ:'||n.almacen_id::text,0));
  SELECT * INTO n FROM public.bc_nomina_salarios WHERE id=p_salary_id FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'Pago salarial no encontrado.' USING ERRCODE='23503'; END IF;
  IF n.estado<>'PAGADO' AND EXISTS(SELECT 1 FROM public.bc_payroll_economic_policy c
@@ -338,7 +344,7 @@ CREATE FUNCTION public.bc7_payroll_economic_has_gap(p_store uuid,p_start date,p_
 RETURNS boolean LANGUAGE sql STABLE SET search_path TO 'public','pg_temp' AS $gap$
  SELECT EXISTS(SELECT 1 FROM public.turnos t
  JOIN public.turno_sesiones j ON j.turno_id=t.id AND j.bloque='JORNADA' AND j.estado='COMPLETADA'
- JOIN public.turno_jornada_programacion p ON p.turno_id=t.id
+ JOIN public.turno_jornada_programacion p ON p.turno_id=t.id AND p.trabaja AND p.estado<>'CANCELADA'
  LEFT JOIN public.bc_payroll_economic_turn et ON et.turno_id=t.id
  WHERE t.almacen_id=p_store AND t.dias_turno IS NOT NULL AND coalesce(t.estado_maestro,t.estado)='CERRADO'
  GROUP BY t.id,et.valido HAVING min(p.fecha)>=p_start AND max(coalesce(p.fecha_fin,p.fecha))<p_before AND NOT coalesce(et.valido,false));
@@ -349,7 +355,7 @@ REVOKE ALL ON FUNCTION public.bc7_payroll_economic_has_gap(uuid,date,date) FROM 
 -- payments remain separately dated. Null clean profit is never presented as zero.
 CREATE FUNCTION public.bc7_payroll_economic_month(p_mes date)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public','pg_temp' AS $month$
-DECLARE v_month date;v_next date;v_rows jsonb;v_policies jsonb;v_summary jsonb;v_eligible jsonb;
+DECLARE v_month date;v_next date;v_rows jsonb;v_policies jsonb;v_summary jsonb;v_eligible jsonb;v_coverage jsonb;
 BEGIN
  PERFORM public.bc7_payroll_assert_admin();
  IF p_mes IS NULL THEN RAISE EXCEPTION 'Mes requerido.' USING ERRCODE='23514'; END IF;
@@ -357,7 +363,9 @@ BEGIN
  SELECT coalesce(jsonb_agg(jsonb_build_object(
    'salario_id',n.id,'turno_id',n.turno_id,'almacen_id',n.almacen_id,'almacen',a.nombre,
    'dependienta',u.nombre,'fecha_inicio',n.fecha_inicio,'fecha_fin',n.fecha_fin,'salario_bruto',n.salario_bruto,
-   'descuentos',n.descuentos_aprobados,'salario_neto',n.salario_neto,'estado',n.estado,'pagado_en',n.pagado_en,
+   'descuentos',n.descuentos_aprobados,'salario_neto',n.salario_neto,
+   'neto_certificado',CASE WHEN n.estado IN ('LISTO_PARA_PAGO','PROCESANDO','PAGADO') THEN n.salario_neto END,
+   'estado',n.estado,'pagado_en',n.pagado_en,
    'transaccion_id',n.cuevacoin_transaccion_id,'diferencia',q.diferencia,'ganancia_limpia',q.ganancia,
    'bajas_costo_estimado',q.bajas_costo,'compensacion',r.compensacion,'descuento_automatico',r.descuento_automatico,
    'descuento_previo_faltante',r.descuento_previo_faltante,'revision',r.razon,'sucesor_turno_id',n.sucesor_turno_id,
@@ -382,7 +390,7 @@ BEGIN
  ) q ON true
  WHERE n.fecha_fin>=v_month AND n.fecha_fin<v_next;
  SELECT coalesce(jsonb_agg(jsonb_build_object('almacen_id',c.almacen_id,'almacen',a.nombre,'inicio',c.inicio,'saldo_inicial',c.saldo_inicial,
-  'saldo_apertura',CASE WHEN v_month>=date_trunc('month',c.inicio)::date AND NOT public.bc7_payroll_economic_has_gap(c.almacen_id,c.inicio,v_month) THEN c.saldo_inicial+
+  'saldo_apertura',CASE WHEN v_month>=c.inicio AND NOT public.bc7_payroll_economic_has_gap(c.almacen_id,c.inicio,v_month) THEN c.saldo_inicial+
     coalesce((SELECT sum(t.diferencia) FROM public.bc_payroll_economic_turn t WHERE t.almacen_id=c.almacen_id AND t.fecha_fin<v_month),0)-
     coalesce((SELECT sum(r.descuento_previo_faltante+r.descuento_automatico) FROM public.bc_payroll_economic_resolution r
       JOIN public.bc_payroll_economic_turn t ON t.turno_id=r.turno_id WHERE t.almacen_id=c.almacen_id AND t.fecha_fin<v_month AND r.estado='RESUELTO'),0) END,
@@ -399,6 +407,11 @@ BEGIN
    'salario_bruto',coalesce(sum((x->>'salario_bruto')::numeric),0),'descuentos',coalesce(sum((x->>'descuentos')::numeric),0),
    'salario_neto',CASE WHEN bool_and(x->>'salario_neto' IS NOT NULL) THEN sum((x->>'salario_neto')::numeric) END,
    'pagados',count(*) FILTER(WHERE x->>'estado'='PAGADO'),
+   'salario_pagado',coalesce(sum((x->>'salario_neto')::numeric) FILTER(WHERE x->>'estado'='PAGADO'),0),
+   'neto_listo',coalesce(sum((x->>'neto_certificado')::numeric) FILTER(WHERE x->>'estado' IN ('LISTO_PARA_PAGO','PROCESANDO')),0),
+   'salarios_retenidos',count(*) FILTER(WHERE x->>'estado' IN ('RETENIDO','REVISION_MANUAL')),
+   'neto_retenido_provisional',coalesce(sum((x->>'salario_neto')::numeric) FILTER(WHERE x->>'estado' IN ('RETENIDO','REVISION_MANUAL')),0),
+   'descuentos_automaticos',coalesce(sum((x->>'descuento_automatico')::numeric),0),
    'ganancia_limpia',CASE WHEN count(*)>0 AND bool_and(x->>'ganancia_limpia' IS NOT NULL) THEN sum((x->>'ganancia_limpia')::numeric) END,
    'bajas_costo_estimado',CASE WHEN count(*)>0 AND bool_and(x->>'bajas_costo_estimado' IS NOT NULL) THEN sum((x->>'bajas_costo_estimado')::numeric) END,
    'diferencia',CASE WHEN count(*)>0 AND bool_and(x->>'diferencia' IS NOT NULL) THEN sum((x->>'diferencia')::numeric) END)
@@ -408,7 +421,37 @@ BEGIN
     coalesce((SELECT max(n.fecha_fin)+1 FROM public.bc_nomina_salarios n WHERE n.almacen_id=a.id),(now() AT TIME ZONE 'America/Havana')::date))) ORDER BY a.nombre),'[]'::jsonb)
  INTO v_eligible FROM public.almacenes a WHERE a.activo AND NOT EXISTS(
    SELECT 1 FROM public.bc_payroll_economic_policy c WHERE c.almacen_id=a.id);
- RETURN jsonb_build_object('mes',v_month,'filas',v_rows,'resumen',v_summary,'almacenes',v_policies,'almacenes_configurables',v_eligible,'criterio_mes','fecha_fin_turno');
+ -- Coverage includes approved closed turns, not merely frozen wage rows.
+ WITH closed AS (
+   SELECT t.id,max(coalesce(p.fecha_fin,p.fecha)) fecha_fin
+   FROM public.turnos t JOIN public.turno_jornada_programacion p ON p.turno_id=t.id
+   WHERE t.dias_turno IS NOT NULL AND coalesce(t.estado_maestro,t.estado)='CERRADO'
+     AND p.trabaja AND p.estado<>'CANCELADA'
+     AND EXISTS(SELECT 1 FROM public.turno_sesiones j WHERE j.turno_id=t.id AND j.bloque='JORNADA' AND j.estado='COMPLETADA')
+   GROUP BY t.id
+ ), covered AS (
+   SELECT c.id,EXISTS(SELECT 1 FROM public.bc_nomina_salarios n WHERE n.turno_id=c.id AND n.fecha_fin>=v_month AND n.fecha_fin<v_next) congelado
+   FROM closed c WHERE c.fecha_fin>=v_month AND c.fecha_fin<v_next
+ )
+ SELECT jsonb_build_object('turnos_aprobados',count(*),'turnos_sin_nomina',count(*) FILTER(WHERE NOT congelado),
+    'turnos_con_nomina',count(*) FILTER(WHERE congelado)) INTO v_coverage FROM covered;
+ RETURN jsonb_build_object('mes',v_month,'filas',v_rows,'resumen',v_summary,'cobertura',v_coverage,'almacenes',v_policies,'almacenes_configurables',v_eligible,'criterio_mes','fecha_fin_turno','criterio_saldo','recalculado_con_resoluciones_actuales');
 END $month$;
 REVOKE ALL ON FUNCTION public.bc7_payroll_economic_month(date) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc7_payroll_economic_month(date) TO authenticated;
+
+-- Serialize activation and wage snapshot/settlement for the same warehouse.
+CREATE OR REPLACE FUNCTION public.bc7_payroll_on_turn_approved()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public','pg_temp' AS $approve$
+BEGIN
+ IF NEW.dias_turno IS NOT NULL
+   AND coalesce(NEW.estado_maestro,NEW.estado)='CERRADO'
+   AND coalesce(OLD.estado_maestro,OLD.estado) IS DISTINCT FROM 'CERRADO'
+   AND EXISTS(SELECT 1 FROM public.turno_sesiones s WHERE s.turno_id=NEW.id AND s.bloque='JORNADA') THEN
+   PERFORM pg_advisory_xact_lock(hashtextextended('bc-payroll-econ:'||NEW.almacen_id::text,0));
+   PERFORM public.bc7_payroll_snapshot_turn(NEW.id);
+   PERFORM public.bc7_payroll_unlock_predecessor(NEW.id);
+ END IF;
+ RETURN NEW;
+END $approve$;
+REVOKE ALL ON FUNCTION public.bc7_payroll_on_turn_approved() FROM PUBLIC,anon,authenticated;

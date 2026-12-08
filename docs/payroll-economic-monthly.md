@@ -18,4 +18,6 @@ El informe solo incluye nóminas congeladas disponibles: no representa meses his
 ## Verificación
 Prueba SQL en PostgreSQL 17 aislado mediante test/step7-jornada-postgres-windows-ci.js; contratos de compensación, retención, revisión, sucesión física, acreditación simulada, reintentos y ACL. Interfaz: test/payroll-economic-ui.test.js.
 No llamar al servicio CuevaCoin real para pruebas. Exportación CSV compatible con Excel.
-Antes de publicar: conciliación histórica, fórmula contable, cobertura del informe, integración con la versión pendiente 9.5.209, CI, firma y prueba de dispositivo. No activar automáticamente al instalar la migración.
+Antes de publicar: conciliación histórica, fórmula contable, CI, firma y prueba de dispositivo. El informe muestra cobertura de turnos cerrados con nómina, separa netos retenidos de importes acreditables y no certifica un saldo si falta evidencia gestionada. El saldo histórico es recalculado, no cierre contable inmutable. No activar automáticamente al instalar la migración.
+
+Auditoría LIVE de solo lectura (2026-12-08): noviembre, 9 turnos cerrados con jornada completada y programación trabajada, 2 con nómina congelada, 7 sin ella; diciembre, 2 de 2. No equiparar cobertura de nómina con totalidad de datos comerciales históricos ni con la hoja privada.

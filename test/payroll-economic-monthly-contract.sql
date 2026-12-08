@@ -6,7 +6,7 @@ DECLARE
  ta uuid:=gen_random_uuid();tb uuid:=gen_random_uuid();tc uuid:=gen_random_uuid();td uuid:=gen_random_uuid();te uuid:=gen_random_uuid();
  sa uuid:=gen_random_uuid();sb uuid:=gen_random_uuid();sc uuid:=gen_random_uuid();sd uuid:=gen_random_uuid();se uuid:=gen_random_uuid();
  na uuid:=gen_random_uuid();nb uuid:=gen_random_uuid();nc uuid:=gen_random_uuid();nd uuid:=gen_random_uuid();ne uuid:=gen_random_uuid();
- d date:=(date_trunc('month',now() AT TIME ZONE 'America/Havana')+interval '1 month - 1 day')::date; rr record; rejected boolean; v_cut uuid; v_tx uuid:=gen_random_uuid(); v_profile uuid:=gen_random_uuid(); v_key uuid;
+ d date:=(date_trunc('month',now() AT TIME ZONE 'America/Havana')+interval '1 month - 1 day')::date; rr record; rejected boolean; v_missing uuid:=gen_random_uuid(); v_missing_session uuid:=gen_random_uuid(); v_cut uuid; v_tx uuid:=gen_random_uuid(); v_profile uuid:=gen_random_uuid(); v_key uuid;
 BEGIN
  PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
  PERFORM set_config('test.bc_admin','true',true);
@@ -93,6 +93,15 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v->'almacenes') x WHERE x->>'almacen_id'=wh::text AND (x->>'saldo_cierre')::numeric=2000) THEN RAISE EXCEPTION 'month A balance %',v;END IF;
  v:=public.bc7_payroll_economic_month(d+1);
  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v->'almacenes') x WHERE x->>'almacen_id'=wh::text AND (x->>'saldo_apertura')::numeric=2000 AND (x->>'saldo_cierre')::numeric=0 AND (x->>'sobrante_disponible')::numeric=0) THEN RAISE EXCEPTION 'month B carry %',v;END IF;
+ INSERT INTO public.turnos(id,almacen_id,fecha,estado,estado_maestro,dias_turno,creado_por,created_by)
+ VALUES(v_missing,wh,d+5,'CERRADO','CERRADO',1,owner_id,owner_id);
+ INSERT INTO public.turno_jornada_programacion(id,turno_id,almacen_id,numero_dia,fecha,trabaja,responsable_id,hora_inicio_prevista,hora_fin_prevista,zona_horaria,estado,creado_por,actualizado_por)
+ VALUES(v_missing_session,v_missing,wh,1,d+5,true,worker_id,'07:00','23:00','America/Havana','PROGRAMADA',owner_id,owner_id);
+ INSERT INTO public.turno_sesiones(id,turno_id,almacen_id,numero_dia,bloque,fecha,estado,jornada_programacion_id)
+ VALUES(v_missing_session,v_missing,wh,1,'JORNADA',d+5,'COMPLETADA',v_missing_session);
+ IF NOT public.bc7_payroll_economic_has_gap(wh,d,d+6) THEN RAISE EXCEPTION 'missing closed wage not detected'; END IF;
+ v:=public.bc7_payroll_economic_month(d+1);
+ IF (v->'cobertura'->>'turnos_sin_nomina')::int<1 OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v->'almacenes') x WHERE x->>'almacen_id'=wh::text AND x->>'saldo_cierre' IS NULL) THEN RAISE EXCEPTION 'coverage gap not exposed %',v; END IF;
  RAISE NOTICE 'PASS economic policy: partial and accumulated surplus, replay, blocked next turn, manual review, credit guard, monthly read and ACLs';
 END $test$;
 ROLLBACK;

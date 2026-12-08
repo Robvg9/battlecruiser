@@ -10,19 +10,19 @@
   const rpc=async(name,args)=>{if(!window.BCPayrollBridge)throw Error('Nómina no disponible');return window.BCPayrollBridge.rpc(name,args);};
   const balance=v=>v==null?'Sin balance certificado':Number(v)>0?'Faltante '+fmt(v):Number(v)<0?'Sobrante '+fmt(Math.abs(Number(v))):'Cuadre perfecto · '+fmt(0);
   const status=s=>({RETENIDO:'Esperando turno siguiente',LISTO_PARA_PAGO:'Listo para acreditar',REVISION_MANUAL:'Revisión requerida',PROCESANDO:'Conciliando',PAGADO:'Acreditado'}[s]||s||'Pendiente');
-  const reason=s=>({SOBRANTE_NO_DISPONIBLE:'El sobrante ya está comprometido',SUCESOR_SIN_SOBRANTE:'El turno siguiente no tuvo sobrante',FALTANTE_SUPERA_SALARIO:'El faltante supera el salario',SALARIO_CERO_REQUIERE_LIQUIDACION:'Salario cero; requiere cierre sin transferencia',DESCUENTOS_PREVIOS_REQUIEREN_CLASIFICACION:'Identificar descuentos anteriores',REVISION_ANTERIOR_PENDIENTE:'Resolver primero el turno anterior',EVIDENCIA_INCOMPLETA:'Evidencia incompleta',COMPENSACION_CALCULADA:'Compensación calculada'}[s]||s||'');
+  const reason=s=>({SOBRANTE_NO_DISPONIBLE:'El sobrante ya está comprometido',SUCESOR_SIN_SOBRANTE:'El turno siguiente no tuvo sobrante',FALTANTE_SUPERA_SALARIO:'El faltante supera el salario',SALARIO_CERO_REQUIERE_LIQUIDACION:'Salario cero; requiere cierre sin transferencia',DESCUENTOS_PREVIOS_REQUIEREN_CLASIFICACION:'Identificar descuentos anteriores',REVISION_ANTERIOR_PENDIENTE:'Resolver primero el turno anterior',EVIDENCIA_ANTERIOR_INCOMPLETA:'Hay turnos anteriores sin evidencia económica certificada',EVIDENCIA_INCOMPLETA:'Evidencia incompleta',COMPENSACION_CALCULADA:'Compensación calculada'}[s]||s||'');
   let last=null, dashboardSeq=0, dashboardInFlight=false, lastFetch=0, lastOwner='', monthSeq=0;
   function rowHtml(r){
     const trace=(r.fuentes_compensacion||[]).map(x=>esc(x.fecha)+': '+esc(fmt(x.importe))).join(' · ');
     const review=r.estado==='REVISION_MANUAL'&&r.revision?'<button type="button" class="cc-accion" data-bcecon-review="'+esc(r.salario_id)+'" data-bcecon-discounts="'+esc(r.descuentos)+'">Revisar liquidación</button>':'';
-    return '<tr><td>'+esc(r.dependienta)+'<br><small>'+esc(r.almacen)+'</small></td><td>'+esc(r.fecha_inicio)+' – '+esc(r.fecha_fin)+'</td><td>'+esc(fmt(r.ganancia_limpia))+'</td><td>'+esc(fmt(r.bajas_costo_estimado))+'</td><td>'+esc(r.diferencia==null?'Pendiente':fmt(r.diferencia))+'</td><td>'+esc(fmt(r.salario_bruto))+'</td><td>'+esc(fmt(r.compensacion))+(trace?'<br><small>'+trace+'</small>':'')+'</td><td>'+esc(fmt(r.descuentos))+'</td><td>'+esc(fmt(r.salario_neto))+'</td><td>'+esc(status(r.estado))+(r.pagado_en?'<br><small>'+esc(String(r.pagado_en).slice(0,10))+'</small>':'')+(r.revision?'<br><small>'+esc(reason(r.revision))+'</small>':'')+review+'</td></tr>';
+    return '<tr><td>'+esc(r.dependienta)+'<br><small>'+esc(r.almacen)+'</small></td><td>'+esc(r.fecha_inicio)+' – '+esc(r.fecha_fin)+'</td><td>'+esc(fmt(r.ganancia_limpia))+'</td><td>'+esc(fmt(r.bajas_costo_estimado))+'</td><td>'+esc(r.diferencia==null?'Pendiente':fmt(r.diferencia))+'</td><td>'+esc(fmt(r.salario_bruto))+'</td><td>'+esc(fmt(r.compensacion))+(trace?'<br><small>'+trace+'</small>':'')+'</td><td>'+esc(fmt(r.descuentos))+'</td><td>'+esc(r.estado==='RETENIDO'||r.estado==='REVISION_MANUAL'?'Retenido · provisional '+fmt(r.salario_neto):fmt(r.neto_certificado??r.salario_neto))+'</td><td>'+esc(status(r.estado))+(r.pagado_en?'<br><small>'+esc(String(r.pagado_en).slice(0,10))+'</small>':'')+(r.revision?'<br><small>'+esc(reason(r.revision))+'</small>':'')+review+'</td></tr>';
   }
   function reportHtml(report){
-    const t=report.resumen||{}, stores=report.almacenes||[],rows=report.filas||[];
-    return '<div class="resumen-grid">'+[['Ganancia limpia',fmt(t.ganancia_limpia)],['Bajas (costo estimado)',fmt(t.bajas_costo_estimado)],['Salario bruto',fmt(t.salario_bruto)],['Descuentos',fmt(t.descuentos)],['Salario neto',fmt(t.salario_neto)],['Salarios acreditados',String(t.pagados??0)+' / '+String(t.salarios??0)]].map(x=>'<div class="resumen-card"><div class="valor">'+esc(x[1])+'</div><div class="etiqueta">'+esc(x[0])+'</div></div>').join('')+'</div>'+
-      '<div>'+ (stores.length?stores.map(s=>'<article class="rep-fila"><div><strong>'+esc(s.almacen)+'</strong><p>Apertura: '+esc(balance(s.saldo_apertura))+'</p><p>Saldo calculado: '+esc(balance(s.saldo_cierre))+'</p><p>Sobrante disponible: '+esc(fmt(s.sobrante_disponible))+'</p></div></article>').join(''):'<p class="muted">Saldo inicial pendiente de conciliación y activación por almacén. No se modifican salarios históricos.</p>')+'</div>'+
+    const t=report.resumen||{}, stores=report.almacenes||[],rows=report.filas||[],coverage=report.cobertura;
+    return (coverage&&Number(coverage.turnos_sin_nomina)>0?'<p role="status"><strong>Cobertura parcial:</strong> '+esc(coverage.turnos_con_nomina)+' de '+esc(coverage.turnos_aprobados)+' turnos aprobados tienen nómina congelada. Los importes siguientes son parciales; no equivalen al total del mes.</p>':'')+'<div class="resumen-grid">'+[['Ganancia limpia',fmt(t.ganancia_limpia)],['Bajas (costo estimado)',fmt(t.bajas_costo_estimado)],['Salario bruto',fmt(t.salario_bruto)],['Descuentos',fmt(t.descuentos)],['Neto listo o conciliando',fmt(t.neto_listo)],['Salario acreditado',fmt(t.salario_pagado)],['Neto retenido provisional',fmt(t.neto_retenido_provisional)],['Descuentos automáticos',fmt(t.descuentos_automaticos)],['Salarios acreditados',String(t.pagados??0)+' / '+String(t.salarios??0)]].map(x=>'<div class="resumen-card"><div class="valor">'+esc(x[1])+'</div><div class="etiqueta">'+esc(x[0])+'</div></div>').join('')+'</div>'+
+      '<div>'+ (stores.length?stores.map(s=>'<article class="rep-fila"><div><strong>'+esc(s.almacen)+'</strong><p>Apertura: '+esc(balance(s.saldo_apertura))+'</p><p>Saldo recalculado: '+esc(balance(s.saldo_cierre))+'</p><p>Sobrante de fuentes del período aún disponible: '+esc(fmt(s.sobrante_disponible))+'</p></div></article>').join(''):'<p class="muted">Saldo inicial pendiente de conciliación y activación por almacén. No se modifican salarios históricos.</p>')+'</div>'+
       activationHtml(report)+
-      '<p class="muted">Mes según fecha final del turno. Positivo: faltante; negativo: sobrante. Las bajas muestran costo estimado, no un importe manual certificado. Ganancia limpia sin fórmula validada: pendiente.</p>'+
+      '<p class="muted">Mes según fecha final del turno. Los saldos históricos se recalculan con las resoluciones actuales y pueden cambiar cuando se aprueba el turno sucesor; no son un cierre contable inmutable. Positivo: faltante; negativo: sobrante. Las bajas muestran costo estimado, no un importe manual certificado. Ganancia limpia sin fórmula validada: pendiente.</p>'+
       '<div style="overflow-x:auto"><table class="tabla" aria-label="Resumen económico mensual"><thead><tr>'+['Dependienta','Cuadres','Ganancia limpia','Bajas (costo)','Faltante/sobrante','Salario','Compensado','Descuentos','Neto','Pago'].map(x=>'<th scope="col">'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(rowHtml).join('')+'</tbody></table></div>'+
       (!rows.length?'<p>No hay salarios congelados en el mes seleccionado.</p>':'');
   }
@@ -52,7 +52,7 @@
     host.addEventListener('click',async event=>{
       const b=event.target.closest('button');if(!b||!host.contains(b))return;
       if(b.hasAttribute('data-bcecon-refresh'))return refresh();
-      if(b.hasAttribute('data-bcecon-export')){if(last&&last.uid===owner()&&last.month===host.querySelector('[data-bcecon-month]').value)exportCsv(last.report);return;}
+      if(b.hasAttribute('data-bcecon-export')){if(canRead()&&last&&last.uid===owner()&&last.month===host.querySelector('[data-bcecon-month]').value)exportCsv(last.report);return;}
       if(b.hasAttribute('data-bcecon-activate')&&canRead()){
         const el=host.querySelector('[data-bcecon-store]'),start=host.querySelector('[data-bcecon-start]').value,raw=host.querySelector('[data-bcecon-opening]').value,note=host.querySelector('[data-bcecon-note]').value.trim(),amount=Number(raw);
         if(!el.value||!start||start<(el.selectedOptions[0]?.dataset.min||'')||raw===''||!Number.isFinite(amount)||note.length<5){host.querySelector('[data-bcecon-status]').textContent='Completa almacén, fecha válida, saldo y motivo.';return;}
@@ -77,14 +77,14 @@
   }
   // Formula injection protection for text fields opened in spreadsheet software.
   function exportCsv(report){
-    const fields=['dependienta','almacen','fecha_inicio','fecha_fin','ganancia_limpia','bajas_costo_estimado','diferencia','salario_bruto','compensacion','descuentos','salario_neto','estado','pagado_en','transaccion_id','revision'];
+    const fields=['dependienta','almacen','fecha_inicio','fecha_fin','ganancia_limpia','bajas_costo_estimado','diferencia','salario_bruto','compensacion','descuentos','salario_neto','neto_certificado','estado','pagado_en','transaccion_id','revision'];
     const cell=(v,k)=>{if(v==null)return '';let s=String(v);if(typeof v!=='number'&&/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
     const csv='\ufeff'+[fields.join(';'),...(report.filas||[]).map(r=>fields.map(k=>cell(r[k],k)).join(';'))].join('\r\n');
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='battlecruiser-economia-'+String(report.mes).slice(0,7)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   async function refreshDashboard(){
     const el=document.getElementById('bc-economic-dashboard');if(!el)return;
-    const uid=owner();if(!uid||!canRead()){el.hidden=true;el.textContent='';lastOwner='';lastFetch=0;dashboardSeq++;return;}
+    const uid=owner();if(!uid||!canRead()){el.hidden=true;el.textContent='';last=null;lastOwner='';lastFetch=0;dashboardSeq++;return;}
     if(uid!==lastOwner){el.hidden=true;el.textContent='';lastOwner=uid;lastFetch=0;dashboardSeq++;dashboardInFlight=false;}
     if(dashboardInFlight||Date.now()-lastFetch<60000)return;
     const seq=++dashboardSeq;dashboardInFlight=true;
