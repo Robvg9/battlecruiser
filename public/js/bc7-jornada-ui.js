@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.87 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.88 — multi-day personal Jornada grouping and paid-status calendar.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -1323,9 +1323,24 @@
   window.addEventListener('bc:jornada-aprobada',function(){
     refreshCalendarAfterChange('aprobación de jornada');
   });
-  window.addEventListener('online',function(){
-    if(calendarRealtimeChannel)refreshCalendarAfterChange('reconexión de red');
+  // One reconnection owner for calendar, personal dashboard and warehouse reads.
+  // Do not add listeners on repeated boot or user changes.
+  function refreshJornadaAfterReconnect(){
+    if(!bootStarted||!authenticatedContextReady()||!navigator.onLine)return;
+    setStatus('Conexión disponible. Actualizando las jornadas…','');
     ensureCalendarRealtimeSubscription();
+    ensureWarehouseCatalog();
+    refreshCalendarAfterChange('reconexión de red');
+  }
+  window.addEventListener('online',function(){
+    if(window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__===true)return;
+    refreshJornadaAfterReconnect();
+  });
+  window.addEventListener('bc:backend-reconnected',function(){
+    if(window.__BC_BACKEND_PROBE__?.status==='online')refreshJornadaAfterReconnect();
+  });
+  window.addEventListener('offline',function(){
+    if(bootStarted)setStatus('Sin conexión: las operaciones compatibles se guardan localmente; las confirmaciones que requieren servidor quedan bloqueadas.','');
   });
 
   async function loadCalendar(options){
@@ -4076,8 +4091,6 @@
     const monthPicker=$('bc7-calendar-month');if(monthPicker)monthPicker.addEventListener('change',()=>{state.calendarSelectedDate=null;loadCalendar();});
     await Promise.all([loadCurrentSession(),loadCalendar(),loadWorkerPersonalJornadas()]);
     renderWorkerDashboard();
-    window.addEventListener('online',()=>{setStatus('Conexión restaurada. Actualiza el calendario para leer el estado LIVE.','ok');ensureWarehouseCatalog();loadWorkerPersonalJornadas(true);});
-    window.addEventListener('offline',()=>setStatus('Sin conexión: las operaciones compatibles se guardan localmente; las confirmaciones que requieren servidor quedan bloqueadas.',''));
     return true;
   }
   document.addEventListener('click',async function(e){
