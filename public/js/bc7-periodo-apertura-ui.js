@@ -1,5 +1,5 @@
 // BattleCruiser — apertura administrativa de jornada ya iniciada
-// v1.9 — importación externa en opciones plegadas; mapeo y bloqueos conservados.
+// v1.10 — importación externa en opciones plegadas; mapeo y bloqueos conservados.
 (function(){
   'use strict';
   if(window.__BC7_PERIOD_OPENING__)return;
@@ -247,17 +247,15 @@
     return '';
   }
   async function loadPeople(){
-    let people=[];
-    if(window.__BC7_JORNADA__&&typeof window.__BC7_JORNADA__.refreshResponsibleStaff==='function'){
-      people=asArray(await window.__BC7_JORNADA__.refreshResponsibleStaff());
-    }
-    if(!people.length)people=asArray(window.__BC_M29_STAFF_CACHE__);
-    if(!people.length&&window.__BC_M29_STAFF_CACHE_LOADED__!==true)people=asArray(window._cache&&window._cache.usuarios);
+    // The planner catalog deliberately removes role metadata. Read the authorized
+    // server catalog here because retroactive opening requires a stricter role filter.
+    const raw=await callRpc('listar_usuarios_admin',{p_incluir_archivados:false});
+    const people=Array.isArray(raw)?raw:asArray(raw?.usuarios||raw?.users||raw?.rows||raw?.items||raw?.data||raw);
     return people.filter(u=>{
-      if(!u||!u.id||u.activo===false||u.archivado===true)return false;
+      if(!u||!u.id||u.activo===false||String(u.activo).toLowerCase()==='false'||u.activo===0||u.archivado===true||String(u.archivado).toLowerCase()==='true'||u.archivado===1)return false;
       let role=u.rol||u.role_name||u.nombre_rol||u.role||'';
-      if(role&&typeof role==='object')role=role.nombre||role.name||'';
-      return norm(role).includes('dependienta')||norm(role)==='dueno';
+      if(role&&typeof role==='object')role=role.nombre||role.name||role.rol||role.role_name||'';
+      return ['dependienta','dependientas','dueno'].includes(norm(role));
     });
   }
   function showModal(people){
@@ -460,15 +458,25 @@
     const p=list.find(x=>x&&String(x.id)===String(id));
     return p?(p.nombre||p.nombre_usuario||p.email||'responsable'):'responsable seleccionada';
   }
-  async function open(){
+  async function open(context){
+    if(modal)return false;
+    if(context&&(!window.__BC7_JORNADA__?.visualPlanner?.getSnapshot()?.admin||String(context.warehouseId)!==currentWarehouse()))return false;
     if(!navigator.onLine){notify('Conecta el dispositivo para registrar una apertura.','error');return;}
     if(!currentWarehouse()){notify('Selecciona el almacén en el panel administrativo antes de abrir el formulario.','error');return;}
     try{
       const people=await loadPeople();
       if(!people.length)throw new Error('No se pudo cargar la lista de dependientas activas.');
+      if(modal||context&&(!window.__BC7_JORNADA__?.visualPlanner?.getSnapshot()?.admin||String(context.warehouseId)!==currentWarehouse()))return false;
       showModal(people);
-    }catch(e){notify(e.message||'No se pudo abrir el formulario.','error');}
+      if(context&&context.start){
+        const start=$("bc7-period-start"),end=$("bc7-period-end");
+        start.value=context.start;const next=new Date(context.start+"T12:00:00Z");next.setUTCDate(next.getUTCDate()+1);end.value=next.toISOString().slice(0,10);
+        updateConfirm();
+      }
+      return true;
+    }catch(e){if(context)throw e;notify(e.message||'No se pudo abrir el formulario.','error');return false;}
   }
+  window.__BC7_OPEN_EXISTING_PERIOD__=open;
   document.addEventListener('click',e=>{
     const b=e.target&&e.target.closest?e.target.closest('#bc7-period-open-button'):null;
     if(b){e.preventDefault();open();}
