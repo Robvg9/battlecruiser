@@ -93,3 +93,15 @@ against BC_ANDROID_CERT_SHA256, and check the release applicationId before
 installation. The private signing keys never leave the owner workstation.
 Keep QA and release installs separate. This does not enable the production
 OTA channel; that requires independent signed-package deployment acceptance.
+
+## Owner-local signed OTA channel
+
+The owner signs web bundles on the trusted workstation, using the permanent
+encrypted private key. Only latest.json and its content-addressed gzip package
+are published on the dedicated public artifact branch. Set BC_ANDROID_OTA_SIGNED_REF
+to that immutable 40-character artifact commit and enable BC_ANDROID_OTA_ENABLED.
+Deploy verifies the signature, source commit ancestry, version, package hash and
+required assets before publication. Later PWA deployments retain the last signed
+Android version until a new owner-signed artifact is published. The public
+artifact ref must never contain credentials, private signing keys or recovery
+passwords. Native changes still require an updated signed APK.
