@@ -60,5 +60,19 @@ test("product selects use one modal search and keep the native select contract",
 });
 test("module and cache manifest are versioned together",()=>{
  const app=fs.readFileSync(path.join(root,"public/app.js"),"utf8"),sw=fs.readFileSync(path.join(root,"public/service-worker.js"),"utf8");
- assert.match(app,/\["product-select-search\.js","2\.3"\]/);assert.match(sw,/product-select-search\.js\?v=2\.3/);assert.match(sw,/bajas-multiple\.js\?v=1\.8/);
+ assert.match(app,/\["product-select-search\.js","2\.4"\]/);assert.match(sw,/product-select-search\.js\?v=2\.4/);assert.match(sw,/bajas-multiple\.js\?v=1\.8/);
+});
+test("warehouse and receiver pickers leave the keyboard closed, product search retains focus",()=>{
+ const {JSDOM}=require("jsdom");
+ const dom=new JSDOM('<body>'+["mov-multiple-origen","mov-multiple-destino","mov-multiple-recibido-por","trf-producto"].map(id=>'<label><select id="'+id+'"><option value="">Elegir</option><option value="1">Opción 1</option><option value="2">Opción 2</option></select></label>').join("")+'</body>',{runScripts:"outside-only"});
+ try{const w=dom.window,d=w.document;w.eval(manager);w.eval(source);
+  for(const id of ["mov-multiple-origen","mov-multiple-destino","mov-multiple-recibido-por","trf-producto","mov-multiple-origen"]){
+   const select=d.getElementById(id);select.parentElement.querySelector("button").click();
+   const search=d.getElementById("bc-product-picker-search"),modal=d.getElementById("bc-product-picker-modal");
+   assert.equal(d.activeElement===search,id==="trf-producto",id);
+   assert.equal(modal.querySelectorAll(".bc-product-picker-result").length,2);
+   if(id!=="trf-producto"){search.focus();assert.equal(d.activeElement,search);}
+   modal.querySelector(".bc-product-picker-result").click();assert.equal(select.value,"1");assert.equal(modal.hidden,true);
+  }
+ }finally{dom.window.close();}
 });
