@@ -468,6 +468,7 @@ function applySql(file) {
     applySql("supabase/migrations/20261207154524_jornada_sealed_corrections_and_canonical_price_tranches.sql");
     applySql("test/jornada-accepted-handover-and-price-tranches-contract.sql");
     applySql("supabase/migrations/20261207155805_jornada_independent_inbound_reconciliation_audit.sql");
+    applySql("supabase/migrations/20261208164440_internal_inbound_links_enable_rls.sql");
     applySql("test/jornada-independent-inbound-audit-contract.sql");
     applySql("supabase/migrations/20261207162248_jornada_preserve_closed_predecessor_on_receipt.sql");
     applySql("test/jornada-preserve-closed-predecessor-contract.sql");
