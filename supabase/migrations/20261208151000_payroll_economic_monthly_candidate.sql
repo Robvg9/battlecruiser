@@ -468,3 +468,62 @@ BEGIN
  RETURN NEW;
 END $approve$;
 REVOKE ALL ON FUNCTION public.bc7_payroll_on_turn_approved() FROM PUBLIC,anon,authenticated;
+
+-- Preserve the first payroll expense request, including the original wallet destination.
+-- Keep the same permission checks and lock order as the canonical Jornada expense RPC.
+CREATE OR REPLACE FUNCTION public.bc7_payroll_registrar_gasto_jornada(
+ p_turno_sesion_id uuid,p_categoria text,p_beneficiario_usuario_id uuid,
+ p_concepto text,p_monto numeric,p_descripcion text,p_idempotency_key uuid
+) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path TO 'public','pg_temp' AS $expense$
+DECLARE
+ v_category text:=upper(coalesce(p_categoria,'OTROS'));
+ v_uid uuid:=auth.uid();v_id uuid;v_prior uuid;v_existing public.gastos%ROWTYPE;
+ v_mapping public.bc_cuevacoin_vinculos%ROWTYPE;
+BEGIN
+ IF v_uid IS NULL OR NOT public.tiene_permiso('gastos','crear') THEN
+   RAISE EXCEPTION 'No tienes permiso para registrar gastos.' USING ERRCODE='42501';
+ END IF;
+ IF v_category NOT IN ('OTROS','SALARIOS','UTILES_DE_LA_CAFETERIA') OR p_idempotency_key IS NULL
+    OR p_concepto IS NULL OR btrim(p_concepto)='' OR p_monto IS NULL OR p_monto<=0 THEN
+   RAISE EXCEPTION 'Datos de gasto inválidos.' USING ERRCODE='22023';
+ END IF;
+ IF (v_category='SALARIOS' AND p_beneficiario_usuario_id IS NULL)
+    OR (v_category<>'SALARIOS' AND p_beneficiario_usuario_id IS NOT NULL) THEN
+   RAISE EXCEPTION 'Solo SALARIOS requiere beneficiario.' USING ERRCODE='22023';
+ END IF;
+ PERFORM public.bc7_validar_tramo_responsable_jornada(p_turno_sesion_id);
+ PERFORM public.bc7_validar_bloque_abierto_jornada(p_turno_sesion_id,'gastos',p_idempotency_key);
+ PERFORM pg_advisory_xact_lock(hashtextextended(v_uid::text||':'||p_idempotency_key::text,0));
+ SELECT id INTO v_prior FROM public.gastos WHERE idempotency_key=p_idempotency_key AND creado_por=v_uid LIMIT 1 FOR UPDATE;
+ v_id:=public.bc7_registrar_gasto_jornada(p_turno_sesion_id,p_concepto,p_monto,p_descripcion,p_idempotency_key);
+ SELECT * INTO STRICT v_existing FROM public.gastos WHERE id=v_id FOR UPDATE;
+ IF v_existing.concepto IS DISTINCT FROM btrim(p_concepto)
+    OR v_existing.monto IS DISTINCT FROM p_monto
+    OR v_existing.descripcion IS DISTINCT FROM nullif(btrim(coalesce(p_descripcion,'')),'') THEN
+   RAISE EXCEPTION 'La clave pertenece a un gasto con otros datos.' USING ERRCODE='23505';
+ END IF;
+ IF v_prior IS NOT NULL THEN
+   IF v_existing.id IS DISTINCT FROM v_prior OR v_existing.categoria_nomina IS DISTINCT FROM v_category
+      OR v_existing.beneficiario_usuario_id IS DISTINCT FROM p_beneficiario_usuario_id THEN
+     RAISE EXCEPTION 'La clave pertenece a otro tipo de gasto o beneficiario; requiere revisión.' USING ERRCODE='23505';
+   END IF;
+   -- Exact replay: do not touch state, wallet mapping, timestamp or receipt.
+   RETURN v_id;
+ END IF;
+ IF v_existing.categoria_nomina<>'LEGACY' OR v_existing.estado<>'PENDIENTE' THEN
+   RAISE EXCEPTION 'El gasto no es un registro nuevo pendiente.' USING ERRCODE='23514';
+ END IF;
+ IF v_category='SALARIOS' THEN
+   SELECT * INTO v_mapping FROM public.bc_cuevacoin_vinculos
+    WHERE bc_usuario_id=p_beneficiario_usuario_id AND activo FOR SHARE;
+   IF NOT FOUND THEN RAISE EXCEPTION 'La persona aún no tiene una cuenta CuevaCoin confirmada.' USING ERRCODE='23514'; END IF;
+ END IF;
+ PERFORM set_config('bc.payroll_internal_write','1',true);
+ UPDATE public.gastos SET categoria_nomina=v_category,beneficiario_usuario_id=p_beneficiario_usuario_id,
+   cuevacoin_perfil_id=CASE WHEN v_category='SALARIOS' THEN v_mapping.cc_perfil_id END,
+   cuevacoin_pago_estado=CASE WHEN v_category='SALARIOS' THEN 'PENDIENTE' ELSE 'NO_APLICA' END
+ WHERE id=v_id;
+ RETURN v_id;
+END $expense$;
+REVOKE ALL ON FUNCTION public.bc7_payroll_registrar_gasto_jornada(uuid,text,uuid,text,numeric,text,uuid) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.bc7_payroll_registrar_gasto_jornada(uuid,text,uuid,text,numeric,text,uuid) TO authenticated;
