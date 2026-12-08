@@ -1,5 +1,7 @@
 # BattleCruiser for Android — candidate
 
+> Unified deployment candidate: see [activation and release contract](../docs/unified-release-activation.md). The separate manual APK and retained-OTA publication modes described below are historical; do not activate the unified production workflow until the owner-controlled signing and single production publisher have been verified.
+
 This package embeds the exact web release and pinned Supabase browser SDK in
 Android WebView assets. The trusted production HTTPS origin is mapped to local
 assets only, while cross-origin API requests still reach the existing Supabase
