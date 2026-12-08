@@ -54,9 +54,9 @@ function setNetworkState(window, online) {
 }
 
 test("release 9.5.205 aligns the M76 76.5 loader entry and Service Worker precache", () => {
-  assert.match(APP, /const VERSION="9\.5\.204"/);
-  assert.match(SW, /BC_SW_VERSION = "9\.5\.204"/);
-  assert.match(INDEX_HTML, /app\.js\?v=9\.5\.204/);
+  assert.match(APP, /const VERSION="9\.5\.205"/);
+  assert.match(SW, /BC_SW_VERSION = "9\.5\.205"/);
+  assert.match(INDEX_HTML, /app\.js\?v=9\.5\.205/);
   assert.ok(APP.includes('["m76-movimientos-operaciones.js","76.5"]'),
     "the dynamic app registry must request M76 76.5");
   assert.ok(SW.includes("./js/m76-movimientos-operaciones.js?v=76.5"),
