@@ -1275,18 +1275,25 @@ async function ejecutarOperacion(tipo, payload) {
 
 async function recuperarOperacionesAtrapadasBajoBloqueo() {
   try {
+    const owner=usuarioIdParaCola();
+    if(!owner)return;
     const atrapadas = await obtenerOperacionesPorEstado("SINCRONIZANDO");
     for (const op of atrapadas) {
-      await actualizarOperacionPendiente(op.id, {
+      if(usuarioIdParaCola()!==owner)return false;
+      if(op.usuario_id!==owner)continue;
+      const updated=await actualizarOperacionPendiente(op.id, {
         estado: "PENDIENTE",
         ultimo_error: "Reintentada al iniciar la app: quedó a medias en una sincronización de una sesión anterior.",
       });
+      if(!updated)return false;
     }
     if (atrapadas.length > 0) {
       console.warn("[Battlecruiser] " + atrapadas.length + " operación(es) recuperada(s) de SINCRONIZANDO a PENDIENTE al iniciar.");
     }
+    return usuarioIdParaCola()===owner;
   } catch (e) {
     console.error("[Battlecruiser] No se pudo revisar operaciones atrapadas en SINCRONIZANDO:", e);
+    return false;
   }
 }
 
@@ -1457,7 +1464,14 @@ async function bcConBloqueoSincronizacion(work) {
       lock=>lock?work(async()=>true):false);
   }
   const token=crypto.randomUUID();
-  if(!(await bcSyncLease(token,"acquire")))return false;
+  // A closed or temporarily unavailable IndexedDB must not cause an unhandled
+  // rejection during boot/reconnect, and must never authorize an unlocked drain.
+  try {
+    if(!(await bcSyncLease(token,"acquire")))return false;
+  } catch (error) {
+    console.warn("[BattleCruiser] No se pudo adquirir el bloqueo local de sincronización; la cola se conserva.",error);
+    return false;
+  }
   let lost=false;
   const renew=async()=>{
     if(lost)return false;
@@ -1468,8 +1482,25 @@ async function bcConBloqueoSincronizacion(work) {
   try{return await work(renew);}
   finally{clearInterval(timer);try{await bcSyncLease(token,"release");}catch(_){}}
 }
+let bcRecoveryInProgress=0;
 async function recuperarOperacionesAtrapadas() {
-  return bcConBloqueoSincronizacion(async()=>recuperarOperacionesAtrapadasBajoBloqueo());
+  const owner=usuarioIdParaCola();
+  if(!owner)return false;
+  // Each explicit recovery gets its own scan: a prior scan can have taken
+  // its snapshot before a later stranded row was written.
+  bcRecoveryInProgress++;
+  try{
+    for(const delay of [0,80,200,400]){
+      if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+      if(usuarioIdParaCola()!==owner)return false;
+      const result=await bcConBloqueoSincronizacion(async()=>{
+        if(usuarioIdParaCola()!==owner)return false;
+        return recuperarOperacionesAtrapadasBajoBloqueo();
+      });
+      if(result!==false)return result;
+    }
+    return false;
+  }finally{bcRecoveryInProgress--;}
 }
 // Legacy marker remains visible to old tabs but no longer blocks new releases forever.
 let _sincronizando = false;
@@ -1481,8 +1512,18 @@ function sincronizandoGlobal(activo) {
 }
 
 async function procesarColaSincronizacion() {
-  if (window.__BC_PREVIEW_READ_ONLY__ === true || window.__BC_OFFLINE_AUTH__ === true || !navigator.onLine) return;
-  return bcConBloqueoSincronizacion(procesarColaBajoBloqueo);
+  const owner=usuarioIdParaCola();
+  const allowed=()=>owner&&usuarioIdParaCola()===owner&&navigator.onLine&&window.__BC_PREVIEW_READ_ONLY__!==true&&window.__BC_OFFLINE_AUTH__!==true;
+  if(!allowed())return;
+  // Startup recovery or another tab may briefly hold the exclusive lock.
+  // Retry boundedly without bypassing the lock or changing the queued payload.
+  for(const delay of [0,80,200,400]){
+    if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+    if(!allowed())return;
+    const result=await bcConBloqueoSincronizacion(procesarColaBajoBloqueo);
+    if(result!==false)return result;
+  }
+  return false;
 }
 async function procesarColaBajoBloqueo(leaseValid) {
   // Preview operations are never replayed against LIVE.
@@ -1501,7 +1542,7 @@ async function procesarColaBajoBloqueo(leaseValid) {
   try {
     // FIFO and one at a time. Abort a stale snapshot if identity changed while
     // IndexedDB was being read.
-    await recuperarOperacionesAtrapadasBajoBloqueo();
+    if(await recuperarOperacionesAtrapadasBajoBloqueo()===false)return;
     const operaciones = await obtenerOperacionesPorEstado("PENDIENTE");
     if (usuarioIdParaCola() !== usuarioIdSincronizacion) return;
 

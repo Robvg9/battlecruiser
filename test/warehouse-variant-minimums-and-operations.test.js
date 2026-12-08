@@ -151,9 +151,9 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.ok(app.includes('["aprobaciones-admin.js","20261207.1"]'));
   assert.match(app, /inventario-detalle\.js","73"/);
   assert.match(app, /compra-multiple\.js","27\.17"/);
-  assert.ok(app.includes('["bc7-jornada-ui.js","7.85"]'));
+  assert.ok(app.includes('["bc7-jornada-ui.js","7.86"]'));
   assert.ok(app.includes('["movimiento-multiple.js","20261121.2"]'));
-  assert.match(index, /productos\.js\?v=20261118\.1/);
+  assert.match(index, /productos\.js\?v=20261207\.1/);
   assert.ok(index.includes("style.css?v=" + appVersion[1]));
   assert.match(index, /almacenes\.js\?v=20261126\.2/);
   assert.ok(index.includes("app.js?v=" + appVersion[1]));
@@ -162,12 +162,12 @@ test("Release cache keys and Service Worker precache match the modified inventor
   for (const asset of [
     "inventario-detalle.js?v=73",
     "operaciones-financieras.js?v=20261206.1",
-    "bc7-jornada-ui.js?v=7.85",
+    "bc7-jornada-ui.js?v=7.86",
     "ui-operaciones-hub.js?v=43.5",
     "almacenes.js?v=20261126.2",
     "m53-inventario-centro.js?v=53.15",
     "movimiento-multiple.js?v=20261121.2",
-    "productos.js?v=20261118.1",
+    "productos.js?v=20261207.1",
     "compra-multiple.js?v=27.17",
     "bajas-multiple.js?v=1.8"
   ]) assert.ok(serviceWorker.includes(asset), "missing SW precache asset " + asset);

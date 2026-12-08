@@ -74,7 +74,7 @@ test("PWA release and cache manifest stay aligned", () => {
   assert.match(sw, /\.\/js\/aprobaciones-admin\.js\?v=20261207\.1/);
   assert.ok(app.includes('["bajas-multiple.js","1.8"]'));
   assert.ok(sw.includes('./js/bajas-multiple.js?v=1.8'));
-  assert.match(sw, /productos\.js\?v=20261118\.1/);
+  assert.match(sw, /productos\.js\?v=20261207\.1/);
 });
 
  

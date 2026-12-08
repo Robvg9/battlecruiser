@@ -8,6 +8,21 @@
   window.__bcP0ALocalReads = true;
 
   var MOV_CACHE_KEY = "movimientos_snapshot";
+  function canReadReports() {
+    return typeof window.tienePermiso === "function" && window.tienePermiso("reportes", "ver") === true;
+  }
+  function reportOwner() {
+    return typeof _usuarioActualId !== "undefined" && _usuarioActualId ? String(_usuarioActualId) : "";
+  }
+  function clearDeniedView(kind) {
+    const ids = kind === "inventory" ? ["inv-detalle","inv-resumen","inv-alertas-m53","inv-conn-info","inv-p0a-note","inv-paginacion-m53"] :
+      kind === "movements" ? ["mov-detalle","mov-resumen-m51","mov-conn-info","mov-paginacion-m51"] : ["rep-resumen","rep-detalle","reportes-conn-info"];
+    for (const id of ids) { const node=document.getElementById(id); if(node)node.textContent=""; }
+    const main=document.getElementById(ids[0]);
+    if(main)main.textContent="Vista reservada a usuarios con permiso de reportes.";
+    if(kind==="inventory")window._invFilas=[];
+    return [];
+  }
 
   async function ensureOpsCache() {
     if (typeof refrescarOperacionesPendientesCache === "function") {
@@ -96,10 +111,13 @@
 
   async function inventarioDesdeLocal(opts) {
     opts = opts || {};
+    const owner=reportOwner();
+    if(!owner||!canReadReports())return clearDeniedView("inventory");
     await ensureOpsCache();
     var sel = document.getElementById("inv-filtro-almacen");
     var almacen = sel && sel.value ? sel.value : null;
     var filas = await construirProyeccionLocal(almacen);
+    if(owner!==reportOwner()||!canReadReports())return clearDeniedView("inventory");
     var nPend = opsActivas().length;
     var hayProy = filas.some(function (f) { return f._local_proyectado; });
     var conn = document.getElementById("inv-conn-info");
@@ -177,12 +195,15 @@
   }
 
   async function movimientosDesdeLocal() {
+    const owner=reportOwner();
+    if(!owner||!canReadReports())return clearDeniedView("movements");
     await ensureOpsCache();
     var snap = [];
     if (typeof leerDeCache === "function") {
       try { snap = await leerDeCache(MOV_CACHE_KEY); } catch (e) { snap = []; }
     }
     if (!Array.isArray(snap)) snap = [];
+    if(owner!==reportOwner()||!canReadReports())return clearDeniedView("movements");
     var merged = opsPendientesComoMovimientos().concat(snap);
     var conn = document.getElementById("mov-conn-info");
     notaLocal(conn, merged.length
@@ -193,7 +214,7 @@
   }
 
   async function guardarSnapshotMovimientos(filas) {
-    if (!Array.isArray(filas) || typeof idbSet !== "function") return;
+    if (!reportOwner() || !canReadReports() || !Array.isArray(filas) || typeof idbSet !== "function") return;
     try { await idbSet(MOV_CACHE_KEY, filas.slice(0, 500)); } catch (e) {}
   }
 
@@ -201,6 +222,7 @@
     var orig = window.refrescarInventario;
     if (typeof orig !== "function" || orig.__p0aWrapped) return;
     window.refrescarInventario = async function () {
+      if(!reportOwner()||!canReadReports())return clearDeniedView("inventory");
       await ensureOpsCache();
       if (!navigator.onLine) return inventarioDesdeLocal();
       try {
@@ -228,6 +250,7 @@
     var orig = window.refrescarMovimientos;
     if (typeof orig !== "function" || orig.__p0aWrapped) return;
     window.refrescarMovimientos = async function () {
+      if(!reportOwner()||!canReadReports())return clearDeniedView("movements");
       if (!navigator.onLine) return movimientosDesdeLocal();
       try { return await orig.apply(this, arguments); }
       catch (e) {
@@ -242,6 +265,7 @@
     var orig = window.renderMovimientos;
     if (typeof orig !== "function" || orig.__p0aSnap) return;
     window.renderMovimientos = function (filas) {
+      if(!reportOwner()||!canReadReports())return clearDeniedView("movements");
       if (navigator.onLine && Array.isArray(filas) && filas.length) guardarSnapshotMovimientos(filas);
       return orig.apply(this, arguments);
     };
@@ -252,6 +276,7 @@
     if (typeof window.refrescarResumenEjecutivo === "function" && !window.refrescarResumenEjecutivo.__p0a) {
       var origR = window.refrescarResumenEjecutivo;
       window.refrescarResumenEjecutivo = async function () {
+        if(!reportOwner()||!canReadReports())return clearDeniedView("reports");
         if (!navigator.onLine) {
           var el = document.getElementById("rep-resumen");
           if (!el) return;
@@ -292,6 +317,7 @@
     if (typeof window.refrescarSubReporte === "function" && !window.refrescarSubReporte.__p0a) {
       var origS = window.refrescarSubReporte;
       window.refrescarSubReporte = async function () {
+        if(!reportOwner()||!canReadReports())return clearDeniedView("reports");
         if (!navigator.onLine) {
           var el = document.getElementById("rep-detalle");
           if (!el) return;
@@ -322,6 +348,7 @@
   }
 
   function watchdogBloqueosOffline() {
+    if(!reportOwner()||!canReadReports())return;
     if (navigator.onLine) {
       if (hayPendientesActivos()) {
         var inv = document.getElementById("inv-detalle");

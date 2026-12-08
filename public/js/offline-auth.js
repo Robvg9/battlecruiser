@@ -40,10 +40,11 @@ function banner(){
  var shell=document.getElementById("app-shell");if(!shell)return;
  var n=document.getElementById("bc-offline-auth-banner");
  if(!n){
-  n=document.createElement("aside");n.id="bc-offline-auth-banner";n.setAttribute("role","status");
-  n.style.cssText="margin:10px 12px;padding:11px 13px;border:1px solid #c9a24d;border-radius:8px;background:#3a301b;color:#ffedc5;font:600 12px/1.45 Inter,system-ui,sans-serif;";
-  n.innerHTML="<strong>MODO LOCAL · SINCRONIZACIÓN PAUSADA</strong><p style='margin:5px 0 9px;font-weight:400'>Las lecturas muestran la última copia guardada. Las operaciones nuevas quedan pendientes en este dispositivo y no cambian la base, el stock ni la caja hasta validar sesión y sincronización.</p><p data-bc-offline-status style='margin:0 0 9px;font-weight:400'></p><div style='display:flex;flex-wrap:wrap;gap:7px'><button type='button' data-reconnect style='border:1px solid #c9a24d;border-radius:6px;padding:7px 10px;background:#c9a24d;color:#171711;font-weight:700'>Validar sesión y sincronizar</button><button type='button' data-online-login style='border:1px solid #a9915c;border-radius:6px;padding:7px 10px;background:transparent;color:#ffedc5'>Entrar online</button></div>";
-  shell.insertBefore(n,shell.firstChild);
+  n=document.createElement("details");n.id="bc-offline-auth-banner";
+  n.style.cssText="box-sizing:border-box;max-width:100%;min-width:0;margin:0 0 8px;padding:0;border:1px solid #a9915c;border-radius:8px;background:#3a301b;color:#ffedc5;font:500 12px/1.4 Inter,system-ui,sans-serif;overflow-wrap:anywhere;";
+  n.innerHTML='<summary style="box-sizing:border-box;min-height:34px;padding:8px 10px;cursor:pointer;font-size:11px;line-height:16px;font-weight:650;">Modo local · sincronización pausada</summary><div style="padding:0 10px 10px"><p style="margin:0 0 6px;font-weight:400">Las lecturas muestran la última copia guardada. Las operaciones nuevas quedan pendientes en este dispositivo y no cambian la base, el stock ni la caja hasta validar sesión y sincronización.</p><p data-bc-offline-status role="status" style="margin:0 0 8px;font-weight:400"></p><div style="display:flex;flex-wrap:wrap;gap:6px"><button type="button" data-reconnect style="border:1px solid #c9a24d;border-radius:6px;padding:7px 10px;background:#c9a24d;color:#171711;font-weight:700">Validar sesión y sincronizar</button><button type="button" data-online-login style="border:1px solid #a9915c;border-radius:6px;padding:7px 10px;background:transparent;color:#ffedc5">Entrar online</button></div></div>';
+  var main=shell.querySelector("main.main-content");
+  if(main)main.insertBefore(n,main.firstChild);else shell.insertBefore(n,shell.firstChild);
   n.querySelector("[data-reconnect]").addEventListener("click",function(){window.bcOfflineTryReconnect(true).catch(function(){});});
   n.querySelector("[data-online-login]").addEventListener("click",function(){window.bcOfflineShowOnlineLogin();});
  }
@@ -90,7 +91,7 @@ window.bcOfflineRestoreLastUser=async function(){
  try{
   var last=await read(LAST);if(!last||!last.userId||!(await window.bcOfflineLoadContext(last.userId)))return false;
   window.__BC_OFFLINE_AUTH__=true;window.__BC_OFFLINE_AUTH_USER_ID__=String(last.userId);window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;
-  if(typeof showApp!=="function")return false;showApp({user:{id:String(last.userId)},bcOffline:true});banner();return true;
+  if(typeof showApp!=="function")return false;showApp({user:{id:String(last.userId)},bcOffline:true});banner();scheduleOfflineReconnect(true);return true;
  }catch(e){console.warn("[BattleCruiser] No se pudo restaurar el último perfil:",e);return false;}
 };
 window.bcOfflineShowOnlineLogin=function(){
@@ -98,7 +99,7 @@ window.bcOfflineShowOnlineLogin=function(){
  window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;removeBanner();
  if(typeof showLogin==="function")showLogin();msg("Entra online para validar tu identidad y sincronizar las operaciones pendientes.");return true;
 };
-window.bcOfflineTryReconnect=async function(interactive){
+async function bcOfflineReconnectOnce(interactive){
  if(window.__BC_OFFLINE_AUTH__!==true)return false;
  if(!navigator.onLine){bannerMsg("Todavía no hay conexión. Las operaciones siguen guardadas localmente.");return false;}
  try{
@@ -110,7 +111,26 @@ window.bcOfflineTryReconnect=async function(interactive){
   if(typeof cargarContextoUsuario==="function")await cargarContextoUsuario(session);
   if(typeof sincronizarCola==="function")await sincronizarCola();return true;
  }catch(e){console.warn("[BattleCruiser] No se pudo revalidar la sesión online:",e);if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("Internet disponible; la sesión aún no se pudo validar. Pulsa «Validar sesión y sincronizar».");return false;}
+}
+var bcReconnectPending=null,bcReconnectTimer=null,bcReconnectAttempts=0;
+window.bcOfflineTryReconnect=function(interactive){
+ if(bcReconnectPending)return bcReconnectPending;
+ const run=bcOfflineReconnectOnce(interactive);
+ const pending=run.finally(function(){if(bcReconnectPending===pending)bcReconnectPending=null;});
+ bcReconnectPending=pending;return pending;
 };
+function scheduleOfflineReconnect(reset){
+ if(reset)bcReconnectAttempts=0;
+ if(bcReconnectTimer!==null||window.__BC_OFFLINE_AUTH__!==true||!navigator.onLine||bcReconnectAttempts>=4)return;
+ const delays=[500,2000,5000,10000];
+ bcReconnectTimer=setTimeout(async function(){
+  bcReconnectTimer=null;
+  if(window.__BC_OFFLINE_AUTH__!==true||!navigator.onLine)return;
+  bcReconnectAttempts++;
+  const ok=await window.bcOfflineTryReconnect(false).catch(function(){return false;});
+  if(!ok&&window.__BC_OFFLINE_AUTH__===true)scheduleOfflineReconnect(false);
+ },delays[bcReconnectAttempts]);
+}
 var logout=document.getElementById("logout-btn");
 if(logout)logout.addEventListener("click",function(){window.__BC_OFFLINE_EXPLICIT_LOGOUT__=true;window.bcOfflineClearLastUser();},true);
 if(typeof client!=="undefined"&&client.auth&&typeof client.auth.onAuthStateChange==="function"){
@@ -122,7 +142,12 @@ if(typeof client!=="undefined"&&client.auth&&typeof client.auth.onAuthStateChang
   if(event==="SIGNED_OUT"){window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;removeBanner();}
  });
 }
-window.addEventListener("online",function(){if(window.__BC_OFFLINE_AUTH__===true)window.bcOfflineTryReconnect(false).catch(function(){});});
+window.addEventListener("online",function(){scheduleOfflineReconnect(true);});
+window.addEventListener("bc:backend-reconnected",function(){
+ if(window.__BC_BACKEND_PROBE__?.status==="online")scheduleOfflineReconnect(true);
+});
+document.addEventListener("visibilitychange",function(){if(!document.hidden)scheduleOfflineReconnect(true);});
+
 window.addEventListener("offline",function(){if(window.__BC_OFFLINE_AUTH__===true)bannerMsg("Sin internet. La cola permanece guardada y sin enviar.");});
 window.addEventListener("bc:ui-ready",function(){window.bcOfflineRestoreLastUser().catch(function(){});});
 window.addEventListener("bc:auth-diagnostic",function(){window.bcOfflineRestoreLastUser().catch(function(){});});

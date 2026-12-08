@@ -64,6 +64,8 @@ function montarEntorno() {
   const client = {
     auth: {
       getSession: async () => ({ data: { session: { user: { id: "u-test", email: "test@app.test" } } } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      getUser: async () => ({ data: { user: { id: "u-test", email: "test@app.test" } }, error:null }),
       signInWithPassword: async () => ({ error: null }),
       signOut: async () => ({ error: null }),
       updateUser: async () => ({ data: { user: {} }, error: null }),
@@ -106,7 +108,7 @@ function montarEntorno() {
     .replace(/return _operacionesPendientesCache;/, "return window._operacionesPendientesCache;")
     .replace(/_operacionesPendientesCache = combinadas;/, "window._operacionesPendientesCache = combinadas;")
     .replace(/_operacionesPendientesCache = \[\];/, "window._operacionesPendientesCache = [];")
-    .replace(/let _sincronizando = false;/, "let _sincronizando = false; window.__bcIsSyncing = () => _sincronizando;");
+    .replace(/let _sincronizando = false;/, "let _sincronizando = false; window.__bcIsSyncing = () => _sincronizando || !!_sincronizacionEnCurso || !!bcRecoveryInProgress;");
   const scriptEl = window.document.createElement("script");
   scriptEl.textContent = appJs;
   window.document.body.appendChild(scriptEl);
@@ -290,15 +292,26 @@ test("B2.3-C: acciones bloqueadas para SINCRONIZANDO (no reintento paralelo)", a
   marcarOnline(window);
   assert.ok(await esperarSyncIdle(window), "the startup sync must settle before testing the action guard");
 
-  const op = await crearOp(window, "venta", { p_almacen_id: "a1", p_lineas: [] }, "SINCRONIZANDO");
-  assert.ok(await esperarSyncIdle(window), "the synthetic SINCRONIZANDO operation must be stable before attempting retry");
-  client.__rpcCalls.length = 0;
-  // reintentarOperacionPendiente debe rechazar si no está en REQUIERE_ATENCION.
-  // El #msg-pendientes ya existe en el HTML real (index.html), lo reutilizamos.
-  const msgEl = window.document.getElementById("msg-pendientes");
-  await window.reintentarOperacionPendiente(op.id, null);
-  await esperar(10);
-  assert.ok(/no requiere reintento/i.test(msgEl.textContent), "debe bloquear reintento en SINCRONIZANDO");
+  // A genuinely in-flight row must own the same exclusive lock used by the
+  // production drain. A bare SINCRONIZANDO row without a lock is recoverable.
+  let op,release,ready;
+  const entered=new Promise(r=>ready=r);
+  const held=window.bcConBloqueoSincronizacion(async()=>{
+    op=await crearOp(window,"venta",{p_almacen_id:"a1",p_lineas:[]},"SINCRONIZANDO");
+    ready();
+    await new Promise(r=>release=r);
+  });
+  await Promise.race([entered,held.then(()=>{if(!op)throw Error("QA lock unavailable");})]);
+  const msgEl=window.document.getElementById("msg-pendientes");
+  client.__rpcCalls.length=0;
+  try{
+    await window.reintentarOperacionPendiente(op.id,null);
+    assert.ok(/no requiere reintento|sincronizaci[oó]n en curso/i.test(msgEl.textContent),"debe bloquear reintento en SINCRONIZANDO");
+  }finally{
+    // Remove only this synthetic fixture before allowing startup recovery.
+    await window.eliminarOperacionPendiente(op.id);
+    release();await held;
+  }
   const writeRpcNames = new Set([
     "registrar_compra", "registrar_venta", "registrar_transferencia", "registrar_vale_salida",
     "crear_producto", "actualizar_producto", "cambiar_estado_producto",
@@ -1049,7 +1062,7 @@ test("OFFLINE: recuperación tras recarga — la cola persiste en IndexedDB y se
   const r = await window.ejecutarOperacion("compra", { p_producto_id: "p1", p_almacen_id: "a1", p_cantidad: 4 });
   const clave = r.operacion.idempotency_key;
   await window.actualizarOperacionPendiente(r.operacion.id, { estado: "SINCRONIZANDO" });
-  await window.recuperarOperacionesAtrapadas();
+  assert.equal(await window.recuperarOperacionesAtrapadas(),true,"recovery must actually acquire the exclusive lock");
   const recuperada = await window.obtenerOperacionPendiente(r.operacion.id);
   assert.ok(recuperada, "la op sobrevivió (persistencia IndexedDB)");
   assert.strictEqual(recuperada.estado, "PENDIENTE", "recuperada de SINCRONIZANDO a PENDIENTE tras recarga");
