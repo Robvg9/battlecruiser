@@ -402,7 +402,7 @@ function applySql(file) {
     applySql("supabase/migrations/20261124154000_jornada_retroactive_inventory_carryforward_reinvestment_window.sql");
     applySql("test/jornada-retroactive-stock-movement-window-contract.sql");
     applySql("supabase/migrations/20261124163000_jornada_sync_pending_handover_after_final_correction.sql");
-    applySql("supabase/migrations/20261208112322_restrict_internal_handover_trigger.sql");
+    applySql("supabase/migrations/20261208113900_restrict_internal_handover_trigger.sql");
     applySql("test/jornada-handover-final-correction-sync-contract.sql");
     applySql("supabase/migrations/20261124170000_jornada_reinvestment_effective_window_consistency.sql");
     applySql("supabase/migrations/20261124180000_jornada_linked_transfer_cutoff_override.sql");
