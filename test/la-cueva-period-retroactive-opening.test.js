@@ -305,3 +305,17 @@ test("repeated preview preserves transfer checkbox selection by transfer ID",()=
   assert.ok(ui.includes("transferSelectionState.set(String(checkbox.value),!!checkbox.checked)"));
   assert.ok(ui.includes("transferSelectionState.has(String(t.id))"));
 });
+
+test("retroactive form loads role-bearing authorized catalog and excludes inactive or noneligible staff", async t=>{
+  const {JSDOM}=require("jsdom");
+  const dom=new JSDOM('<select id="bc7-warehouse"><option value="w1">QA</option></select>',{url:"https://qa.example",runScripts:"outside-only"});
+  t.after(()=>dom.window.close());const w=dom.window;Object.defineProperty(w.navigator,"onLine",{value:true});
+  const calls=[];w.client={rpc:async(name,args)=>{calls.push([name,args]);return {data:[{id:"d",nombre:"Dependienta QA",rol:"Dependienta",activo:true},{id:"a",nombre:"Admin QA",rol:"Admin",activo:true},{id:"x",nombre:"Inactiva",rol:"Dependienta",activo:false}],error:null};}};
+  w.__BC7_JORNADA__={visualPlanner:{getSnapshot:()=>({admin:true})},refreshResponsibleStaff:async()=>[{id:"d",nombre:"Dependienta QA"}]};
+  w.eval(fs.readFileSync(path.join(__dirname,"../public/js/bc7-periodo-apertura-ui.js"),"utf8"));
+  assert.equal(await w.__BC7_OPEN_EXISTING_PERIOD__({start:"2026-12-07",warehouseId:"w1"}),true);
+  assert.equal(w.document.getElementById("bc7-period-start").value,"2026-12-07");assert.equal(w.document.getElementById("bc7-period-end").value,"2026-12-08");
+  assert.deepEqual(Array.from(w.document.getElementById("bc7-period-person").options,o=>o.value),["","d"]);
+  assert.equal(w.document.getElementById("bc7-period-confirm").disabled,true);assert.equal(calls.length,1);assert.equal(calls[0][0],"listar_usuarios_admin");
+});
+

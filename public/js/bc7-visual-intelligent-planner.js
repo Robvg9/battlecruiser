@@ -1265,7 +1265,7 @@
       if(!model.online){announce('Conéctate para regularizar una jornada atrasada.','error');return;}
       if(typeof api().openRetroactive!=='function')return;
       button.disabled=true;
-      try{await api().openRetroactive(date,model.warehouseId);}catch(error){const p=document.createElement('p');p.className='bc7-vp-status error';p.textContent=readableMessage(error);host.appendChild(p);}
+      try{if(await api().openRetroactive(date,model.warehouseId)!==true)throw new Error('No se pudo abrir el formulario. Actualiza el calendario e inténtalo de nuevo.');}catch(error){const p=document.createElement('p');p.className='bc7-vp-status error';p.textContent=readableMessage(error);host.appendChild(p);}
       finally{button.disabled=false;}
       return;
     }

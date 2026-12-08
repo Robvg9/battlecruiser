@@ -1,5 +1,5 @@
 // BattleCruiser — apertura administrativa de jornada ya iniciada
-// v1.9 — importación externa en opciones plegadas; mapeo y bloqueos conservados.
+// v1.10 — importación externa en opciones plegadas; mapeo y bloqueos conservados.
 (function(){
   'use strict';
   if(window.__BC7_PERIOD_OPENING__)return;
@@ -247,17 +247,15 @@
     return '';
   }
   async function loadPeople(){
-    let people=[];
-    if(window.__BC7_JORNADA__&&typeof window.__BC7_JORNADA__.refreshResponsibleStaff==='function'){
-      people=asArray(await window.__BC7_JORNADA__.refreshResponsibleStaff());
-    }
-    if(!people.length)people=asArray(window.__BC_M29_STAFF_CACHE__);
-    if(!people.length&&window.__BC_M29_STAFF_CACHE_LOADED__!==true)people=asArray(window._cache&&window._cache.usuarios);
+    // The planner catalog deliberately removes role metadata. Read the authorized
+    // server catalog here because retroactive opening requires a stricter role filter.
+    const raw=await callRpc('listar_usuarios_admin',{p_incluir_archivados:false});
+    const people=Array.isArray(raw)?raw:asArray(raw?.usuarios||raw?.users||raw?.rows||raw?.items||raw?.data||raw);
     return people.filter(u=>{
-      if(!u||!u.id||u.activo===false||u.archivado===true)return false;
+      if(!u||!u.id||u.activo===false||String(u.activo).toLowerCase()==='false'||u.activo===0||u.archivado===true||String(u.archivado).toLowerCase()==='true'||u.archivado===1)return false;
       let role=u.rol||u.role_name||u.nombre_rol||u.role||'';
-      if(role&&typeof role==='object')role=role.nombre||role.name||'';
-      return norm(role).includes('dependienta')||norm(role)==='dueno';
+      if(role&&typeof role==='object')role=role.nombre||role.name||role.rol||role.role_name||'';
+      return ['dependienta','dependientas','dueno'].includes(norm(role));
     });
   }
   function showModal(people){
@@ -476,7 +474,7 @@
         updateConfirm();
       }
       return true;
-    }catch(e){notify(e.message||'No se pudo abrir el formulario.','error');}
+    }catch(e){if(context)throw e;notify(e.message||'No se pudo abrir el formulario.','error');return false;}
   }
   window.__BC7_OPEN_EXISTING_PERIOD__=open;
   document.addEventListener('click',e=>{
