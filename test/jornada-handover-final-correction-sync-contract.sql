@@ -28,6 +28,11 @@ BEGIN
     RAISE EXCEPTION 'FAIL: pending-handover correction trigger is missing.';
   END IF;
 
+  IF has_function_privilege('anon', 'public.bc7_sync_pending_handover_after_final_correction()', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.bc7_sync_pending_handover_after_final_correction()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'FAIL: internal trigger function exposed to an API role.';
+  END IF;
+
   INSERT INTO public.almacenes(id,nombre,tipo,activo)
   VALUES(v_warehouse,'Pending handover correction fixture','minorista',true)
   ON CONFLICT(id) DO NOTHING;
