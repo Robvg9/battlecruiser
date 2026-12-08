@@ -57,7 +57,7 @@ test("PWA loader: app.js has one authoritative version per module", () => {
     "the shared modal manager must be available to a clean offline installation");
 
   const expected = {
-    "compra-multiple.js": "27.17",
+    "compra-multiple.js": "27.18",
     "movimiento-multiple.js": "20261121.2",
     "inventario-detalle.js": "73",
     "m27-3-fe-cierre-entrega.js": "m27-3b11",

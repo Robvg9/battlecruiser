@@ -190,6 +190,7 @@
         '</div>' +
       '</div>';
     main.appendChild(section);
+    window.dispatchEvent(new window.Event('bc:compra-multiple-host-ready'));
 
     var almacen = document.getElementById('compra-multiple-almacen');
     var proveedor = document.getElementById('compra-multiple-proveedor');
