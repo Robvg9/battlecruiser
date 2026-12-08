@@ -119,14 +119,17 @@ function readVerifiedReleaseArtifact() {
   }
   return release;
 }
+const { exactReleaseStylesheet } = require("../scripts/exact-release-stylesheet.js");
+
 async function verifyOnce(attempt) {
   const stamp = encodeURIComponent(expectedRunId + "-" + attempt);
-  const [liveIndex, liveApp, liveSw, liveStyle] = await Promise.all([
+  const [liveIndex, liveApp, liveSw] = await Promise.all([
     request(baseUrl + "/?bc_deploy_ready=" + stamp),
     request(baseUrl + "/app.js?bc_deploy_ready=" + stamp + "-app"),
     request(baseUrl + "/service-worker.js?bc_deploy_ready=" + stamp + "-sw"),
-    request(baseUrl + "/style.css?bc_deploy_ready=" + stamp + "-style"),
   ]);
+  const stylesheet = exactReleaseStylesheet(liveIndex, liveSw, expectedAppVersion);
+  const liveStyle = await request(baseUrl + "/" + stylesheet);
   const liveAppMatch = liveApp.match(/const VERSION=["']([^"']+)["']/);
   const liveSwMatch = liveSw.match(/BC_SW_VERSION\s*=\s*["']([^"']+)["']/);
   if (!liveAppMatch) throw new Error("LIVE app.js has no readable VERSION.");

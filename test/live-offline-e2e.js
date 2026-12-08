@@ -33,6 +33,7 @@ const BASE_URL = (process.env.BC_LIVE_BASE_URL || (deployment && deployment.work
 const REPORT_PATH = path.join(OUTPUT_DIR, "battlecruiser-live-offline-e2e.json");
 const SCREENSHOT_PATH = path.join(OUTPUT_DIR, "battlecruiser-live-offline-e2e.png");
 const ANDROID_HEADER_SCREENSHOT_PATH = path.join(OUTPUT_DIR, "battlecruiser-android-header-layout.png");
+const { exactReleaseStylesheet } = require("../scripts/exact-release-stylesheet.js");
 const CORE_PATHS = ["/", "/index.html", "/app.js", "/style.css"];
 const SUPABASE_CDN_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js";
 const TIMEOUT_MS = 45000;
@@ -595,6 +596,7 @@ async function main() {
 
   const sourceIndex = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf8");
   const sourceCss = fs.readFileSync(path.join(PUBLIC_DIR, "style.css"), "utf8");
+  const stylesheet = exactReleaseStylesheet(sourceIndex, swSource, expectedVersion);
   const assetPaths = ["/index.html", "/app.js", "/service-worker.js", "/style.css"];
   const liveAssetEvidence = {};
   const isProductionBase = Boolean(deployment && BASE_URL === deployment.worker_version_url);
@@ -616,7 +618,7 @@ async function main() {
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       try {
         const candidate = await fetchText(
-          BASE_URL + assetPath + "?bc_live_offline_e2e=" + Date.now() + "-" + attempt,
+          assetPath === "/style.css" ? BASE_URL + "/" + stylesheet : BASE_URL + assetPath + "?bc_live_offline_e2e=" + Date.now() + "-" + attempt,
           isProductionBase ? 20000 : 35000
         );
         if (candidate.status < 200 || candidate.status >= 300) {

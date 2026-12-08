@@ -69,19 +69,22 @@ async function delay(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+const { exactReleaseStylesheet } = require("../scripts/exact-release-stylesheet.js");
+
 async function verifyLiveRelease(expected, versionBaseUrl, workerVersionId) {
   const filename = releaseManifestFilename(expected.source_sha);
   for (let attempt = 1; attempt <= 30; attempt++) {
     try {
       const stamp = encodeURIComponent(String(process.env.GITHUB_RUN_ID) + "-" + attempt);
-      const [index, app, sw, style, manifest] = await Promise.all([
+      const [index, app, sw, manifest] = await Promise.all([
         fetchText(versionBaseUrl + "/?bc_deploy_ready=" + stamp),
         fetchText(versionBaseUrl + "/app.js?bc_deploy_ready=" + stamp + "-app"),
         fetchText(versionBaseUrl + "/service-worker.js?bc_deploy_ready=" + stamp + "-sw"),
-        fetchText(versionBaseUrl + "/style.css?bc_deploy_ready=" + stamp + "-style"),
         fetchText(versionBaseUrl + "/" + filename + "?bc_deploy_ready=" + stamp + "-manifest"),
       ]);
 
+      const stylesheet = exactReleaseStylesheet(index.body, sw.body, expected.app_version);
+      const style = await fetchText(versionBaseUrl + "/" + stylesheet);
       const statusesOk = [index, app, sw, style, manifest].every(x => x.status === 200);
       const appMatch = app.body.match(VERSION_RE);
       const swMatch = sw.body.match(SW_VERSION_RE);
