@@ -241,7 +241,7 @@ test("Service Worker bypasses browser HTTP cache for shell navigation HTML", () 
   assert.match(shellFetch, /cache: "no-store"/,
     "app-shell HTML must not come from the browser HTTP cache");
   assert.match(shellFetch, /cache-control/);
-  assert.match(shellFetch, /return cacheSuccessfulResponse\(request, response\)/,
+  assert.match(shellFetch, /return cacheSuccessfulResponse\(request, validated\)/,
     "the fresh response is cached only in this release's versioned SW cache");
 });
 

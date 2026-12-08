@@ -11,6 +11,25 @@ var PRECACHE_STATIC = ["./manifest.json", "./favicon.png", "./icons/icon-192x192
 // The UMD Supabase client is a required runtime dependency, so cache this pinned public CDN asset for offline boot.
 var BC_OFFLINE_EXTERNAL = ["https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js"];
 
+// A CDN can briefly serve the previous HTML under a new release cache key.
+// Fail closed rather than activating a mixed-release offline shell.
+async function validateReleaseResponse(request, response) {
+  if (!response || !response.ok) return response;
+  var url = new URL(request.url);
+  var isDocument = url.pathname === "/" || url.pathname === "/index.html";
+  var isApp = url.pathname === "/app.js";
+  if (!isDocument && !isApp) return response;
+  var body = await response.clone().text();
+  var version = isApp ? (url.searchParams.get("v") || BC_SW_VERSION) : BC_SW_VERSION;
+  var expected = isDocument ? 'src="app.js?v=' + version + '"' : 'const VERSION="' + version + '"';
+  if (!body.includes(expected)) {
+    var error = new Error("Release shell mismatch: " + url.pathname + " expected " + version);
+    error.bcReleaseMismatch = true;
+    throw error;
+  }
+  return response;
+}
+
 function precacheLocalAssets(cache, assetUrls) {
   return Promise.all(assetUrls.map(function(assetUrl) {
     var absoluteUrl = new URL(assetUrl, self.location.href).toString();
@@ -27,12 +46,22 @@ function precacheLocalAssets(cache, assetUrls) {
         "pragma": "no-cache"
       }
     });
-    return fetch(request).then(function(response) {
-      if (!response || !response.ok) {
-        throw new Error("Failed to precache required app asset: " + assetUrl);
-      }
-      return cache.put(request, response.clone());
-    });
+    function attempt(remaining) {
+      return fetch(request).then(function(response) {
+        if (!response || !response.ok) {
+          throw new Error("Failed to precache required app asset: " + assetUrl);
+        }
+        return validateReleaseResponse(request, response).then(function() {
+          return cache.put(request, response.clone());
+        });
+      }).catch(function(error) {
+        if (!error.bcReleaseMismatch || remaining <= 1) throw error;
+        return new Promise(function(resolve) { setTimeout(resolve, 500); }).then(function() {
+          return attempt(remaining - 1);
+        });
+      });
+    }
+    return attempt(5);
   }));
 }
 
@@ -172,13 +201,15 @@ self.addEventListener("fetch", function(event) {
       }).then(function(cached) {
         if (cached) return cached;
         return fetch(new Request(request, { cache: "no-store" })).then(function(response) {
-          return cacheSuccessfulResponse(request, response);
+          return validateReleaseResponse(request, response).then(function(validated) {
+            return cacheSuccessfulResponse(request, validated);
+          });
         }).catch(function() {
           return cachedFallback(request);
         });
       }).catch(function() {
         // If Cache Storage is unavailable, preserve online loading.
-        return fetch(new Request(request, { cache: "no-store" }));
+        return fetch(new Request(request, { cache: "no-store" })).then(function(response) { return validateReleaseResponse(request, response); });
       }));
       return;
     }
@@ -203,7 +234,9 @@ self.addEventListener("fetch", function(event) {
       freshRequest = new Request(request, { cache: "no-store" });
     }
     event.respondWith(fetch(freshRequest).then(function(response) {
-      return cacheSuccessfulResponse(request, response);
+      return validateReleaseResponse(request, response).then(function(validated) {
+        return cacheSuccessfulResponse(request, validated);
+      });
     }).catch(function() {
       return cachedFallback(request);
     }));

@@ -7,6 +7,16 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'service-worker.js'), 'utf8');
 const ORIGIN = 'https://battlecruiser.test';
 
+const RELEASE = source.match(/BC_SW_VERSION = "([^"]+)"/)[1];
+function fixtureBody(request, prefix) {
+  const url = new URL(request.url);
+  if (url.pathname === "/" || url.pathname === "/index.html") {
+    return '<script src="app.js?v=' + RELEASE + '"></script>' + prefix + url.pathname;
+  }
+  if (url.pathname === "/app.js") return 'const VERSION="' + (url.searchParams.get("v") || RELEASE) + '";' + prefix + url.pathname;
+  return prefix + url.pathname;
+}
+
 function requestUrl(request) {
   return typeof request === 'string' ? new URL(request, ORIGIN).href : new URL(request.url).href;
 }
@@ -58,7 +68,7 @@ function createWorker(options = {}) {
     if (options.precacheError && new URL(request.url).origin === ORIGIN) {
       throw new Error('simulated precache failure');
     }
-    return new Response('network:' + new URL(request.url).pathname, { status: 200 });
+    return new Response(fixtureBody(request, 'network:'), { status: 200 });
   });
   // Keep a stable VM fetch function whose closure observes later online/offline changes.
   const fetchAdapter = function(request) { return networkFetch(request); };
@@ -70,6 +80,7 @@ function createWorker(options = {}) {
     Response: Response,
     URL: URL,
     Promise: Promise,
+    setTimeout: function(resolve) { resolve(); },
     console: console
   }, { filename: 'service-worker.js' });
   return { listeners, entries, precacheRequests, cache, cacheNames, get claimCount() { return claimCount; }, networkFetch, setNetworkFetch: function(nextFetch) { networkFetch = nextFetch; } };
@@ -210,7 +221,7 @@ test('HTML documents and unversioned shell assets remain network-first', async (
     fetch: async function(request) {
       networkCalls++;
       const url = new URL(request.url);
-      return new Response('fresh:' + url.pathname, { status: 200 });
+      return new Response(fixtureBody(request, 'fresh:'), { status: 200 });
     }
   });
   const requests = [
@@ -224,7 +235,7 @@ test('HTML documents and unversioned shell assets remain network-first', async (
   for (const request of requests) {
     const response = await dispatchFetch(worker, request);
     assert.equal(response.status, 200);
-    assert.equal(await response.text(), 'fresh:' + new URL(request.url).pathname);
+    assert.equal(await response.text(), fixtureBody(request, 'fresh:'));
   }
   assert.equal(networkCalls, 2, 'documents and unversioned resources must continue to revalidate');
 });
@@ -236,7 +247,7 @@ test('offline fallback serves the exact cached app.js release URL', async () => 
   const appVersion = source.match(/BC_SW_VERSION\s*=\s*["']([^"']+)["']/)[1];
   const response = await dispatchFetch(worker, new Request(ORIGIN + '/app.js?v=' + appVersion));
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), 'network:/app.js');
+  assert.equal(await response.text(), fixtureBody(new Request(ORIGIN + '/app.js?v=' + appVersion), 'network:'));
 });
 
 test('offline fallback fails closed when an explicit app.js release version is not cached', async () => {
@@ -253,7 +264,7 @@ test('offline fallback serves the exact app root from the precache', async () =>
   simulateOffline(worker);
   const response = await dispatchFetch(worker, new Request(ORIGIN + '/'));
   assert.equal(response.status, 200);
-  assert.equal(await response.text(), 'network:/');
+  assert.equal(await response.text(), fixtureBody(new Request(ORIGIN + '/'), 'network:'));
 });
 
 test('offline fallback rejects a cache-busting query on an unversioned navigation URL', async () => {
@@ -286,4 +297,30 @@ test('a genuinely uncached shell request fails closed offline instead of inventi
   });
   const response = await dispatchFetch(worker, new Request(ORIGIN + '/unseen-module.js?v=1'));
   assert.equal(response.status, 0);
+});
+
+test('stale HTML cannot activate a mixed-release worker', async () => {
+  const worker=createWorker({fetch:async request=>{
+    if(new URL(request.url).pathname==='/')return new Response('<script src="app.js?v=0.0.1"></script>');
+    return new Response(fixtureBody(request,'network:'));
+  }});
+  await assert.rejects(dispatchInstall(worker),/Release shell mismatch/);
+  assert.equal(worker.entries.has(ORIGIN+'/'),false);
+});
+test('install retries a transient stale HTML response and caches only the correct release',async()=>{
+  let attempts=0;
+  const worker=createWorker({fetch:async request=>{
+    if(new URL(request.url).pathname==='/'&&++attempts===1)return new Response('<script src="app.js?v=0.0.1"></script>');
+    return new Response(fixtureBody(request,'network:'));
+  }});
+  await dispatchInstall(worker);
+  assert.equal(attempts,2);
+  assert.match(await worker.entries.get(ORIGIN+'/').text(),new RegExp('app\\.js\\?v='+RELEASE.replaceAll('.','\\.')));
+});
+test('stale online HTML cannot replace a verified offline shell',async()=>{
+  const worker=createWorker();await dispatchInstall(worker);
+  worker.setNetworkFetch(async()=>new Response('<script src="app.js?v=0.0.1"></script>'));
+  const r=await dispatchFetch(worker,new Request(ORIGIN+'/'));
+  assert.equal(await r.text(),fixtureBody(new Request(ORIGIN+'/'),'network:'));
+  assert.equal(await worker.entries.get(ORIGIN+'/').text(),fixtureBody(new Request(ORIGIN+'/'),'network:'));
 });
