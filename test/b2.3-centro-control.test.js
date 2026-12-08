@@ -232,13 +232,13 @@ test("B2.3-C: acción Reintentar reutiliza el flujo existente y conserva idempot
   const op = await crearOp(window, "venta", { p_almacen_id: "a1", p_lineas: [{ producto_id: "p1", cantidad: 2 }] }, "REQUIERE_ATENCION", { ultimo_error: "Stock insuficiente." });
   const claveAntes = op.idempotency_key;
   await window.refrescarCentroControl();
-  await esperar(10);
+  assert.ok(await esperarSyncIdle(window), "startup sync must settle before retry");
 
   // El RPC devuelve éxito ahora.
   client.__rpcResult = { data: "ok", error: null };
 
   await window.reintentarOperacionPendiente(op.id, null);
-  await esperar(20);
+  assert.ok(await esperarSyncIdle(window), "retry sync must settle");
 
   // Verificar que el RPC recibió la MISMA idempotency_key (literal).
   const call = client.__rpcCalls.find((c) => c.params && c.params.p_idempotency_key);
