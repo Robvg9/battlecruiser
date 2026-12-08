@@ -212,14 +212,14 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(index.includes('<script src="app.js?v=9.5.210"></script>'));
   for (const asset of [
     'style.css?v=9.5.210',
-    'js/centro-control.js?v=9.5.209-economics',
+    'js/centro-control.js?v=9.5.210-economics',
     'js/navegacion.js?v=9.5.66',
     'js/mando.js?v=9.5.139',
     'js/operacion-humana.js?v=9.5.65',
     'js/comunicacion.js?v=9.5.65',
   ]) assert.ok(index.includes(asset), 'index must load versioned preview asset ' + asset);
   for (const asset of [
-    './js/centro-control.js?v=9.5.209-economics',
+    './js/centro-control.js?v=9.5.210-economics',
     './js/navegacion.js?v=9.5.66',
     './js/mando.js?v=9.5.139',
     './js/operacion-humana.js?v=9.5.65',
@@ -322,9 +322,9 @@ test('Administration UI modules refresh their cache keys', () => {
 test('Light theme cache is pinned and low-glare styles do not use white surfaces', () => {
   assert.match(index, /<script src="js\/m27-5-theme-dark-reset\.js\?v=27\.5a3"><\/script>/);
   assert.ok(sw.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(index.includes('js/core.js?v=9.5.121'));
+  assert.ok(index.includes('js/core.js?v=9.5.210'));
   assert.ok(index.includes('js/auth.js?v=9.5.210-auth-remember-access'));
-  assert.ok(sw.includes('./js/core.js?v=9.5.121'));
+  assert.ok(sw.includes('./js/core.js?v=9.5.210'));
   assert.ok(sw.includes('./js/auth.js?v=9.5.210-auth-remember-access'));
   assert.ok(theme.includes('--stone:#efede5;'));
   assert.ok(theme.includes('--stone-2:#e2ded3;'));

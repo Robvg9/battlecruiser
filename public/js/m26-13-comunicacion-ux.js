@@ -1,4 +1,5 @@
 // BattleCruiser — M26.13-FE: UX chat + estabilidad cambio de conversación
+// v26.13.1 — pending-notice watchdog idempotent
 // Parche aislado. NO reescribe comunicacion.js. NO toca offline/cola/Supabase.
 // Reutiliza: abrirConversacion, refrescarMensajes, renderMensajes, enviarMensaje, setMsg.
 (function () {
@@ -223,6 +224,19 @@
     setTimeout(limpiarAvisoPendienteSiCorresponde, 1500);
   }
 
+  // Both delayed boots remain useful for late-bound communication wrappers.
+  // The pending-notice watchdog itself must be a singleton.
+  var pendingNoticeTimer = null;
+  function startPendingNoticeWatchdog() {
+    if (pendingNoticeTimer !== null) return;
+    pendingNoticeTimer = window.setInterval(function () {
+      try {
+        var el = document.getElementById("msg-mensaje");
+        if (el && textoEsPendiente(el.textContent)) limpiarAvisoPendienteSiCorresponde();
+      } catch (e) {}
+    }, 2000);
+  }
+
   /* ---------- 3) Generación / token anti-carrera ---------- */
   function bumpGen(convId) {
     _gen += 1;
@@ -376,13 +390,8 @@
     wrapAbrirConversacion();
     wrapRefrescarMensajes();
     window.addEventListener("online", onOnline);
-    // Polling suave solo si hay aviso pendiente visible
-    setInterval(function () {
-      try {
-        var el = document.getElementById("msg-mensaje");
-        if (el && textoEsPendiente(el.textContent)) limpiarAvisoPendienteSiCorresponde();
-      } catch (e) {}
-    }, 2000);
+    // Polling suave solo si hay aviso pendiente visible.
+    startPendingNoticeWatchdog();
     log("módulo cargado");
   }
 
