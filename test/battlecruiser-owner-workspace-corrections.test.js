@@ -138,7 +138,7 @@ test("All revised modules use matching online/offline cache keys in release 9.5.
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "bc-owner-quick-actions.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "jornada-price-changes.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "aprobaciones-admin.js" });
-  assert.match(index, /centro-control\.js\?v=9\.5\.72/);
+  assert.match(index, /centro-control\.js\?v=9\.5\.210-economics/);
   assert.match(serviceWorker, /comunicacion\.js\?v=9\.5\.65/);
   assert.match(index, /operacion-humana\.js\?v=9\.5\.65/);
 });
