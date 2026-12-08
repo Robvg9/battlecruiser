@@ -50,6 +50,7 @@ test("blocked storage or missing manager does not prevent login",()=>{
   f.init();f.checkbox.checked=true;assert.doesNotThrow(()=>f.remember("qa-user","qa-pass"));assert.deepEqual(f.calls,["clear"]);
 });
 test("login markup, server success ordering and native origin restrictions remain explicit",()=>{
+  assert.match(html,/<form id="login-form"[^>]*method="post" action="about:blank"/);
   assert.match(html,/<input id="email" name="username"[^>]*autocomplete="username"/);
   assert.match(html,/<input id="password" name="password"[^>]*autocomplete="current-password"/);
   assert.match(html,/id="bc-remember-access" type="checkbox"/);

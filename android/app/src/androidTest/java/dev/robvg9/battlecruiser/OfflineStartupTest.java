@@ -38,6 +38,13 @@ public class OfflineStartupTest {
                 value -> { menuState.set(value); menuLatch.countDown(); }));
             assertTrue("Preferences callback timeout",menuLatch.await(10,TimeUnit.SECONDS));
             assertEquals("Update option exists only in Preferences","true",menuState.get());
+            CountDownLatch rememberLatch=new CountDownLatch(1);
+            AtomicReference<String> rememberState=new AtomicReference<>("");
+            scenario.onActivity(a -> a.webForTest().evaluateJavascript(
+                "(()=>{const i=document.getElementById('email'),p=document.getElementById('password'),c=document.getElementById('bc-remember-access');if(!i||!p||!c||typeof bcInitRememberAccess!=='function'||!window.BcNativeAutofill)return false;const key='bc-remembered-username-v1';try{localStorage.removeItem(key);const fixture={value:''},check={checked:true,addEventListener(){}};bcRememberLoginAccess('qa-synthetic-user','',check,()=>{});bcInitRememberAccess(fixture,check);return fixture.value==='qa-synthetic-user'&&check.checked&&localStorage.getItem(key)==='qa-synthetic-user'&&p.autocomplete==='current-password'&&i.autocomplete==='username';}finally{localStorage.removeItem(key);}})()",
+                value -> { rememberState.set(value); rememberLatch.countDown(); }));
+            assertTrue("Remember access callback timeout",rememberLatch.await(10,TimeUnit.SECONDS));
+            assertEquals("Remembered identifier and Android Autofill bridge available","true",rememberState.get());
         }
     }
 }
