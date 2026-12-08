@@ -86,11 +86,11 @@ test("offline permission restoration releases a residual global loader after app
 test("release pins the patched offline assets in both the document and Service Worker", () => {
   const appVersion = app.match(/const VERSION\s*=\s*["']([^"']+)["']/)?.[1];
   const swVersion = serviceWorker.match(/BC_SW_VERSION\s*=\s*["']([^"']+)["']/)?.[1];
-  assert.equal(appVersion, "9.5.204");
+  assert.equal(appVersion, "9.5.205");
   assert.equal(swVersion, appVersion);
 
   for (const [name, version] of [
-    ["offline.js", "9.5.204"],
+    ["offline.js", "9.5.205"],
     ["usuarios-permisos.js", "9.5.169"],
   ]) {
     assert.ok(indexHtml.includes('src="js/' + name + '?v=' + version + '"'),

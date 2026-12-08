@@ -6,6 +6,8 @@
   'use strict';
 
   function arrancarConectividad() {
+    // network-core owns health scheduling; retain this guard only as a fallback.
+    if (window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__ === true) return;
     if (typeof sondearBackend !== 'function') {
       setTimeout(arrancarConectividad, 500);
       return;
