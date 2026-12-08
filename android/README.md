@@ -81,3 +81,15 @@ The packager excludes generated OTA directories and release manifests to
 prevent recursive growth. No signing secret is needed by the device or the
 normal PWA when this flag is disabled. A separate ephemeral-key QA workflow
 tests packaging and corruption without rebuilding Android or publishing LIVE.
+
+## Owner-local signing (no private-key upload)
+
+The manual Android owner-local signing candidate workflow runs on main only.
+It embeds the configured public OTA trust key and produces an aligned unsigned
+release APK, its SHA-256 and exact source commit. The owner verifies both
+before signing on a trusted workstation with the permanent keystore. Verify
+the resulting APK with apksigner, compare the SHA-256 certificate fingerprint
+against BC_ANDROID_CERT_SHA256, and check the release applicationId before
+installation. The private signing keys never leave the owner workstation.
+Keep QA and release installs separate. This does not enable the production
+OTA channel; that requires independent signed-package deployment acceptance.
