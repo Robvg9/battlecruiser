@@ -666,10 +666,85 @@
     }
   }
 
+  // Admin-only profitability dashboard. Never store costs in shared/offline storage.
+  let markupSeq=0, markupOwner='', markupLast=0, markupBusy=false;
+  function markupIdentity(){
+    try {
+      const uid=typeof window.bcCurrentRefreshOwnerId==='function'?window.bcCurrentRefreshOwnerId():'';
+      return authReady()&&uid&&typeof window.tienePermiso==='function'&&
+        (window.tienePermiso('turnos','editar_any')||window.tienePermiso('ciclos','editar_any'))?String(uid):'';
+    } catch(_){return '';}
+  }
+  function markupHosts(){return [document.getElementById('bc-markup-dashboard'),document.getElementById('bc-markup-admin')];}
+  function clearMarkup(){
+    markupSeq++;markupOwner='';markupLast=0;markupBusy=false;
+    for(const el of markupHosts()){if(el){el.hidden=true;el.textContent='';}}
+  }
+  function markupRows(rows){
+    return (rows||[]).map(x=>'<li style="padding:8px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.12))"><strong>'+esc(x.nombre)+'</strong> '+(x.pendiente_conteo?'<small class="muted">· Cambio pendiente</small>':'')+
+      '<div class="muted" style="font-size:12px">Costo '+esc(money(x.costo))+' · Venta '+esc(money(x.precio))+' CUP</div>'+
+      '<div style="font-size:13px">Recargo '+esc(money(x.recargo))+'% · <strong style="color:var(--gold,#d2ad68)">Recomendado '+esc(money(x.sugerido))+' CUP</strong></div>'+
+      '<small class="muted">'+esc(x.fuente==='REFERENCIA_CATALOGO'?'Referencia del catálogo':x.fuente==='REINVERSION'?'Última reinversión':'Última compra')+'</small></li>').join('');
+  }
+  function paintMarkup(report){
+    const [dash,admin]=markupHosts();const target=esc(money(report.objetivo)),rows=report.productos||[];
+    if(dash){
+      dash.hidden=false;
+      dash.innerHTML='<h3>Rentabilidad · '+target+'%</h3><p><strong>'+esc(report.alertas)+' productos por debajo del objetivo</strong></p>'+
+       '<p class="muted">'+esc(report.evaluados)+'/'+esc(report.total)+' evaluados · '+esc(report.sin_datos)+' sin datos de costo/precio</p>'+
+       (rows.length?'<ul style="list-style:none;padding:0;margin:0">'+markupRows(rows.slice(0,3))+'</ul>':'<p>No hay alertas de rentabilidad.</p>')+
+       (rows.length>3?'<details><summary>Ver '+esc(rows.length-3)+' alertas más</summary><ul style="list-style:none;padding:0">'+markupRows(rows.slice(3))+'</ul></details>':'')+
+       '<p class="muted">Recargo sobre costo. Las recomendaciones no cambian tus precios.</p><button type="button" class="cc-accion" data-bc-markup-refresh>Actualizar</button>';
+    }
+    if(admin){
+      admin.hidden=false;
+      admin.innerHTML='<h3>Rentabilidad</h3><p class="muted">Objetivo de recargo sobre el último costo unitario de compra o reinversión. Si no existe, se usa el costo de referencia del catálogo.</p>'+
+       '<label class="field">Objetivo (%) <input type="number" min="0" max="1000" step="0.01" data-bc-markup-target value="'+esc(report.objetivo)+'"></label>'+
+       '<button type="button" class="cc-accion" data-bc-markup-save>Guardar objetivo</button><p role="status" data-bc-markup-status></p>'+
+       '<details><summary>'+esc(report.alertas)+' alertas de rentabilidad</summary><ul style="list-style:none;padding:0">'+markupRows(rows)+'</ul></details>'+
+       (report.sin_datos?'<details><summary>'+esc(report.sin_datos)+' productos sin costo o precio verificable</summary><ul>'+ (report.sin_datos_productos||[]).map(x=>'<li>'+esc(x.nombre)+'</li>').join('')+'</ul></details>':'');
+    }
+  }
+  async function refreshMarkup(force=false){
+    const uid=markupIdentity();
+    if(!uid||!navigator.onLine){clearMarkup();return;}
+    if(uid!==markupOwner){clearMarkup();markupOwner=uid;}
+    if(markupBusy||(!force&&Date.now()-markupLast<60000))return;
+    const seq=++markupSeq;markupBusy=true;
+    try{
+      const r=await rpc('bc_admin_markup_review',{});
+      if(seq!==markupSeq||uid!==markupIdentity())return;
+      if(!r||!Array.isArray(r.productos))throw Error('Respuesta económica no válida');
+      paintMarkup(r);markupLast=Date.now();
+    }catch(error){if(seq===markupSeq&&uid===markupIdentity()){for(const el of markupHosts()){if(el){el.hidden=false;el.textContent='Rentabilidad: no se pudo consultar. '+String(error.message||error);}}markupLast=Date.now();}}
+    finally{if(seq===markupSeq)markupBusy=false;}
+  }
+  function bindMarkup(){
+    document.addEventListener('click',async function(event){
+      const button=event.target.closest?.('[data-bc-markup-refresh],[data-bc-markup-save]');if(!button||!markupIdentity())return;
+      if(button.hasAttribute('data-bc-markup-refresh'))return refreshMarkup(true);
+      const uid=markupIdentity(),el=document.getElementById('bc-markup-admin'),raw=el?.querySelector('[data-bc-markup-target]')?.value,status=el?.querySelector('[data-bc-markup-status]');
+      const n=Number(raw);if(raw==null||raw===''||!Number.isFinite(n)||n<0||n>1000||!/^[0-9]+(?:[.][0-9]{1,2})?$/.test(raw)){if(status)status.textContent='Introduce un porcentaje válido (0–1000).';return;}
+      button.disabled=true;
+      try{await rpc('bc_admin_markup_set',{p_objetivo:n});if(uid===markupIdentity()){markupLast=0;await refreshMarkup(true);const current=el.querySelector('[data-bc-markup-status]');if(current)current.textContent='Objetivo guardado.';}}
+      catch(e){if(uid===markupIdentity()&&status)status.textContent=String(e.message||e);}
+      finally{button.disabled=false;}
+    });
+    window.addEventListener('offline',clearMarkup);
+    window.addEventListener('online',()=>refreshMarkup(true));
+    window.addEventListener('focus',()=>refreshMarkup());
+    window.addEventListener('hashchange',()=>refreshMarkup());
+    window.addEventListener('bc:data-changed',()=>{markupLast=0;refreshMarkup(true);});
+    window.addEventListener('bc:auth-session-state',e=>{clearMarkup();if(e?.detail?.authenticated)setTimeout(()=>refreshMarkup(true),400);});
+    window.setInterval(()=>refreshMarkup(),60000);
+    refreshMarkup();
+  }
+
   function boot() {
     injectStyles();
     ensureOwnerButton();
     refreshPending();
+    bindMarkup();
     window.addEventListener('online', refreshPending);
     window.addEventListener('focus', refreshPending);
     document.addEventListener('visibilitychange', function () {
