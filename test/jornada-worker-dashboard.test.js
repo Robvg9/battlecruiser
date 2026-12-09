@@ -82,7 +82,7 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
   assert.ok(jornada.includes("function workerJornadaSessionActionsHtml(item){"));
   assert.match(render, /data-bc7-worker-shortcut=/);
   assert.match(render, /No tienes jornadas activas o pendientes/);
-  assert.match(jornada, /if\(t\.hasAttribute\('data-bc7-open'\)\)\{navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\);return;\}/);
+  assert.match(jornada, /if\(t\.hasAttribute\('data-bc7-open'\)\)\{if\(!visualBoardOpen\(\)\)navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\);return;\}/);
 });
 
 test("worker dashboard and owner review release versions are aligned with the precache", () => {
