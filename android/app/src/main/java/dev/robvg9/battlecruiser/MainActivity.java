@@ -133,7 +133,7 @@ public final class MainActivity extends Activity {
                         if(id.isEmpty() || id.length()>320 || password.isEmpty() || password.length()>4096) { reply.postMessage("rejected"); return; }
                         AutofillManager manager=getSystemService(AutofillManager.class);
                         if(manager!=null && manager.isEnabled()) manager.cancel();
-                        boolean accepted=passwords.save(id,password,saved->credentialNotice(saved
+                        boolean accepted=passwords.save(id,password,credentialSaved->credentialNotice(credentialSaved
                             ? "Credenciales guardadas en el gestor seguro."
                             : "No se guardaron las credenciales. Puedes comprobar tu gestor seguro o seguir usando el acceso manual."));
                         // An acknowledgment means only that the provider request started, not that it saved.
