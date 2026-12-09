@@ -49,8 +49,8 @@ test("Jornada expenses capture SALARIOS and cafeteria supplies separately; payro
   assert.match(jornada,/bc7_payroll_registrar_gasto_jornada/);
   assert.match(bridge,/data-bc7-expense-beneficiary/);
   assert.match(bridge,/No modifica CuevaCoin/);
-  assert.match(app,/\["payroll-bridge\.js","1\.5"\]/);
-  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=1\.5/);
+  assert.match(app,/\["payroll-bridge\.js","1\.6"\]/);
+  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=1\.6/);
   assert.match(app,/\["bc7-jornada-ui\.js","7.90"\]/);
   assert.match(sw,/\.\/js\/bc7-jornada-ui\.js\?v=7.90/);
 });
@@ -86,8 +86,8 @@ test("paid salaries are separated from active salaries without altering their re
   assert.deepEqual(result.pending.map(x=>x.id),[0,2,3,4,6]);
   assert.deepEqual(result.paid.map(x=>x.id),[1,5]);
   assert.equal(items.length,7);
-  assert.match(bridge,/<details class="bc-payroll-history"><summary>Historial de salarios acreditados/);
-  assert.doesNotMatch(bridge,/<details[^>]*bc-payroll-history[^>]*\sopen/);
-  assert.match(bridge,/String\(pending\.length\)/);
+  assert.match(bridge,/panel\('history','<h3>Historial de acreditaciones/);
+  assert.match(bridge,/panel\.hidden=panel\.dataset\.bcpayPanel!==id/);
+  assert.match(bridge,/\['pending','Salarios',pending\.length\]/);
   assert.match(bridge,/paid\.map\(item=>salaryCard\(item,mode\)\)/);
 });
