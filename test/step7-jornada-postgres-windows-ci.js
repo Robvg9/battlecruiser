@@ -487,6 +487,7 @@ function applySql(file) {
       "supabase/migrations/20261110234541_bc_recovery_permission_gate_fresh_app_metadata.sql",
       "supabase/migrations/20261209144700_bc29_active_role_authorization.sql",
       "test/bc29-role-boundary-contract.sql",
+      "test/bc29-legacy-boundary-contract.sql",
     ]) {
       run(pgExe("psql.exe"), ["-X", "-v", "ON_ERROR_STOP=1", "-f", file], {
         env: pgEnv({ PGDATABASE: "battlecruiser_auth_gate_test", PGCLIENTENCODING: "UTF8" }),
