@@ -56,8 +56,8 @@ jobs:
       BC_WEB_UPDATE_PRIVATE_KEY_PEM: ${{ secrets.BC_WEB_UPDATE_PRIVATE_KEY_PEM }}
       BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE }}
   deploy:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.validate_only) }}
     needs: android
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.validate_only) }}
     # Standard hosted Windows is free for this public repository and avoids
     # coupling LIVE deploys to the local ROBVG runner's availability.
     runs-on: windows-latest

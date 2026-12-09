@@ -26,3 +26,12 @@ La versión web 9.5.213 está certificada, pero la aplicación permanente conser
 Una OTA de recursos web se ofrece a la APK existente y conserva WebView, sesión e IndexedDB. Los cambios nativos se distribuyen como APK con la misma identidad y versionCode creciente; Android puede pedir confirmación de instalación. No se promete instalación silenciosa en un dispositivo normal. La primera ejecución integrada y la actualización física in-place requieren evidencia separada.
 
 No cambiar el registro de BC-20/21 hasta verificar firma, disponibilidad real de la versión nueva, actualización física y arranque offline. No iniciar bloque C hasta resolver la incidencia de distribución por petición del propietario.
+
+
+## Migración definitiva autorizada — diciembre de 2026
+La identidad original no pudo recuperarse mediante un firmante autorizado reproducible. El propietario generó un nuevo PKCS12 y una nueva clave RSA OTA cifrada, y registró personalmente los seis secretos en el entorno android-release, restringido a main. La identidad nueva es independiente de la anterior: BC_RELEASE_CERT_SHA256 y BC_RELEASE_OTA_PUBLIC_KEY_DER_BASE64. No alterar las variables antiguas ni pretender instalar una actualización in-place firmada por un certificado distinto.
+- El propietario conserva las contraseñas y debe verificar una copia cifrada independiente y su recuperación antes de la activación.
+- El propietario confirmó ausencia de operaciones locales pendientes. Revalidar antes de retirar la APK anterior. La primera APK nueva requiere una migración explícita; no desinstalar automáticamente.
+- El propietario confirmó el cambio de Cloudflare Workers Builds a versions upload. Comprobar ausencia de publicación independiente antes de activar.
+- Mantener BC_UNIFIED_RELEASE_READY sin configurar mientras se certifica el flujo. El lanzamiento manual validate_only=true (predeterminado) construye, firma, verifica y prepara los artefactos sin ejecutar el job de producción. El push automático permanece bloqueado si falta READY. No iniciar publicación hasta probar el resultado firmado y la recuperación de claves.
+- Tras la validación, aprobar el cambio de identidad, activar READY y publicar los tres canales conjuntamente; comprobar descarga, instalación, arranque sin conexión y futura capacidad de actualización. No marcar BC-17/19 ni BC-20/21 completadas antes de su evidencia de aceptación.

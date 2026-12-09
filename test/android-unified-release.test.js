@@ -51,3 +51,48 @@ test("production workflow cannot publish before same-run signing and staging",()
   assert.match(sign,/apksigner" verify/);
   assert.match(sign,/node android\/verify-web-update\.mjs dist\/android-updates/);
 });
+
+
+test("validation-only dispatch cannot activate production, and uses new trust identity",()=>{
+  const root=path.join(__dirname,"..");
+  const deploy=fs.readFileSync(path.join(root,".github/workflows/deploy-pwa.yml"),"utf8");
+  const signer=fs.readFileSync(path.join(root,".github/workflows/android-signed-release.yml"),"utf8");
+  assert.match(deploy,/validate_only:\s*\n[\s\S]*?default: true/);
+  assert.match(deploy,/deploy:\s*\n\s*needs: android\s*\n\s*if:.*!\(github\.event_name == 'workflow_dispatch' && inputs\.validate_only\)/);
+  assert.match(deploy,/test "\$READY" = true/);
+  for(const workflow of [deploy,signer]){
+    assert.match(workflow,/vars\.BC_RELEASE_CERT_SHA256/);
+    assert.match(workflow,/vars\.BC_RELEASE_OTA_PUBLIC_KEY_DER_BASE64/);
+  }
+  assert.ok(signer.indexOf("unified-release.mjs create dist")<signer.indexOf("unified-release.mjs stage dist"));
+  assert.ok(signer.indexOf("unified-release.mjs stage dist")<signer.indexOf("actions/upload-artifact@v4"));
+});
+
+test("encrypted OTA fixture signs only with the correct passphrase and public key",()=>{
+  const {generateKeyPairSync,verify}=require("node:crypto");
+  const {spawnSync}=require("node:child_process");
+  const os=require("node:os");
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),"bc-ota-fixture-"));
+  try{
+    const android=path.join(root,"android");
+    const assets=path.join(android,"app/src/main/assets");
+    fs.mkdirSync(assets,{recursive:true});
+    fs.copyFileSync(path.join(__dirname,"../android/package-web-update.mjs"),path.join(android,"package-web-update.mjs"));
+    fs.writeFileSync(path.join(assets,"app.js"),'const VERSION="9.5.214";');
+    const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
+    const passphrase="isolated-test-fixture-only";
+    const env={...process.env,GITHUB_SHA:sha,BC_WEB_UPDATE_PRIVATE_KEY_PEM:privateKey.export({type:"pkcs8",format:"pem",cipher:"aes-256-cbc",passphrase}),BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64:publicKey.export({type:"spki",format:"der"}).toString("base64")};
+    const dest=path.join(root,"dist");
+    const run=extra=>spawnSync(process.execPath,[path.join(android,"package-web-update.mjs"),dest],{env:{...env,...extra},encoding:"utf8"});
+    assert.notEqual(run({BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE:""}).status,0);
+    assert.notEqual(run({BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE:"incorrect-fixture"}).status,0);
+    assert.notEqual(run({BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE:passphrase,BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64:"AAAA"}).status,0);
+    assert.equal(fs.existsSync(dest),false);
+    const result=run({BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE:passphrase});
+    assert.equal(result.status,0,result.stderr);
+    const manifest=JSON.parse(fs.readFileSync(path.join(dest,"latest.json"),"utf8"));
+    const metadata=Buffer.from(manifest.metadata,"base64");
+    assert.equal(verify("sha256",metadata,publicKey,Buffer.from(manifest.signature,"base64")),true);
+    assert.equal(JSON.parse(metadata).source_sha,sha);
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
