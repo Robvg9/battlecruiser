@@ -35,6 +35,7 @@ BEGIN
  v_denied:=false;BEGIN UPDATE public.usuarios SET activo=true WHERE id=v_worker;EXCEPTION WHEN check_violation THEN v_denied:=true;END;
  IF NOT v_denied THEN RAISE EXCEPTION 'Partial restoration allowed activation';END IF;
  PERFORM public.bc7_employee_restore_transition(v_worker,v_cc,v_job,'FINALIZAR');
+ IF (SELECT count(*) FROM private.bc533_test_audit WHERE tipo='usuario_restauracion' AND actor=v_owner AND entidad=v_worker::text)<>1 THEN RAISE EXCEPTION 'Restoration audit missing or duplicated';END IF;
  IF EXISTS(SELECT 1 FROM public.usuarios WHERE id=v_worker AND (activo OR archivado)) THEN RAISE EXCEPTION 'Restored account not inactive';END IF;
  PERFORM set_config('request.jwt.claim.sub',v_worker::text,true);
  PERFORM set_config('test.bc_admin','false',true);
