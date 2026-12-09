@@ -141,6 +141,7 @@
       '.bc-jpc-count-preview{display:block;color:#e4bf7e;font-size:10.5px;line-height:1.45;margin-top:5px}',
       '.bc-jpc-old-confirm{display:flex;align-items:flex-start;gap:8px;margin-top:9px;padding:9px 10px;border:1px solid rgba(228,191,126,.45);border-radius:8px;background:rgba(180,150,90,.09);font-size:11px;line-height:1.45;color:var(--text,#f2eee5)}',
       '.bc-jpc-old-confirm input{width:17px;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:var(--gold,#bd9a5c)}',
+      '.bc-jpc-price-pair{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:12px}.bc-jpc-price-pair s{color:var(--muted,#aaa);opacity:.75}.bc-jpc-price-pair b{color:var(--gold,#d2ad68);font-weight:800;font-size:14px}.bc-jpc-gate .bc-jpc-count-row{gap:8px;padding:9px;margin:6px 0}.bc-jpc-gate .bc-jpc-count-preview,.bc-jpc-gate .bc-jpc-old-confirm{grid-column:1/-1;margin:0}.bc-jpc-gate .bc-jpc-status:empty{display:none}.bc-jpc-count-total{white-space:nowrap;color:var(--muted,#aaa)}',
       '.bc-jpc-count-reference{display:block;color:var(--muted,#aaa);font-size:10px;line-height:1.4;margin-top:3px}',
       '.bc-jpc-required{font-size:11px;color:#e4bf7e;margin:8px 0 0}',
       '@media(max-width:560px){.bc-jpc-product-fields{grid-template-columns:minmax(0,1fr)}.bc-jpc-count-row{grid-template-columns:minmax(0,1fr) 108px}.bc-jpc-body{padding:12px}.bc-jpc-actions{padding:10px 12px}.bc-jpc-actions button{flex:1 1 100%}.bc-jpc-select-list{max-height:44vh}}'
@@ -380,7 +381,7 @@
           '<p class="bc-jpc-step-label" id="bc-jpc-step-label">PASO 1 DE 2 · Selecciona los productos</p>' +
           '<label class="bc-jpc-field bc-jpc-search" id="bc-jpc-search-wrap">Buscar producto<input id="bc-jpc-search" type="search" placeholder="Escribe el nombre del producto"></label>' +
           '<div id="bc-jpc-products" class="bc-jpc-products bc-jpc-select-list"></div>' +
-          '<div id="bc-jpc-reason-wrap" hidden><label class="bc-jpc-field" style="margin-top:13px">Motivo del cambio<textarea id="bc-jpc-reason" rows="2" maxlength="500" placeholder="Ej.: actualización de precios de venta"></textarea></label></div>' +
+          '<div id="bc-jpc-reason-wrap" hidden><label class="bc-jpc-field" style="margin-top:13px">Nota (opcional)<textarea id="bc-jpc-reason" rows="2" maxlength="500" placeholder="Ej.: actualización de precios de venta"></textarea></label></div>' +
           '<p class="bc-jpc-status" id="bc-jpc-owner-status" role="status" aria-live="polite"></p>' +
         '</div>' +
         '<footer class="bc-jpc-actions"><button type="button" class="bc-jpc-btn" data-bc-jpc-close>Cancelar</button><button type="button" class="bc-jpc-btn" id="bc-jpc-back" hidden>Volver a productos</button><button type="button" class="bc-jpc-btn primary" id="bc-jpc-next" disabled>Siguiente · 0</button><button type="button" class="bc-jpc-btn primary" id="bc-jpc-submit" hidden>Solicitar conteo y cambio</button></footer>' +
@@ -495,8 +496,8 @@
       if (status) { status.textContent = 'El costo opcional debe ser un número no negativo con hasta 4 decimales.'; status.className = 'bc-jpc-status error'; }
       return;
     }
-    if (reason.length < 5) {
-      if (status) { status.textContent = 'Explica el motivo del cambio (mínimo 5 caracteres).'; status.className = 'bc-jpc-status error'; }
+    if (reason.length > 500) {
+      if (status) { status.textContent = 'La nota opcional admite hasta 500 caracteres.'; status.className = 'bc-jpc-status error'; }
       return;
     }
     const message = priceNotice(context.productos, changes);
@@ -508,7 +509,7 @@
       const result = await rpc('bc7_solicitar_cambios_precio_jornada', {
         p_turno_sesion_id: context.sesion_id,
         p_cambios: changes,
-        p_comentario: reason
+        p_comentario: reason || null
       });
       if (status) { status.textContent = 'Solicitud creada para ' + Number(result && result.productos_pendientes_de_conteo || changes.length) + ' producto(s). La dependienta recibirá la ventana obligatoria de conteo.'; status.className = 'bc-jpc-status success'; }
       window.dispatchEvent(new CustomEvent('bc:data-changed', { detail: { domains: ['stock', 'products', 'movements'] } }));
@@ -527,18 +528,16 @@
     const rows = Array.isArray(session.cambios) ? session.cambios : [];
     return '<div class="bc165-overlay bc-jpc-gate" id="' + GATE_ID + '">' +
       '<section class="bc-jpc-dialog bc165-modal" role="dialog" aria-modal="true" aria-labelledby="bc-jpc-gate-title">' +
-        '<header class="bc165-head"><div><h3 id="bc-jpc-gate-title">Conteo obligatorio por cambio de precio</h3><p>Antes de activar los nuevos valores debes contar físicamente las existencias. Una diferencia contra el saldo teórico no se dará por venta antigua sin tu confirmación expresa. Si corresponde a rotura, merma o error de conteo, regístralo o corrígelo antes de continuar.</p></div></header>' +
+        '<header class="bc165-head"><div><h3 id="bc-jpc-gate-title">Cambio de precio</h3><p>Realiza el conteo y rellena el inventario de cada producto.</p></div><small class="bc-jpc-count-total">' + rows.length + ' productos</small></header>' +
         '<div class="bc-jpc-body">' +
-          '<div class="bc-jpc-summary">' + esc(session.fecha || '') + ' · Hay ' + rows.length + ' producto(s) pendientes. Esta ventana no se puede cerrar sin completar el conteo.</div>' +
           rows.map(function (item) {
             const stock=Number(item.stock_sistema||0);
             const previous=Number(item.unidades_vendidas_precio_anterior_previas||0);
-            return '<div class="bc-jpc-count-row" data-bc-jpc-row="' + esc(item.producto_id) + '"><span><strong>' + esc(item.nombre) + '</strong><small>Precio anterior: ' + esc(money(item.precio_anterior)) + ' CUP · Nuevo precio: ' + esc(money(item.precio_nuevo)) + ' CUP' + (item.costo_nuevo!=null ? ' · Nuevo costo: ' + esc(money(item.costo_nuevo)) + ' CUP' : '') + '</small><small class="bc-jpc-count-reference">Saldo teórico del sistema: ' + esc(money(stock)) + ' ' + esc(item.unidad||'ud') + ' · Solo referencia, no sustituye el conteo físico.</small><small class="bc-jpc-count-preview" data-bc-jpc-preview>Introduce el conteo físico para ver cuántas unidades se liquidarán al precio anterior.</small></span><input type="number" min="0" step="0.001" inputmode="decimal" required autocomplete="off" data-bc-jpc-count="' + esc(item.producto_id) + '" data-bc-jpc-stock="' + esc(stock) + '" data-bc-jpc-previous-old="' + esc(previous) + '" data-bc-jpc-old-price="' + esc(item.precio_anterior) + '" data-bc-jpc-new-price="' + esc(item.precio_nuevo) + '" placeholder="Stock físico" aria-label="Stock físico de ' + esc(item.nombre) + '"><div class="bc-jpc-old-confirm" data-bc-jpc-confirm-wrap hidden><input type="checkbox" data-bc-jpc-confirm-old="' + esc(item.producto_id) + '" aria-label="Confirmar ventas al precio anterior de ' + esc(item.nombre) + '"><span data-bc-jpc-confirm-text></span></div></div>';
+            return '<div class="bc-jpc-count-row" data-bc-jpc-row="' + esc(item.producto_id) + '"><span><strong>' + esc(item.nombre) + '</strong><span class="bc-jpc-price-pair"><s aria-label="Precio anterior">' + esc(money(item.precio_anterior)) + ' CUP</s><span aria-hidden="true"> → </span><b aria-label="Nuevo precio">' + esc(money(item.precio_nuevo)) + ' CUP</b></span></span><input type="number" min="0" step="0.001" inputmode="decimal" required autocomplete="off" data-bc-jpc-count="' + esc(item.producto_id) + '" data-bc-jpc-stock="' + esc(stock) + '" data-bc-jpc-previous-old="' + esc(previous) + '" data-bc-jpc-old-price="' + esc(item.precio_anterior) + '" data-bc-jpc-new-price="' + esc(item.precio_nuevo) + '" placeholder="Cantidad" aria-label="Stock físico de ' + esc(item.nombre) + '"><small class="bc-jpc-count-preview" data-bc-jpc-preview hidden></small><label class="bc-jpc-old-confirm" data-bc-jpc-confirm-wrap hidden><input type="checkbox" data-bc-jpc-confirm-old="' + esc(item.producto_id) + '" aria-label="Confirmar ventas al precio anterior de ' + esc(item.nombre) + '"><span data-bc-jpc-confirm-text></span></label></div>';
           }).join('') +
-          '<p class="bc-jpc-required">Cuenta cada producto ahora. No introduzcas el stock de sistema: escribe lo que existe físicamente.</p>' +
           '<p class="bc-jpc-status" id="bc-jpc-gate-status" role="status" aria-live="polite"></p>' +
         '</div>' +
-        '<footer class="bc-jpc-actions"><button type="button" class="bc-jpc-btn primary" id="bc-jpc-confirm-count">Confirmar conteo y activar precios</button></footer>' +
+        '<footer class="bc-jpc-actions"><button type="button" class="bc-jpc-btn primary" id="bc-jpc-confirm-count">Confirmar conteo</button></footer>' +
       '</section></div>';
   }
 
@@ -577,7 +576,7 @@
     if(!preview)return;
     const raw=input.value.trim();
     if(raw===''||!Number.isFinite(Number(raw))||Number(raw)<0){
-      preview.textContent='Introduce el conteo físico para ver cuántas unidades se liquidarán al precio anterior.';
+      preview.textContent='';preview.hidden=true;
       if(confirmWrap)confirmWrap.hidden=true;
       if(confirmBox)confirmBox.checked=false;
       return;
@@ -585,12 +584,11 @@
     const systemStock=Math.max(0,Number(input.dataset.bcJpcStock||0));
     const previousOld=Math.max(0,Number(input.dataset.bcJpcPreviousOld||0));
     const currentOld=Math.max(0,systemStock-Number(raw)-previousOld);
-    preview.textContent='Este conteo calcula '+money(currentOld)+' ud vendidas al precio anterior ('+
-      money(input.dataset.bcJpcOldPrice)+' CUP) y '+money(Number(raw))+
-      ' ud físicas que quedan al nuevo precio ('+money(input.dataset.bcJpcNewPrice)+' CUP).';
+    preview.hidden=currentOld<=0;
+    preview.textContent=currentOld>0?money(currentOld)+' ud vendidas al precio anterior · '+money(Number(raw))+' al nuevo.':'';
     if(confirmWrap)confirmWrap.hidden=currentOld<=0;
-    if(confirmText)confirmText.textContent='Confirmo que las '+money(currentOld)+' unidad(es) faltantes fueron vendidas antes del cambio y deben liquidarse a '+money(input.dataset.bcJpcOldPrice)+' CUP. Si alguna fue rotura, merma o error de conteo, no confirmes: registra la incidencia o corrige el conteo primero.';
-    if(currentOld<=0&&confirmBox)confirmBox.checked=false;
+    if(confirmText)confirmText.textContent='Confirmo que las '+money(currentOld)+' unidad(es) faltantes fueron ventas al precio anterior. Si fueron bajas o mermas, corrige el conteo o registra la incidencia.';
+    if(confirmBox)confirmBox.checked=false;
   }
 
   async function confirmWorkerCount() {
@@ -607,7 +605,7 @@
       return item.cantidad === '' || !Number.isFinite(Number(item.cantidad)) ||
         Number(item.cantidad) < 0 || !/^\d+(?:\.\d{1,3})?$/.test(item.cantidad);
     })) {
-      if (status) { status.textContent = 'Falta contar uno o varios productos. Introduce cantidades físicas válidas, incluso 0 cuando no quede stock.'; status.className = 'bc-jpc-status error'; }
+      if (status) { status.textContent = 'Completa todas las cantidades (0 si no queda stock).'; status.className = 'bc-jpc-status error'; }
       return;
     }
     const missingOldSaleConfirmation=inputs.some(function(input){
@@ -617,7 +615,7 @@
       return currentOld>0&&!(confirmBox&&confirmBox.checked);
     });
     if(missingOldSaleConfirmation){
-      if(status){status.textContent='No se puede activar el precio: el conteo deja unidades faltantes. Confirma expresamente que fueron ventas al precio anterior; si fueron bajas, mermas o un error de conteo, registra o corrige eso antes.';status.className='bc-jpc-status error';}
+      if(status){status.textContent='Confirma expresamente las ventas al precio anterior o corrige la diferencia.';status.className='bc-jpc-status error';}
       return;
     }
     const completedSessionId = currentGate.sesion_id;
@@ -668,10 +666,84 @@
     }
   }
 
+  // Admin-only profitability dashboard. Never store costs in shared/offline storage.
+  let markupSeq=0, markupOwner='', markupLast=0, markupBusy=false;
+  function markupIdentity(){
+    try {
+      const uid=typeof window.bcCurrentRefreshOwnerId==='function'?window.bcCurrentRefreshOwnerId():'';
+      return authReady()&&uid&&typeof window.tienePermiso==='function'&&
+        (window.tienePermiso('turnos','editar_any')||window.tienePermiso('ciclos','editar_any'))?String(uid):'';
+    } catch(_){return '';}
+  }
+  function markupHosts(){return [document.getElementById('bc-markup-dashboard'),document.getElementById('bc-markup-admin')];}
+  function clearMarkup(){
+    markupSeq++;markupOwner='';markupLast=0;markupBusy=false;
+    for(const el of markupHosts()){if(el){el.hidden=true;el.textContent='';}}
+  }
+  function markupRows(rows){
+    return (rows||[]).map(x=>'<li style="padding:8px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.12))"><strong>'+esc(x.nombre)+'</strong> '+(x.pendiente_conteo?'<small class="muted">· Cambio pendiente</small>':'')+
+      '<div class="muted" style="font-size:12px">Costo '+esc(money(x.costo))+' · Venta '+esc(money(x.precio))+' CUP</div>'+
+      '<div style="font-size:13px">Recargo '+esc(money(x.recargo))+'% · <strong style="color:var(--gold,#d2ad68)">Recomendado '+esc(money(x.sugerido))+' CUP</strong></div>'+
+      '<small class="muted">'+esc(x.fuente==='REFERENCIA_CATALOGO'?'Referencia del catálogo':x.fuente==='REINVERSION'?'Última reinversión':'Última compra')+'</small></li>').join('');
+  }
+  function paintMarkup(report){
+    const [dash,admin]=markupHosts();const target=esc(money(report.objetivo)),rows=report.productos||[];
+    if(dash){
+      dash.hidden=false;
+      dash.innerHTML='<h3>Rentabilidad · '+target+'%</h3><p><strong>'+esc(report.alertas)+' productos por debajo del objetivo</strong></p>'+
+       '<p class="muted">'+esc(report.evaluados)+'/'+esc(report.total)+' evaluados · '+esc(report.sin_datos)+' sin datos de costo/precio</p>'+
+       (rows.length?'<ul style="list-style:none;padding:0;margin:0">'+markupRows(rows.slice(0,3))+'</ul>':'<p>No hay alertas de rentabilidad.</p>')+
+       (rows.length>3?'<details><summary>Ver '+esc(rows.length-3)+' alertas más</summary><ul style="list-style:none;padding:0">'+markupRows(rows.slice(3))+'</ul></details>':'')+
+       '<p class="muted">Recargo sobre costo. Las recomendaciones no cambian tus precios.</p><button type="button" class="cc-accion" data-bc-markup-refresh>Actualizar</button>';
+    }
+    if(admin){
+      admin.hidden=false;
+      admin.innerHTML='<h3>Rentabilidad</h3><p class="muted">Objetivo de recargo sobre el último costo unitario de compra o reinversión. Si no existe, se usa el costo de referencia del catálogo.</p>'+
+       '<label class="field">Objetivo (%) <input type="number" min="0" max="1000" step="0.01" data-bc-markup-target value="'+esc(report.objetivo)+'"></label>'+
+       '<button type="button" class="cc-accion" data-bc-markup-save>Guardar objetivo</button><p role="status" data-bc-markup-status></p>'+
+       '<details><summary>'+esc(report.alertas)+' alertas de rentabilidad</summary><ul style="list-style:none;padding:0">'+markupRows(rows)+'</ul></details>'+
+       (report.sin_datos?'<details><summary>'+esc(report.sin_datos)+' productos sin costo o precio verificable</summary><ul>'+ (report.sin_datos_productos||[]).map(x=>'<li>'+esc(x.nombre)+'</li>').join('')+'</ul></details>':'');
+    }
+  }
+  async function refreshMarkup(force=false){
+    const uid=markupIdentity();
+    if(!uid||!navigator.onLine){clearMarkup();return;}
+    if(uid!==markupOwner){clearMarkup();markupOwner=uid;}
+    if(markupBusy||(!force&&Date.now()-markupLast<60000))return;
+    const seq=++markupSeq;markupBusy=true;
+    try{
+      const r=await rpc('bc_admin_markup_review',{});
+      if(seq!==markupSeq||uid!==markupIdentity())return;
+      if(!r||!Array.isArray(r.productos))throw Error('Respuesta económica no válida');
+      paintMarkup(r);markupLast=Date.now();
+    }catch(error){if(seq===markupSeq&&uid===markupIdentity()){for(const el of markupHosts()){if(el){el.hidden=false;el.textContent='Rentabilidad: no se pudo consultar. '+String(error.message||error);}}markupLast=Date.now();}}
+    finally{if(seq===markupSeq)markupBusy=false;}
+  }
+  function bindMarkup(){
+    document.addEventListener('click',async function(event){
+      const button=event.target.closest?.('[data-bc-markup-refresh],[data-bc-markup-save]');if(!button||!markupIdentity())return;
+      if(button.hasAttribute('data-bc-markup-refresh'))return refreshMarkup(true);
+      const uid=markupIdentity(),el=document.getElementById('bc-markup-admin'),raw=el?.querySelector('[data-bc-markup-target]')?.value,status=el?.querySelector('[data-bc-markup-status]');
+      const n=Number(raw);if(raw==null||raw===''||!Number.isFinite(n)||n<0||n>1000||!/^[0-9]+(?:[.][0-9]{1,2})?$/.test(raw)){if(status)status.textContent='Introduce un porcentaje válido (0–1000).';return;}
+      button.disabled=true;
+      try{await rpc('bc_admin_markup_set',{p_objetivo:n});if(uid===markupIdentity()){markupLast=0;await refreshMarkup(true);const current=el.querySelector('[data-bc-markup-status]');if(current)current.textContent='Objetivo guardado.';}}
+      catch(e){if(uid===markupIdentity()&&status)status.textContent=String(e.message||e);}
+      finally{button.disabled=false;}
+    });
+    window.addEventListener('offline',clearMarkup);
+    window.addEventListener('online',()=>refreshMarkup(true));
+    window.addEventListener('focus',()=>refreshMarkup());
+    window.addEventListener('hashchange',()=>refreshMarkup());
+    window.addEventListener('bc:data-changed',()=>{markupLast=0;refreshMarkup(true);});
+    window.setInterval(()=>refreshMarkup(),60000);
+    refreshMarkup();
+  }
+
   function boot() {
     injectStyles();
     ensureOwnerButton();
     refreshPending();
+    bindMarkup();
     window.addEventListener('online', refreshPending);
     window.addEventListener('focus', refreshPending);
     document.addEventListener('visibilitychange', function () {
@@ -683,8 +755,9 @@
     });
     window.setInterval(refreshPending, 20000);
     window.addEventListener('bc:auth-session-state', function (event) {
+      clearMarkup();
       if (event && event.detail && event.detail.authenticated) {
-        window.setTimeout(function () { refreshPending(); ensureOwnerButton(); }, 300);
+        window.setTimeout(function () { refreshPending(); ensureOwnerButton(); refreshMarkup(true); }, 300);
       } else {
         ownerActionAvailable = false;
         var button = document.querySelector('[data-bc-jpc-owner-open]');

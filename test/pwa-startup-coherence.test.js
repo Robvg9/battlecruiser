@@ -65,7 +65,7 @@ test("PWA loader: app.js has one authoritative version per module", () => {
     "m35-turnos-asignaciones-fix.js": "35.3",
     "hotfix-pulido-20260903.js": "20261105.5",
     "m73-reportes-ux-modal.js": "73.5",
-    "jornada-price-changes.js": "1.0.11",
+    "jornada-price-changes.js": "1.0.12",
     "m29-turnos-organizacion.js": "29.23",
   };
   for (const [name, version] of Object.entries(expected)) {
@@ -293,13 +293,13 @@ test("Saved light/dark preference is applied before first paint", () => {
     "critical CSS must render the persisted light theme without waiting for body classes");
   assert.match(theme, /setAttribute\('data-bc-theme', appearance\)/,
     "runtime theme changes must keep the first-paint state synchronized");
-  assert.ok(indexHtml.includes('js/core.js?v=9.5.222'));
+  assert.ok(indexHtml.includes('js/core.js?v=9.5.223'));
   const authVersion=indexHtml.split('js/auth.js?v=')[1]?.split('"')[0];
   assert.ok(authVersion,'HTML must expose the current auth script cache version');
   assert.ok(serviceWorker.includes('./js/auth.js?v='+authVersion),
     'the PWA shell must precache the exact auth script version loaded by HTML');
   assert.ok(indexHtml.includes('js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.222'));
+  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.223'));
   assert.ok(serviceWorker.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
 });
 

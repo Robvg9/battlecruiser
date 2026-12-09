@@ -43,7 +43,7 @@ test("Price change action uses movement toolbar and supports optional cost",()=>
   assert.match(price,/Nuevo costo \(opcional\)/);
   assert.match(price,/data-bc-jpc-cost/);
   assert.match(price,/costo_nuevo:/);
-  assert.match(price,/item\.costo_nuevo!=null/);
-  assert.match(app,/\["jornada-price-changes\.js","1\.0\.11"\]/);
-  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.11/);
+  assert.doesNotMatch(price.slice(price.indexOf('function gateHtml'),price.indexOf('function renderGate')),/item\.costo_nuevo/);
+  assert.match(app,/\["jornada-price-changes\.js","1\.0\.12"\]/);
+  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.12/);
 });

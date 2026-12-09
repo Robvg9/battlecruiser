@@ -56,7 +56,7 @@ test("Movimientos exposes bulk price changes and the assigned worker cannot dism
   assert.match(ui,/data-bc-jpc-cost/);
   assert.match(ui,/Nuevo costo \(opcional\)/);
   assert.match(ui,/costo_nuevo:/);
-  assert.match(ui,/item\.costo_nuevo!=null/);
+  assert.doesNotMatch(ui.slice(ui.indexOf('function gateHtml'),ui.indexOf('function renderGate')),/item\.costo_nuevo/);
   assert.match(ui,/bc-jpc-dialog bc165-modal/,"price change modal reuses the shared operation modal shell");
   assert.match(ui,/bc7_cambios_precio_contexto/);
   assert.match(ui,/canOpenOwnerModal: function \(\) \{ return ownerActionAvailable; \}/);
@@ -64,8 +64,8 @@ test("Movimientos exposes bulk price changes and the assigned worker cannot dism
   assert.match(ui,/bc7_solicitar_cambios_precio_jornada/);
   assert.match(ui,/bc7_mis_cambios_precio_pendientes/);
   assert.match(ui,/bc7_confirmar_cambios_precio_conteo/);
-  assert.match(ui,/Conteo obligatorio por cambio de precio/);
-  assert.match(ui,/Cuenta cada producto ahora/);
+  assert.match(ui,/Cambio de precio<\/h3>/);
+  assert.match(ui,/Realiza el conteo y rellena el inventario de cada producto/);
   assert.match(ui,/data-bc-jpc-count/);
   const countGate=ui.slice(ui.indexOf("function gateHtml"),ui.indexOf("function renderGate"));
   assert.ok(countGate.length>0);
@@ -104,8 +104,8 @@ test("a scheduled but inactive Jornada explains the closed physical-count gate w
 
 test("Price-change UI is versioned, loaded in the app and precached for PWA startup",()=>{
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
-  assert.match(app,/\["jornada-price-changes.js","1.0.11"\]/);
-  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.11/);
+  assert.match(app,/\["jornada-price-changes.js","1.0.12"\]/);
+  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.12/);
 });
 
 test("Cambios de precio usa dos pasos y muestra solo productos elegidos en el segundo", () => {

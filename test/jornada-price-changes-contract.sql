@@ -97,7 +97,7 @@ BEGIN
   v_result:=public.bc7_solicitar_cambios_precio_jornada(
     v_sesion,
     jsonb_build_array(jsonb_build_object('producto_id',v_pan,'precio_nuevo',v_new_price,'costo_nuevo',v_new_cost)),
-    'Prueba de contrato: actualización del precio de Pan'
+    NULL
   );
 
   IF v_result->>'ok'<>'true' OR (v_result->>'productos_pendientes_de_conteo')::integer<>1
@@ -109,6 +109,9 @@ BEGIN
     RAISE EXCEPTION 'FAIL: price or cost changed before the physical count was confirmed';
   END IF;
 
+  IF NOT EXISTS(SELECT 1 FROM public.turno_jornada_cambios_precio WHERE turno_sesion_id=v_sesion AND producto_id=v_pan AND comentario='Cambio de precio solicitado por administrador (sin nota).' AND creado_por=v_owner) THEN
+    RAISE EXCEPTION 'Optional note did not preserve actor and audit label';
+  END IF;
   -- Only the worker with the active tranche receives the blocking gate.
   INSERT INTO auth.users(id) VALUES(v_other_worker) ON CONFLICT (id) DO NOTHING;
   INSERT INTO public.usuarios(id,activo,role_id)

@@ -76,8 +76,8 @@ test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
   assert.match(ui,/^\/\/ v7\.90 — multi-day personal Jornada grouping and paid-status calendar\./m);
   assert.match(app,/\["bc7-jornada-ui\.js","7.90"\]/);
   assert.match(sw,/bc7-jornada-ui\.js\?v=7.90/);
-  assert.match(app,/9\.5\.222/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.222"/);
+  assert.match(app,/9\.5\.223/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.223"/);
 });
 
 
