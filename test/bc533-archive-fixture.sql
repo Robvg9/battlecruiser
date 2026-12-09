@@ -51,3 +51,16 @@ BEGIN
 END;
 $$;
 
+
+-- The full production audit ledger is outside the disposable Jornada fixture.
+-- Reproduce the actual public guard and capture the resulting event locally.
+CREATE TABLE private.bc533_test_audit(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,tipo text,descripcion text,actor uuid,entidad text,payload jsonb);
+CREATE FUNCTION public.registrar_auditoria(p_tipo text,p_descripcion text,p_estado text DEFAULT 'exito',p_entidad_id text DEFAULT NULL,p_idempotency_key uuid DEFAULT NULL,p_payload_resumen jsonb DEFAULT NULL)
+RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
+DECLARE v_id bigint;
+BEGIN
+ IF auth.uid() IS NULL OR NOT public.tiene_permiso('auditoria','crear') THEN RAISE EXCEPTION 'No hay permiso de auditoría.' USING ERRCODE='42501';END IF;
+ INSERT INTO private.bc533_test_audit(tipo,descripcion,actor,entidad,payload) VALUES(p_tipo,p_descripcion,auth.uid(),p_entidad_id,p_payload_resumen) RETURNING id INTO v_id;
+ RETURN v_id;
+END $f$;
+REVOKE ALL ON FUNCTION public.registrar_auditoria(text,text,text,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
