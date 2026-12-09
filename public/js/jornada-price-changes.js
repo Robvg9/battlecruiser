@@ -11,6 +11,7 @@
   let scheduledRows = [];
   let currentGate = null;
   let refreshing = false;
+  let pendingRevision = 0;
   let ownerBusy = false;
   let ownerActionAvailable = false;
   let workerBusy = false;
@@ -579,6 +580,8 @@
     const completedSessionId = currentGate.sesion_id;
     const message = countNotice(currentGate.cambios, counts);
     workerBusy = true;
+    pendingRevision++;
+    refreshing=false;
     button.disabled = true;
     button.textContent = 'Guardando conteo…';
     if (status) { delete status.dataset.pollError; status.textContent = 'Guardando el conteo físico y aplicando los nuevos valores…'; status.className = 'bc-jpc-status'; }
@@ -597,33 +600,35 @@
         workspace.openForSession(completedSessionId);
       }
       showShareMessage(message);
-      refreshPending();
     } catch (error) {
-      if (status) { status.textContent = 'No se pudo guardar el conteo: ' + (error && error.message || String(error)) + ' · No se activó ningún precio; puedes corregir las cantidades y reintentar.'; status.className = 'bc-jpc-status error'; }
+      if (status) { status.textContent = 'No se pudo confirmar el conteo: ' + (error && error.message || String(error)) + ' · Comprueba el estado antes de reintentar; se conservan las cantidades mientras siga pendiente.'; status.className = 'bc-jpc-status error'; }
       button.disabled = false;
       button.textContent = 'Reintentar conteo';
     } finally {
       workerBusy = false;
+      refreshPending();
     }
   }
 
   async function refreshPending() {
     if (!authReady() || refreshing || workerBusy || !navigator.onLine || !getDbClient()) return;
     refreshing = true;
+    const seq=++pendingRevision;
     try {
       const sessions = await rpc('bc7_mis_cambios_precio_pendientes', {});
-      if(workerBusy)return;
+      if(seq!==pendingRevision||workerBusy)return;
       renderGate(Array.isArray(sessions) ? sessions : []);
       const pollStatus=document.getElementById('bc-jpc-gate-status');
       if(pollStatus?.dataset.pollError==='1'){delete pollStatus.dataset.pollError;pollStatus.textContent='';pollStatus.className='bc-jpc-status';}
     } catch (error) {
+      if(seq!==pendingRevision||workerBusy)return;
       if (document.getElementById(GATE_ID)) {
         const status = document.getElementById('bc-jpc-gate-status');
         if (status) { status.textContent = 'Conexión no disponible. Puedes conservar el conteo y reintentar.'; status.dataset.pollError='1'; status.className = 'bc-jpc-status error'; }
       }
       console.warn('[BattleCruiser] No se pudieron consultar cambios de precio pendientes.', error);
     } finally {
-      refreshing = false;
+      if(seq===pendingRevision)refreshing = false;
     }
   }
 
@@ -717,6 +722,8 @@
     window.setInterval(refreshPending, 20000);
     window.addEventListener('bc:auth-session-state', function (event) {
       clearMarkup();
+      pendingRevision++;
+      refreshing=false;
       if (event && event.detail && event.detail.authenticated) {
         window.setTimeout(function () { refreshPending(); ensureOwnerButton(); refreshMarkup(true); }, 300);
       } else {
