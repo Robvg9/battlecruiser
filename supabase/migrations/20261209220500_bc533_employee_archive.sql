@@ -3,7 +3,7 @@
 CREATE TABLE private.bc_employee_archive_sync (
  usuario_id uuid PRIMARY KEY REFERENCES public.usuarios(id),
  cc_perfil_id uuid NOT NULL,
- estado text NOT NULL CHECK(estado IN ('PENDIENTE','CONFIRMADO')),
+ estado text NOT NULL CHECK(estado IN ('PENDIENTE','CONFIRMADO','RESTAURANDO','RESTAURADO')),
  solicitado_por uuid NOT NULL,
  solicitado_en timestamptz NOT NULL DEFAULT now(),
  confirmado_en timestamptz
@@ -45,11 +45,13 @@ BEGIN
     solicitado_por=excluded.solicitado_por,solicitado_en=now(),confirmado_en=NULL;
   END IF;
  ELSIF OLD.archivado IS TRUE AND NOT coalesce(NEW.archivado,false) THEN
-  IF EXISTS(SELECT 1 FROM private.bc_employee_archive_sync WHERE usuario_id=OLD.id AND estado='PENDIENTE') THEN
-   RAISE EXCEPTION 'Completa la sincronización con CuevaCoin antes de restaurar.' USING ERRCODE='23514';
+  IF EXISTS(SELECT 1 FROM private.bc_employee_archive_sync WHERE usuario_id=OLD.id AND estado IN ('PENDIENTE','CONFIRMADO')) THEN
+   RAISE EXCEPTION 'Completa la restauración coordinada con CuevaCoin.' USING ERRCODE='23514';
   END IF;
   NEW.activo:=false;
  END IF;
+ IF NEW.activo IS TRUE AND EXISTS(SELECT 1 FROM private.bc_employee_archive_sync WHERE usuario_id=OLD.id AND estado IN ('PENDIENTE','CONFIRMADO','RESTAURANDO')) THEN
+  RAISE EXCEPTION 'Completa la sincronización antes de activar.' USING ERRCODE='23514';END IF;
  IF NEW.archivado IS TRUE THEN NEW.activo:=false; END IF;
  RETURN NEW;
 END $f$;
@@ -65,7 +67,7 @@ BEGIN
   RAISE EXCEPTION 'Solo el Dueño puede coordinar el archivado.' USING ERRCODE='42501'; END IF;
  SELECT * INTO STRICT u FROM public.usuarios WHERE id=p_usuario_id;
  SELECT * INTO j FROM private.bc_employee_archive_sync WHERE usuario_id=u.id;
- IF u.archivado AND j.usuario_id IS NOT NULL THEN v_cc:=j.cc_perfil_id;
+ IF j.usuario_id IS NOT NULL AND j.estado IN ('PENDIENTE','CONFIRMADO','RESTAURANDO') THEN v_cc:=j.cc_perfil_id;
  ELSE SELECT cc_perfil_id INTO v_cc FROM public.bc_cuevacoin_vinculos WHERE bc_usuario_id=u.id AND activo; END IF;
  RETURN jsonb_build_object('usuario_id',u.id,'archivado',coalesce(u.archivado,false),'cc_perfil_id',v_cc,'estado_sync',j.estado);
 END $f$;
@@ -77,7 +79,7 @@ BEGIN
  PERFORM 1 FROM public.usuarios WHERE id=p_usuario_id AND archivado AND NOT activo FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'La cuenta no está archivada en BattleCruiser.' USING ERRCODE='23514'; END IF;
  UPDATE private.bc_employee_archive_sync SET estado='CONFIRMADO',confirmado_en=coalesce(confirmado_en,now())
- WHERE usuario_id=p_usuario_id AND cc_perfil_id=p_cc_perfil_id;
+ WHERE usuario_id=p_usuario_id AND cc_perfil_id=p_cc_perfil_id AND estado IN ('PENDIENTE','CONFIRMADO');
  IF NOT FOUND THEN RAISE EXCEPTION 'El vínculo del archivado no coincide.' USING ERRCODE='23514'; END IF;
  RETURN jsonb_build_object('ok',true);
 END $f$;
@@ -88,7 +90,7 @@ GRANT EXECUTE ON FUNCTION public.bc7_employee_archive_context(uuid),public.bc7_e
 -- and RLS for Storage/Realtime/GraphQL. No grants to anon on definer helper.
 CREATE FUNCTION public.bc_archived_actor_allowed() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
- SELECT NOT EXISTS(SELECT 1 FROM public.usuarios WHERE id=auth.uid() AND archivado)
+ SELECT NOT EXISTS(SELECT 1 FROM public.usuarios WHERE id=auth.uid() AND (archivado OR activo IS FALSE))
 $f$;
 REVOKE ALL ON FUNCTION public.bc_archived_actor_allowed() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.bc_archived_actor_allowed() TO authenticated,service_role;
@@ -113,3 +115,47 @@ BEGIN
   PERFORM pg_notify('pgrst','reload config');
  END IF;
 END $rls$;
+
+CREATE FUNCTION public.bc7_employee_restore_transition(p_usuario_id uuid,p_cc_perfil_id uuid,p_accion text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
+DECLARE u public.usuarios%ROWTYPE; j private.bc_employee_archive_sync%ROWTYPE;
+BEGIN
+ IF auth.uid() IS NULL OR NOT public.bc_actor_is_admin() OR NOT public.tiene_permiso('usuarios','editar') THEN
+  RAISE EXCEPTION 'Solo el Dueño puede restaurar cuentas vinculadas.' USING ERRCODE='42501';END IF;
+ SELECT * INTO STRICT u FROM public.usuarios WHERE id=p_usuario_id FOR UPDATE;
+ SELECT * INTO STRICT j FROM private.bc_employee_archive_sync WHERE usuario_id=u.id FOR UPDATE;
+ IF j.cc_perfil_id IS DISTINCT FROM p_cc_perfil_id OR u.activo THEN RAISE EXCEPTION 'Estado del vínculo incompatible.' USING ERRCODE='23514';END IF;
+ IF p_accion='INICIAR' AND j.estado IN ('CONFIRMADO','RESTAURANDO') THEN
+  UPDATE private.bc_employee_archive_sync SET estado='RESTAURANDO' WHERE usuario_id=u.id;
+  IF u.archivado THEN PERFORM public.restaurar_usuario(u.id); END IF;
+ ELSIF p_accion='FINALIZAR' AND j.estado IN ('RESTAURANDO','RESTAURADO') AND NOT u.archivado THEN
+  UPDATE private.bc_employee_archive_sync SET estado='RESTAURADO' WHERE usuario_id=u.id;
+ ELSE RAISE EXCEPTION 'Transición de restauración inválida.' USING ERRCODE='23514';END IF;
+ RETURN jsonb_build_object('ok',true);
+END $f$;
+REVOKE ALL ON FUNCTION public.bc7_employee_restore_transition(uuid,uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.bc7_employee_restore_transition(uuid,uuid,text) TO authenticated,service_role;
+
+-- Serialize new responsibility with the user's archive update. Historical
+-- corrections and withdrawals of assignments are not new assignments.
+CREATE FUNCTION private.bc533_require_active_assignment() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
+DECLARE v_id uuid; v_require boolean:=false;
+BEGIN
+ IF TG_TABLE_NAME='turno_asignaciones' THEN
+  v_id:=NEW.usuario_id; v_require:=NEW.retirado_at IS NULL;
+ ELSIF TG_TABLE_NAME='turno_jornada_programacion' THEN
+  v_id:=NEW.responsable_id; v_require:=NEW.trabaja AND NEW.estado<>'CANCELADA';
+ ELSE
+  v_id:=NEW.usuario_id; v_require:=NEW.estado='ACTIVO';
+ END IF;
+ IF v_require AND v_id IS NOT NULL THEN
+  PERFORM 1 FROM public.usuarios WHERE id=v_id AND activo AND NOT coalesce(archivado,false) FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'La persona asignada no está activa.' USING ERRCODE='23514';END IF;
+ END IF;
+ RETURN NEW;
+END $f$;
+REVOKE ALL ON FUNCTION private.bc533_require_active_assignment() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER bc533_active_assignment BEFORE INSERT OR UPDATE OF usuario_id,retirado_at ON public.turno_asignaciones FOR EACH ROW EXECUTE FUNCTION private.bc533_require_active_assignment();
+CREATE TRIGGER bc533_active_responsible BEFORE INSERT OR UPDATE OF responsable_id,trabaja ON public.turno_jornada_programacion FOR EACH ROW EXECUTE FUNCTION private.bc533_require_active_assignment();
+CREATE TRIGGER bc533_active_tranche BEFORE INSERT OR UPDATE OF usuario_id,estado ON public.turno_tramos FOR EACH ROW EXECUTE FUNCTION private.bc533_require_active_assignment();
