@@ -381,6 +381,7 @@ function applySql(file) {
     applySql("supabase/migrations/20261130140000_jornada_price_change_explicit_confirmation.sql");
     applySql("test/admin-markup-fixture.sql");
     applySql("supabase/migrations/20261209182500_admin_markup_optional_price_note.sql");
+    applySql("supabase/migrations/20261209212500_automatic_price_count_live_economy.sql");
     applySql("test/jornada-price-changes-contract.sql");
     applySql("test/admin-markup-contract.sql");
     log("\r\n=== Apply post-close operational attribution in migration timestamp order ===");
