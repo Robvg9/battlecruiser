@@ -60,3 +60,42 @@ test("login markup, server success ordering and native origin restrictions remai
   assert.match(native,/!isMainFrame\|\|!local\(sourceOrigin\)/);
   assert.match(native,/manager.commit\(\)/);
 });
+
+test("native autofill promise settles only after commit acknowledgment or timeout",async()=>{
+  const bridge={postMessage(){}};
+  const f=fixture({window:{BcNativeAutofill:bridge}});
+  f.checkbox.checked=true;
+  let resolved=false;
+  const p=f.remember("qa-user","qa-pass").then(()=>{resolved=true;});
+  await Promise.resolve();assert.equal(resolved,false);assert.deepEqual(f.calls,[]);
+  bridge.onmessage({data:"finished"});await p;
+  assert.equal(resolved,true);assert.deepEqual(f.calls,["clear"]);
+  f.timers[0]();assert.deepEqual(f.calls,["clear"]);
+  const g=fixture({window:{BcNativeAutofill:{postMessage(){}}}});
+  g.checkbox.checked=true;const pending=g.remember("qa-user","qa-pass");
+  g.timers[0]();await pending;assert.deepEqual(g.calls,["clear"]);
+});
+test("SIGNED_IN cannot hide the form until the Android remember gate is released",()=>{
+  const start=auth.indexOf("let _bcNativeRememberGate = null;");
+  const end=auth.indexOf("// No descartar una sesión",start);
+  const appStart=auth.indexOf("function showApp(session) {");
+  const appEnd=auth.indexOf("  const metadata = session.user.app_metadata",appStart);
+  assert.ok(start>=0&&end>start&&appStart>=0&&appEnd>appStart);
+  const seen=[];
+  const w={BcNativeAutofill:{postMessage(){}}};
+  const ctx={window:w,_bcLegacyRecoveryRejected:false,_bcRecoveryMode:false,_bcAuthSessionDiscovered:false,seen};
+  vm.runInNewContext(auth.slice(start,end)+auth.slice(appStart,appEnd)+"seen.push(session.user.id);}",ctx);
+  const s={user:{id:"qa-user"}};
+  const gate=ctx.bcBeginNativeRememberGate(s,{checked:true});
+  ctx.showApp(s);assert.deepEqual(seen,[]);assert.equal(gate.session,s);
+  ctx.bcFinishNativeRememberGate(gate,s);assert.deepEqual(seen,["qa-user"]);
+  ctx.bcFinishNativeRememberGate(gate,s);assert.deepEqual(seen,["qa-user"]);
+  const cancelled=ctx.bcBeginNativeRememberGate(s,{checked:true});
+  ctx.showApp({user:{id:"other"}});assert.deepEqual(seen,["qa-user","other"]);
+  ctx.bcFinishNativeRememberGate(cancelled,s);assert.deepEqual(seen,["qa-user","other"]);
+  assert.equal(ctx.bcBeginNativeRememberGate(s,{checked:false}),null);
+  assert.match(auth,/function showLogin\(\) \{\s*_bcNativeRememberGate = null;/);
+  const login=auth.slice(auth.indexOf('safeInit("login",'),auth.indexOf('safeInit("password-recovery-request",'));
+  assert.ok(login.indexOf("rememberGate = bcBeginNativeRememberGate")<login.indexOf("await client.auth.setSession"));
+  assert.ok(login.indexOf("await bcRememberLoginAccess")<login.indexOf("bcFinishNativeRememberGate(rememberGate, committedSession)"));
+});
