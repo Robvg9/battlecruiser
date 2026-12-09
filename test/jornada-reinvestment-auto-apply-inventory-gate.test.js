@@ -119,7 +119,8 @@ test("calendar maps each jornada to its distinct payment/reconciliation/live col
   assert.match(priceChangeUi,/data-bc-jpc-stock/);
   assert.match(priceChangeUi,/function updateCountPreview\(input\)/);
   assert.match(priceChangeUi,/vendidas al precio anterior/);
-  assert.match(priceChangeUi,/no se dará por venta antigua sin tu confirmación expresa/);
+  assert.match(priceChangeUi,/Confirma expresamente las ventas al precio anterior o corrige la diferencia/);
+  assert.match(priceChangeUi,/Si fueron bajas o mermas, corrige el conteo o registra la incidencia/);
   assert.match(priceChangeUi,/data-bc-jpc-confirm-old/);
   assert.match(priceChangeUi,/confirmar_venta_precio_anterior/);
   assert.match(ui,/Correcta · pendiente de pago/);
