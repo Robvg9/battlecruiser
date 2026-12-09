@@ -531,9 +531,7 @@
         '<header class="bc165-head"><div><h3 id="bc-jpc-gate-title">Cambio de precio</h3><p>Realiza el conteo y rellena el inventario de cada producto.</p></div><small class="bc-jpc-count-total">' + rows.length + ' productos</small></header>' +
         '<div class="bc-jpc-body">' +
           rows.map(function (item) {
-            const stock=Number(item.stock_sistema||0);
-            const previous=Number(item.unidades_vendidas_precio_anterior_previas||0);
-            return '<div class="bc-jpc-count-row" data-bc-jpc-row="' + esc(item.producto_id) + '"><span><strong>' + esc(item.nombre) + '</strong><span class="bc-jpc-price-pair"><s aria-label="Precio anterior">' + esc(money(item.precio_anterior)) + ' CUP</s><span aria-hidden="true"> → </span><b aria-label="Nuevo precio">' + esc(money(item.precio_nuevo)) + ' CUP</b></span></span><input type="number" min="0" step="0.001" inputmode="decimal" required autocomplete="off" data-bc-jpc-count="' + esc(item.producto_id) + '" data-bc-jpc-stock="' + esc(stock) + '" data-bc-jpc-previous-old="' + esc(previous) + '" data-bc-jpc-old-price="' + esc(item.precio_anterior) + '" data-bc-jpc-new-price="' + esc(item.precio_nuevo) + '" placeholder="Cantidad" aria-label="Stock físico de ' + esc(item.nombre) + '"><small class="bc-jpc-count-preview" data-bc-jpc-preview hidden></small><label class="bc-jpc-old-confirm" data-bc-jpc-confirm-wrap hidden><input type="checkbox" data-bc-jpc-confirm-old="' + esc(item.producto_id) + '" aria-label="Confirmar ventas al precio anterior de ' + esc(item.nombre) + '"><span data-bc-jpc-confirm-text></span></label></div>';
+            return '<div class="bc-jpc-count-row" data-bc-jpc-row="' + esc(item.producto_id) + '"><span><strong>' + esc(item.nombre) + '</strong><span class="bc-jpc-price-pair"><s aria-label="Precio anterior">' + esc(money(item.precio_anterior)) + ' CUP</s><span aria-hidden="true"> → </span><b aria-label="Nuevo precio">' + esc(money(item.precio_nuevo)) + ' CUP</b></span></span><input type="number" min="0" step="0.001" inputmode="decimal" required autocomplete="off" data-bc-jpc-count="' + esc(item.producto_id) + '" placeholder="Cantidad" aria-label="Stock físico de ' + esc(item.nombre) + '"></div>';
           }).join('') +
           '<p class="bc-jpc-status" id="bc-jpc-gate-status" role="status" aria-live="polite"></p>' +
         '</div>' +
@@ -561,34 +559,6 @@
     document.body.style.overflow = 'hidden';
     document.body.insertAdjacentHTML('beforeend', gateHtml(session));
     document.getElementById('bc-jpc-confirm-count')?.addEventListener('click', confirmWorkerCount);
-    document.querySelectorAll('#' + GATE_ID + ' [data-bc-jpc-count]').forEach(function(input){
-      input.addEventListener('input', function () { updateCountPreview(input); });
-    });
-  }
-
-  function updateCountPreview(input) {
-    if(!input)return;
-    const row=input.closest('[data-bc-jpc-row]');
-    const preview=row?.querySelector('[data-bc-jpc-preview]');
-    const confirmWrap=row?.querySelector('[data-bc-jpc-confirm-wrap]');
-    const confirmBox=row?.querySelector('[data-bc-jpc-confirm-old]');
-    const confirmText=row?.querySelector('[data-bc-jpc-confirm-text]');
-    if(!preview)return;
-    const raw=input.value.trim();
-    if(raw===''||!Number.isFinite(Number(raw))||Number(raw)<0){
-      preview.textContent='';preview.hidden=true;
-      if(confirmWrap)confirmWrap.hidden=true;
-      if(confirmBox)confirmBox.checked=false;
-      return;
-    }
-    const systemStock=Math.max(0,Number(input.dataset.bcJpcStock||0));
-    const previousOld=Math.max(0,Number(input.dataset.bcJpcPreviousOld||0));
-    const currentOld=Math.max(0,systemStock-Number(raw)-previousOld);
-    preview.hidden=currentOld<=0;
-    preview.textContent=currentOld>0?money(currentOld)+' ud vendidas al precio anterior · '+money(Number(raw))+' al nuevo.':'';
-    if(confirmWrap)confirmWrap.hidden=currentOld<=0;
-    if(confirmText)confirmText.textContent='Confirmo que las '+money(currentOld)+' unidad(es) faltantes fueron ventas al precio anterior. Si fueron bajas o mermas, corrige el conteo o registra la incidencia.';
-    if(confirmBox)confirmBox.checked=false;
   }
 
   async function confirmWorkerCount() {
@@ -597,9 +567,7 @@
     if (!currentGate || !button || workerBusy) return;
     const inputs = Array.from(document.querySelectorAll('#' + GATE_ID + ' [data-bc-jpc-count]'));
     const counts = inputs.map(function (input) {
-      const row=input.closest('[data-bc-jpc-row]');
-      const confirmBox=row&&row.querySelector('[data-bc-jpc-confirm-old]');
-      return { producto_id: input.dataset.bcJpcCount, cantidad: input.value.trim(), confirmar_venta_precio_anterior: !!(confirmBox&&confirmBox.checked) };
+      return { producto_id: input.dataset.bcJpcCount, cantidad: input.value.trim() };
     });
     if (counts.some(function (item) {
       return item.cantidad === '' || !Number.isFinite(Number(item.cantidad)) ||
@@ -608,26 +576,16 @@
       if (status) { status.textContent = 'Completa todas las cantidades (0 si no queda stock).'; status.className = 'bc-jpc-status error'; }
       return;
     }
-    const missingOldSaleConfirmation=inputs.some(function(input){
-      const currentOld=Math.max(0,Number(input.dataset.bcJpcStock||0)-Number(input.value)-Number(input.dataset.bcJpcPreviousOld||0));
-      const row=input.closest('[data-bc-jpc-row]');
-      const confirmBox=row&&row.querySelector('[data-bc-jpc-confirm-old]');
-      return currentOld>0&&!(confirmBox&&confirmBox.checked);
-    });
-    if(missingOldSaleConfirmation){
-      if(status){status.textContent='Confirma expresamente las ventas al precio anterior o corrige la diferencia.';status.className='bc-jpc-status error';}
-      return;
-    }
     const completedSessionId = currentGate.sesion_id;
     const message = countNotice(currentGate.cambios, counts);
     workerBusy = true;
     button.disabled = true;
     button.textContent = 'Guardando conteo…';
-    if (status) { status.textContent = 'Guardando el conteo físico y aplicando los nuevos valores…'; status.className = 'bc-jpc-status'; }
+    if (status) { delete status.dataset.pollError; status.textContent = 'Guardando el conteo físico y aplicando los nuevos valores…'; status.className = 'bc-jpc-status'; }
     try {
       await rpc('bc7_confirmar_cambios_precio_conteo', {
         p_turno_sesion_id: completedSessionId,
-        p_conteos: counts.map(function (item) { return { producto_id: item.producto_id, cantidad: Number(item.cantidad), confirmar_venta_precio_anterior: item.confirmar_venta_precio_anterior }; })
+        p_conteos: counts.map(function (item) { return { producto_id: item.producto_id, cantidad: Number(item.cantidad) }; })
       });
       if (status) { status.textContent = 'Conteo confirmado. Los nuevos valores ya están activos.'; status.className = 'bc-jpc-status success'; }
       document.getElementById(GATE_ID)?.remove();
@@ -650,15 +608,18 @@
   }
 
   async function refreshPending() {
-    if (!authReady() || refreshing || !navigator.onLine || !getDbClient()) return;
+    if (!authReady() || refreshing || workerBusy || !navigator.onLine || !getDbClient()) return;
     refreshing = true;
     try {
       const sessions = await rpc('bc7_mis_cambios_precio_pendientes', {});
+      if(workerBusy)return;
       renderGate(Array.isArray(sessions) ? sessions : []);
+      const pollStatus=document.getElementById('bc-jpc-gate-status');
+      if(pollStatus?.dataset.pollError==='1'){delete pollStatus.dataset.pollError;pollStatus.textContent='';pollStatus.className='bc-jpc-status';}
     } catch (error) {
       if (document.getElementById(GATE_ID)) {
         const status = document.getElementById('bc-jpc-gate-status');
-        if (status) { status.textContent = 'No se pudo verificar el estado del conteo. Mantén esta ventana abierta y reintenta cuando vuelva la conexión.'; status.className = 'bc-jpc-status error'; }
+        if (status) { status.textContent = 'Conexión no disponible. Puedes conservar el conteo y reintentar.'; status.dataset.pollError='1'; status.className = 'bc-jpc-status error'; }
       }
       console.warn('[BattleCruiser] No se pudieron consultar cambios de precio pendientes.', error);
     } finally {
@@ -690,11 +651,11 @@
     const [dash,admin]=markupHosts();const target=esc(money(report.objetivo)),rows=report.productos||[];
     if(dash){
       dash.hidden=false;
-      dash.innerHTML='<h3>Rentabilidad · '+target+'%</h3><p><strong>'+esc(report.alertas)+' productos por debajo del objetivo</strong></p>'+
+      const wasOpen=!!dash.querySelector('[data-bc-markup-alerts]')?.open;
+      dash.innerHTML='<h3>Rentabilidad · '+target+'%</h3><details data-bc-markup-alerts'+(wasOpen?' open':'')+'><summary><strong>'+esc(report.alertas)+' productos por debajo del objetivo</strong></summary>'+
+       (rows.length?'<ul style="list-style:none;padding:0;margin:0">'+markupRows(rows)+'</ul>':'<p>No hay alertas de rentabilidad.</p>')+'</details>'+
        '<p class="muted">'+esc(report.evaluados)+'/'+esc(report.total)+' evaluados · '+esc(report.sin_datos)+' sin datos de costo/precio</p>'+
-       (rows.length?'<ul style="list-style:none;padding:0;margin:0">'+markupRows(rows.slice(0,3))+'</ul>':'<p>No hay alertas de rentabilidad.</p>')+
-       (rows.length>3?'<details><summary>Ver '+esc(rows.length-3)+' alertas más</summary><ul style="list-style:none;padding:0">'+markupRows(rows.slice(3))+'</ul></details>':'')+
-       '<p class="muted">Recargo sobre costo. Las recomendaciones no cambian tus precios.</p><button type="button" class="cc-accion" data-bc-markup-refresh>Actualizar</button>';
+       '<button type="button" class="cc-accion" data-bc-markup-refresh>Actualizar</button>';
     }
     if(admin){
       admin.hidden=false;
