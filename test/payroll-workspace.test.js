@@ -36,5 +36,5 @@ test("Nómina opens only the pending panel, tabs isolate content, preserve secti
  assert.ok(host.querySelector('[data-bcpay-panel="withdrawals"] [data-bcpay-withdraw="withdrawal-qa"]'));
  host.querySelector('[data-bcpay-tab="withdrawals"]').dispatchEvent(new w.KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));
  assert.deepEqual(active(),["history"]);
- assert.ok(calls.every(n=>n.startsWith("bc7_payroll_list_")||n==="bc7_payroll_get_settings"||n==="bc7_payroll_economic_month"));
+ assert.ok(calls.every(n=>n.startsWith("bc7_payroll_list_")||n==="bc7_payroll_get_settings"||n==="bc7_payroll_economic_month"||n==="bc7_payroll_live_preview"));
 });
