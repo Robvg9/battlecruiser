@@ -268,8 +268,10 @@
     const profitPendingReason=({LIQUIDACION_INCOMPLETA:'Liquidación incompleta',COSTO_INCOMPLETO:'Falta costo de ventas',SALARIO_INCOMPLETO:'Falta salario devengado',BAJAS_PRECIO_NO_CERTIFICADO:'Falta certificar precio de venta de bajas',GASTOS_INCOMPLETOS:'Faltan gastos',GASTOS_NO_CONCILIADOS:'Gastos no conciliados',GASTOS_SIN_CLASIFICAR:'Gastos sin clasificar'})[l.ganancia_limpia_estado];
     const cleanProfitLabel=pendingPost?'Pendiente de clasificación':(l.ganancia_limpia==null?(profitPendingReason||'Fórmula pendiente de definir / anterior al corte'):money(l.ganancia_limpia)+' CUP');
     const profitEvidence=l.criterio_ganancia==='DEVENGO_BAJAS_VENTA_V1'?'<p class="bcjr-muted">Bajas a venta: '+esc(l.bajas_venta==null?'Pendiente':money(l.bajas_venta)+' CUP')+' · Salario devengado: '+esc(l.salario_devengado_ganancia==null?'Pendiente':money(l.salario_devengado_ganancia)+' CUP')+' · Gastos operativos: '+esc(l.gastos_operativos_aprobados==null?'Pendiente':money(l.gastos_operativos_aprobados)+' CUP')+' · Retiros salariales (solo caja): '+esc(l.retiros_salarios_aprobados==null?'Pendiente':money(l.retiros_salarios_aprobados)+' CUP')+'. Las reinversiones no se vuelven a descontar.</p>':'';
+    const lossPriceRows=lines.flatMap(x=>(Array.isArray(x.bajas_evidencia)?x.bajas_evidencia:[]).map(b=>({name:x.nombre,...b})));
+    const lossPricePanel=lossPriceRows.length?'<details class="bcjr-detail"'+(l.ganancia_limpia_estado==='BAJAS_PRECIO_NO_CERTIFICADO'?' open':'')+'><summary>Valoración de bajas a precio de venta <small>'+lossPriceRows.length+'</small></summary><div class="bcjr-detail-body"><p class="bcjr-muted">Se conserva el precio vigente al registrar cada baja. Si hubo un registro tardío o un precio incorrecto, certifica el importe unitario real con evidencia antes del cierre. No modifica inventario ni el precio del catálogo.</p><ul>'+lossPriceRows.map(b=>'<li><b>'+esc(b.name)+'</b> · '+esc(qty(b.cantidad))+' × '+esc(b.precio==null?'Pendiente':money(b.precio)+' CUP')+' · '+esc(b.fuente)+(b.motivo?' · '+esc(b.motivo):'')+(!turnClosed?' <button type="button" class="bcjr-btn" data-bcjr-action="certify-loss-price" data-session="'+esc(s.id)+'" data-loss="'+esc(b.id)+'" data-price="'+esc(b.precio??'')+'">Certificar precio</button>':'')+'</li>').join('')+'</ul></div></details>':'';
     const profitHighlight='<section class="bcjr-profit-highlight" aria-label="Ganancias de la jornada"><div class="bcjr-profit-gross"><small>Ganancia bruta estimada</small><strong>'+esc(grossProfitLabel)+'</strong></div><div class="bcjr-profit-clean"><small>Ganancia limpia</small><b>'+esc(cleanProfitLabel)+'</b></div></section>';
-    const financePanel='<details class="bcjr-detail"><summary>Liquidación y desglose financiero</summary><div class="bcjr-detail-body">'+profitHighlight+profitEvidence+'<div class="bcjr-cards">'+cards.map(x=>card(x[0],x[1])).join('')+'</div><p class="bcjr-muted">Efectivo esperado (sin salario) = ventas − gastos aprobados − reinversiones aprobadas. El salario se acumula en CuevaCoin y se paga por separado. Convención de caja unificada con la hoja de cuadre: negativo = sobrante; positivo = faltante.</p></div></details>';
+    const financePanel='<details class="bcjr-detail"><summary>Liquidación y desglose financiero</summary><div class="bcjr-detail-body">'+profitHighlight+profitEvidence+lossPricePanel+'<div class="bcjr-cards">'+cards.map(x=>card(x[0],x[1])).join('')+'</div><p class="bcjr-muted">Efectivo esperado (sin salario) = ventas − gastos aprobados − reinversiones aprobadas. El salario se acumula en CuevaCoin y se paga por separado. Convención de caja unificada con la hoja de cuadre: negativo = sobrante; positivo = faltante.</p></div></details>';
     return '<section class="bcjr-session"><h3>'+esc(periodTitle)+(rectifications.length?' · RECTIFICACIÓN AUDITADA':'')+'</h3><p class="bcjr-muted">Estado de la sesión: '+esc(s.estado)+' · '+esc(isRetail?'efectivo diario aprobado':'efectivo físico')+' '+esc(money(isRetail?l.dinero_recogido_total:s.efectivo?.contado))+' CUP · '+esc((isRetail?l.estado_dinero_final:s.efectivo?.estado)||'sin conteo')+'</p>'+dailyCash+rectificationPanel+financePanel+warningsPanel+correctionPanel+movementPanel+successorPanel+'<details class="bcjr-inventory"><summary><span>Ver inventario y liquidación por producto</span><small>'+('Productos en los cortes · '+(lines.length?esc(lines.length):'Pendiente de cortes de inventario confirmados'))+'</small></summary><div class="bcjr-inventory-body">'+(lines.length?tableSwitch+table:'<p class="bcjr-muted">Todavía no hay líneas físicas de inventario confirmadas. Comprueba los cortes inicial y final para mostrar la tabla por producto.</p>')+'</div></details></section>';
   }
   function render(data){
@@ -584,6 +586,17 @@
     if(t.hasAttribute('data-bcjr-count-save')){await saveCountEditor(t);return;}
     const action=t.dataset.bcjrAction;
     if(busy)return;
+    if(action==='certify-loss-price'){
+      const raw=prompt('Precio de venta unitario real de esta baja (CUP):',t.dataset.price||'');
+      if(raw===null)return;
+      const price=Number(raw);
+      if(!raw.trim()||!Number.isFinite(price)||price<=0||price>9999999999.9999){document.getElementById('bcjr-message').textContent='Introduce un precio positivo válido.';return;}
+      const note=prompt('Motivo y evidencia documental del precio real:');
+      if(!note||note.trim().length<5||note.trim().length>500)return;
+      const key=crypto.randomUUID();
+      await run(async()=>{await rpc('bc25_certificar_precio_baja',{p_turno_sesion_id:t.dataset.session,p_baja_id:t.dataset.loss,p_precio:price,p_motivo:note.trim(),p_idempotency_key:key});await openReview(activeTurnId);});
+      return;
+    }
     if(action==='apply-successor-reconciliation'){
       const section=t.closest('.bcjr-session');
       const comment=(section?.querySelector('[data-bcjr-successor-comment]')?.value||'').trim();
