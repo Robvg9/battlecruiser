@@ -84,14 +84,32 @@ END $f$;
 REVOKE ALL ON FUNCTION public.bc7_employee_archive_context(uuid),public.bc7_employee_archive_confirm(uuid,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.bc7_employee_archive_context(uuid),public.bc7_employee_archive_confirm(uuid,uuid) TO authenticated,service_role;
 
--- Blocking stale archived identities on direct Data API calls (not a claim
--- of immediate erasure of information already cached on an offline device).
-CREATE FUNCTION public.bc_archived_actor_denied() RETURNS void
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
+-- Deny stale archived identities in REST (including SECURITY DEFINER RPCs)
+-- and RLS for Storage/Realtime/GraphQL. No grants to anon on definer helper.
+CREATE FUNCTION public.bc_archived_actor_allowed() RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
+ SELECT NOT EXISTS(SELECT 1 FROM public.usuarios WHERE id=auth.uid() AND archivado)
+$f$;
+REVOKE ALL ON FUNCTION public.bc_archived_actor_allowed() FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.bc_archived_actor_allowed() TO authenticated,service_role;
+CREATE FUNCTION public.bc_archive_request_guard() RETURNS void
+LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO public,pg_temp AS $f$
 BEGIN
- IF auth.uid() IS NOT NULL AND EXISTS(SELECT 1 FROM public.usuarios WHERE id=auth.uid() AND archivado) THEN
+ IF current_user='authenticated' AND NOT public.bc_archived_actor_allowed() THEN
   RAISE EXCEPTION 'Cuenta archivada.' USING ERRCODE='42501'; END IF;
 END $f$;
-REVOKE ALL ON FUNCTION public.bc_archived_actor_denied() FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.bc_archived_actor_denied() TO anon,authenticated,service_role;
--- The deployment must verify no prior pre-request hook before enabling this.
+REVOKE ALL ON FUNCTION public.bc_archive_request_guard() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.bc_archive_request_guard() TO anon,authenticated,service_role;
+DO $rls$
+DECLARE r record;
+BEGIN
+ FOR r IN SELECT n.nspname,c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+ WHERE c.relrowsecurity AND c.relkind IN ('r','p') AND (n.nspname='public' OR (n.nspname='storage' AND c.relname='objects'))
+ LOOP EXECUTE format('CREATE POLICY bc533_archived_actor_guard ON %I.%I AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT public.bc_archived_actor_allowed())) WITH CHECK ((SELECT public.bc_archived_actor_allowed()))',r.nspname,r.relname);END LOOP;
+ IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticator') THEN
+  IF EXISTS(SELECT 1 FROM pg_db_role_setting s JOIN pg_roles r ON r.oid=s.setrole WHERE r.rolname='authenticator' AND array_to_string(s.setconfig,',') LIKE '%pgrst.db_pre_request=%') THEN
+   RAISE EXCEPTION 'Existing PostgREST pre-request hook must be composed, not replaced';END IF;
+  EXECUTE 'ALTER ROLE authenticator SET pgrst.db_pre_request = ''public.bc_archive_request_guard''';
+  PERFORM pg_notify('pgrst','reload config');
+ END IF;
+END $rls$;
