@@ -47,6 +47,7 @@ jobs:
       BC_ANDROID_KEY_ALIAS: ${{ secrets.BC_ANDROID_KEY_ALIAS }}
       BC_ANDROID_KEY_PASSWORD: ${{ secrets.BC_ANDROID_KEY_PASSWORD }}
       BC_WEB_UPDATE_PRIVATE_KEY_PEM: ${{ secrets.BC_WEB_UPDATE_PRIVATE_KEY_PEM }}
+      BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE }}
   deploy:
     needs: android
     # Standard hosted Windows is free for this public repository and avoids
