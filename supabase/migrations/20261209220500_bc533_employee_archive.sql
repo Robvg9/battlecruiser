@@ -3,6 +3,7 @@
 CREATE TABLE private.bc_employee_archive_sync (
  usuario_id uuid PRIMARY KEY REFERENCES public.usuarios(id),
  cc_perfil_id uuid NOT NULL,
+ archivo_id uuid NOT NULL DEFAULT gen_random_uuid(),
  estado text NOT NULL CHECK(estado IN ('PENDIENTE','CONFIRMADO','RESTAURANDO','RESTAURADO')),
  solicitado_por uuid NOT NULL,
  solicitado_en timestamptz NOT NULL DEFAULT now(),
@@ -41,7 +42,7 @@ BEGIN
    END IF;
    INSERT INTO private.bc_employee_archive_sync(usuario_id,cc_perfil_id,estado,solicitado_por)
     VALUES(OLD.id,v_cc,'PENDIENTE',auth.uid())
-   ON CONFLICT(usuario_id) DO UPDATE SET cc_perfil_id=excluded.cc_perfil_id,estado='PENDIENTE',
+   ON CONFLICT(usuario_id) DO UPDATE SET cc_perfil_id=excluded.cc_perfil_id,estado='PENDIENTE',archivo_id=gen_random_uuid(),
     solicitado_por=excluded.solicitado_por,solicitado_en=now(),confirmado_en=NULL;
   END IF;
  ELSIF OLD.archivado IS TRUE AND NOT coalesce(NEW.archivado,false) THEN
@@ -69,9 +70,9 @@ BEGIN
  SELECT * INTO j FROM private.bc_employee_archive_sync WHERE usuario_id=u.id;
  IF j.usuario_id IS NOT NULL AND j.estado IN ('PENDIENTE','CONFIRMADO','RESTAURANDO') THEN v_cc:=j.cc_perfil_id;
  ELSE SELECT cc_perfil_id INTO v_cc FROM public.bc_cuevacoin_vinculos WHERE bc_usuario_id=u.id AND activo; END IF;
- RETURN jsonb_build_object('usuario_id',u.id,'archivado',coalesce(u.archivado,false),'cc_perfil_id',v_cc,'estado_sync',j.estado);
+ RETURN jsonb_build_object('usuario_id',u.id,'archivado',coalesce(u.archivado,false),'cc_perfil_id',v_cc,'estado_sync',j.estado,'archivo_id',j.archivo_id);
 END $f$;
-CREATE FUNCTION public.bc7_employee_archive_confirm(p_usuario_id uuid,p_cc_perfil_id uuid) RETURNS jsonb
+CREATE FUNCTION public.bc7_employee_archive_confirm(p_usuario_id uuid,p_cc_perfil_id uuid,p_archivo_id uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
 BEGIN
  IF auth.uid() IS NULL OR NOT public.bc_actor_is_admin() OR NOT public.tiene_permiso('usuarios','editar') THEN
@@ -79,12 +80,12 @@ BEGIN
  PERFORM 1 FROM public.usuarios WHERE id=p_usuario_id AND archivado AND NOT activo FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'La cuenta no está archivada en BattleCruiser.' USING ERRCODE='23514'; END IF;
  UPDATE private.bc_employee_archive_sync SET estado='CONFIRMADO',confirmado_en=coalesce(confirmado_en,now())
- WHERE usuario_id=p_usuario_id AND cc_perfil_id=p_cc_perfil_id AND estado IN ('PENDIENTE','CONFIRMADO');
+ WHERE usuario_id=p_usuario_id AND cc_perfil_id=p_cc_perfil_id AND archivo_id=p_archivo_id AND estado IN ('PENDIENTE','CONFIRMADO');
  IF NOT FOUND THEN RAISE EXCEPTION 'El vínculo del archivado no coincide.' USING ERRCODE='23514'; END IF;
  RETURN jsonb_build_object('ok',true);
 END $f$;
-REVOKE ALL ON FUNCTION public.bc7_employee_archive_context(uuid),public.bc7_employee_archive_confirm(uuid,uuid) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.bc7_employee_archive_context(uuid),public.bc7_employee_archive_confirm(uuid,uuid) TO authenticated,service_role;
+REVOKE ALL ON FUNCTION public.bc7_employee_archive_context(uuid),public.bc7_employee_archive_confirm(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.bc7_employee_archive_context(uuid),public.bc7_employee_archive_confirm(uuid,uuid,uuid) TO authenticated,service_role;
 
 -- Deny stale archived identities in REST (including SECURITY DEFINER RPCs)
 -- and RLS for Storage/Realtime/GraphQL. No grants to anon on definer helper.
@@ -116,7 +117,7 @@ BEGIN
  END IF;
 END $rls$;
 
-CREATE FUNCTION public.bc7_employee_restore_transition(p_usuario_id uuid,p_cc_perfil_id uuid,p_accion text) RETURNS jsonb
+CREATE FUNCTION public.bc7_employee_restore_transition(p_usuario_id uuid,p_cc_perfil_id uuid,p_archivo_id uuid,p_accion text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
 DECLARE u public.usuarios%ROWTYPE; j private.bc_employee_archive_sync%ROWTYPE;
 BEGIN
@@ -124,7 +125,7 @@ BEGIN
   RAISE EXCEPTION 'Solo el Dueño puede restaurar cuentas vinculadas.' USING ERRCODE='42501';END IF;
  SELECT * INTO STRICT u FROM public.usuarios WHERE id=p_usuario_id FOR UPDATE;
  SELECT * INTO STRICT j FROM private.bc_employee_archive_sync WHERE usuario_id=u.id FOR UPDATE;
- IF j.cc_perfil_id IS DISTINCT FROM p_cc_perfil_id OR u.activo THEN RAISE EXCEPTION 'Estado del vínculo incompatible.' USING ERRCODE='23514';END IF;
+ IF j.cc_perfil_id IS DISTINCT FROM p_cc_perfil_id OR j.archivo_id IS DISTINCT FROM p_archivo_id OR u.activo THEN RAISE EXCEPTION 'Estado del vínculo incompatible.' USING ERRCODE='23514';END IF;
  IF p_accion='INICIAR' AND j.estado IN ('CONFIRMADO','RESTAURANDO') THEN
   UPDATE private.bc_employee_archive_sync SET estado='RESTAURANDO' WHERE usuario_id=u.id;
   IF u.archivado THEN PERFORM public.restaurar_usuario(u.id); END IF;
@@ -133,8 +134,8 @@ BEGIN
  ELSE RAISE EXCEPTION 'Transición de restauración inválida.' USING ERRCODE='23514';END IF;
  RETURN jsonb_build_object('ok',true);
 END $f$;
-REVOKE ALL ON FUNCTION public.bc7_employee_restore_transition(uuid,uuid,text) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.bc7_employee_restore_transition(uuid,uuid,text) TO authenticated,service_role;
+REVOKE ALL ON FUNCTION public.bc7_employee_restore_transition(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.bc7_employee_restore_transition(uuid,uuid,uuid,text) TO authenticated,service_role;
 
 -- Serialize new responsibility with the user's archive update. Historical
 -- corrections and withdrawals of assignments are not new assignments.
