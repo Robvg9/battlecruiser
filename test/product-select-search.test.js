@@ -60,7 +60,7 @@ test("product selects use one modal search and keep the native select contract",
 });
 test("module and cache manifest are versioned together",()=>{
  const app=fs.readFileSync(path.join(root,"public/app.js"),"utf8"),sw=fs.readFileSync(path.join(root,"public/service-worker.js"),"utf8");
- assert.match(app,/\["product-select-search\.js","2\.4"\]/);assert.match(sw,/product-select-search\.js\?v=2\.4/);assert.match(sw,/bajas-multiple\.js\?v=1\.8/);
+ assert.match(app,/\["product-select-search\.js","2\.5"\]/);assert.match(sw,/product-select-search\.js\?v=2\.5/);assert.match(sw,/bajas-multiple\.js\?v=1\.8/);
 });
 test("warehouse and receiver pickers leave the keyboard closed, product search retains focus",()=>{
  const {JSDOM}=require("jsdom");
@@ -74,5 +74,28 @@ test("warehouse and receiver pickers leave the keyboard closed, product search r
    if(id!=="trf-producto"){search.focus();assert.equal(d.activeElement,search);}
    modal.querySelector(".bc-product-picker-result").click();assert.equal(select.value,"1");assert.equal(modal.hidden,true);
   }
+ }finally{dom.window.close();}
+});
+
+test("personnel chooser distinguishes missing catalog from search mismatch and blocks disabled selectors",async()=>{
+ const {JSDOM}=require("jsdom");
+ const dom=new JSDOM('<body><label><select id="mov-multiple-recibido-por"><option value="">Sin copia local de responsables</option></select></label></body>',{runScripts:"outside-only"});
+ try{
+  const w=dom.window,d=w.document;w.eval(manager);w.eval(source);
+  const select=d.querySelector("select"),trigger=select.parentElement.querySelector("button");
+  trigger.click();
+  const modal=d.getElementById("bc-product-picker-modal");
+  assert.equal(modal.querySelector("#bc-product-picker-title").textContent,"Elegir persona");
+  assert.equal(modal.querySelector(".bc-product-picker-status").textContent,"Sin copia local de responsables");
+  select.innerHTML='<option value="">Elegir</option><option value="1">Persona A</option>';
+  await Promise.resolve();
+  assert.equal(modal.querySelectorAll(".bc-product-picker-result").length,1);
+  select.disabled=true;
+  await Promise.resolve();
+  assert.equal(modal.querySelectorAll(".bc-product-picker-result").length,0);
+  assert.equal(trigger.disabled,true);
+  w.__BC_PRODUCT_PICKER_CLOSE__();
+  w.__BC_PRODUCT_PICKER_OPEN__(select,"generic");
+  assert.equal(modal.hidden,true);
  }finally{dom.window.close();}
 });

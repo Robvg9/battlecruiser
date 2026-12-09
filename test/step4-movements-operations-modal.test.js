@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { JSDOM } = require("jsdom");
+const { IDBFactory } = require("fake-indexeddb");
 
 const SOURCE = fs.readFileSync(
   path.join(__dirname, "..", "public", "js", "hotfix-16-5-movimientos-operaciones-flotantes-20260902.js"),
@@ -15,7 +16,7 @@ const MULTIPLE_SOURCE = fs.readFileSync(
   "utf8"
 );
 
-function setup(t) {
+function setup(t, opts = {}) {
   const dom = new JSDOM(
     "<!doctype html><html><head></head><body>" +
       '<button class="tab-btn" data-tab="transferencias"></button>' +
@@ -27,6 +28,8 @@ function setup(t) {
     { runScripts: "outside-only", url: "https://battlecruiser.test/" }
   );
   const { window } = dom;
+  if(opts.offline) Object.defineProperty(window.navigator,"onLine",{configurable:true,value:false});
+  window.__recipientRpcCalls=0;window.__recipientWrites=0;
   Object.defineProperty(window.document, "readyState", { configurable: true, value: "complete" });
   const pendingTimers = [];
   window.setTimeout = (callback, delay) => {
@@ -45,11 +48,14 @@ function setup(t) {
   // clear this flag before exercising the retry path.
   window.client = {
     auth: {
-      getSession: async () => ({ data: { session: { user: { id: "owner-fixture" }, access_token: "test-access-token" } }, error: null }),
+      getSession: async () => ({ data: { session: opts.offline ? null : { user: { id: window._usuarioActualId }, access_token: "test-access-token" } }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
     },
     rpc: async (name) => {
       if (name === "listar_receptores_transferencia") {
+        window.__recipientRpcCalls++;
+        if(window.__recipientReject)return {error:{code:"42501",message:"Denied"},status:403};
+        if(opts.deferRecipients)return new Promise(resolve=>{window.__finishRecipient=resolve;});
         return { data: [{ id: "receiver-1", nombre: "Sheila Dependienta" }], error: null };
       }
       if (name === "obtener_transferencia_compartir") {
@@ -91,12 +97,21 @@ function setup(t) {
     const row = window._cache.stock.find((item) => String(item.producto_id) === String(productId) && String(item.almacen_id) === String(warehouseId));
     return row ? { cantidad: row.cantidad, aproximado: false } : { cantidad: 0, aproximado: false };
   };
-  window.tienePermiso = () => true;
+  window._usuarioActualId = opts.owner || 'owner-fixture';
+  window.tienePermiso = () => !opts.denyInitially;
+  if (opts.db) {
+    window.indexedDB=opts.db;
+    const offline=fs.readFileSync(path.join(__dirname,"../public/js/offline.js"),"utf8");
+    // Use the real snapshot/IndexedDB implementation, not a mocked local list.
+    window.eval(offline.slice(offline.indexOf('const IDB_NAME'),offline.indexOf('const _estadoCacheClaves'))+'\nfunction usuarioIdParaCola(){return window._usuarioActualId;}');
+    const remember=window.bcOfflineRememberRpcSnapshot;
+    window.bcOfflineRememberRpcSnapshot=async(...args)=>{const ok=await remember(...args);window.__recipientWrites++;return ok;};
+  }
   window.confirm = () => true;
   window.__transferCalls = [];
   window.ejecutarOperacion = async (type, payload) => {
     window.__transferCalls.push({ type, payload });
-    return { ok: true, offline: false, data: "transfer-test-id" };
+    return { ok: true, offline: !!opts.offline, data: "transfer-test-id" };
   };
   window.refrescarTransferencias = async () => {};
   window.refrescarStockYSelects = async () => {};
@@ -186,7 +201,7 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.notEqual(multiple, -1, "app.js debe cargar el módulo de transferencias múltiples");
   assert.ok(multiple < modal, "el panel múltiple debe existir antes de inicializar el modal");
   assert.ok(modal < purchaseRepair, "el módulo del modal debe cargarse antes de su reparador");
-  assert.match(sw, /movimiento-multiple\.js\?v=20261121\.2/);
+  assert.match(sw, /movimiento-multiple\.js\?v=20261209\.2/);
 });test("Transferencias: seleccionar primero y definir cantidades después registra una sola operación", async (t) => {
   const { window } = setup(t);
   window.document.querySelector('[data-bc165="transferencias"]').click();
@@ -336,4 +351,82 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
   assert.match(layout, /m33-session-grid/);
   assert.doesNotMatch(layout, /Mañana|Tarde|grid-template-columns/);
   assert.match(app, /\["m49-turnos-layout-definitivo\.js","49\.6"\]/);
+});
+
+const settle = async (predicate) => {
+  for (let i=0;i<100;i++) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve,10));
+  }
+  assert.ok(predicate(),"condition did not settle");
+};
+
+test("Transferencias: catálogo de receptores autorizado se conserva tras reiniciar sin red y se encola el receptor", async t => {
+  const db = new IDBFactory();
+  const first = setup(t,{db,owner:"owner-fixture"});
+  const a = first.window;
+  await a.__BC_MOVIMIENTO_MULTIPLE_REFRESH__();
+  await settle(()=>a.document.querySelector("#mov-multiple-recibido-por").options.length===2);
+  await settle(()=>a.__recipientWrites===1);
+  const saved = await a.bcOfflineReadRpcSnapshot("listar_receptores_transferencia",{});
+  assert.equal(saved.found,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.data)),[{id:"receiver-1",nombre:"Sheila Dependienta"}]);
+
+  // A second DOM has no in-memory personnel and no authenticated online session.
+  const second = setup(t,{db,owner:"owner-fixture",offline:true});
+  const w = second.window;
+  w.document.querySelector('[data-bc165="transferencias"]').click();
+  const panel=w.document.querySelector("#bc165-overlay #movimiento-multiple-panel");
+  const receiver=panel.querySelector("#mov-multiple-recibido-por");
+  await settle(()=>receiver.options.length===2&&!receiver.disabled);
+  assert.equal(w.__recipientRpcCalls,0);
+  assert.match(panel.querySelector("#mov-transfer-receiver-status").textContent,/Lista local/);
+  receiver.value="receiver-1";
+  panel.querySelector("#mov-multiple-origen").value="a";
+  panel.querySelector("#mov-multiple-destino").value="b";
+  const check=panel.querySelector('[data-mov-select="p1"]');
+  check.checked=true;check.dispatchEvent(new w.Event("change",{bubbles:true}));
+  panel.querySelector("#mov-transfer-next").click();
+  panel.querySelector('[data-mov-quantity="p1"]').value="2";
+  panel.querySelector("#mov-multiple-confirmar").click();
+  await settle(()=>w.__transferCalls.length===1);
+  assert.equal(w.__transferCalls[0].type,"transferencia");
+  assert.equal(w.__transferCalls[0].payload.p_recibido_por,"receiver-1");
+  await settle(()=>/guardada localmente/.test(panel.querySelector("#mov-multiple-msg").textContent));
+  assert.match(panel.querySelector("#mov-multiple-msg").textContent,/guardada localmente/);
+
+  // A separate account cannot reuse the saved catalog.
+  const foreign = setup(t,{db,owner:"other-fixture",offline:true}).window;
+  await settle(()=>/Sin copia local/.test(foreign.document.querySelector("#mov-transfer-receiver-status").textContent));
+  assert.equal(foreign.document.querySelector("#mov-multiple-recibido-por").disabled,true);
+  assert.equal(foreign.document.querySelector("#mov-multiple-recibido-por").options.length,1);
+  assert.equal(foreign.__recipientRpcCalls,0);
+});
+test("Transferencias: permisos tardíos precargan catálogo y rechazo autorizado no restaura la lista anterior",async t=>{
+  const db=new IDBFactory(), w=setup(t,{db,owner:"owner-fixture",denyInitially:true}).window;
+  assert.equal(w.__recipientRpcCalls,0);
+  w.tienePermiso=()=>true;
+  w.dispatchEvent(new w.Event("bc:operational-context-ready"));
+  await settle(()=>w.__recipientWrites===1);
+  assert.equal(w.document.querySelector("#mov-multiple-recibido-por").options.length,2);
+  w.__recipientReject=true;
+  await w.__BC_MOVIMIENTO_MULTIPLE_REFRESH__();
+  await settle(()=>w.__recipientWrites>=2);
+  assert.equal(w.document.querySelector("#mov-multiple-recibido-por").disabled,true);
+  Object.defineProperty(w.navigator,"onLine",{configurable:true,value:false});
+  w.dispatchEvent(new w.Event("offline"));
+  await settle(()=>/No hay responsables/.test(w.document.querySelector("#mov-transfer-receiver-status").textContent));
+  assert.equal(w.document.querySelector("#mov-multiple-recibido-por").options.length,1);
+});
+test("Transferencias: respuesta tardía de otra cuenta no se instala ni se guarda",async t=>{
+  const db=new IDBFactory(), w=setup(t,{db,owner:"owner-fixture",deferRecipients:true}).window;
+  await settle(()=>typeof w.__finishRecipient==="function");
+  w._usuarioActualId="other-fixture";
+  Object.defineProperty(w.navigator,"onLine",{configurable:true,value:false});
+  w.dispatchEvent(new w.Event("bc:operational-context-ready"));
+  w.__finishRecipient({data:[{id:"secret-fixture",nombre:"No compartir"}],error:null});
+  await settle(()=>/Sin copia local/.test(w.document.querySelector("#mov-transfer-receiver-status").textContent));
+  assert.equal(w.document.querySelector("#mov-multiple-recibido-por").options.length,1);
+  assert.equal(w.__recipientWrites,0);
+  assert.equal(await w.bcOfflineReadRpcSnapshot("listar_receptores_transferencia",{}),null);
 });

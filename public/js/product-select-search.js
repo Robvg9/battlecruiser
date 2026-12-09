@@ -1,8 +1,8 @@
 // BattleCruiser — shared searchable chooser for operational products and warehouses.
 (function () {
   'use strict';
-  if (window.__BC_PRODUCT_SELECT_PICKER__ === '2.4') return;
-  window.__BC_PRODUCT_SELECT_PICKER__ = '2.4';
+  if (window.__BC_PRODUCT_SELECT_PICKER__ === '2.5') return;
+  window.__BC_PRODUCT_SELECT_PICKER__ = '2.5';
   const PRODUCT_KNOWN = new Set(['compra-producto','venta-producto','trf-producto','vale-producto','pp-producto-select','mov-multiple-producto']);
   const WAREHOUSE_KNOWN = new Set(['alm-selector','compra-multiple-almacen','trf-origen','trf-destino','vale-almacen','mov-multiple-origen','mov-multiple-destino','bc-bajas-warehouse','inv-filtro-almacen','op-g-alm','op-r-alm']);
   const PRODUCT_EXCLUDED = /categor[ií]|presentaci[oó]n|almac[eé]n|warehouse|motivo|estado|tipo|pago|prioridad|usuario/i;
@@ -38,7 +38,7 @@
     status = modal.querySelector('.bc-product-picker-status'); title = modal.querySelector('#bc-product-picker-title');
     modal.addEventListener('click', event => {
       const button = event.target.closest('[data-bc-product-value]');
-      if (!button || !active) return;
+      if (!button || !active || active.disabled) return;
       const value = button.getAttribute('data-bc-product-value');
       if (Array.from(active.options).some(option => option.value === value && !option.disabled)) {
         active.value = value;
@@ -103,6 +103,11 @@
   }
   function render() {
     if (!active || !results) return;
+    if (active.disabled) {
+      results.innerHTML = '';
+      status.textContent = Array.from(active.options).find(option => !option.value)?.textContent || 'Selector no disponible.';
+      return;
+    }
     const term = norm(search.value);
     const matches = Array.from(active.options).filter(option => option.value && !option.disabled && norm(option.textContent).includes(term));
     results.innerHTML = '';
@@ -114,9 +119,11 @@
     });
     const plural = activeKind === 'warehouse' ? 'almacenes' : activeKind === 'product' ? 'productos' : activeKind === 'unit' ? 'unidades' : 'opciones';
     const singular = activeKind === 'warehouse' ? 'almacén' : activeKind === 'product' ? 'producto' : activeKind === 'unit' ? 'unidad' : 'opción';
-    status.textContent = matches.length ? matches.length + ' ' + (matches.length === 1 ? singular : plural) : 'No hay ' + plural + ' que coincidan.';
+    const available = Array.from(active.options).some(option => option.value && !option.disabled);
+    status.textContent = matches.length ? matches.length + ' ' + (matches.length === 1 ? singular : plural) : !available ? (Array.from(active.options).find(option => !option.value)?.textContent || 'No hay opciones disponibles.') : 'No hay ' + plural + ' que coincidan.';
   }
   function open(select, kind) {
+    if (!select || select.disabled) return;
     active = select;
     activeKind = kind || select.dataset.bcPickerKind || 'product';
     ensureModal();
@@ -178,7 +185,7 @@
     button.type = 'button';
     button.className = 'bc-product-picker-trigger is-placeholder';
     const text = identity(select).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase();
-    const noun = isPurchaseUnit ? 'unidad base' : /almacen|warehouse|origen|destino/.test(text) ? 'almacén' : /producto|product/.test(text) ? 'producto' : /categor/.test(text) ? 'categoría' : /presentacion/.test(text) ? 'presentación' : /proveedor/.test(text) ? 'proveedor' : /usuario|empleado|trabajador/.test(text) ? 'persona' : /pago/.test(text) ? 'método de pago' : /estado/.test(text) ? 'estado' : /tipo/.test(text) ? 'tipo' : /motivo/.test(text) ? 'motivo' : /unidad/.test(text) ? 'unidad' : /rol/.test(text) ? 'rol' : 'opción';
+    const noun = isPurchaseUnit ? 'unidad base' : /almacen|warehouse|origen|destino/.test(text) ? 'almacén' : /producto|product/.test(text) ? 'producto' : /categor/.test(text) ? 'categoría' : /presentacion/.test(text) ? 'presentación' : /proveedor/.test(text) ? 'proveedor' : /usuario|empleado|trabajador|dependienta|recibido|recibe|responsable/.test(text) ? 'persona' : /pago/.test(text) ? 'método de pago' : /estado/.test(text) ? 'estado' : /tipo/.test(text) ? 'tipo' : /motivo/.test(text) ? 'motivo' : /unidad/.test(text) ? 'unidad' : /rol/.test(text) ? 'rol' : 'opción';
     if (isPurchaseProduct || isPurchaseUnit) {
       const label = document.createElement('span');
       label.className = 'bc-product-picker-field-label';
