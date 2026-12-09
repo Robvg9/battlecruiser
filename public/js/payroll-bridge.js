@@ -132,35 +132,53 @@
     const mode=String(data.configuracion?.modo_pago||'MANUAL').toUpperCase();
     const {pending,paid}=partitionSalaries(data.salarios);
     const salaries=pending.map(item=>salaryCard(item,mode)).join('')||'<p class="lista-estado">No hay salarios pendientes de acreditar.</p>';
-    const history='<details class="bc-payroll-history"><summary>Historial de salarios acreditados · '+paid.length+'</summary>'+
-      (paid.map(item=>salaryCard(item,mode)).join('')||'<p class="lista-estado">Todavía no hay salarios acreditados.</p>')+'</details>';
+    const history=(paid.map(item=>salaryCard(item,mode)).join('')||'<p class="lista-estado">Todavía no hay salarios acreditados.</p>');
     const withdrawals=(data.retiros||[]).map(withdrawalCard).join('')||'<p class="lista-estado">No hay retiros de salario pendientes.</p>';
     const errorText=(data.errors||[]).map(x=>'<p class="lista-estado">No se pudo consultar '+esc(x)+'</p>').join('');
-    return '<section class="bc-bloque bc-payroll-admin"><h3>💰 Nómina · BattleCruiser ↔ CuevaCoin</h3>'+
-      '<details class="bc-payroll-guide"><summary>Cómo funciona nómina</summary><p>El pago se habilita cuando la jornada sucesora acepta la recepción física. Confirmar un retiro significa que el efectivo ya se entregó y descuenta el mismo importe de CuevaCoin.</p></details>'+
-      '<div class="bc-payroll-settings"><label class="field"><span>Modo de acreditación de salarios</span><select data-bcpay-mode>'+
+    const tabs=[['pending','Salarios',pending.length],['withdrawals','Retiros',(data.retiros||[]).length],['history','Historial',paid.length],['economy','Economía',null],['settings','Configuración',null]];
+    const tabButtons=tabs.map(([id,label,count])=>'<button type="button" role="tab" id="bc-pay-tab-'+id+'" aria-controls="bc-pay-panel-'+id+'" aria-selected="false" tabindex="-1" data-bcpay-tab="'+id+'">'+label+(count==null?'':' <small>'+count+'</small>')+'</button>').join('');
+    const panel=(id,content)=>'<section role="tabpanel" id="bc-pay-panel-'+id+'" aria-labelledby="bc-pay-tab-'+id+'" data-bcpay-panel="'+id+'" hidden>'+content+'</section>';
+    return '<section class="bc-bloque bc-payroll-admin">'+
+      '<nav class="bc-payroll-tabs" role="tablist" aria-label="Secciones de nómina">'+tabButtons+'</nav>'+
+      errorText+'<p class="bc-payroll-feedback muted" data-bcpay-status role="status" aria-live="polite"></p>'+
+      panel('pending','<h3>Salarios pendientes</h3><p class="muted">Consulta qué salarios están retenidos, listos para acreditar o requieren revisión.</p>'+salaries)+
+      panel('withdrawals','<h3>Retiros de salario</h3><p class="muted">Confirma únicamente el efectivo realmente entregado a la dependienta.</p>'+withdrawals)+
+      panel('history','<h3>Historial de acreditaciones</h3>'+history)+
+      panel('economy','<section data-bcecon-host="1"></section>')+
+      panel('settings','<h3>Configuración de nómina</h3><div class="bc-payroll-settings"><label class="field"><span>Modo de acreditación de salarios</span><select data-bcpay-mode>'+
         '<option value="MANUAL" '+(mode==='MANUAL'?'selected':'')+'>Manual · cada pago requiere aprobación</option>'+
         '<option value="AUTOMATICO" '+(mode==='AUTOMATICO'?'selected':'')+'>Automático · pagar al validarse la sucesión</option></select></label>'+
         '<button type="button" class="cc-accion" data-bcpay-mode-save>Guardar modalidad</button>'+
-        '<p class="muted">Configuración actual: '+(mode==='MANUAL'?'Manual':'Automático')+'. El sistema comienza en Manual.</p></div>'+
-      mappings+
-      '<div class="bc-payroll-section-head"><h4>Salarios pendientes de acreditar</h4><span>'+String(pending.length)+'</span></div>'+salaries+
-      '<div class="bc-payroll-section-head"><h4>Retiros de salario pendientes</h4><span>'+String((data.retiros||[]).length)+'</span></div>'+withdrawals+history+
-      errorText+'<p class="muted" data-bcpay-status role="status" aria-live="polite"></p></section>';
+        '<p class="muted">Configuración actual: '+(mode==='MANUAL'?'Manual':'Automático')+'.</p></div>'+
+      mappings+'<details class="bc-payroll-guide"><summary>Cómo funciona nómina</summary><p>El pago se habilita cuando la jornada sucesora acepta la recepción física. Confirmar un retiro significa que el efectivo ya se entregó y descuenta el mismo importe de CuevaCoin.</p></details>')+'</section>';
   }
-  function mountEconomic(target){
-    if(!window.BCPayrollEconomic)return;
-    let host=target.querySelector('[data-bcecon-host]');
-    if(!host){host=document.createElement('section');host.dataset.bceconHost='1';target.prepend(host);}
-    window.BCPayrollEconomic.mount(host);
+  function selectPayrollTab(target,id,focus=false){
+    if(!target)return;
+    const tabs=Array.from(target.querySelectorAll('[data-bcpay-tab]'));
+    if(!tabs.some(t=>t.dataset.bcpayTab===id))id='pending';
+    target.dataset.payrollTab=id;
+    for(const tab of tabs){const active=tab.dataset.bcpayTab===id;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;if(active&&focus)tab.focus();}
+    for(const panel of target.querySelectorAll('[data-bcpay-panel]'))panel.hidden=panel.dataset.bcpayPanel!==id;
+    if(id==='economy'){
+      const host=target.querySelector('[data-bcecon-host]');
+      if(host&&window.BCPayrollEconomic)window.BCPayrollEconomic.mount(host);
+      else if(host)host.textContent='El módulo económico no está disponible. Actualiza BattleCruiser y vuelve a intentarlo.';
+    }
+  }
+  function renderAdmin(target,data){
+    const previous=target.dataset.payrollTab||'pending';
+    const feedback=target.querySelector('[data-bcpay-status]')?.textContent||'';
+    target.innerHTML=adminHtml(data);
+    const status=target.querySelector('[data-bcpay-status]');if(status)status.textContent=feedback;
+    selectPayrollTab(target,previous);
   }
   async function refreshAdmin(target){
-    const data=await loadAdminData();target.innerHTML=adminHtml(data);mountEconomic(target);
+    const data=await loadAdminData();renderAdmin(target,data);
     if(data.errors.length)target.dataset.hasErrors='true';else delete target.dataset.hasErrors;
     const mode=String(data.configuracion?.modo_pago||'MANUAL').toUpperCase();
     if(mode==='AUTOMATICO'&&!autoProcessing&&navigator.onLine){
       autoProcessing=true;
-      try{const processed=await invoke({action:'process_automatic'});if(processed.processed>0){const updated=await loadAdminData();target.innerHTML=adminHtml(updated);mountEconomic(target);}}
+      try{const processed=await invoke({action:'process_automatic'});if(processed.processed>0){const updated=await loadAdminData();renderAdmin(target,updated);}}
       catch(error){const status=target.querySelector('[data-bcpay-status]');if(status)status.textContent='Automático pendiente de conciliación: '+(error.message||error);}
       finally{autoProcessing=false;}
     }
@@ -182,6 +200,17 @@
         '#bc-payroll-admin-modal .bc-payroll-admin-modal-content{min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px 18px}' +
         '#bc-payroll-admin-modal .bc-payroll-admin-modal-content>#bc-payroll-admin-host{max-width:100%}' +
         '#bc-payroll-admin-modal .bc-payroll-admin-modal-content .bc-payroll-admin{margin:0!important}' +
+        '#bc-payroll-admin-modal [data-bcpay-panel][hidden]{display:none!important}' +
+        '#bc-payroll-admin-modal .bc-payroll-tabs{display:flex;gap:6px;overflow-x:auto;padding:5px 0 12px;scrollbar-width:thin;border-bottom:1px solid rgba(212,176,92,.18);margin-bottom:12px}' +
+        '#bc-payroll-admin-modal .bc-payroll-tabs button{flex:0 0 auto;min-height:44px;padding:9px 12px;border:1px solid rgba(212,176,92,.25);border-radius:9px;background:transparent;color:var(--text);font:inherit;cursor:pointer}' +
+        '#bc-payroll-admin-modal .bc-payroll-tabs button[aria-selected="true"]{background:var(--gold,#d4b05c);color:#18241d;border-color:transparent;font-weight:750}' +
+        '#bc-payroll-admin-modal .bc-payroll-tabs small{display:inline-block;margin-left:3px;font-variant-numeric:tabular-nums}' +
+        '#bc-payroll-admin-modal [data-bcpay-panel] h3{font-size:1.16rem;margin:12px 0 6px}' +
+        '#bc-payroll-admin-modal .bc-payroll-feedback:empty{display:none}' +
+        '#bc-payroll-admin-modal .bc-economic-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:12px 0}' +
+        '#bc-payroll-admin-modal .bc-economic-activation{margin:14px 0;padding:14px;border:1px solid rgba(212,176,92,.35);border-radius:12px}' +
+        '#bc-payroll-admin-modal .bc-economic-activation label{display:block;margin:8px 0}' +
+        '#bc-payroll-admin-modal .bc-economic-activation input,#bc-payroll-admin-modal .bc-economic-activation select{width:100%;box-sizing:border-box}' +
         '#bc-payroll-admin-modal .bc-payroll-salary,#bc-payroll-admin-modal .bc-payroll-withdrawal{display:grid;gap:12px;margin:12px 0;padding:14px;border:1px solid rgba(212,176,92,.22);border-radius:14px;background:var(--stone-2,#1a3830)}' +
         '#bc-payroll-admin-modal .bc-payroll-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}' +
         '#bc-payroll-admin-modal .bc-payroll-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}' +
@@ -258,7 +287,9 @@
     if(surface)surface.focus();
     const host=modal.querySelector('.bc-payroll-admin-modal-content');
     await mountAdminPanel(host);
+    const target=host.querySelector('#bc-payroll-admin-host');
     if(withdrawalId){
+      selectPayrollTab(target,'withdrawals');
       const withdrawal=Array.from(host.querySelectorAll('[data-bcpay-withdrawal-id]')).find(el=>el.dataset.bcpayWithdrawalId===String(withdrawalId));
       if(withdrawal){
         withdrawal.scrollIntoView?.({block:'nearest'});
@@ -282,6 +313,8 @@
     finally{autoProcessing=false;}
   }
   async function click(event){
+    const tab=event.target.closest?.('[data-bcpay-tab]');
+    if(tab){selectPayrollTab(tab.closest('#bc-payroll-admin-host'),tab.dataset.bcpayTab);return;}
     const closeButton=event.target.closest?.('[data-bcpay-admin-close]');
     if(closeButton){closeAdminModal();return;}
     const openButton=event.target.closest?.('[data-bcpay-open-admin]');
@@ -329,9 +362,15 @@
       }
       if(target)await refreshAdmin(target);
       if(typeof window.refrescarAprobacionesAdmin==='function')await window.refrescarAprobacionesAdmin();
-    }catch(error){if(status)status.textContent='No se completó la operación: '+(error.message||error);else alert(error.message||error);}
+    }catch(error){const current=target?.querySelector('[data-bcpay-status]')||status;if(current)current.textContent='No se completó la operación: '+(error.message||error);else alert(error.message||error);}
     finally{button.disabled=false;}
   }
+  document.addEventListener('keydown',function(event){
+    const tab=event.target.closest?.('[data-bcpay-tab]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    const target=tab.closest('#bc-payroll-admin-host'),tabs=Array.from(target.querySelectorAll('[data-bcpay-tab]'));
+    const i=tabs.indexOf(tab),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(i+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+    event.preventDefault();selectPayrollTab(target,tabs[next].dataset.bcpayTab,true);
+  });
   document.addEventListener('change',async function(event){
     const category=event.target.closest?.('[data-bc7-expense-category]');
     if(!category)return;
