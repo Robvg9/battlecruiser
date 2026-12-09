@@ -74,7 +74,7 @@
       finally{b.disabled=false;}
     });
     host.querySelector('[data-bcecon-month]').addEventListener('change',refresh);
-    host.addEventListener('change',event=>{if(!event.target.matches('[data-bcecon-store]'))return;const date=host.querySelector('[data-bcecon-start]');const min=event.target.selectedOptions[0]?.dataset.min||'';if(date){date.min=min;if(min&&(!date.value||date.value<min))date.value=min;}});
+    host.addEventListener('change',event=>{if(!event.target.matches('[data-bcecon-store]'))return;const date=host.querySelector('[data-bcecon-start]');const min=event.target.selectedOptions[0]?.dataset.min||'';if(date){date.min=min;if(min&&date.value&&date.value<min)date.value='';}});
     refresh();
   }
   // Formula injection protection for text fields opened in spreadsheet software.
@@ -94,7 +94,7 @@
       const r=await rpc('bc7_payroll_economic_month',{p_mes:monthKey()+'-01'});
       if(seq!==dashboardSeq||uid!==owner()||!canRead())return;
       const stores=r.almacenes||[];el.hidden=false;
-      el.innerHTML='<h3>Balance económico mensual</h3>'+ (stores.length?stores.map(s=>'<p><strong>'+esc(s.almacen)+'</strong> · '+esc(balance(s.saldo_cierre))+'<br><small>Sobrante disponible: '+esc(fmt(s.sobrante_disponible))+'</small></p>').join(''):'<p>Balance acumulado pendiente de saldo inicial certificado.</p>')+'<p class="muted">Ganancia limpia: '+esc(fmt(r.resumen?.ganancia_limpia))+' · Bajas (precio de venta): '+esc(fmt(r.resumen?.bajas_venta))+'</p><button type="button" class="cc-accion" data-bcpay-open-admin>Ver detalle en Nómina</button>';
+      el.innerHTML='<h3>Balance económico mensual</h3>'+ (stores.length?stores.map(s=>'<p><strong>'+esc(s.almacen)+'</strong> · '+esc(balance(s.saldo_cierre))+'<br><small>Sobrante disponible: '+esc(fmt(s.sobrante_disponible))+'</small></p>').join(''):'<p>Balance acumulado pendiente de saldo inicial certificado.</p>')+'<p class="muted">Ganancia limpia: '+esc(fmt(r.resumen?.ganancia_limpia))+' · Bajas (precio de venta): '+esc(fmt(r.resumen?.bajas_venta))+'</p><button type="button" class="cc-accion" data-bcpay-open-admin data-bcpay-open-section="economy">Ver detalle en Nómina</button>';
       lastFetch=Date.now();
     }catch(e){if(seq===dashboardSeq&&uid===owner()){el.hidden=true;el.textContent='';lastFetch=Date.now();}}
     finally{if(seq===dashboardSeq)dashboardInFlight=false;}
