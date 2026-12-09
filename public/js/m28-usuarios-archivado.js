@@ -16,6 +16,7 @@
       '#lista-usuarios .usuario-acciones .cc-accion,',
       '#lista-usuarios .usr-estado-btn,',
       '#lista-usuarios .usr-archivar-btn,',
+      '#lista-usuarios .usr-sync-btn,',
       '#lista-usuarios .usr-restaurar-btn{padding:5px 10px!important;font-size:12px!important;line-height:1.2!important;border-radius:8px!important;white-space:nowrap!important;flex:0 0 auto;margin:0!important}',
       '#lista-usuarios.ud-table .usuario-item{align-items:center}',
       '#lista-usuarios.ud-table .usuario-acciones{justify-content:flex-end}',
@@ -110,11 +111,13 @@
         acciones = '<span class="usuario-acciones">';
         if (esArch) {
           acciones += '<button type="button" class="cc-accion usr-restaurar-btn" data-id="' + escHtml(u.id) + '">Restaurar</button>';
+          acciones += '<button type="button" class="cc-accion usr-sync-btn" data-id="' + escHtml(u.id) + '">Sincronizar</button>';
         } else {
           acciones +=
             '<button type="button" class="cc-accion usr-estado-btn" data-id="' + escHtml(u.id) + '" data-activo="' + (u.activo !== false ? 'true' : 'false') + '">' +
             (u.activo !== false ? 'Desactivar' : 'Activar') + '</button>' +
             '<button type="button" class="cc-accion usr-archivar-btn" data-id="' + escHtml(u.id) + '" data-nombre="' + escHtml(u.nombre || '') + '">Archivar</button>';
+          if (u.activo === false) acciones += '<button type="button" class="cc-accion usr-sync-btn" data-id="' + escHtml(u.id) + '">Sincronizar</button>';
         }
         acciones += '</span>';
       }
@@ -136,67 +139,54 @@
     try { console.warn('[BattleCruiser] M28 archivo:', texto); } catch (e) {}
   }
 
+  async function coordinateEmployee(action,usuarioId,motivo) {
+    if(typeof tienePermiso!=='function'||!tienePermiso('usuarios','editar'))return;
+    if(!window.BCPayrollBridge?.invoke)throw new Error('El servicio coordinado no está disponible. Actualiza la aplicación; no se modificó el archivo.');
+    return window.BCPayrollBridge.invoke({action,bc_usuario_id:usuarioId,motivo:motivo||null});
+  }
   async function archivarUsuario(usuarioId, nombre) {
     if (typeof tienePermiso !== 'function' || !tienePermiso('usuarios', 'editar')) return;
     var motivo = window.prompt('Motivo del archivado (opcional) para ' + (nombre || 'este usuario') + ':', '');
     if (motivo === null) return;
-    if (!window.confirm('¿Archivar a ' + (nombre || 'este usuario') + '? No podrá iniciar sesión ni recibir asignaciones. El historial se conserva.')) return;
+    if (!window.confirm('¿Archivar a ' + (nombre || 'este usuario') + ' en BattleCruiser y su cuenta vinculada de CuevaCoin? No podrá iniciar sesión ni recibir nuevas asignaciones. Si tiene salario, retiros, saldo o jornadas pendientes, habrá que resolverlos primero. El historial se conserva.')) return;
     if (typeof showLoading === 'function') showLoading();
     try {
-      var res = await client.rpc('archivar_usuario', {
-        p_usuario_id: usuarioId,
-        p_motivo: motivo && motivo.trim() ? motivo.trim() : null
-      });
-      if (res.error) {
-        var em = String(res.error.message || res.error.code || res.error || '');
-        if (/archivar_usuario|does not exist|42883|PGRST202/i.test(em)) {
-          msgErrorArchivo('No se pudo archivar: falta aplicar supabase/m28_usuarios_archivado.sql en Supabase.');
-        } else {
-          msgErrorArchivo('No se pudo archivar: ' + escHtml(em));
-        }
-        return;
-      }
-      if (typeof setMsg === 'function') setMsg('msg-usuarios', 'Usuario archivado.', true);
-      if (typeof registrarAuditoria === 'function') {
-        registrarAuditoria('usuario_archivo', 'Usuario archivado.', 'exito', usuarioId, null, null);
-      }
-      _vistaArchivados = false;
+      const result=await coordinateEmployee('archive_employee',usuarioId,motivo.trim());
+      if(!result?.ok)throw Error('No se confirmó el archivado.');
+      _vistaArchivados=true;
       await refrescarUsuariosArchivoAware();
-    } catch (e) {
-      msgErrorArchivo('Error al archivar usuario.');
-      console.warn('[BattleCruiser] M28 archivar:', e);
-    } finally {
-      if (typeof hideLoading === 'function') hideLoading();
-    }
+      if(typeof setMsg==='function')setMsg('msg-usuarios',result.vinculado?'Archivado en BattleCruiser y CuevaCoin.':'Archivado en BattleCruiser; no tiene cuenta vinculada de CuevaCoin.',true);
+    } catch(e){
+      _vistaArchivados=false;
+      await refrescarUsuariosArchivoAware();
+      msgErrorArchivo(String(e?.message||e||'No se pudo coordinar el archivado.'));
+    } finally {if(typeof hideLoading==='function')hideLoading();}
   }
-
   async function restaurarUsuario(usuarioId) {
     if (typeof tienePermiso !== 'function' || !tienePermiso('usuarios', 'editar')) return;
-    if (!window.confirm('¿Restaurar este usuario? Volverá a la lista operativa como Inactivo; deberás activarlo si corresponde.')) return;
+    if (!window.confirm('¿Restaurar este usuario en ambos sistemas como Inactivo? Deberás activarlo aparte si corresponde.')) return;
     if (typeof showLoading === 'function') showLoading();
     try {
-      var res = await client.rpc('restaurar_usuario', { p_usuario_id: usuarioId });
-      if (res.error) {
-        var em = String(res.error.message || res.error.code || res.error || '');
-        if (/restaurar_usuario|does not exist|42883|PGRST202/i.test(em)) {
-          msgErrorArchivo('No se pudo restaurar: falta aplicar supabase/m28_usuarios_archivado.sql en Supabase.');
-        } else {
-          msgErrorArchivo('No se pudo restaurar: ' + escHtml(em));
-        }
-        return;
-      }
-      if (typeof setMsg === 'function') setMsg('msg-usuarios', 'Usuario restaurado (queda Inactivo hasta que lo actives).', true);
-      if (typeof registrarAuditoria === 'function') {
-        registrarAuditoria('usuario_restauracion', 'Usuario restaurado.', 'exito', usuarioId, null, null);
-      }
-      _vistaArchivados = false;
+      const result=await coordinateEmployee('restore_employee',usuarioId);
+      if(!result?.ok)throw Error('No se confirmó la restauración.');
+      _vistaArchivados=false;
       await refrescarUsuariosArchivoAware();
-    } catch (e) {
-      msgErrorArchivo('Error al restaurar usuario.');
-      console.warn('[BattleCruiser] M28 restaurar:', e);
-    } finally {
-      if (typeof hideLoading === 'function') hideLoading();
-    }
+      if(typeof setMsg==='function')setMsg('msg-usuarios','Restaurado como Inactivo. El acceso sigue bloqueado.',true);
+    } catch(e){
+      _vistaArchivados=false;await refrescarUsuariosArchivoAware();
+      msgErrorArchivo(String(e?.message||e||'No se pudo coordinar la restauración.'));
+    } finally {if(typeof hideLoading==='function')hideLoading();}
+  }
+  async function sincronizarUsuario(usuarioId){
+    if(typeof tienePermiso!=='function'||!tienePermiso('usuarios','editar'))return;
+    if(typeof showLoading==='function')showLoading();
+    try{
+      const result=await coordinateEmployee('retry_employee_sync',usuarioId);
+      if(!result?.ok)throw Error('No se confirmó la sincronización.');
+      await refrescarUsuariosArchivoAware();
+      if(typeof setMsg==='function')setMsg('msg-usuarios',result.sin_pendientes?'No hay sincronización pendiente.':'Sincronización confirmada.',true);
+    }catch(e){msgErrorArchivo(String(e?.message||e));}
+    finally{if(typeof hideLoading==='function')hideLoading();}
   }
 
   function wireLista() {
@@ -210,6 +200,8 @@
         archivarUsuario(arch.dataset.id, arch.dataset.nombre);
         return;
       }
+      var sync=e.target.closest('.usr-sync-btn');
+      if(sync){e.stopPropagation();sincronizarUsuario(sync.dataset.id);return;}
       var rest = e.target.closest('.usr-restaurar-btn');
       if (rest) {
         e.stopPropagation();
