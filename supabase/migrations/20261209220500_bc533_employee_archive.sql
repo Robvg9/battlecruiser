@@ -113,7 +113,7 @@ BEGIN
  WHERE c.relrowsecurity AND c.relkind IN ('r','p') AND (n.nspname='public' OR (n.nspname='storage' AND c.relname='objects'))
  LOOP EXECUTE format('CREATE POLICY bc533_archived_actor_guard ON %I.%I AS RESTRICTIVE FOR ALL TO authenticated USING ((SELECT public.bc_archived_actor_allowed())) WITH CHECK ((SELECT public.bc_archived_actor_allowed()))',r.nspname,r.relname);END LOOP;
  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticator') THEN
-  IF EXISTS(SELECT 1 FROM pg_db_role_setting s JOIN pg_roles r ON r.oid=s.setrole WHERE r.rolname='authenticator' AND array_to_string(s.setconfig,',') LIKE '%pgrst.db_pre_request=%') THEN
+  IF EXISTS(SELECT 1 FROM pg_db_role_setting s JOIN pg_roles pr ON pr.oid=s.setrole WHERE pr.rolname='authenticator' AND array_to_string(s.setconfig,',') LIKE '%pgrst.db_pre_request=%') THEN
    RAISE EXCEPTION 'Existing PostgREST pre-request hook must be composed, not replaced';END IF;
   EXECUTE 'ALTER ROLE authenticator SET pgrst.db_pre_request = ''public.bc_archive_request_guard''';
   PERFORM pg_notify('pgrst','reload config');
