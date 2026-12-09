@@ -29,7 +29,7 @@ BEGIN
  JOIN public.almacenes a ON a.id=s.almacen_id
  WHERE s.bloque='JORNADA' AND s.estado IN ('EN_CURSO','CERRADA_OPERATIVAMENTE','COMPLETADA')
  AND coalesce(t.estado_maestro,t.estado) NOT IN ('CERRADO','CANCELADO')
- AND p.fecha<v_end AND coalesce(p.fecha_fin,p.fecha)>=v_start
+ AND coalesce(p.fecha_fin,p.fecha)>=v_start AND coalesce(p.fecha_fin,p.fecha)<v_end
  ), progress AS (
  SELECT s.*,coalesce(c.efectivo,0) efectivo_aprobado,coalesce(c.dias,0) dias_aprobados,
  coalesce(c.pendientes,0) entregas_pendientes,
@@ -50,7 +50,16 @@ BEGIN
  sum(z.unidades_vendidas_precio_anterior*(z.precio_anterior-z.costo_anterior)) FILTER(WHERE z.costo_anterior>0) bruta_parcial
  FROM public.turno_jornada_cambios_precio z WHERE z.turno_sesion_id=s.id AND z.estado='APLICADO' AND z.unidades_vendidas_precio_anterior>0)z ON true
  )
- SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.fecha,p.id),'[]'::jsonb) INTO v_result FROM progress p;
+ SELECT coalesce(jsonb_agg(to_jsonb(p)||jsonb_build_object(
+ 'ventas_totales_provisionales',v.liq->'ventas_estimadas','salario_total_provisional',v.liq->'salario_calculado',
+ 'ganancia_limpia_provisional',v.liq->'ganancia_limpia','estado_ganancia',v.liq->'ganancia_limpia_estado')
+ ORDER BY p.fecha,p.id),'[]'::jsonb) INTO v_result
+ FROM progress p
+ LEFT JOIN LATERAL (
+  SELECT x.value->'liquidacion' liq FROM jsonb_array_elements(
+   CASE WHEN p.final_confirmado AND p.politica_activa THEN coalesce(public.bc7_obtener_revision_jornada(p.turno_id)->'sesiones','[]'::jsonb) ELSE '[]'::jsonb END
+  ) x(value) WHERE x.value->>'id'=p.id::text LIMIT 1
+ ) v ON true;
  RETURN v_result;
 END $f$;
 REVOKE ALL ON FUNCTION public.bc7_payroll_live_preview(date) FROM PUBLIC,anon,authenticated;
