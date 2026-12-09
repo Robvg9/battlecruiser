@@ -22,8 +22,8 @@ test("Price-change gate exposes a per-product old-price acknowledgement and send
   assert.match(ui, /missingOldSaleConfirmation/);
   assert.match(ui, /confirmar_venta_precio_anterior: !!\(confirmBox&&confirmBox\.checked\)/);
   assert.match(ui, /p_conteos: counts\.map\(function \(item\) \{ return \{ producto_id: item\.producto_id, cantidad: Number\(item\.cantidad\), confirmar_venta_precio_anterior: item\.confirmar_venta_precio_anterior \}; \}\)/);
-  assert.match(ui, /No se puede activar el precio: el conteo deja unidades faltantes/);
-  assert.match(ui, /Si alguna fue rotura, merma o error de conteo/);
+  assert.match(ui, /Confirma expresamente las ventas al precio anterior/);
+  assert.match(ui, /Si fueron bajas o mermas/);
 });
 
 test("A new price cannot silently turn an unclassified stock difference into revenue", () => {
@@ -100,6 +100,13 @@ test("Physical count input event reveals and submits the per-product old-price a
       "the pending count gate should render after the mocked RPC resolves"
     );
 
+    const gate=w.document.getElementById("bc-jpc-attendant-gate");
+    assert.equal(gate.querySelector("h3").textContent,"Cambio de precio");
+    assert.equal(gate.querySelector("header p").textContent,"Realiza el conteo y rellena el inventario de cada producto.");
+    assert.match(gate.querySelector("s").textContent,/60 CUP/);
+    assert.match(gate.querySelector("b[aria-label='Nuevo precio']").textContent,/70 CUP/);
+    assert.doesNotMatch(gate.textContent,/Nuevo costo|Saldo teórico del sistema|Antes de activar los nuevos valores/);
+    assert.equal(gate.querySelector("[data-bc-jpc-preview]").hidden,true);
     const count = w.document.querySelector("#bc-jpc-attendant-gate [data-bc-jpc-count]");
     const row = count.closest("[data-bc-jpc-row]");
     const preview = row.querySelector("[data-bc-jpc-preview]");
@@ -126,6 +133,10 @@ test("Physical count input event reveals and submits the per-product old-price a
       "the client must not call the RPC before the worker explicitly acknowledges the shortage"
     );
 
+    confirmBox.checked = true;
+    count.value = '59'; count.dispatchEvent(new w.Event('input',{bubbles:true}));
+    assert.equal(confirmBox.checked,false,'changing a count requires fresh acknowledgement');
+    count.value = '60'; count.dispatchEvent(new w.Event('input',{bubbles:true}));
     confirmBox.checked = true;
     submit.click();
     await waitFor(
