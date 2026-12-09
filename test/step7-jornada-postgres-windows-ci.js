@@ -480,6 +480,8 @@ function applySql(file) {
     applySql("test/payroll-withdrawal-replay-contract.sql");
     applySql("supabase/migrations/20261209164500_bc25_management_profit_candidate.sql");
     applySql("test/bc25-management-profit-contract.sql");
+    applySql("supabase/migrations/20261209171500_bc25_loss_price_evidence.sql");
+    applySql("test/bc25-price-evidence-and-freeze-contract.sql");
     applySql("test/bc29-operational-actor-fixture.sql");
     applySql("supabase/migrations/20261209172500_bc29_operational_actor_boundary.sql");
     applySql("test/bc29-operational-actor-contract.sql");
