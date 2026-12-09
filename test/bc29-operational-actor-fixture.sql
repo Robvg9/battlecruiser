@@ -1,5 +1,13 @@
 -- Disposable-only compatibility fixture for legacy routines absent from the reduced Step 7 schema.
 -- Exact pre-patch LIVE source, 2026-12-09. Do not apply to production.
+-- The real legacy routine declares this LIVE composite type. Only mirror its shape in the disposable database.
+CREATE TABLE IF NOT EXISTS public.turno_configuracion (
+ id boolean,
+ duracion_fija_habilitada boolean,
+ dias_fijos integer,
+ actualizado_por uuid,
+ actualizado_en timestamptz
+);
 SET check_function_bodies=off;
 DO $qa$
 BEGIN
