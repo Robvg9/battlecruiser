@@ -116,13 +116,8 @@ test("calendar maps each jornada to its distinct payment/reconciliation/live col
   assert.match(migration,/'stock_sistema',coalesce/);
   assert.match(migration,/'unidades_vendidas_precio_anterior_previas'/);
   assert.doesNotMatch(priceChangeUi.slice(priceChangeUi.indexOf('function gateHtml'),priceChangeUi.indexOf('function renderGate')),/Saldo teórico del sistema:/);
-  assert.match(priceChangeUi,/data-bc-jpc-stock/);
-  assert.match(priceChangeUi,/function updateCountPreview\(input\)/);
-  assert.match(priceChangeUi,/vendidas al precio anterior/);
-  assert.match(priceChangeUi,/Confirma expresamente las ventas al precio anterior o corrige la diferencia/);
-  assert.match(priceChangeUi,/Si fueron bajas o mermas, corrige el conteo o registra la incidencia/);
-  assert.match(priceChangeUi,/data-bc-jpc-confirm-old/);
-  assert.match(priceChangeUi,/confirmar_venta_precio_anterior/);
+  assert.match(priceChangeUi,/data-bc-jpc-count/);
+  assert.doesNotMatch(priceChangeUi.slice(priceChangeUi.indexOf('function gateHtml'),priceChangeUi.indexOf('async function refreshPending')),/data-bc-jpc-confirm-old|confirmar_venta_precio_anterior/);
   assert.match(ui,/Correcta · pendiente de pago/);
   assert.match(ui,/Pendiente de cuadre o validación/);
   assert.match(ui,/LIVE · cuadre actual/);
