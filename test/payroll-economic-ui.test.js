@@ -46,3 +46,13 @@ test("partial coverage is explicit and retained wage is provisional",t=>{
  const markup=api.reportHtml({cobertura:{turnos_aprobados:12,turnos_con_nomina:2,turnos_sin_nomina:10},resumen:{neto_listo:0,salario_pagado:0,neto_retenido_provisional:10000},filas:[{estado:"REVISION_MANUAL",salario_neto:10000,revision:"EVIDENCIA_ANTERIOR_INCOMPLETA"}]});
  assert.match(markup,/Cobertura parcial/);assert.match(markup,/2 de 12/);assert.match(markup,/Retenido · provisional/);assert.match(markup,/turnos anteriores sin evidencia/);assert.match(markup,/no son un cierre contable inmutable/);
 });
+
+test("BC25 reports sale-price losses and prospective coverage without relabeling historic costs",t=>{
+ const {api}=fixture(t);
+ const markup=api.reportHtml({resumen:{ganancia_limpia:39500,bajas_venta:2000,bajas_costo_estimado:900,ganancia_jornadas_en_politica:2,ganancia_jornadas_con_importe:2},filas:[{aplica_ganancia_limpia:false,bajas_costo_estimado:9999},{aplica_ganancia_limpia:true,ganancia_limpia:22500,bajas_venta:2000}]});
+ assert.match(markup,/Bajas \(precio de venta\)/);
+ assert.match(markup,/Anterior al corte/);
+ assert.match(markup,/2 \/ 2 con cálculo completo/);
+ assert.doesNotMatch(markup,/Bajas \(costo estimado\)/);
+ assert.match(markup,/No incluye retiros salariales ni reinversión/);
+});
