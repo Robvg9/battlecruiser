@@ -115,7 +115,8 @@ test("calendar maps each jornada to its distinct payment/reconciliation/live col
   assert.match(migration,/CREATE OR REPLACE FUNCTION public\.bc7_mis_cambios_precio_pendientes\(\)/);
   assert.match(migration,/'stock_sistema',coalesce/);
   assert.match(migration,/'unidades_vendidas_precio_anterior_previas'/);
-  assert.match(priceChangeUi,/Saldo teórico del sistema:/);
+  assert.doesNotMatch(priceChangeUi.slice(priceChangeUi.indexOf('function gateHtml'),priceChangeUi.indexOf('function renderGate')),/Saldo teórico del sistema:/);
+  assert.match(priceChangeUi,/data-bc-jpc-stock/);
   assert.match(priceChangeUi,/function updateCountPreview\(input\)/);
   assert.match(priceChangeUi,/vendidas al precio anterior/);
   assert.match(priceChangeUi,/no se dará por venta antigua sin tu confirmación expresa/);
