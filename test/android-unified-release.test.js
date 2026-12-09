@@ -78,7 +78,7 @@ test("encrypted OTA fixture signs only with the correct passphrase and public ke
     const assets=path.join(android,"app/src/main/assets");
     fs.mkdirSync(assets,{recursive:true});
     fs.copyFileSync(path.join(__dirname,"../android/package-web-update.mjs"),path.join(android,"package-web-update.mjs"));
-    fs.writeFileSync(path.join(assets,"app.js"),'const VERSION="9.5.214";');
+    fs.writeFileSync(path.join(assets,"app.js"),'const VERSION="9.5.215";');
     const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
     const passphrase="isolated-test-fixture-only";
     const env={...process.env,GITHUB_SHA:sha,BC_WEB_UPDATE_PRIVATE_KEY_PEM:privateKey.export({type:"pkcs8",format:"pem",cipher:"aes-256-cbc",passphrase}),BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64:publicKey.export({type:"spki",format:"der"}).toString("base64")};

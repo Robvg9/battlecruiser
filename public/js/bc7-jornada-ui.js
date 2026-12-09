@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.88 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.89 — multi-day personal Jornada grouping and paid-status calendar.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -3899,15 +3899,17 @@
     }catch(e){msg(msgEl,'No se registró el ajuste. '+friendlyError(e,'adjustment')+' No repitas el envío con otra referencia hasta revisar el estado.','error');}
     finally{busy(btn,false);}
   }
-  async function openRetroSuccessorPanel(btn){
+  async function openRetroSuccessorPanel(btn,scopedPending=null,stillSelected=null){
     const host=$('bc7-retro-handover-content');
-    if(!host)return;
-    if(!state.admin){setStatus('Solo el Dueño/Admin puede regularizar una sucesora atrasada.','error');return;}
-    if(!busy(btn,true))return;
+    if(!host){if(scopedPending!==null)throw new Error('El formulario de entrega no está disponible.');return;}
+    if(!state.admin){if(scopedPending!==null)throw new Error('Solo Administración puede regularizar una sucesora.');setStatus('Solo el Dueño/Admin puede regularizar una sucesora atrasada.','error');return;}
+    if(btn&&!busy(btn,true))return;
     host.innerHTML='<div class="bc7-empty">Consultando entregas pendientes…</div>';
     try{
       await ensureResponsibleCatalog(true);
-      const pending=arr(await rpc('bc7_listar_entregas_sucesoras_pendientes',{}));
+      if(stillSelected&&!stillSelected())throw new Error('Cambió la selección del tablero. Vuelve a seleccionar el día.');
+      if(scopedPending!==null&&!staffCatalogReady())throw new Error('No se pudo verificar el catálogo de responsables. Reintenta con conexión.');
+      const pending=scopedPending===null?arr(await rpc('bc7_listar_entregas_sucesoras_pendientes',{})):scopedPending;
       if(!pending.length){host.innerHTML='<div class="bc7-empty">No hay entregas cerradas esperando una jornada sucesora.</div>';return;}
       const first=pending[0];
       const deliveryOptions=pending.map(d=>'<option value="'+esc(d.entrega_id)+'">'+esc((d.almacen_nombre||'Almacén')+' · '+fmtDate(d.fecha_destino)+' · '+d.lineas+' familias · anterior '+fmtDate(d.fecha_inicio)+'–'+fmtDate(d.fecha_fin_anterior))+'</option>').join('');
@@ -3930,7 +3932,8 @@
         $('bc7-retro-end-date').max=addDays(d.fecha_destino,30);
         $('bc7-retro-end-date').value=successorEndDate(d);
       });
-    }catch(e){host.innerHTML='<div class="bc7-empty">'+esc(friendlyError(e,'create'))+'</div>';}
+      return true;
+    }catch(e){host.innerHTML='<div class="bc7-empty">'+esc(friendlyError(e,'create'))+'</div>';if(scopedPending!==null)throw e;}
     finally{busy(btn,false);}
   }
   async function createRetroSuccessor(form){
@@ -4235,6 +4238,29 @@
         if(!state.admin||offlineReadAvailable())throw new Error('Solo Administración con conexión puede registrar una jornada atrasada.');
         if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>=dateHavana()||!warehouses().some(w=>String(w.id)===String(warehouseId)))throw new Error('Fecha o almacén inválidos.');
         if(visualBoardRows().some(row=>jornadaCoversDate(row,date)))throw new Error('Ya existe una jornada visible para esta fecha.');
+        const viewer=String(currentUser()?.id||'');
+        const rows=await rpc('bc7_listar_entregas_sucesoras_pendientes',{});
+        if(!Array.isArray(rows))throw new Error('No se pudo verificar las entregas pendientes. Reintenta; no importes un inventario sin verificar el cierre.');
+        const stillSelected=()=>state.admin&&!offlineReadAvailable()&&String(currentUser()?.id||'')===viewer&&state.calendarSelectedDate===date&&String(state.visualWarehouseId||'')===String(warehouseId)&&!$('bc7-visual-calendar-modal')?.hidden&&!visualBoardRows().some(row=>jornadaCoversDate(row,date));
+        if(!stillSelected())throw new Error('Cambió la selección del tablero. Vuelve a seleccionar el día.');
+        const sameWarehouse=rows.filter(d=>String(d.almacen_id)===String(warehouseId));
+        const matching=sameWarehouse.filter(d=>String(d.fecha_destino)===date);
+        if(matching.length>1)throw new Error('Hay más de una entrega para esta fecha. Revisa las entregas pendientes antes de continuar.');
+        if(matching.length===1){
+          const delivery=matching[0];
+          if(!delivery.entrega_id||delivery.estado!=='PENDIENTE_PROGRAMACION'||!Number.isSafeInteger(Number(delivery.lineas))||Number(delivery.lineas)<=0)throw new Error('La entrega no contiene un inventario final verificable.');
+          const opened=await openRetroSuccessorPanel(null,matching,stillSelected);
+          if(!stillSelected())throw new Error('Cambió la selección del tablero. Vuelve a seleccionar el día.');
+          if(opened!==true)throw new Error('No se pudo preparar la entrega heredada.');
+          closeVisualCalendar();
+          const admin=$('bc7-admin-details'),box=$('bc7-retro-successor-box');
+          if(admin)admin.open=true;
+          if(box){box.open=true;box.scrollIntoView?.({block:'start'});}
+          $('bc7-retro-end-date')?.focus();
+          return true;
+        }
+        if(sameWarehouse.length)throw new Error('El inventario anterior tiene otra fecha de inicio pendiente: '+sameWarehouse.map(d=>fmtDate(d.fecha_destino)).join(', ')+'. Selecciona esa fecha para recuperar la jornada sin Excel.');
+        if(!confirm('No se encontró una entrega pendiente verificable para este almacén. Solo si no existe un cierre recuperable, puedes usar la importación externa de inventario. ¿Abrir esa opción excepcional?'))return true;
         const open=window.__BC7_OPEN_EXISTING_PERIOD__;if(typeof open!=='function')throw new Error('El formulario de apertura aún no está disponible.');
         const warehouse=$('bc7-warehouse');if(!warehouse)throw new Error('Selector de almacén no disponible.');
         warehouse.value=warehouseId;
