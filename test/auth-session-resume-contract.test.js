@@ -145,6 +145,7 @@ function makeFixture() {
     priorBodyOverflow: "hidden",
     currentGate: {},
     refreshing: true,
+    pendingRevision: 0,
     ownerActionAvailable: true,
     STOCK_MAP: { fixture: 1 },
     STOCK_READY: true,
