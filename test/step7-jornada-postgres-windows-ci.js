@@ -480,6 +480,9 @@ function applySql(file) {
     applySql("test/payroll-withdrawal-replay-contract.sql");
     applySql("supabase/migrations/20261209164500_bc25_management_profit_candidate.sql");
     applySql("test/bc25-management-profit-contract.sql");
+    applySql("test/bc29-operational-actor-fixture.sql");
+    applySql("supabase/migrations/20261209172500_bc29_operational_actor_boundary.sql");
+    applySql("test/bc29-operational-actor-contract.sql");
     // BC-29: a separate database with only synthetic identities tests the
     // actual recovery permission gate (not the permissive Step 7 auth fixture).
     log("\r\n=== Verify central authorization and inactive-role boundaries in an isolated database ===");
