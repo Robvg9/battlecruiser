@@ -478,6 +478,22 @@ function applySql(file) {
     applySql("supabase/migrations/20261208151000_payroll_economic_monthly_candidate.sql");
     applySql("test/payroll-economic-monthly-contract.sql");
     applySql("test/payroll-withdrawal-replay-contract.sql");
+    // BC-29: a separate database with only synthetic identities tests the
+    // actual recovery permission gate (not the permissive Step 7 auth fixture).
+    log("\r\n=== Verify central authorization and inactive-role boundaries in an isolated database ===");
+    run(pgExe("createdb.exe"), ["-h", "127.0.0.1", "-p", PG_PORT, "-U", "postgres", "battlecruiser_auth_gate_test"], { env: pgEnv() });
+    for (const file of [
+      "test/bc29-role-boundary-fixture.sql",
+      "supabase/migrations/20261110234541_bc_recovery_permission_gate_fresh_app_metadata.sql",
+      "supabase/migrations/20261209144700_bc29_active_role_authorization.sql",
+      "test/bc29-role-boundary-contract.sql",
+    ]) {
+      run(pgExe("psql.exe"), ["-X", "-v", "ON_ERROR_STOP=1", "-f", file], {
+        env: pgEnv({ PGDATABASE: "battlecruiser_auth_gate_test", PGCLIENTENCODING: "UTF8" }),
+        timeout: 5 * 60 * 1000,
+      });
+    }
+
     log("\r\nPASS final Jornada reconciliation safeguards: atomic reinvestment, final-count gates, exact responsible-only writes and single Admin movement approval.");
     log("\r\nPASS Jornada parent-period read metadata and multi-day overlap contract.");
     log("\r\nPASS Jornada period rescheduling: overlapping shifts, conflicts, inventory/activity freeze, audit, idempotency and RBAC.");
