@@ -6,7 +6,7 @@
   const fmt=v=>v==null?'Pendiente':new Intl.NumberFormat('es-CU',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(v))+' CUP';
   const monthKey=()=>{const p=new Intl.DateTimeFormat('en',{timeZone:'America/Havana',year:'numeric',month:'2-digit'}).formatToParts(new Date());return p.find(x=>x.type==='year').value+'-'+p.find(x=>x.type==='month').value;};
   const owner=()=>typeof window.bcCurrentRefreshOwnerId==='function'?window.bcCurrentRefreshOwnerId():'';
-  const canRead=()=>!!owner()&&typeof window.tienePermiso==='function'&&window.tienePermiso('configuracion','editar');
+  const canRead=()=>!!owner()&&typeof window.tienePermiso==='function'&&(window.tienePermiso('turnos','editar_any')||window.tienePermiso('ciclos','editar_any'));
   const rpc=async(name,args)=>{if(!window.BCPayrollBridge)throw Error('Nómina no disponible');return window.BCPayrollBridge.rpc(name,args);};
   const balance=v=>v==null?'Sin balance certificado':Number(v)>0?'Faltante '+fmt(v):Number(v)<0?'Sobrante '+fmt(Math.abs(Number(v))):'Cuadre perfecto · '+fmt(0);
   const status=s=>({RETENIDO:'Esperando turno siguiente',LISTO_PARA_PAGO:'Listo para acreditar',REVISION_MANUAL:'Revisión requerida',PROCESANDO:'Conciliando',PAGADO:'Acreditado'}[s]||s||'Pendiente');
@@ -29,15 +29,15 @@
   }
   function activationHtml(report){
     const stores=report.almacenes_configurables||[];
-    if(!stores.length)return '';
-    return '<details><summary>Activar control económico para nuevos turnos</summary><p>Confirma el almacén, la fecha inicial y el saldo certificado. No modifica salarios anteriores. Positivo = faltante; negativo = sobrante.</p>'+
+    if(!stores.length)return '<p class="muted">No hay almacenes pendientes de activar según el servidor. Consulta el estado de las políticas existentes arriba.</p>';
+    return '<details open class="bc-economic-activation"><summary><strong>Activar control económico para nuevos turnos</strong></summary><p>Confirma el almacén, la fecha inicial y el saldo certificado. No modifica salarios anteriores. Positivo = faltante; negativo = sobrante.</p>'+
       '<label>Almacén <select data-bcecon-store><option value="">Seleccionar</option>'+stores.map(x=>'<option value="'+esc(x.id)+'" data-min="'+esc(x.inicio_minimo)+'">'+esc(x.nombre)+'</option>').join('')+'</select></label> '+
       '<label>Inicio <input type="date" data-bcecon-start></label> <label>Saldo inicial CUP <input type="number" step="0.01" data-bcecon-opening></label> <label>Motivo <input type="text" data-bcecon-note maxlength="300"></label> '+
       '<button type="button" class="cc-accion" data-bcecon-activate>Confirmar inicio del control</button></details>';
   }
   async function load(host,month){
     const uid=owner(),seq=++monthSeq;
-    if(!uid||!canRead()){host.textContent='';return;}
+    if(!uid||!canRead()){last=null;host.textContent='No tienes una sesión con autorización vigente para consultar el resumen económico.';return;}
     host.textContent='Consultando resumen económico…';
     try{
       if(!/^\d{4}-\d{2}$/.test(month))throw Error('Selecciona un mes válido');
@@ -48,12 +48,12 @@
   }
   function mount(host){
     if(!host||host.dataset.bcEconomicMounted==='1')return;
-    host.dataset.bcEconomicMounted='1';host.innerHTML='<details open><summary><strong>Resumen económico mensual</strong></summary><label>Mes <input type="month" data-bcecon-month value="'+monthKey()+'"></label> <button type="button" class="cc-accion" data-bcecon-refresh>Consultar</button> <button type="button" class="cc-accion" data-bcecon-export>Exportar CSV</button><div data-bcecon-result role="region" aria-label="Detalle económico" aria-live="polite"></div><p data-bcecon-status role="status"></p></details>';
+    host.dataset.bcEconomicMounted='1';host.innerHTML='<section class="bc-economic-workspace"><h3>Resumen económico mensual</h3><div class="bc-economic-toolbar"><label>Mes <input type="month" data-bcecon-month value="'+monthKey()+'"></label> <button type="button" class="cc-accion" data-bcecon-refresh>Consultar</button> <button type="button" class="cc-accion" data-bcecon-export>Exportar CSV</button></div><div data-bcecon-result role="region" aria-label="Detalle económico" aria-live="polite"></div><p data-bcecon-status role="status"></p></section>';
     const refresh=()=>load(host.querySelector('[data-bcecon-result]'),host.querySelector('[data-bcecon-month]').value);
     host.addEventListener('click',async event=>{
       const b=event.target.closest('button');if(!b||!host.contains(b))return;
       if(b.hasAttribute('data-bcecon-refresh'))return refresh();
-      if(b.hasAttribute('data-bcecon-export')){if(canRead()&&last&&last.uid===owner()&&last.month===host.querySelector('[data-bcecon-month]').value)exportCsv(last.report);return;}
+      if(b.hasAttribute('data-bcecon-export')){if(canRead()&&last&&last.uid===owner()&&last.month===host.querySelector('[data-bcecon-month]').value)exportCsv(last.report);else host.querySelector('[data-bcecon-status]').textContent='Consulta primero un resumen autorizado del mes seleccionado.';return;}
       if(b.hasAttribute('data-bcecon-activate')&&canRead()){
         const el=host.querySelector('[data-bcecon-store]'),start=host.querySelector('[data-bcecon-start]').value,raw=host.querySelector('[data-bcecon-opening]').value,note=host.querySelector('[data-bcecon-note]').value.trim(),amount=Number(raw);
         if(!el.value||!start||start<(el.selectedOptions[0]?.dataset.min||'')||raw===''||!Number.isFinite(amount)||note.length<5){host.querySelector('[data-bcecon-status]').textContent='Completa almacén, fecha válida, saldo y motivo.';return;}
@@ -74,6 +74,7 @@
       finally{b.disabled=false;}
     });
     host.querySelector('[data-bcecon-month]').addEventListener('change',refresh);
+    host.addEventListener('change',event=>{if(!event.target.matches('[data-bcecon-store]'))return;const date=host.querySelector('[data-bcecon-start]');const min=event.target.selectedOptions[0]?.dataset.min||'';if(date){date.min=min;if(min&&(!date.value||date.value<min))date.value=min;}});
     refresh();
   }
   // Formula injection protection for text fields opened in spreadsheet software.
