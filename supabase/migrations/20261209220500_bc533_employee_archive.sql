@@ -163,3 +163,20 @@ REVOKE ALL ON FUNCTION private.bc533_require_active_assignment() FROM PUBLIC,ano
 CREATE TRIGGER bc533_active_assignment BEFORE INSERT OR UPDATE OF usuario_id,retirado_at ON public.turno_asignaciones FOR EACH ROW EXECUTE FUNCTION private.bc533_require_active_assignment();
 CREATE TRIGGER bc533_active_responsible BEFORE INSERT OR UPDATE OF responsable_id,trabaja ON public.turno_jornada_programacion FOR EACH ROW EXECUTE FUNCTION private.bc533_require_active_assignment();
 CREATE TRIGGER bc533_active_tranche BEFORE INSERT OR UPDATE OF usuario_id,estado ON public.turno_tramos FOR EACH ROW EXECUTE FUNCTION private.bc533_require_active_assignment();
+
+-- A confirmed payroll identity may not be silently swapped while CC keeps
+-- its reciprocal registry. A future audited rebind flow must coordinate both
+-- sides; unchanged mappings and new mappings remain supported.
+CREATE FUNCTION private.bc533_protect_confirmed_mapping() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
+BEGIN
+ IF OLD.activo AND (TG_OP='DELETE' OR NEW.bc_usuario_id IS DISTINCT FROM OLD.bc_usuario_id
+   OR NEW.cc_perfil_id IS DISTINCT FROM OLD.cc_perfil_id OR NOT coalesce(NEW.activo,false)) THEN
+  RAISE EXCEPTION 'El vínculo confirmado requiere una corrección coordinada con CuevaCoin; no puede sustituirse directamente.' USING ERRCODE='23514';
+ END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END $f$;
+REVOKE ALL ON FUNCTION private.bc533_protect_confirmed_mapping() FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER bc533_confirmed_mapping_guard BEFORE UPDATE OF bc_usuario_id,cc_perfil_id,activo OR DELETE ON public.bc_cuevacoin_vinculos
+ FOR EACH ROW EXECUTE FUNCTION private.bc533_protect_confirmed_mapping();
