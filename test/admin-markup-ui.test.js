@@ -15,9 +15,9 @@ test("Rentabilidad is admin-only, shows recommendations, saves target and clears
  assert.equal(dash.hidden,true);assert.equal(settings.hidden,true);assert.equal(calls.includes("bc_admin_markup_review"),false);
  uid="owner";admin=true;w.dispatchEvent(new w.CustomEvent("bc:auth-session-state",{detail:{authenticated:true}}));
  await new Promise(r=>w.setTimeout(r,450));
- assert.equal(dash.hidden,false);assert.match(dash.textContent,/Recomendado 130 CUP/);assert.equal(settings.hidden,false);
+ assert.equal(dash.hidden,false);assert.match(dash.textContent,/Recomendado 130 CUP/);assert.equal(dash.querySelector('[data-bc-markup-alerts]').open,false);assert.equal(dash.querySelector('[data-bc-markup-alerts] summary').textContent,'1 productos por debajo del objetivo');dash.querySelector('[data-bc-markup-alerts]').open=true;assert.equal(settings.hidden,false);
  settings.querySelector("[data-bc-markup-target]").value="40";settings.querySelector("[data-bc-markup-save]").click();
- await new Promise(r=>w.setTimeout(r,20));assert.equal(target,40);assert.match(dash.textContent,/Recomendado 140 CUP/);
+ await new Promise(r=>w.setTimeout(r,20));assert.equal(target,40);assert.match(dash.textContent,/Recomendado 140 CUP/);assert.equal(dash.querySelector('[data-bc-markup-alerts]').open,true);
  uid="worker";admin=false;w.dispatchEvent(new w.CustomEvent("bc:auth-session-state",{detail:{authenticated:false}}));
  assert.equal(dash.hidden,true);assert.equal(dash.textContent,"");assert.equal(settings.textContent,"");
 });

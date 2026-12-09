@@ -116,13 +116,8 @@ test("calendar maps each jornada to its distinct payment/reconciliation/live col
   assert.match(migration,/'stock_sistema',coalesce/);
   assert.match(migration,/'unidades_vendidas_precio_anterior_previas'/);
   assert.doesNotMatch(priceChangeUi.slice(priceChangeUi.indexOf('function gateHtml'),priceChangeUi.indexOf('function renderGate')),/Saldo teórico del sistema:/);
-  assert.match(priceChangeUi,/data-bc-jpc-stock/);
-  assert.match(priceChangeUi,/function updateCountPreview\(input\)/);
-  assert.match(priceChangeUi,/vendidas al precio anterior/);
-  assert.match(priceChangeUi,/Confirma expresamente las ventas al precio anterior o corrige la diferencia/);
-  assert.match(priceChangeUi,/Si fueron bajas o mermas, corrige el conteo o registra la incidencia/);
-  assert.match(priceChangeUi,/data-bc-jpc-confirm-old/);
-  assert.match(priceChangeUi,/confirmar_venta_precio_anterior/);
+  assert.match(priceChangeUi,/data-bc-jpc-count/);
+  assert.doesNotMatch(priceChangeUi.slice(priceChangeUi.indexOf('function gateHtml'),priceChangeUi.indexOf('async function refreshPending')),/data-bc-jpc-confirm-old|confirmar_venta_precio_anterior/);
   assert.match(ui,/Correcta · pendiente de pago/);
   assert.match(ui,/Pendiente de cuadre o validación/);
   assert.match(ui,/LIVE · cuadre actual/);
@@ -134,7 +129,7 @@ test("PWA and offline shell load the corrected Jornada, inventory and approval m
   assert.match(app,/\["inventario-detalle\.js","73"\]/);
   assert.match(app,/\["aprobaciones-admin\.js","20261207\.1"\]/);
   assert.match(app,/\["jornada-owner-review\.js","1\.26"\]/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.223"/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.224"/);
   assert.match(sw,/bc7-jornada-ui\.js\?v=7\.90/);
   assert.match(sw,/inventario-detalle\.js\?v=73/);
   assert.match(sw,/aprobaciones-admin\.js\?v=20261207\.1/);

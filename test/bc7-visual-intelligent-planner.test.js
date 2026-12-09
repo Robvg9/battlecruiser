@@ -670,7 +670,7 @@ test("planner module is loaded immediately after Jornada and precached offline",
   assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.12"]'));
   assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=7.90'));
   assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.12'));
-  assert.ok(SW.includes('BC_SW_VERSION = "9.5.223"'));
+  assert.ok(SW.includes('BC_SW_VERSION = "9.5.224"'));
 });
 
 test("explicit mobile responsible picker assigns without a native select",(t)=>{
