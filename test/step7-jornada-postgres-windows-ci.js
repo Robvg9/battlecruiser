@@ -379,7 +379,10 @@ function applySql(file) {
     applySql("test/jornada-persistent-historical-values-contract.sql");
     applySql("supabase/migrations/20261119193000_jornada_price_change_optional_cost.sql");
     applySql("supabase/migrations/20261130140000_jornada_price_change_explicit_confirmation.sql");
+    applySql("test/admin-markup-fixture.sql");
+    applySql("supabase/migrations/20261209182500_admin_markup_optional_price_note.sql");
     applySql("test/jornada-price-changes-contract.sql");
+    applySql("test/admin-markup-contract.sql");
     log("\r\n=== Apply post-close operational attribution in migration timestamp order ===");
     applySql("supabase/migrations/20261121193906_jornada_operational_close_and_transfer_attribution.sql");
     log("\r\n=== Apply atomic future Jornada period movement and verify its PostgreSQL 17 contract ===");
