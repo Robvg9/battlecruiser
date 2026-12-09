@@ -69,10 +69,10 @@ FOR EACH ROW EXECUTE FUNCTION public.bc25_capture_baja_sale_price();
 
 -- Only the owner may add a documented price when registration was late or the price was unknown.
 -- Price certification is separate from stock, sales price, and payroll; closed master turns are sealed.
-CREATE FUNCTION public.bc25_certificar_precio_baja(uuid,uuid,numeric,text,uuid) RETURNS jsonb
+CREATE FUNCTION public.bc25_certificar_precio_baja(p_turno_sesion_id uuid,p_baja_id uuid,p_precio numeric,p_motivo text,p_idempotency_key uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
 DECLARE
- p_session ALIAS FOR $1; p_baja ALIAS FOR $2; p_precio ALIAS FOR $3; p_motivo ALIAS FOR $4; p_key ALIAS FOR $5;
+ p_session ALIAS FOR $1; p_baja ALIAS FOR $2; p_key ALIAS FOR $5;
  v_turn public.turnos%rowtype; v_s public.turno_sesiones%rowtype; v_b public.bajas%rowtype;
  v_old private.bc25_baja_precio_certificaciones%rowtype; v_id uuid;
 BEGIN
@@ -95,20 +95,13 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.turno_jornada_programacion p JOIN public.bc_payroll_economic_policy ep ON ep.almacen_id=p.almacen_id AND p.fecha>=ep.inicio WHERE p.id=v_s.jornada_programacion_id) THEN
    RAISE EXCEPTION 'La jornada no pertenece a la política económica.' USING ERRCODE='23514'; END IF;
  SELECT * INTO STRICT v_b FROM public.bajas WHERE id=p_baja AND almacen_id=v_s.almacen_id AND estado='APROBADA' FOR UPDATE;
- IF NOT (v_b.turno_sesion_id=p_session OR EXISTS(SELECT 1 FROM public.turno_jornada_movimiento_revision m WHERE m.turno_sesion_id=p_session AND m.movimiento_id=p_baja AND m.tipo_movimiento='BAJA' AND m.clasificacion='ANTES_CORTE'))
+ IF NOT (v_b.turno_sesion_id IS NOT DISTINCT FROM p_session OR EXISTS(SELECT 1 FROM public.turno_jornada_movimiento_revision m WHERE m.turno_sesion_id=p_session AND m.movimiento_id=p_baja AND m.tipo_movimiento='BAJA' AND m.clasificacion='ANTES_CORTE'))
  OR EXISTS(SELECT 1 FROM public.turno_jornada_movimiento_revision m WHERE m.turno_sesion_id=p_session AND m.movimiento_id=p_baja AND m.tipo_movimiento='BAJA' AND m.clasificacion='DESPUES_CORTE') THEN
    RAISE EXCEPTION 'La baja no corresponde al período.' USING ERRCODE='23514'; END IF;
  INSERT INTO private.bc25_baja_precio_certificaciones(baja_id,turno_sesion_id,precio,motivo,actor,idempotency_key)
  VALUES(p_baja,p_session,p_precio,btrim(p_motivo),auth.uid(),p_key) RETURNING id INTO v_id;
  RETURN jsonb_build_object('ok',true,'id',v_id,'idempotente',false);
 END $f$;
--- Explicit argument names for PostgREST.
-ALTER FUNCTION public.bc25_certificar_precio_baja(uuid,uuid,numeric,text,uuid) RENAME TO bc25_certificar_precio_baja_internal;
-REVOKE ALL ON FUNCTION public.bc25_certificar_precio_baja_internal(uuid,uuid,numeric,text,uuid) FROM PUBLIC,anon,authenticated;
-CREATE FUNCTION public.bc25_certificar_precio_baja(p_turno_sesion_id uuid,p_baja_id uuid,p_precio numeric,p_motivo text,p_idempotency_key uuid)
-RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path TO public,pg_temp AS $f$
- SELECT public.bc25_certificar_precio_baja_internal(p_turno_sesion_id,p_baja_id,p_precio,p_motivo,p_idempotency_key)
-$f$;
 REVOKE ALL ON FUNCTION public.bc25_certificar_precio_baja(uuid,uuid,numeric,text,uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc25_certificar_precio_baja(uuid,uuid,numeric,text,uuid) TO authenticated,service_role;
 
