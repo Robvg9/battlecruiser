@@ -12,7 +12,7 @@ function fixture({online=true,local=false,preview=false,save=true}={}) {
     __bcRefrescarProyeccionUiTrasOffline:()=>projection.push("refresh")};
   const ctx={window:win,navigator:{onLine:online},usuarioIdParaCola:()=>owner,
     usuarioPuedeOperar:async opts=>opts.localQueue===true,
-    crypto:{randomUUID:()=>String(++seq)},RPC_POR_TIPO:{venta:"registrar_venta"},
+    crypto:{randomUUID:()=>String(++seq)},RPC_POR_TIPO:{venta:"registrar_venta",transferencia:"registrar_transferencia"},
     crearOperacionPendiente:(tipo,payload,key)=>({id:"op",usuario_id:owner,tipo,payload,idempotency_key:key}),
     guardarOperacionPendiente:async op=>{if(!save)return null;writes.push(op);return op;},
     bcGuardarOperacionDeUsuario:async(op,original,allow)=>{assert.equal(op.usuario_id,original);assert.equal(allow,true);if(!save)return null;writes.push(op);return op;},
@@ -84,4 +84,14 @@ test("failed RPC from a previous account cannot authorize the new account",async
   ctx._usuarioActual={id:"qa-B",activo:true};ctx._usuarioActualId="qa-B";
   fail(new Error("network"));
   assert.equal(await pending,false);
+});
+
+test("offline transfer retains recipient and idempotency key in the canonical queue",async()=>{
+ const f=fixture({online:false});
+ const payload={p_origen_id:"warehouse-a",p_destino_id:"warehouse-b",p_lineas:[{producto_id:"product",cantidad:2}],p_recibido_por:"receiver",p_idempotency_key:"key"};
+ const r=await f.ctx.ejecutarOperacion("transferencia",payload);
+ assert.equal(r.ok,true);assert.equal(r.offline,true);
+ assert.equal(f.calls.length,0);assert.equal(f.writes.length,1);
+ assert.equal(f.writes[0].payload.p_recibido_por,"receiver");
+ assert.equal(f.writes[0].idempotency_key,"key");
 });

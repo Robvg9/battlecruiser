@@ -40,19 +40,113 @@
   }
   function producto(id) { return productos().find(p => String(p.id) === String(id)) || null; }
 
-  async function cargarReceptores() {
+  const RECEIVER_SNAPSHOT = 'listar_receptores_transferencia';
+  let receiverOwnerId = '', receiverGeneration = 0, receiverRequest = null, receiverLoaded = false;
+  function receiverOwner() {
+    const id = typeof usuarioIdParaCola === 'function' ? usuarioIdParaCola() :
+      (typeof _usuarioActualId !== 'undefined' ? _usuarioActualId : null);
+    if (!id || typeof window.tienePermiso !== 'function' || !window.tienePermiso('transferencias','crear')) return '';
+    // A new session must not inherit the previous user's still-loading permissions.
+    if (typeof _usuarioActual !== 'undefined' && (String(_usuarioActual?.id || '') !== String(id) || _usuarioActual?.activo === false)) return '';
+    return String(id);
+  }
+  function normalizeRecipients(data) {
+    if (!Array.isArray(data)) return [];
+    const seen = new Set();
+    return data.filter(u => u && typeof u.id === 'string' && u.id && typeof u.nombre === 'string' && u.nombre.trim() && !seen.has(u.id) && seen.add(u.id))
+      .map(u => ({id:u.id,nombre:u.nombre.trim()}));
+  }
+  function renderRecipients(rows, message, preserve) {
     const select = document.getElementById('mov-multiple-recibido-por');
-    const api = window.client || (typeof client !== 'undefined' ? client : null);
-    if (!select || !api || typeof api.rpc !== 'function' || !navigator.onLine) return false;
-    const previous = select.value;
-    const result = await api.rpc('listar_receptores_transferencia');
-    if (result && result.error) throw result.error;
-    transferRecipients = Array.isArray(result && result.data) ? result.data : [];
-    select.innerHTML = '<option value="">Seleccionar quién recibe…</option>' +
-      transferRecipients.map(user => '<option value="' + esc(user.id) + '">' + esc(user.nombre) + '</option>').join('');
-    if (transferRecipients.some(user => String(user.id) === previous)) select.value = previous;
-    select.disabled = transferRecipients.length === 0;
-    return transferRecipients.length > 0;
+    const note = document.getElementById('mov-transfer-receiver-status');
+    transferRecipients = rows;
+    if (!select) return;
+    const previous = preserve ? select.value : '';
+    select.innerHTML = '<option value="">' + esc(rows.length ? 'Seleccionar quién recibe…' : message) + '</option>' +
+      rows.map(user => '<option value="' + esc(user.id) + '">' + esc(user.nombre) + '</option>').join('');
+    if (rows.some(user => user.id === previous)) select.value = previous;
+    select.disabled = rows.length === 0;
+    if (note) note.textContent = message || '';
+  }
+  function resetRecipients(message) {
+    receiverGeneration++; receiverOwnerId = ''; receiverRequest = null; receiverLoaded = false;
+    renderRecipients([], message || 'Responsables no disponibles', false);
+  }
+  function recipientNetworkError(error) {
+    const code = String(error?.code || '');
+    if ([401,403].includes(Number(error?.status)) || ['42501','PGRST301','PGRST302','BC_RECIPIENT_SESSION'].includes(code)) return false;
+    return !navigator.onLine || window.__BC_OFFLINE_AUTH__ === true || error?.bcTimeout === true ||
+      error?.name === 'AbortError' || (typeof esErrorDeRed === 'function' && esErrorDeRed(error));
+  }
+  function cargarReceptores() {
+    const owner = receiverOwner();
+    if (!owner) { resetRecipients('Espera a que se validen tus permisos.'); return Promise.resolve(false); }
+    if (receiverOwnerId !== owner) {
+      resetRecipients('Cargando responsables…');
+      receiverOwnerId = owner;
+    }
+    if (receiverRequest) return receiverRequest;
+    const generation = receiverGeneration;
+    const current = () => receiverGeneration === generation && receiverOwnerId === owner && receiverOwner() === owner;
+    const offline = () => !navigator.onLine || window.__BC_OFFLINE_AUTH__ === true;
+    const install = (rows, message) => {
+      if (!current()) return false;
+      receiverLoaded = true;
+      renderRecipients(rows,message,true);
+      return rows.length > 0;
+    };
+    const restore = async () => {
+      if (!current()) return false;
+      if (receiverLoaded) return install(transferRecipients,transferRecipients.length ? 'Lista local · se validará al sincronizar.' : 'No hay responsables disponibles en la copia local.');
+      const saved = await window.bcOfflineReadRpcSnapshot?.(RECEIVER_SNAPSHOT,{});
+      if (!current()) return false;
+      if (saved?.found && Array.isArray(saved.data)) {
+        const rows = normalizeRecipients(saved.data);
+        return install(rows,rows.length ? 'Lista local · se validará al sincronizar.' : 'No hay responsables disponibles en la copia local.');
+      }
+      renderRecipients([], 'Sin copia local de responsables. Conéctate una vez para cargarla.', false);
+      return false;
+    };
+    const query = async () => {
+      if (offline()) return restore();
+      const api = window.client || (typeof client !== 'undefined' ? client : null);
+      if (!api?.auth?.getSession || typeof api.rpc !== 'function') return restore();
+      try {
+        const sessionRequest = api.auth.getSession();
+        const session = typeof bcConTimeout === 'function' ? await bcConTimeout(sessionRequest,5000,'sesión de receptores') : await sessionRequest;
+        if (!current()) return false;
+        if (session?.error || String(session?.data?.session?.user?.id || '') !== owner) {
+          const e = new Error('La sesión no coincide con el catálogo.'); e.code = 'BC_RECIPIENT_SESSION'; throw e;
+        }
+        const request = api.rpc('listar_receptores_transferencia');
+        const result = typeof bcConTimeout === 'function' ? await bcConTimeout(request,5000,'receptores de transferencia') : await request;
+        if (!current()) return false;
+        if (result?.error) {
+          const e = new Error(result.error.message || 'Consulta rechazada.');
+          e.code = result.error.code; e.status = result.status || result.error.status; throw e;
+        }
+        if (!Array.isArray(result?.data)) throw new Error('Respuesta de catálogo inválida.');
+        const rows = normalizeRecipients(result.data);
+        const available = install(rows,rows.length ? '' : 'No hay responsables autorizados.');
+        if (current()) await window.bcOfflineRememberRpcSnapshot?.(RECEIVER_SNAPSHOT,{},rows);
+        return current() && available;
+      } catch (error) {
+        if (!current()) return false;
+        if (recipientNetworkError(error)) return restore();
+        // A permission/auth rejection must never resurrect the previous list.
+        receiverLoaded = false;
+        renderRecipients([],'No se pudo validar la lista de responsables.',false);
+        if (current()) await window.bcOfflineRememberRpcSnapshot?.(RECEIVER_SNAPSHOT,{},[]);
+        return false;
+      }
+    };
+    const run = Promise.resolve().then(query).catch(() => {
+      if (current()) renderRecipients([],'No se pudo recuperar la lista de responsables.',false);
+      return false;
+    });
+    receiverRequest = run;
+    run.finally(() => { if (receiverRequest === run) receiverRequest = null; });
+    return run;
   }
 
   function limpiarCompartir() {
@@ -116,14 +210,16 @@
     if (ps.some(p => String(p.id) === old.p)) selectors.product.value = old.p;
   }
   function asegurarCatalogos() {
+    // The personnel list is independent of stock/auth refresh; local reads must not wait for network.
+    const receiverLoad = cargarReceptores();
     if (typeof window.tienePermiso === 'function' && !window.tienePermiso('transferencias','crear')) {
       window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
       window.__BC_TRANSFER_STOCK_SNAPSHOT__ = null;
       window.__BC_TRANSFER_STOCK_USER_ID__ = null;
       window.__BC_TRANSFER_STOCK_ERROR__ = 'Tu usuario no tiene permiso para crear transferencias.';
-      return Promise.resolve();
+      return receiverLoad;
     }
-    if (catalogosRefreshPromise) return catalogosRefreshPromise;
+    if (catalogosRefreshPromise) return Promise.all([catalogosRefreshPromise,receiverLoad]);
     catalogosRefreshPromise = (async function () {
       poblarSelects();
       const api = window.client || (typeof client !== 'undefined' ? client : null);
@@ -162,8 +258,7 @@
         console.warn('[BattleCruiser] No se pudieron cargar catálogos de transferencia:', error);
       }
       poblarSelects(); actualizarStockHint();
-      try { await cargarReceptores(); }
-      catch (error) { console.warn('[BattleCruiser] No se pudieron cargar los responsables de transferencia:', error); }
+      await receiverLoad;
     })();
     return catalogosRefreshPromise.finally(function () { catalogosRefreshPromise = null; });
   }
@@ -377,10 +472,13 @@
     if (typeof window.tienePermiso === 'function' && !window.tienePermiso('transferencias', 'crear')) return feedback('Tu usuario no tiene permiso para registrar transferencias.', false);
     const source = selectors.origin.value, dest = selectors.destination.value;
     const receiver = selectors.receiver && selectors.receiver.value;
+    const operationOwner = receiverOwner();
+    if (!operationOwner) return feedback('No hay una sesión autorizada para transferir.',false);
     const estaDesconectado = !navigator.onLine ||
       (typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado());
     if (!source || !dest) return feedback('Selecciona el origen y el destino.', false);
-    if (!receiver && !estaDesconectado) return feedback('Selecciona quién recibe la transferencia.', false);
+    if (receiver && (receiverOwnerId !== receiverOwner() || !transferRecipients.some(u => u.id === receiver))) return feedback('El receptor ya no está autorizado. Actualiza la lista y vuelve a elegir.', false);
+    if (!receiver && (!estaDesconectado || transferRecipients.length)) return feedback('Selecciona quién recibe la transferencia.', false);
     if (String(source) === String(dest)) return feedback('El origen y el destino deben ser distintos.', false);
     if (transferStep !== 2) return feedback('Completa primero la selección de productos.', false);
     if (!collectTransferQuantities()) return false;
@@ -396,8 +494,9 @@
     } else {
       feedback('Guardando localmente. El servidor comprobará existencias y permisos al sincronizar…', true);
     }
+    if (receiverOwner() !== operationOwner || (receiver && (receiverOwnerId !== operationOwner || !transferRecipients.some(u => u.id === receiver)))) return feedback('Cambió la sesión o la lista de receptores. Vuelve a elegir.',false);
     const summary = lineas.length + (lineas.length === 1 ? ' producto' : ' productos');
-    if (!window.confirm('¿Registrar una transferencia con ' + summary + '? El stock se moverá entre almacenes.')) return;
+    if (!window.confirm('¿Registrar una transferencia con ' + summary + '? El stock se moverá entre almacenes.' + (!receiver ? ' No hay receptor seleccionado: se registrará sin responsable y sin comprobante de WhatsApp. ¿Confirmas expresamente?' : ''))) return;
     const button = document.getElementById('mov-multiple-confirmar');
     enviando = true; if (button) { button.disabled = true; button.textContent = 'Procesando…'; }
     limpiarCompartir();
@@ -506,7 +605,7 @@
       '<p class="mov-transfer-intro">Agrupa varios productos del mismo origen al mismo destino. Se registra una sola transferencia.</p>' +
       '<div class="mov-transfer-warehouses"><label><span>Origen</span><select id="mov-multiple-origen" aria-label="Almacén de origen"><option value="" disabled selected hidden>Seleccionar origen</option></select></label>' +
       '<label><span>Destino</span><select id="mov-multiple-destino" aria-label="Almacén de destino"><option value="" disabled selected hidden>Seleccionar destino</option></select></label></div>' +
-      '<label class="mov-transfer-receiver"><span>Recibe</span><select id="mov-multiple-recibido-por" aria-label="Persona que recibe la transferencia"><option value="">Cargando responsables…</option></select></label>' +
+      '<label class="mov-transfer-receiver"><span>Recibe</span><select id="mov-multiple-recibido-por" aria-label="Persona que recibe la transferencia" aria-describedby="mov-transfer-receiver-status" disabled><option value="">Cargando responsables…</option></select><small class="muted" id="mov-transfer-receiver-status" role="status"></small></label>' +
       '<section id="mov-transfer-step-products" class="mov-transfer-step">' +
         '<p class="mov-transfer-step-label">PASO 1 DE 2 · Selecciona los productos</p>' +
         '<label class="mov-transfer-search">Buscar producto<input id="mov-transfer-product-search" type="search" placeholder="Escribe el nombre del producto"></label>' +
@@ -577,6 +676,7 @@
       renderTransferProductPicker(); feedback('Lista limpiada.', true); render(); actualizarStockHint();
     });
     window.__BC_MOVIMIENTO_MULTIPLE_REFRESH__ = asegurarCatalogos;
+    window.addEventListener('bc:operational-context-ready', function () { cargarReceptores(); });
     window.__BC_MOVIMIENTO_MULTIPLE_STATE__ = () => ({ lineas: lineas.map(x => Object.assign({}, x)), enviando });
     // The movement editor may initialize before Auth restores a saved session.
     // Retry the catalogue and authoritative stock read after Supabase emits a
@@ -586,6 +686,7 @@
       if (api && api.auth && typeof api.auth.onAuthStateChange === 'function') {
         api.auth.onAuthStateChange(function (event, session) {
           if (event === 'SIGNED_OUT' || !session) {
+            if (event === 'SIGNED_OUT' && window.__BC_OFFLINE_AUTH__ !== true) resetRecipients('Inicia sesión para consultar responsables.');
             window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
             window.__BC_TRANSFER_STOCK_SNAPSHOT__ = null;
             window.__BC_TRANSFER_STOCK_USER_ID__ = null;
@@ -604,6 +705,7 @@
       console.warn('[BattleCruiser] No se pudo enlazar el refresco de Transferencias con Auth:', error);
     }
     window.addEventListener('offline', function () {
+      cargarReceptores();
       window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
       window.__BC_TRANSFER_STOCK_SNAPSHOT__ = null;
       window.__BC_TRANSFER_STOCK_ERROR__ = 'Sin conexión: se requiere una nueva lectura al reconectar.';
@@ -617,6 +719,7 @@
     window.addEventListener('bc:data-changed', function (event) {
       const detail = event.detail || {};
       const domains = detail.domains || [];
+      if (domains.some(domain => ['users','roles','permissions','staff'].includes(domain))) cargarReceptores();
       if (!['products', 'warehouses', 'stock', 'inventory', 'categories'].some(domain => domains.includes(domain))) return;
       if (detail.offline || !navigator.onLine) {
         window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;

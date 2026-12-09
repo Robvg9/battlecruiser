@@ -364,6 +364,8 @@ async function cargarContextoUsuario(sessionInicial) {
   } finally {
     _cargandoUsuario = false;
     if (typeof mostrarInfoUsuarioEnHeader === "function") mostrarInfoUsuarioEnHeader();
+    // Prewarm authorized operation catalogs after restoring either online or local identity.
+    if (typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('bc:operational-context-ready'));
   }
 }
 cargarContextoUsuario.__bcM263Timeout = true;
