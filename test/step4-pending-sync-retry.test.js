@@ -111,7 +111,7 @@ test("Paso 4 RWHT 071: desconectado informa el estado y no intenta sincronizar",
     btn.click();
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(h.syncCalls, 0);
-    assert.equal(h.refreshCalls, 0);
+    assert.equal(h.refreshCalls, 1, "sin red debe refrescar la cola local, no llamar al servidor");
     assert.equal(btn.disabled, false);
     assert.match(h.window.document.getElementById("msg-pendientes").textContent, /Sin conexión/i);
     assert.equal(h.window.document.getElementById("msg-pendientes").dataset.ok, "false");

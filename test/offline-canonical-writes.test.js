@@ -89,9 +89,11 @@ test("failed RPC from a previous account cannot authorize the new account",async
 test("offline transfer retains recipient and idempotency key in the canonical queue",async()=>{
  const f=fixture({online:false});
  const payload={p_origen_id:"warehouse-a",p_destino_id:"warehouse-b",p_lineas:[{producto_id:"product",cantidad:2}],p_recibido_por:"receiver",p_idempotency_key:"key"};
- const r=await f.ctx.ejecutarOperacion("transferencia",payload);
+ const r=await f.ctx.ejecutarOperacion("transferencia",payload,{origen:"Origen",destino:"Destino",recibe:"Receptora",productos:["Producto"]});
  assert.equal(r.ok,true);assert.equal(r.offline,true);
  assert.equal(f.calls.length,0);assert.equal(f.writes.length,1);
  assert.equal(f.writes[0].payload.p_recibido_por,"receiver");
+ assert.equal(f.writes[0].ui_summary.recibe,"Receptora");
+ assert.equal(f.writes[0].payload.ui_summary,undefined);
  assert.equal(f.writes[0].idempotency_key,"key");
 });

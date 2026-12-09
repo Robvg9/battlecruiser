@@ -466,6 +466,7 @@ async function bcMutarOperacionDeUsuario(id, owner, cambios, eliminar, recuperar
             usuario_id: existente.usuario_id,
             tipo: existente.tipo,
             payload: existente.payload,
+            ui_summary: existente.ui_summary,
             idempotency_key: existente.idempotency_key,
             creado_en: existente.creado_en,
             actualizado_en: new Date().toISOString(),
@@ -534,6 +535,8 @@ async function actualizarContadorColaPendiente() {
       el.classList.add("hidden");
       el.classList.remove("atencion");
       el.textContent = "";
+      const tab=document.getElementById("tab-pendientes");
+      if(tab?.classList.contains("visible")) refrescarPanelPendientes();
       return;
     }
     const partes = [];
@@ -632,7 +635,7 @@ function resumenOperacionPendiente(op) {
 }
 
 // Una sola transacción IndexedDB, tres getAll indexados (los únicos estados
-async function obtenerOperacionesVisiblesPanel() {
+async function obtenerOperacionesVisiblesPanel(strict = false) {
   const uid = usuarioIdParaCola();
   if (!uid) return [];
   try {
@@ -655,6 +658,7 @@ async function obtenerOperacionesVisiblesPanel() {
     return combinadas.sort((a, b) => (a.creado_en < b.creado_en ? -1 : a.creado_en > b.creado_en ? 1 : 0));
   } catch (e) {
     console.error("[Battlecruiser] No se pudieron leer las operaciones visibles del panel:", e);
+    if (strict) throw e;
     return [];
   }
 }
@@ -669,56 +673,139 @@ function etiquetaEstadoPanel(estado) {
   }
 }
 
+// Receipt display metadata is local-only: the RPC payload and idempotency key
+// remain unchanged. Resolve legacy rows by authorized catalog names, never IDs.
+function bcPendingName(value, fallback) {
+  const s = typeof value === "string" ? value.trim().slice(0,250) : "";
+  return s && !/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(s) ? s : fallback;
+}
+function bcPendingCatalogName(key,id,fallback) {
+  const list = typeof _cache !== "undefined" && Array.isArray(_cache[key]) ? _cache[key] : [];
+  const row = list.find(x => String(x.id) === String(id));
+  return bcPendingName(row?.nombre,fallback);
+}
+function bcTransferDisplay(op) {
+  const p = op.payload || {}, meta = op.ui_summary || {};
+  return {
+    fecha: op.creado_en,
+    origen: bcPendingName(meta.origen,bcPendingCatalogName("almacenes",p.p_origen_id,"Almacén no identificado")),
+    almacen: bcPendingName(meta.destino,bcPendingCatalogName("almacenes",p.p_destino_id,"Almacén no identificado")),
+    recibe: p.p_recibido_por ? bcPendingName(meta.recibe,"Receptor no disponible en la copia local") : "Sin asignar",
+    lineas: (Array.isArray(p.p_lineas) ? p.p_lineas : []).map((l,i) => ({
+      nombre: bcPendingName(meta.productos?.[i],bcPendingCatalogName("productos",l.producto_id,"Producto no identificado")),
+      cantidad: Number(l.cantidad) || 0
+    }))
+  };
+}
+async function bcPendingHydrateReceivers(ops,owner) {
+  if(!owner||usuarioIdParaCola()!==owner||!ops.some(op=>op.tipo==="transferencia"&&op.payload?.p_recibido_por&&!op.ui_summary?.recibe))return ops;
+  let saved;try{saved=await window.bcOfflineReadRpcSnapshot?.("listar_receptores_transferencia",{});}catch(_){return ops;}
+  if(usuarioIdParaCola()!==owner||!saved?.found||!Array.isArray(saved.data))return ops;
+  return ops.map(op=>{
+    if(op.tipo!=="transferencia"||op.ui_summary?.recibe||!op.payload?.p_recibido_por)return op;
+    const person=saved.data.find(u=>String(u.id)===String(op.payload.p_recibido_por));
+    return person?.nombre?Object.assign({},op,{ui_summary:Object.assign({},op.ui_summary,{recibe:person.nombre})}):op;
+  });
+}
+function bcTransferReceiptText(data, pending) {
+  const fecha = new Date(data.fecha);
+  const dia = Number.isFinite(fecha.getTime()) ? fecha.toLocaleDateString("es-ES",{day:"numeric",month:"long"}) : "Fecha no disponible";
+  const hora = Number.isFinite(fecha.getTime()) ? fecha.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}) : "";
+  const recibe = bcPendingName(data.recibe,"Sin asignar").replace(/^@+/,"");
+  const qty = n => new Intl.NumberFormat("es-ES",{maximumFractionDigits:3}).format(Number(n)||0);
+  return [
+    "📜 Entradas · " + bcPendingName(data.almacen,"Almacén no identificado") + " 📜",
+    "Fecha: *" + dia + (hora ? " · "+hora : "") + "*",
+    "Recibe: *@⁨" + recibe + "⁩*",
+    ...(pending ? ["🟡 Pendiente de sincronización con BattleCruiser"] : []),
+    "",
+    ...(Array.isArray(data.lineas)?data.lineas:[]).map(item=>"- "+qty(item.cantidad)+" "+bcPendingName(item.nombre,"Producto no identificado"))
+  ].join("\n");
+}
+function bcTransferWhatsAppUrl(text) {
+  // A real anchor click lets the permanent Android WebView dispatch ACTION_VIEW
+  // with hasGesture=true, without requiring a network redirect to wa.me.
+  return (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"") ? "whatsapp://send?text=" : "https://web.whatsapp.com/send?text=") + encodeURIComponent(text);
+}
+function bcRenderTransferShare(host,text,buttonId) {
+  if(!host || !text) return;
+  host.replaceChildren();
+  const link=document.createElement("a");
+  link.className="bc-pending-share mov-transfer-share-btn";
+  if(buttonId) link.id=buttonId;
+  link.href=bcTransferWhatsAppUrl(text);
+  if(!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"")) {link.target="_blank";link.rel="noopener noreferrer";}
+  link.textContent="Compartir por WhatsApp";
+  const copy=document.createElement("button");copy.type="button";copy.className="bc-pending-copy";copy.textContent="Copiar mensaje";
+  const status=document.createElement("small");status.className="bc-pending-copy-status";status.setAttribute("role","status");
+  copy.addEventListener("click",async()=>{
+    try {
+      if(navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+      else {
+        const area=document.createElement("textarea");area.value=text;area.style.position="fixed";area.style.opacity="0";host.appendChild(area);area.select();
+        let copied=false;try{copied=document.execCommand("copy");}finally{area.remove();}
+        if(!copied)throw new Error("clipboard unavailable");
+      }
+      status.textContent="Mensaje copiado.";
+    }catch(_){status.textContent="Selecciona y copia el mensaje.";const area=document.createElement("textarea");area.readOnly=true;area.value=text;host.appendChild(area);area.select();}
+  });
+  host.append(link,copy,status);
+}
+function bcPendingErrorText(op) {
+  if(op.estado!=="REQUIERE_ATENCION")return "";
+  const raw=String(op.ultimo_error||"").toLowerCase();
+  if(/permiso|permission|denied|42501|autoriz/.test(raw))return "El servidor no autorizó la operación. Revisa tus permisos.";
+  if(/stock|existencia|insuficiente/.test(raw))return "Revisa las existencias disponibles antes de reintentar.";
+  if(/receptor|recibido|usuario inactivo/.test(raw))return "Revisa la persona que recibe y su estado.";
+  return "No se pudo confirmar la operación. Revísala antes de reintentar.";
+}
+let _pendientesPanelSeq = 0;
+let _pendienteDetalleId = null;
+let _pendienteDetalleOwner = null;
+
 function renderizarPanelPendientes(operaciones) {
   const lista = document.getElementById("lista-pendientes");
   if (!lista) return;
-  if (!operaciones || operaciones.length === 0) {
-    lista.innerHTML = '<p class="lista-estado">No hay operaciones pendientes. Todo sincronizado.</p>';
+  if (!Array.isArray(operaciones)) {
+    lista.innerHTML='<p class="bc-pending-empty">No se pudo leer la cola local. Vuelve a consultar.</p>';
     return;
   }
-  lista.innerHTML = "";
-  operaciones.forEach((op) => {
-    const div = document.createElement("div");
-    div.className = "lista-item pendiente-item estado-" + (op.estado || "").toLowerCase();
-    // data-id para delegar el click y abrir el detalle.
-    div.dataset.id = op.id;
-    const tipo = ETIQUETA_TIPO_OP[op.tipo] || op.tipo || "Operación";
-    const estado = etiquetaEstadoPanel(op.estado);
-    const fecha = op.creado_en ? fechaCorta(op.creado_en) : "";
-    const intentos = Number(op.intentos) || 0;
-    const intentosTxt = intentos > 0 ? " · " + intentos + (intentos === 1 ? " intento" : " intentos") : "";
-    const errorTxt = op.ultimo_error
-      ? '<span class="pendiente-error muted">' + String(op.ultimo_error).replace(/</g, "&lt;") + "</span>"
-      : "";
-    // Acciones rapidas SOLO para REQUIERE_ATENCION (regla 3/4).
-    // Para PENDIENTE/SINCRONIZANDO no se exponen (regla 6/7).
-    let accionesHtml = "";
-    if (op.estado === "REQUIERE_ATENCION") {
-      accionesHtml =
-        '<span class="pendiente-acciones">' +
-          '<button type="button" class="pendiente-accion-rapida pendiente-reintentar-btn" data-id="' + escHtml(op.id) + '" title="Reintentar">Reintentar</button>' +
-          '<button type="button" class="pendiente-accion-rapida pendiente-eliminar-btn" data-id="' + escHtml(op.id) + '" title="Eliminar operación">Eliminar</button>' +
-        "</span>";
-    }
-    div.innerHTML =
-      '<span class="pendiente-principal">' +
-        '<span class="pendiente-tipo">' + tipo + "</span>" +
-        '<span class="muted pendiente-resumen">' + resumenOperacionPendiente(op) + "</span>" +
-        (errorTxt) +
-      "</span>" +
-      '<span class="pendiente-lateral">' +
-        '<span class="pendiente-estado">' + estado + "</span>" +
-        '<span class="muted pendiente-meta">' + fecha + intentosTxt + "</span>" +
-        (accionesHtml) +
-      "</span>";
+  if (!operaciones.length) {
+    lista.innerHTML = '<p class="bc-pending-empty">No hay operaciones pendientes en este dispositivo.</p>';
+    return;
+  }
+  lista.innerHTML = '<div class="bc-pending-summary"><strong>'+operaciones.length+'</strong> '+(operaciones.length===1?"operación por sincronizar":"operaciones por sincronizar")+'</div>';
+  operaciones.forEach(op => {
+    const div=document.createElement("div");
+    div.className="lista-item pendiente-item bc-pending-card estado-"+String(op.estado||"").toLowerCase();
+    div.dataset.id=op.id;
+    const tipo=ETIQUETA_TIPO_OP[op.tipo]||"Operación";
+    const fecha=op.creado_en?fechaHoraCompleta(op.creado_en):"";
+    const tr=op.tipo==="transferencia"?bcTransferDisplay(op):null;
+    const resume=tr?tr.origen+" → "+tr.almacen:resumenOperacionPendiente(op);
+    const meta=tr?tr.lineas.length+(tr.lineas.length===1?" producto":" productos")+(tr.recibe!=="Sin asignar"?" · "+tr.recibe:""):"";
+    const err=bcPendingErrorText(op);
+    div.innerHTML='<button type="button" class="bc-pending-open" aria-label="Ver detalle de '+escHtml(tipo)+'">'+
+      '<span class="bc-pending-card-head"><strong>'+escHtml(tipo)+'</strong><span class="bc-pending-pill estado-'+escHtml(String(op.estado||"").toLowerCase())+'">'+escHtml(etiquetaEstadoPanel(op.estado))+'</span></span>'+
+      '<span class="bc-pending-route">'+escHtml(resume)+'</span>'+
+      (meta?'<span class="bc-pending-sub">'+escHtml(meta)+'</span>':'')+
+      '<span class="bc-pending-card-foot"><span>'+escHtml(fecha)+'</span><span>Ver detalles ›</span></span>'+
+      (err?'<span class="bc-pending-error">'+escHtml(err)+'</span>':'')+'</button>'+
+      (op.estado==="REQUIERE_ATENCION"?'<div class="pendiente-acciones bc-pending-actions"><button type="button" class="pendiente-accion-rapida pendiente-reintentar-btn" data-id="'+escHtml(op.id)+'">Reintentar</button><button type="button" class="pendiente-accion-rapida pendiente-eliminar-btn" data-id="'+escHtml(op.id)+'">Eliminar</button></div>':'');
     lista.appendChild(div);
   });
 }
 
 // Orquesta: lee la cola (una sola transacción), pinta el panel y actualiza el
 async function refrescarPanelPendientes() {
-  const operaciones = await obtenerOperacionesVisiblesPanel();
+  const owner=usuarioIdParaCola(), seq=++_pendientesPanelSeq;
+  let operaciones;
+  try { operaciones=await obtenerOperacionesVisiblesPanel(true); if(Array.isArray(operaciones))operaciones=await bcPendingHydrateReceivers(operaciones,owner); } catch (_) { operaciones=null; }
+  if(seq!==_pendientesPanelSeq || usuarioIdParaCola()!==owner)return;
+  if(_pendienteDetalleOwner!==owner) cerrarDetalleOperacion();
   renderizarPanelPendientes(operaciones);
+  if(!operaciones){cerrarDetalleOperacion();return;}
+  if(_pendienteDetalleId){const selected=operaciones.find(op=>op.id===_pendienteDetalleId);if(selected)mostrarDetalleOperacion(selected);else cerrarDetalleOperacion();}
 
   const badgeTab = document.getElementById("pendientes-tab-badge");
   if (badgeTab) {
@@ -776,130 +863,64 @@ function escHtml(s) {
 
 // Construye el HTML del detalle de una operacion, segun su tipo y su
 function detalleOperacionPendiente(op) {
-  const p = (op && op.payload) || {};
-  const tipo = ETIQUETA_TIPO_OP[op.tipo] || op.tipo || "Operaci\u00f3n";
-  const estado = etiquetaEstadoPanel(op.estado);
-  const fechaHora = op.creado_en
-    ? fechaHoraCompleta(op.creado_en)
-    : "\u2014";
-  const intentos = Number(op.intentos) || 0;
-  const ultimoIntento = op.ultimo_intento
-    ? fechaHora(op.ultimo_intento)
-    : "\u2014";
-
-  function fila(etiqueta, valor) {
-    return '<div class="detalle-fila"><span class="detalle-etiqueta">' + escHtml(etiqueta) + '</span><span class="detalle-valor">' + escHtml(valor) + '</span></div>';
-  }
-
-  let cuerpo = "";
-  switch (op && op.tipo) {
+  const p=op.payload||{}, tipo=ETIQUETA_TIPO_OP[op.tipo]||"Operación";
+  const estado=etiquetaEstadoPanel(op.estado);
+  const fecha=op.creado_en?fechaHoraCompleta(op.creado_en):"—";
+  const row=(label,value)=>'<div class="bc-pending-row"><span>'+escHtml(label)+'</span><strong>'+escHtml(value)+'</strong></div>';
+  const prod=id=>bcPendingCatalogName("productos",id,"Producto no identificado");
+  const alm=id=>bcPendingCatalogName("almacenes",id,"Almacén no identificado");
+  const amount=n=>new Intl.NumberFormat("es-ES",{maximumFractionDigits:3}).format(Number(n)||0);
+  const lines=(rows)=>'<div class="bc-pending-products"><h4>Productos <span>'+rows.length+'</span></h4>'+rows.map(l=>row(l.nombre,amount(l.cantidad)+" unidades")).join("")+'</div>';
+  const moneyText=n=>Number.isFinite(Number(n))?"$"+money(n):"—";
+  let body="";
+  switch(op.tipo){
+    case "transferencia":{
+      const tr=bcTransferDisplay(op);
+      body='<div class="bc-pending-transfer-route"><div><small>Origen</small><strong>'+escHtml(tr.origen)+'</strong></div><span aria-hidden="true">→</span><div><small>Destino</small><strong>'+escHtml(tr.almacen)+'</strong></div></div>'+
+      row("Recibe",tr.recibe)+lines(tr.lineas);break;
+    }
     case "producto":
-      cuerpo += fila("Nombre", p.p_nombre || "\u2014");
-      cuerpo += fila("Categor\u00eda", p.p_categoria_id ? idCorto(p.p_categoria_id) : "\u2014");
-      cuerpo += fila("Unidad", p.p_unidad || "\u2014");
-      cuerpo += fila("Precio normal", Number.isFinite(Number(p.p_precio_normal)) ? "$" + money(p.p_precio_normal) : "\u2014");
-      cuerpo += fila("Precio mayorista", (p.p_precio_mayorista == null || p.p_precio_mayorista === "") ? "\u2014" : "$" + money(p.p_precio_mayorista));
-      break;
+      body=row("Nombre",p.p_nombre||"—")+row("Unidad",p.p_unidad||"—")+row("Precio normal",moneyText(p.p_precio_normal));
+      if(p.p_precio_mayorista!=null&&p.p_precio_mayorista!=="")body+=row("Precio mayorista",moneyText(p.p_precio_mayorista));break;
     case "compra":
-      cuerpo += fila("Producto", resolverNombreProducto(p.p_producto_id));
-      cuerpo += fila("Almac\u00e9n", resolverNombreAlmacen(p.p_almacen_id));
-      if (p.p_presentacion_id) {
-        cuerpo += fila("Presentaci\u00f3n (id)", idCorto(p.p_presentacion_id));
-        cuerpo += fila("Cantidad de presentaciones", Number(p.p_cantidad_presentacion) || 0);
-      } else {
-        cuerpo += fila("Cantidad (unidades base)", Number(p.p_cantidad) || 0);
-      }
-      cuerpo += fila("Costo unitario", Number.isFinite(Number(p.p_costo_unitario)) ? "$" + money(p.p_costo_unitario) : "\u2014");
-      break;
-    case "venta_jornada":
-    case "venta": {
-      const lineas = Array.isArray(p.p_lineas) ? p.p_lineas : [];
-      cuerpo += fila("Almac\u00e9n", resolverNombreAlmacen(p.p_almacen_id));
-      if (op.tipo === "venta_jornada") {
-        cuerpo += fila("Jornada", idCorto(p.p_turno_sesion_id));
-        cuerpo += fila("Tramo", idCorto(p.p_turno_tramo_id));
-        cuerpo += fila("Forma de pago", p.p_metodo_pago || "—");
-      }
-      cuerpo += fila("L\u00edneas", lineas.length);
-      lineas.forEach((l, i) => {
-        cuerpo += fila("  " + (i + 1) + ". " + resolverNombreProducto(l.producto_id), (Number(l.cantidad) || 0) + " unidades");
-      });
-      break;
-    }
-    case "transferencia": {
-      const lineas = Array.isArray(p.p_lineas) ? p.p_lineas : [];
-      cuerpo += fila("Origen", resolverNombreAlmacen(p.p_origen_id));
-      cuerpo += fila("Destino", resolverNombreAlmacen(p.p_destino_id));
-      cuerpo += fila("L\u00edneas", lineas.length);
-      lineas.forEach((l, i) => {
-        cuerpo += fila("  " + (i + 1) + ". " + resolverNombreProducto(l.producto_id), (Number(l.cantidad) || 0) + " unidades");
-      });
-      break;
-    }
-    case "vale":
-      cuerpo += fila("Tipo", p.p_tipo || "\u2014");
-      cuerpo += fila("Producto", resolverNombreProducto(p.p_producto_id));
-      cuerpo += fila("Almac\u00e9n", resolverNombreAlmacen(p.p_almacen_id));
-      cuerpo += fila("Cantidad", Number(p.p_cantidad) || 0);
-      break;
-    default:
-      cuerpo += fila("Tipo", op.tipo || "\u2014");
+      body=row("Producto",prod(p.p_producto_id))+row("Almacén",alm(p.p_almacen_id))+row(p.p_presentacion_id?"Cantidad de presentaciones":"Cantidad",amount(p.p_presentacion_id?p.p_cantidad_presentacion:p.p_cantidad))+row("Costo unitario",moneyText(p.p_costo_unitario));break;
+    case "venta":case "venta_jornada":case "compra_multiple":case "reinversion_jornada":case "baja_jornada":
+      if(p.p_almacen_id)body+=row("Almacén",alm(p.p_almacen_id));
+      if(p.p_metodo_pago)body+=row("Forma de pago",p.p_metodo_pago);
+      body+=lines((Array.isArray(p.p_lineas)?p.p_lineas:[]).map(l=>({nombre:prod(l.producto_id),cantidad:l.cantidad??l.cantidad_base})));break;
+    case "gasto_jornada":
+      body=row("Concepto",p.p_concepto||"Gasto")+row("Monto",moneyText(p.p_monto));break;
+    case "vale":case "ajuste_jornada":
+      body=row("Tipo",p.p_tipo||"—")+row("Producto",prod(p.p_producto_id))+(p.p_almacen_id?row("Almacén",alm(p.p_almacen_id)):"")+row("Cantidad",amount(p.p_cantidad));break;
+    default: body=row("Resumen",resumenOperacionPendiente(op));
   }
-
-  // Motivo de atencion: el ultimo_error cuando la operacion esta en
-  // REQUIERE_ATENCION. Se muestra siempre que exista.
-  let motivoHtml = "";
-  if (op.ultimo_error) {
-    motivoHtml = '<div class="detalle-motivo"><span class="detalle-etiqueta">Motivo de atenci\u00f3n</span><span class="detalle-valor detalle-error-texto">' + escHtml(op.ultimo_error) + '</span></div>';
-  }
-
-  // Acciones: Reintentar y Eliminar SOLO para REQUIERE_ATENCION (regla 3/4).
-  // SINCRONIZANDO no permite generar un intento paralelo (respeta
-  // _sincronizando). El data-id permite delegar el click en un listener.
-  let accionesHtml = "";
-  if (op.estado === "REQUIERE_ATENCION") {
-    accionesHtml =
-      '<div class="detalle-acciones">' +
-        '<button type="button" class="pendiente-accion-btn pendiente-reintentar-btn" data-id="' + escHtml(op.id) + '">Reintentar</button>' +
-        '<button type="button" class="pendiente-accion-btn pendiente-eliminar-btn" data-id="' + escHtml(op.id) + '">Eliminar operaci\u00f3n</button>' +
-      '</div>';
-  }
-
-  // idempotency_key: identificador breve (no es secreto; es la clave que el
-  // backend usa para reconocer reintentos). Se acorta para que quepa. No se
-  // crea nada nuevo: es el campo ya existente del registro.
-  const idempCorta = op.idempotency_key ? idCorto(op.idempotency_key) : "\u2014";
-
-  return (
-    '<div class="detalle-cabecera">' +
-      '<span class="detalle-tipo">' + escHtml(tipo) + '</span>' +
-      '<span class="detalle-estado estado-' + (op.estado || "").toLowerCase() + '">' + estado + '</span>' +
-      '<button type="button" class="detalle-cerrar-btn" id="pendiente-detalle-cerrar" aria-label="Cerrar detalle">&times;</button>' +
-    '</div>' +
-    '<div class="detalle-cuerpo">' +
-      fila("Estado", estado) +
-      fila("Fecha/hora", fechaHora) +
-      fila("Intentos", intentos) +
-      fila("\u00daltimo intento", ultimoIntento) +
-      cuerpo +
-      fila("idempotency_key", idempCorta) +
-    '</div>' +
-    (motivoHtml) +
-    (accionesHtml)
-  );
+  const attention=op.estado==="REQUIERE_ATENCION";
+  const hint=attention?bcPendingErrorText(op):op.estado==="SINCRONIZANDO"?"La operación se está enviando.":"Guardada en este dispositivo. Se sincronizará al recuperar la conexión y validar la sesión.";
+  return '<div class="bc-pending-detail-head"><div><h3>'+escHtml(tipo)+'</h3><span class="bc-pending-sub">'+escHtml(fecha)+'</span></div><button type="button" class="detalle-cerrar-btn bc-pending-close" id="pendiente-detalle-cerrar" aria-label="Cerrar detalle">×</button></div>'+
+    '<span class="bc-pending-pill estado-'+escHtml(String(op.estado||"").toLowerCase())+'">'+escHtml(estado)+'</span>'+
+    '<div class="bc-pending-detail-body">'+body+'</div>'+
+    '<p class="bc-pending-note">'+(attention?'<strong>Motivo de atención</strong><br>':'')+escHtml(hint)+'</p>'+
+    (attention&&Number(op.intentos)>0?'<p class="bc-pending-sub">Intentos: '+Number(op.intentos)+'</p>':'')+
+    (op.tipo==="transferencia"&&!attention?'<div class="bc-pending-share-row" data-bc-pending-share></div>':'')+
+    (attention?'<div class="detalle-acciones bc-pending-actions"><button type="button" class="pendiente-accion-btn pendiente-reintentar-btn" data-id="'+escHtml(op.id)+'">Reintentar</button><button type="button" class="pendiente-accion-btn pendiente-eliminar-btn" data-id="'+escHtml(op.id)+'">Eliminar operación</button></div>':'');
 }
 
 // Muestra el detalle de una operacion en #pendiente-detalle.
 function mostrarDetalleOperacion(op) {
   const cont = document.getElementById("pendiente-detalle");
   if (!cont) return;
+  if(!op || !usuarioIdParaCola() || op.usuario_id!==usuarioIdParaCola())return;
+  _pendienteDetalleId=op.id;_pendienteDetalleOwner=op.usuario_id;
   cont.innerHTML = detalleOperacionPendiente(op);
   cont.classList.remove("hidden");
+  const share=cont.querySelector("[data-bc-pending-share]");
+  if(share)bcRenderTransferShare(share,bcTransferReceiptText(bcTransferDisplay(op),true));
   const cerrar = document.getElementById("pendiente-detalle-cerrar");
   if (cerrar) cerrar.addEventListener("click", cerrarDetalleOperacion);
 }
 
 function cerrarDetalleOperacion() {
+  _pendienteDetalleId=null;_pendienteDetalleOwner=null;
   const cont = document.getElementById("pendiente-detalle");
   if (cont) {
     cont.classList.add("hidden");
@@ -992,7 +1013,8 @@ safeInit("panel-pendientes", () => {
   if (!btn) return;
   btn.addEventListener("click", async () => {
     if (!navigator.onLine) {
-      setMsg("msg-pendientes", "Sin conexión ahora mismo. Se sincronizará solo al recuperar Internet.", false);
+      await refrescarPanelPendientes();
+      setMsg("msg-pendientes", "Sin conexión. Las operaciones se enviarán cuando se recupere Internet y se valide la sesión.", false);
       return;
     }
     btn.disabled = true;
@@ -1031,8 +1053,12 @@ safeInit("panel-pendientes", () => {
       // Click en el item (no en un boton): abrir el detalle.
       const item = e.target.closest(".pendiente-item");
       if (item && item.dataset.id) {
+        const owner=usuarioIdParaCola();
         const op = await obtenerOperacionPendiente(item.dataset.id);
-        if (op) mostrarDetalleOperacion(op);
+        if (op && usuarioIdParaCola()===owner) {
+          const enriched=await bcPendingHydrateReceivers([op],owner);
+          if(usuarioIdParaCola()===owner)mostrarDetalleOperacion(enriched[0]);
+        }
         else { setMsg("msg-pendientes", "La operaci\u00f3n ya no existe.", false); await refrescarPanelPendientes(); }
       }
     });
@@ -1041,6 +1067,10 @@ safeInit("panel-pendientes", () => {
   // detalle y el boton de cerrar). El detalle se reescribe en cada apertura,
   // asi que delegar evita rebindear.
   const detalle = document.getElementById("pendiente-detalle");
+  window.addEventListener("bc:operational-context-ready",()=>{
+    if(_pendienteDetalleOwner!==usuarioIdParaCola())cerrarDetalleOperacion();
+    if(document.getElementById("tab-pendientes")?.classList.contains("visible"))refrescarPanelPendientes();
+  });
   if (detalle) {
     detalle.addEventListener("click", async (e) => {
       const btnReintentar = e.target.closest(".pendiente-reintentar-btn");
@@ -1232,7 +1262,7 @@ try {
   console.warn('[BattleCruiser] BroadcastChannel no disponible; se mantienen los eventos de esta pestaña.', error);
 }
 
-async function ejecutarOperacion(tipo, payload) {
+async function ejecutarOperacion(tipo, payload, uiSummary) {
   if (typeof sincronizarUsuarioIdParaOperaciones === "function") sincronizarUsuarioIdParaOperaciones();
   const owner = usuarioIdParaCola();
   const changed = { ok: false, error: { message: "La sesion cambio. Comprueba la operacion desde tu cuenta original." } };
@@ -1247,6 +1277,10 @@ async function ejecutarOperacion(tipo, payload) {
   if (!rpcNombre) return { ok: false, error: { message: "Tipo de operacion no reconocido." } };
   const pendiente = crearOperacionPendiente(tipo, payload, idempotency_key);
   if (pendiente.usuario_id !== owner) return changed;
+  if(tipo==="transferencia" && uiSummary && typeof uiSummary==="object") {
+    const clean=s=>typeof s==="string"?s.slice(0,250):"";
+    pendiente.ui_summary={origen:clean(uiSummary.origen),destino:clean(uiSummary.destino),recibe:clean(uiSummary.recibe),productos:(Array.isArray(payload.p_lineas)?payload.p_lineas:[]).map((_,i)=>clean(uiSummary.productos?.[i]))};
+  }
 
   async function encolar(preservar = false) {
     const operacion = preservar
@@ -1260,6 +1294,7 @@ async function ejecutarOperacion(tipo, payload) {
     if (usuarioIdParaCola() !== owner) return changed;
     bcNotificarCambioDatos(tipo, true);
     if (typeof window.__bcRefrescarProyeccionUiTrasOffline === "function") window.__bcRefrescarProyeccionUiTrasOffline();
+    if(typeof document!=="undefined"&&document.getElementById("tab-pendientes")?.classList.contains("visible")) refrescarPanelPendientes();
     return { ok: true, offline: true, operacion };
   }
 

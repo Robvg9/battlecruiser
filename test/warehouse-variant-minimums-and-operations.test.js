@@ -152,7 +152,7 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.match(app, /inventario-detalle\.js","73"/);
   assert.match(app, /compra-multiple\.js","27\.18"/);
   assert.ok(app.includes('["bc7-jornada-ui.js","7.90"]'));
-  assert.ok(app.includes('["movimiento-multiple.js","20261209.2"]'));
+  assert.ok(app.includes('["movimiento-multiple.js","20261209.3"]'));
   assert.match(index, /productos\.js\?v=20261207\.1/);
   assert.ok(index.includes("style.css?v=" + appVersion[1]));
   assert.match(index, /almacenes\.js\?v=20261126\.2/);
@@ -166,7 +166,7 @@ test("Release cache keys and Service Worker precache match the modified inventor
     "ui-operaciones-hub.js?v=43.5",
     "almacenes.js?v=20261126.2",
     "m53-inventario-centro.js?v=53.15",
-    "movimiento-multiple.js?v=20261209.2",
+    "movimiento-multiple.js?v=20261209.3",
     "productos.js?v=20261207.1",
     "compra-multiple.js?v=27.18",
     "bajas-multiple.js?v=1.8"

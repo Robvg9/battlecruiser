@@ -4,12 +4,6 @@
   if (window.__BC_MOVIMIENTO_MULTIPLE__) return;
   window.__BC_MOVIMIENTO_MULTIPLE__ = true;
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-  function formatQtyForShare(value) {
-    const numeric = Number(value);
-    return Number.isFinite(numeric)
-      ? new Intl.NumberFormat('es-ES', { maximumFractionDigits: 3 }).format(numeric)
-      : String(value == null ? '' : value);
-  }
   function productos() {
     const rows = (typeof _cache !== 'undefined' && Array.isArray(_cache.productos)) ? _cache.productos : [];
     return typeof productosOperativos === 'function' ? productosOperativos(rows) : rows.filter(p => !p.inventario_mixto || !!p.producto_padre_id);
@@ -25,7 +19,7 @@
   }
   function fmt(v) { return typeof window.numberFmt === 'function' ? window.numberFmt(v) : String(v == null ? 0 : v); }
   let lineas = [], enviando = false, selectors = null, catalogosRefreshPromise = null, stockRefreshPromise = null;
-  let transferRecipients = [], lastShareText = '';
+  let transferRecipients = [];
   let selectedProductIds = Object.create(null), transferDrafts = Object.create(null), transferStep = 1;
   if (!Array.isArray(window.__BC_TRANSFER_STOCK_SNAPSHOT__)) window.__BC_TRANSFER_STOCK_SNAPSHOT__ = null;
   if (typeof window.__BC_TRANSFER_STOCK_CONFIRMED__ !== 'boolean') window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
@@ -69,6 +63,7 @@
     if (note) note.textContent = message || '';
   }
   function resetRecipients(message) {
+    if(receiverOwnerId)limpiarCompartir();
     receiverGeneration++; receiverOwnerId = ''; receiverRequest = null; receiverLoaded = false;
     renderRecipients([], message || 'Responsables no disponibles', false);
   }
@@ -150,52 +145,23 @@
   }
 
   function limpiarCompartir() {
-    lastShareText = '';
     const host = document.getElementById('mov-transfer-share');
     if (host) host.innerHTML = '';
   }
 
-  async function prepararMensajeCompartir(transferenciaId) {
-    const api = window.client || (typeof client !== 'undefined' ? client : null);
-    if (!api || typeof api.rpc !== 'function') throw new Error('No se pudo consultar el comprobante de transferencia.');
-    const result = await api.rpc('obtener_transferencia_compartir', { p_transferencia_id: transferenciaId });
-    if (result && result.error) throw result.error;
-    const data = result && result.data;
-    if (!data || !data.fecha || !data.almacen || !data.recibe || !Array.isArray(data.lineas)) {
-      throw new Error('El comprobante no contiene todos los datos necesarios.');
-    }
-    const fecha = new Date(data.fecha);
-    const dia = fecha.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
-    const hora = fecha.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-    const recibe = String(data.recibe).replace(/^@+/, '');
-    const lines = [
-      '📜 Entradas · ' + data.almacen + ' 📜',
-      'Fecha: *' + dia + ' · ' + hora + '*',
-      'Recibe: *@⁨' + recibe + '⁩*',
-      '',
-      ...data.lineas.map(item => '- ' + formatQtyForShare(item.cantidad) + ' ' + item.nombre)
-    ];
-    lastShareText = lines.join('\n');
-    const host = document.getElementById('mov-transfer-share');
-    if (host) {
-      host.innerHTML = '<button type="button" class="mov-transfer-share-btn" id="mov-transfer-share-btn">Compartir por WhatsApp</button>';
-      host.querySelector('#mov-transfer-share-btn').addEventListener('click', compartirPorWhatsApp);
+  function mostrarComprobante(data,pending) {
+    const host=document.getElementById('mov-transfer-share');
+    if(host && typeof window.bcRenderTransferShare==='function' && typeof window.bcTransferReceiptText==='function') {
+      window.bcRenderTransferShare(host,window.bcTransferReceiptText(data,pending),'mov-transfer-share-btn');
     }
   }
-
-  async function compartirPorWhatsApp() {
-    if (!lastShareText) return;
-    if (navigator.share) {
-      try {
-        await navigator.share({ text: lastShareText });
-        return;
-      } catch (error) {
-        if (error && error.name === 'AbortError') return;
-      }
-    }
-    const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-    const url = (mobile ? 'https://wa.me/?text=' : 'https://web.whatsapp.com/send?text=') + encodeURIComponent(lastShareText);
-    window.open(url, '_blank', 'noopener,noreferrer');
+  async function prepararMensajeCompartir(transferenciaId,owner) {
+    const api=window.client||(typeof client!=='undefined'?client:null);
+    if(!api || typeof api.rpc!=='function')return;
+    const result=await api.rpc('obtener_transferencia_compartir',{p_transferencia_id:transferenciaId});
+    if(result?.error)throw result.error;
+    const data=result?.data;
+    if(receiverOwner()===owner&&data?.fecha&&data?.almacen&&data?.recibe&&Array.isArray(data.lineas))mostrarComprobante(data,false);
   }
 
   function poblarSelects() {
@@ -496,7 +462,7 @@
     }
     if (receiverOwner() !== operationOwner || (receiver && (receiverOwnerId !== operationOwner || !transferRecipients.some(u => u.id === receiver)))) return feedback('Cambió la sesión o la lista de receptores. Vuelve a elegir.',false);
     const summary = lineas.length + (lineas.length === 1 ? ' producto' : ' productos');
-    if (!window.confirm('¿Registrar una transferencia con ' + summary + '? El stock se moverá entre almacenes.' + (!receiver ? ' No hay receptor seleccionado: se registrará sin responsable y sin comprobante de WhatsApp. ¿Confirmas expresamente?' : ''))) return;
+    if (!window.confirm('¿Registrar una transferencia con ' + summary + '? El stock se moverá entre almacenes.' + (!receiver ? ' No hay receptor seleccionado: el comprobante indicará «Sin asignar». ¿Confirmas expresamente?' : ''))) return;
     const button = document.getElementById('mov-multiple-confirmar');
     enviando = true; if (button) { button.disabled = true; button.textContent = 'Procesando…'; }
     limpiarCompartir();
@@ -510,12 +476,17 @@
       // is unavailable offline, omit the 5th RPC argument and use the legacy
       // 4-argument signature on replay. If a cached receiver is selected, keep it.
       if (receiver) payload.p_recibido_por = receiver;
-      const result = await window.ejecutarOperacion('transferencia', payload);
+      const uiSummary={origen:almacenes().find(a=>String(a.id)===source)?.nombre||'',destino:almacenes().find(a=>String(a.id)===dest)?.nombre||'',recibe:transferRecipients.find(u=>u.id===receiver)?.nombre||'',productos:lineas.map(l=>l.nombre)};
+      const result = await window.ejecutarOperacion('transferencia', payload, uiSummary);
       if (!result || !result.ok) throw (result && result.error) || new Error('No se pudo registrar la transferencia.');
+      if(receiverOwner()===operationOwner){
+        const localData={fecha:result.operacion?.creado_en||new Date().toISOString(),almacen:uiSummary.destino,recibe:uiSummary.recibe||'Sin asignar',lineas:lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad}))};
+        mostrarComprobante(localData,!!result.offline);
+      }
       if (result.offline) feedback(
         receiver
           ? '✓ Transferencia guardada localmente. Stock y permisos se validarán en Supabase al sincronizar.'
-          : '✓ Transferencia guardada localmente; falta identificar quién recibe. Esta operación no tendrá comprobante de WhatsApp. Stock y permisos se validarán en Supabase al sincronizar.',
+          : '✓ Transferencia guardada localmente; falta identificar quién recibe. El comprobante indicará «Sin asignar». Stock y permisos se validarán en Supabase al sincronizar.',
         true
       );
       else {
@@ -538,9 +509,9 @@
         if (typeof window.refrescarTransferencias === 'function') await window.refrescarTransferencias();
         await actualizarInventarioConfirmado();
       }
-      if (!result.offline && result.data) {
-        try { await prepararMensajeCompartir(result.data); }
-        catch (shareError) { feedback('Transferencia registrada. No se pudo preparar el mensaje de WhatsApp: ' + (shareError.message || 'error'), true); }
+      if(receiverOwner()===operationOwner && !result.offline && result.data) {
+        try { await prepararMensajeCompartir(result.data,operationOwner); }
+        catch (_) { /* keep the local receipt after confirmed success */ }
       }
       lineas = []; selectedProductIds = Object.create(null); transferDrafts = Object.create(null);
       transferStep = 1;
