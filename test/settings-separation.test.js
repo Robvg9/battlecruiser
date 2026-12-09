@@ -45,7 +45,8 @@ test("account and logout actions remain in appropriate locations", () => {
 test("Conectividad exposes diagnostics; Administración retains Categories and Roles & Permissions", () => {
   assert.match(connectivity, /Conectividad y mantenimiento/);
   assert.match(connectivity, /cfg-refrescar-diag/);
-  assert.match(connectivity, /cfg-actualizar-app/);
+  assert.doesNotMatch(connectivity, /cfg-actualizar-app/);
+  assert.match(index, /id="bc-pwa-update-btn"/);
   assert.match(index, /id="tab-config"/);
   assert.match(index, /class="cc-bloque bc-admin-card bc-admin-roles" aria-label="Roles y Permisos"/,
     "Administración debe conservar la tarjeta de Roles y Permisos");

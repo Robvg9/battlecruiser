@@ -1032,7 +1032,7 @@ safeInit("actualizar-app-login", () => {
 });
 
 safeInit("actualizar-app", () => {
-  const updateAppBtn = document.getElementById("update-app-btn");
+  const updateAppBtn = document.getElementById("bc-pwa-update-btn");
   if (updateAppBtn) updateAppBtn.addEventListener("click", () => actualizarApp(updateAppBtn));
 });
 

@@ -34,10 +34,10 @@ public class OfflineStartupTest {
             CountDownLatch menuLatch=new CountDownLatch(1);
             AtomicReference<String> menuState=new AtomicReference<>("");
             scenario.onActivity(a -> a.webForTest().evaluateJavascript(
-                "Boolean(document.querySelector('#tab-preferencias #bc-native-update-settings a')?.getAttribute('href')==='/__bc_native_updates__' && !document.querySelector('body > #bc-native-update-settings'))",
+                "Boolean(document.querySelector('#tab-preferencias #bc-native-update-settings a')?.getAttribute('href')==='/__bc_native_updates__' && document.querySelector('#login-form #bc-native-update-login')?.getAttribute('href')==='/__bc_native_updates__' && !document.querySelector('#update-app-btn-login,#bc-pwa-update-btn,#cfg-actualizar-app') && !document.querySelector('body > #bc-native-update-settings'))",
                 value -> { menuState.set(value); menuLatch.countDown(); }));
             assertTrue("Preferences callback timeout",menuLatch.await(10,TimeUnit.SECONDS));
-            assertEquals("Update option exists only in Preferences","true",menuState.get());
+            assertEquals("Native update links exist in login and Preferences only","true",menuState.get());
             CountDownLatch rememberLatch=new CountDownLatch(1);
             AtomicReference<String> rememberState=new AtomicReference<>("");
             scenario.onActivity(a -> a.webForTest().evaluateJavascript(

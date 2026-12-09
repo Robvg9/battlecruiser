@@ -20,7 +20,6 @@ function _cfgEnsurePanel() {
     '<div class="cfg-actions" aria-label="Acciones de mantenimiento">' +
     '<button type="button" id="cfg-ir-pendientes" class="cc-accion">Ir a Pendientes</button>' +
     '<button type="button" id="cfg-ir-mando" class="cc-accion">Centro de Mando / Auditoría</button>' +
-    '<button type="button" id="cfg-actualizar-app" class="cc-accion">Actualizar app / borrar caché</button>' +
     '<button type="button" id="cfg-refrescar-diag" class="cc-accion">Refrescar diagnóstico</button>' +
     "</div>" +
     '<p class="msg" id="msg-config-diag" role="status" aria-live="polite"></p>' +
@@ -111,8 +110,6 @@ safeInit("config-mantenimiento", function () {
   if (btnPend) btnPend.addEventListener("click", function () { if (typeof irATab === "function") irATab("pendientes"); else { var b = document.querySelector('.tab-btn[data-tab="pendientes"]'); if (b) b.click(); } });
   var btnMando = document.getElementById("cfg-ir-mando");
   if (btnMando) btnMando.addEventListener("click", function () { if (typeof tienePermiso === "function" && !tienePermiso("auditoria", "ver")) { setMsg("msg-config-diag", "No tenés permiso de auditoría.", false); return; } if (typeof irATab === "function") irATab("mando"); else { var b = document.querySelector('.tab-btn[data-tab="mando"]'); if (b) b.click(); } });
-  var btnUp = document.getElementById("cfg-actualizar-app");
-  if (btnUp) btnUp.addEventListener("click", function () { var existente = document.getElementById("update-app-btn"); if (existente) { existente.click(); return; } if (typeof actualizarApp === "function") actualizarApp(btnUp); else setMsg("msg-config-diag", "No se encontró la función de actualizar app.", false); });
   var btnRef = document.getElementById("cfg-refrescar-diag");
   if (btnRef) btnRef.addEventListener("click", async function () {
     var respondio = false;

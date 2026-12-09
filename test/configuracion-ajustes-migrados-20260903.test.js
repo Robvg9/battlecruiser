@@ -39,7 +39,7 @@ test("maintenance actions are wired only to Conectividad and not moved into Pref
   const loader = read("public/js/configuracion.js");
   const index = read("public/index.html");
   assert.match(loader, /getElementById\("tab-conectividad"\)/);
-  assert.match(loader, /cfg-actualizar-app/);
+  assert.doesNotMatch(loader, /cfg-actualizar-app/);
   assert.match(loader, /cfg-refrescar-diag/);
   assert.match(index, /id="mi-cuenta-btn"/);
   assert.match(index, /id="logout-btn"/);

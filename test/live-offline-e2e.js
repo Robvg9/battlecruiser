@@ -1431,11 +1431,11 @@ async function main() {
 
   const connectivityClicked = await evaluate("(()=>{const b=document.querySelector('#tabs .tab-btn[data-tab=conectividad]');if(!b)return false;b.click();return true;})()");
   assert(connectivityClicked, "No se encontró la sección Conectividad.");
-  await waitUntil("Conectividad con diagnóstico y actualización", "(()=>{const t=document.querySelector('#tab-conectividad');return !!(t&&t.classList.contains('visible')&&t.querySelector('#cfg-mantenimiento')&&t.querySelector('#cfg-refrescar-diag')&&t.querySelector('#cfg-actualizar-app'))})()", 10000);
+  await waitUntil("Conectividad sin acción obsoleta de actualización", "(()=>{const t=document.querySelector('#tab-conectividad');return !!(t&&t.classList.contains('visible')&&t.querySelector('#cfg-mantenimiento')&&t.querySelector('#cfg-refrescar-diag')&&!t.querySelector('#cfg-actualizar-app'))})()", 10000);
 
   const preferencesClicked = await evaluate("(()=>{const b=document.querySelector('#tabs .tab-btn[data-tab=preferencias]');if(!b)return false;b.click();return true;})()");
   assert(preferencesClicked, "No se encontró la sección Preferencias.");
-  await waitUntil("Preferencias personales con control Wi-Fi", "(()=>{const t=document.querySelector('#tab-preferencias');const p=document.querySelector('#cfg-preferencias-personales');return !!(t&&t.classList.contains('visible')&&p&&p.parentElement===t&&t.querySelector('#cfg-aj-sync-wifi')&&!t.querySelector('#bc-aj-panel'))})()", 10000);
+  await waitUntil("Preferencias personales con control Wi-Fi", "(()=>{const t=document.querySelector('#tab-preferencias');const p=document.querySelector('#cfg-preferencias-personales');return !!(t&&t.classList.contains('visible')&&p&&p.parentElement===t&&t.querySelector('#cfg-aj-sync-wifi')&&t.querySelector('#bc-pwa-update-btn')&&!t.querySelector('#bc-aj-panel'))})()", 10000);
 
   const configClicked = await evaluate("(()=>{const b=document.querySelector('#tabs .tab-btn[data-tab=config]');if(!b)return false;b.click();return true;})()");
   assert(configClicked, "No se encontró la sección Configuración.");
