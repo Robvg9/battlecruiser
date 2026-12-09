@@ -10,7 +10,7 @@ const PUBLIC = path.join(__dirname, "..", "public");
 const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
 const SW = fs.readFileSync(path.join(PUBLIC, "service-worker.js"), "utf8");
 const INDEX_HTML = fs.readFileSync(path.join(PUBLIC, "index.html"), "utf8");
-const RELEASE = "9.5.218";
+const RELEASE = "9.5.219";
 const M76_VERSION = "76.5";
 const M76_SCRIPT_PATH = "/js/m76-movimientos-operaciones.js";
 const M76_SCRIPT_URL = M76_SCRIPT_PATH + "?v=" + M76_VERSION;
@@ -53,10 +53,10 @@ function setNetworkState(window, online) {
   window.dispatchEvent(new window.Event(online ? "online" : "offline"));
 }
 
-test("release 9.5.218 aligns the M76 76.5 loader entry and Service Worker precache", () => {
-  assert.match(APP, /const VERSION="9\.5\.218"/);
-  assert.match(SW, /BC_SW_VERSION = "9\.5\.218"/);
-  assert.match(INDEX_HTML, /app\.js\?v=9\.5\.218/);
+test("release 9.5.219 aligns the M76 76.5 loader entry and Service Worker precache", () => {
+  assert.match(APP, /const VERSION="9\.5\.219"/);
+  assert.match(SW, /BC_SW_VERSION = "9\.5\.219"/);
+  assert.match(INDEX_HTML, /app\.js\?v=9\.5\.219/);
   assert.ok(APP.includes('["m76-movimientos-operaciones.js","76.5"]'),
     "the dynamic app registry must request M76 76.5");
   assert.ok(SW.includes("./js/m76-movimientos-operaciones.js?v=76.5"),
