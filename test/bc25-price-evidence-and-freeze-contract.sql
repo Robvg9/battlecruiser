@@ -1,5 +1,11 @@
 -- Disposable PostgreSQL only. No external payments or production fixtures.
 BEGIN;
+-- The old disposable cash-handover fixture omits fields already present in LIVE.
+-- Extend only this rolled-back test schema to exercise the real payroll producer.
+ALTER TABLE public.turno_descuentos ADD COLUMN IF NOT EXISTS usuario_id uuid,
+ ADD COLUMN IF NOT EXISTS moneda text NOT NULL DEFAULT 'CUP',
+ ADD COLUMN IF NOT EXISTS motivo text,
+ ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 DO $test$
 DECLARE owner_id uuid:='20000000-0000-0000-0000-000000000001';
  worker_id uuid:='20000000-0000-0000-0000-000000000003';
