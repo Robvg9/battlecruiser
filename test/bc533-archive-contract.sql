@@ -11,6 +11,10 @@ BEGIN
  INSERT INTO public.usuarios(id,nombre,activo,archivado,role_id) VALUES(v_worker,'QA archive',true,false,v_role);
  INSERT INTO public.bc_cuevacoin_vinculos(bc_usuario_id,cc_perfil_id,confirmado_por,confirmado_en,activo)
  VALUES(v_worker,v_cc,v_owner,now(),true);
+ v_denied:=false;BEGIN UPDATE public.bc_cuevacoin_vinculos SET cc_perfil_id=gen_random_uuid() WHERE bc_usuario_id=v_worker;EXCEPTION WHEN check_violation THEN v_denied:=true;END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Unilateral rebind bypassed reciprocal archive registry';END IF;
+ UPDATE public.bc_cuevacoin_vinculos SET confirmado_en=now() WHERE bc_usuario_id=v_worker;
+
  INSERT INTO public.almacenes(id,nombre,tipo,activo) VALUES(v_wh,'QA archive isolated warehouse','VENTA',true);
  INSERT INTO public.turno_jornada_configuracion(almacen_id) VALUES(v_wh) ON CONFLICT(almacen_id) DO NOTHING;
  PERFORM public.bc8_configurar_dependienta_almacen(v_wh,v_worker,true,5,'PERMANENTE');
