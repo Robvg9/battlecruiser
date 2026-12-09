@@ -6,7 +6,7 @@ function fixture(t,permission=true){
  const dom=new JSDOM('<div id="bc-economic-dashboard" hidden></div><section id="host"></section>',{url:"https://bc-economics.test/",runScripts:"outside-only"});
  t.after(()=>dom.window.close());
  const w=dom.window;let uid="qa-owner",allowed=permission;
- w.bcCurrentRefreshOwnerId=()=>uid;w.tienePermiso=(s,a)=>allowed&&s==="configuracion"&&a==="editar";
+ w.bcCurrentRefreshOwnerId=()=>uid;w.tienePermiso=(s,a)=>allowed&&s==="turnos"&&a==="editar_any";
  w.eval(source);return {w,api:w.BCPayrollEconomic,change:(id,permit)=>{uid=id;allowed=permit;}};
 }
 test("signed balance and unavailable data remain distinct",t=>{
@@ -39,7 +39,7 @@ test("dashboard and monthly report call read-only admin RPC, not credit actions"
 });
 test("loader and Service Worker use same economic module",()=>{
  const a=fs.readFileSync("public/app.js","utf8"),s=fs.readFileSync("public/service-worker.js","utf8");
- assert.match(a,/\["payroll-economic\.js","1\.1"\]/);assert.match(s,/payroll-economic\.js\?v=1\.1/);
+ assert.match(a,/\["payroll-economic\.js","1\.2"\]/);assert.match(s,/payroll-economic\.js\?v=1\.2/);
 });
 test("partial coverage is explicit and retained wage is provisional",t=>{
  const {api}=fixture(t);
@@ -55,4 +55,16 @@ test("BC25 reports sale-price losses and prospective coverage without relabeling
  assert.match(markup,/2 \/ 2 con cálculo completo/);
  assert.doesNotMatch(markup,/Bajas \(costo estimado\)/);
  assert.match(markup,/No incluye retiros salariales ni reinversión/);
+});
+
+test("owner with real turn permission can load activation; denied session sees explanation",async t=>{
+ const {w,api,change}=fixture(t);const host=w.document.getElementById("host");
+ let calls=0;w.BCPayrollBridge={rpc:async()=>{calls++;return {almacenes_configurables:[{id:"qa",nombre:"QA",inicio_minimo:"2026-12-10"}],filas:[],resumen:{}}}};
+ api.mount(host);await new Promise(resolve=>w.setTimeout(resolve,20));
+ assert.equal(calls,1);assert.ok(host.querySelector("[data-bcecon-activate]"));
+ const store=host.querySelector("[data-bcecon-store]");store.value="qa";store.dispatchEvent(new w.Event("change",{bubbles:true}));
+ assert.equal(host.querySelector("[data-bcecon-start]").min,"2026-12-10");
+ change("qa-worker",false);host.querySelector("[data-bcecon-refresh]").click();
+ assert.match(host.querySelector("[data-bcecon-result]").textContent,/autorización vigente/);
+ assert.equal(host.querySelector("[data-bcecon-activate]"),null);assert.equal(calls,1);
 });
