@@ -533,3 +533,28 @@ test("manual scheduling preview is local and a changed assignment must be review
   assert.equal(calls.some(call => call.name === "bc5_crear_jornada_unica"), false,
     "previewing and editing the form must remain read-only until the owner creates it");
 });
+
+test("BC-17 reconnection uses confirmed watchdog event and coalesces calendar reads",async t=>{
+  const {window,calls}=setup(t,{admin:true});
+  assert.ok(await waitFor(()=>window.document.querySelector("#bc7-month-board")?.getAttribute("aria-busy")==="false"&&window.document.querySelector("#bc7-month-board .bc7-month-day")));
+  await new Promise(resolve=>setImmediate(resolve));
+  const before=calls.filter(x=>x.name==="bc5_mis_jornadas").length;
+  const timers=new Map();let id=0;
+  window.setTimeout=(callback,delay)=>{if(delay===120){timers.set(++id,callback);return id;}return 0;};
+  window.clearTimeout=id=>timers.delete(id);
+  window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__=true;
+  window.dispatchEvent(new window.Event("online"));
+  assert.equal(timers.size,0);
+  window.__BC_BACKEND_PROBE__={status:"degraded"};
+  window.dispatchEvent(new window.Event("bc:backend-reconnected"));
+  assert.equal(timers.size,0);
+  window.__BC_BACKEND_PROBE__={status:"online"};
+  window.dispatchEvent(new window.Event("bc:backend-reconnected"));
+  window.dispatchEvent(new window.Event("bc:jornada-aprobada"));
+  assert.equal(timers.size,1);
+  const refresh=[...timers.values()][0];timers.clear();refresh();
+  assert.ok(await waitFor(()=>calls.filter(x=>x.name==="bc5_mis_jornadas").length===before+1));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.filter(x=>x.name==="bc5_mis_jornadas").length,before+1);
+  assert.equal(calls.some(x=>/^(bc5_crear|bc7_registrar|bc5_reprogramar)/.test(x.name)),false);
+});

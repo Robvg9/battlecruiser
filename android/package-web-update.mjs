@@ -26,7 +26,10 @@ const sha256=createHash("sha256").update(body).digest("hex"),file="web-"+sha256+
 const source_sha=process.env.GITHUB_SHA;
 if(!/^[0-9a-f]{40}$/.test(source_sha||""))throw new Error("An exact source SHA is required");
 const metadata=Buffer.from(JSON.stringify({protocol:1,version,bytes:body.length,sha256,file,source_sha}));
-const key=createPrivateKey(secret);
+const passphrase=process.env.BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE;
+const encrypted=/-----BEGIN ENCRYPTED PRIVATE KEY-----/.test(secret);
+if(encrypted&&!passphrase)throw new Error("Encrypted OTA signing key requires its passphrase.");
+const key=createPrivateKey({key:secret,format:"pem",...(passphrase?{passphrase}:{})});
 if(key.asymmetricKeyType!=="rsa"||key.asymmetricKeyDetails.modulusLength<2048)throw new Error("RSA key of at least 2048 bits required");
 const expected=process.env.BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64;
 if(!expected||!createPublicKey(key).export({type:"spki",format:"der"}).equals(Buffer.from(expected,"base64")))throw new Error("Signing key does not match APK trust key");

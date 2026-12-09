@@ -5,7 +5,7 @@ import {execFileSync} from "node:child_process";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 const dest=path.join(root,"android/app/src/main/assets");
 fs.rmSync(dest,{recursive:true,force:true});
-fs.cpSync(path.join(root,"public"),dest,{recursive:true,filter:source=>{const name=path.basename(source);return name!=="android-updates"&&!/^release-[0-9a-f]{40}\.json$/.test(name);}});
+fs.cpSync(path.join(root,"public"),dest,{recursive:true,filter:source=>{const name=path.basename(source);return name!=="android-updates"&&name!=="android-release"&&!/^release-[0-9a-f]{40}\.json$/.test(name);}});
 const iconDir=path.join(root,"android/app/src/main/res/drawable");
 fs.mkdirSync(iconDir,{recursive:true});
 fs.copyFileSync(path.join(dest,"icons/icon-192x192.png"),path.join(iconDir,"battlecruiser_icon.png"));
