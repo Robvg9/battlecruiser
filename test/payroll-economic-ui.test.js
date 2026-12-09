@@ -39,7 +39,7 @@ test("dashboard and monthly report call read-only admin RPC, not credit actions"
 });
 test("loader and Service Worker use same economic module",()=>{
  const a=fs.readFileSync("public/app.js","utf8"),s=fs.readFileSync("public/service-worker.js","utf8");
- assert.match(a,/\["payroll-economic\.js","1\.2"\]/);assert.match(s,/payroll-economic\.js\?v=1\.2/);
+ assert.match(a,/\["payroll-economic\.js","1\.3"\]/);assert.match(s,/payroll-economic\.js\?v=1\.3/);
 });
 test("partial coverage is explicit and retained wage is provisional",t=>{
  const {api}=fixture(t);
