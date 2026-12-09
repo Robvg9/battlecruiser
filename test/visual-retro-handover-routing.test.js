@@ -11,7 +11,7 @@ const bridge=source.slice(start,end).trim().replace(/,$/,"");
 const date="2026-12-07",warehouse="la-cueva";
 const delivery={entrega_id:"closed-5-6",almacen_id:warehouse,fecha_destino:date,fecha_inicio:"2026-12-05",fecha_fin_anterior:"2026-12-06",estado:"PENDIENTE_PROGRAMACION",lineas:66};
 function setup(rows,options={}){
-  const calls={reads:[],panel:[],imports:[],prompts:[],closed:0};
+  const calls={reads:[],panel:[],imports:[],prompts:[],closed:0,mounted:[]};
   const elements={
     "bc7-visual-calendar-modal":{hidden:false},
     "bc7-admin-details":{open:false},
@@ -25,6 +25,7 @@ function setup(rows,options={}){
     rpc:async(name,args)=>{calls.reads.push(name);if(options.rpcError)throw Error("network");if(options.changeSelection)state.calendarSelectedDate="2026-12-06";return rows;},
     openRetroSuccessorPanel:async(btn,pending,guard)=>{calls.panel.push(pending);return guard()&&true;},
     closeVisualCalendar:()=>{calls.closed++;elements["bc7-visual-calendar-modal"].hidden=true;},
+    mountVisualPanel:(node,title)=>{calls.mounted.push(title);node.open=true;return true;},
     confirm:message=>{calls.prompts.push(message);return !!options.confirm;},
     window:{__BC7_OPEN_EXISTING_PERIOD__:async p=>{calls.imports.push(p);return true;}}
   };
@@ -37,8 +38,8 @@ test("long press 7 Dec resolves exact warehouse handover, without import or writ
   assert.deepEqual(calls.reads,["bc7_listar_entregas_sucesoras_pendientes"]);
   assert.equal(calls.panel.length,1);assert.equal(calls.panel[0][0].entrega_id,delivery.entrega_id);
   assert.equal(calls.imports.length,0);assert.equal(calls.prompts.length,0);
-  assert.equal(elements["bc7-admin-details"].open,true);assert.equal(elements["bc7-retro-successor-box"].open,true);
-  assert.equal(calls.closed,1);
+  assert.equal(elements["bc7-admin-details"].open,false);assert.equal(elements["bc7-retro-successor-box"].open,true);
+  assert.equal(calls.closed,0);assert.equal(calls.mounted.length,1);assert.equal(elements["bc7-visual-calendar-modal"].hidden,false);
 });
 test("another pending date prevents importing or guessing the start",async()=>{
   const {api,calls}=setup([{...delivery,fecha_destino:"2026-12-06"}],{confirm:true});

@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.89 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.90 — multi-day personal Jornada grouping and paid-status calendar.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -896,6 +896,12 @@
         "@media (max-width:650px),(hover:none) and (pointer:coarse){#tab-jornada .bc7-period-day-entry .bc7-jornada-top{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:7px}#tab-jornada .bc7-period-day-entry .bc7-jornada-top>div{min-width:0;width:100%}#tab-jornada .bc7-period-day-entry .bc7-jornada-top strong{overflow-wrap:anywhere;line-height:1.35}#tab-jornada .bc7-period-day-entry .bc7-pill{align-self:flex-start;justify-self:auto;max-width:100%;white-space:normal;line-height:1.35}}",
         "#tab-jornada .bc7-legacy-calendar-controls{display:none!important}",
         "#tab-jornada #bc7-schedule-list{display:grid!important}",
+        ".bc7-visual-inner-panel[hidden]{display:none!important}",
+        ".bc7-visual-inner-panel{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;overflow:hidden;background:var(--stone,#101a2c);color:var(--text,#eef3ff)}",
+        ".bc7-visual-inner-panel>header{flex:none;display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid rgba(141,159,203,.35)}",
+        ".bc7-visual-inner-panel>header h3{font-size:15px;margin:0;overflow-wrap:anywhere}",
+        "#bc7-visual-inner-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px;box-sizing:border-box}",
+        "#bc7-visual-inner-content>#bc7-workspace,#bc7-visual-inner-content>#bc7-admin-details,#bc7-visual-inner-content>#bc7-retro-successor-box{max-width:1100px;margin:0 auto!important;min-width:0}",
         ".bc7-visual-calendar-modal[hidden]{display:none!important}",
         ".bc7-visual-calendar-modal{position:fixed;inset:0;z-index:101500;display:grid;place-items:center;padding:18px;box-sizing:border-box}",
         ".bc7-visual-calendar-backdrop{position:absolute;inset:0;border:0;background:rgba(3,8,17,.84);backdrop-filter:blur(10px);cursor:default}",
@@ -1046,13 +1052,80 @@
     }
     return tab;
   }
+  // Mount the existing audited form, never a cloned form or a separate write path.
+  let visualMount=null;
+  function visualBoardOpen(){
+    const modal=$('bc7-visual-calendar-modal');
+    return !!modal&&!modal.hidden;
+  }
+  function visualOverlayHost(){return visualBoardOpen()?$('bc7-visual-calendar-modal'):null;}
+  function restoreVisualPanel(){
+    if(!visualMount)return;
+    const {node,anchor,hidden,open}=visualMount;
+    if(anchor.parentNode)anchor.parentNode.replaceChild(node,anchor);
+    node.hidden=hidden;
+    if(typeof open==='boolean')node.open=open;
+    if(node.id==='bc7-admin-details'&&!state.admin)node.hidden=true;
+    visualMount=null;
+    const panel=$('bc7-visual-inner-panel');if(panel)panel.hidden=true;
+    const layout=$('bc7-visual-calendar-modal')?.querySelector('.bc7-visual-calendar-layout');
+    if(layout)layout.inert=false;
+    const header=$('bc7-visual-calendar-modal')?.querySelector('.bc7-visual-calendar-header');if(header)header.inert=false;
+  }
+  function mountVisualPanel(node,title){
+    const modal=visualOverlayHost();
+    if(!modal||!node)return false;
+    if(visualMount?.node===node)return true;
+    restoreVisualPanel();
+    const dialog=modal.querySelector('.bc7-visual-calendar-dialog');
+    if(!dialog||!node.parentNode)return false;
+    let panel=$('bc7-visual-inner-panel');
+    if(!panel){
+      panel=document.createElement('section');panel.id='bc7-visual-inner-panel';
+      panel.className='bc7-visual-inner-panel';
+      panel.setAttribute('aria-labelledby','bc7-visual-inner-title');
+      panel.innerHTML='<header><button type="button" class="bc7-btn" data-bc7-visual-back>← Volver al tablero</button><h3 id="bc7-visual-inner-title"></h3></header><div id="bc7-visual-inner-content"></div>';
+      dialog.appendChild(panel);
+    }
+    const anchor=document.createComment('bc7-visual-panel:'+node.id);
+    node.parentNode.insertBefore(anchor,node);
+    visualMount={node,anchor,hidden:node.hidden,open:typeof node.open==='boolean'?node.open:null};
+    $('bc7-visual-inner-title').textContent=title;
+    $('bc7-visual-inner-content').appendChild(node);
+    node.hidden=false;if(typeof node.open==='boolean')node.open=true;
+    panel.hidden=false;
+    const layout=modal.querySelector('.bc7-visual-calendar-layout');if(layout)layout.inert=true;
+    const header=modal.querySelector('.bc7-visual-calendar-header');if(header)header.inert=true;
+    panel.querySelector('[data-bc7-visual-back]')?.focus();
+    return true;
+  }
+  function returnToVisualBoard(){
+    if(!visualBoardOpen()||!visualMount)return false;
+    if($('bc7-visual-calendar-modal')?.querySelector('#bc7-period-modal,.bc7-checklist-modal'))return false;
+    if(visualMount.node.id==='bc7-workspace'){
+      closeChecklistModal({restore:true});
+      state.workspaceRequestVersion++;
+    }
+    restoreVisualPanel();
+    $('bc7-visual-calendar-modal').querySelector('.bc7-month-day--selected .bc7-month-date')?.focus();
+    notifyVisualCalendarUpdated();
+    return true;
+  }
   function setPageMode(workspace){
+    if(visualBoardOpen()){
+      if(workspace){
+        if(!mountVisualPanel($('bc7-workspace'),'Detalle de jornada'))throw new Error('El panel interno del tablero no está disponible.');
+        $('bc7-workspace').hidden=false;
+      }else returnToVisualBoard();
+      return;
+    }
     const admin=$('bc7-admin-details'),calendar=$('bc7-calendar-section'),panel=$('bc7-workspace');
     if(admin)admin.hidden=!!workspace||!state.admin;
     if(calendar)calendar.hidden=!!workspace;
     if(panel)panel.hidden=!workspace;
   }
   function returnToCalendar(){
+    if(returnToVisualBoard())return;
     setPageMode(false);
     const calendar=$('bc7-calendar-section');
     if(calendar)calendar.scrollIntoView({behavior:'smooth',block:'start'});
@@ -2725,7 +2798,7 @@
     root.className='bc7-checklist-modal';
     root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');
     root.innerHTML='<div class="bc7-checklist-modal-panel" style="max-width:1100px"><header class="bc7-checklist-modal-head"><div><p>JORNADA · PREVISUALIZACIÓN SIN CAMBIOS AUTOMÁTICOS</p><h3>Previsualización del cuadro</h3><small>La consulta no modifica registros. Solo la atribución histórica requiere una acción ADMIN explícita y confirmada.</small></div><button type="button" class="bc7-btn" data-bc7-preview-close>Cerrar ✕</button></header><div class="bc7-checklist-modal-body"><div class="bc7-empty">Reuniendo inventario, movimientos, bajas, finanzas y efectivo…</div></div></div>';
-    (document.getElementById('tab-jornada')||document.body).appendChild(root);
+    (visualOverlayHost()||document.getElementById('tab-jornada')||document.body).appendChild(root);
     const close=()=>root.remove();
     root.querySelectorAll('[data-bc7-preview-close]').forEach(b=>b.addEventListener('click',close));
     root.addEventListener('click',async e=>{
@@ -3652,7 +3725,7 @@
       '<div class="bc7-checklist-modal-body" data-bc7-checklist-modal-body></div>'+
       '<footer class="bc7-checklist-modal-foot"><span class="bc7-muted" data-bc7-checklist-modal-state>'+(completed?'Este apartado ya está confirmado.':'Los cambios se guardan en el servidor al enviarlos.')+'</span><button type="button" class="bc7-btn primary" data-bc7-checklist-modal-action '+(completed?'disabled':'')+'>'+actionLabel+'</button></footer>'+
     '</div>';
-    const host=document.getElementById('tab-jornada')||document.body;
+    const host=visualOverlayHost()||document.getElementById('tab-jornada')||document.body;
     host.appendChild(root);
     const body=root.querySelector('[data-bc7-checklist-modal-body]');
     const entries=[];
@@ -4045,6 +4118,11 @@
   }
   function openMovements(){
     const d=state.detail;if(!d)return;
+    if(visualBoardOpen()){
+      if(!confirm('El historial general pertenece a Movimientos. ¿Quieres salir del tablero para abrirlo?'))return;
+      closeVisualCalendar();
+      if(visualBoardOpen())return;
+    }
     const warehouse=$('mov-filtro-almacen');if(warehouse)warehouse.value=d.sesion.almacen_id;
     const from=$('mov-filtro-desde');if(from)from.value=String(d.sesion.fecha).slice(0,10);
     const to=$('mov-filtro-hasta');if(to)to.value=String(d.sesion.fecha_fin||d.sesion.fecha).slice(0,10);
@@ -4200,7 +4278,7 @@
     refreshResponsibleStaff: async function(){try{return await ensureResponsibleCatalog(true);}catch(_){return []; }},
     openForSession: async function(sessionId) {
       if (!sessionId) return false;
-      navTo('jornada');
+      if(!visualBoardOpen())navTo('jornada');
       return openWorkspace(sessionId);
     },
     visualPlanner:{
@@ -4252,10 +4330,7 @@
           const opened=await openRetroSuccessorPanel(null,matching,stillSelected);
           if(!stillSelected())throw new Error('Cambió la selección del tablero. Vuelve a seleccionar el día.');
           if(opened!==true)throw new Error('No se pudo preparar la entrega heredada.');
-          closeVisualCalendar();
-          const admin=$('bc7-admin-details'),box=$('bc7-retro-successor-box');
-          if(admin)admin.open=true;
-          if(box){box.open=true;box.scrollIntoView?.({block:'start'});}
+          if(!mountVisualPanel($('bc7-retro-successor-box'),'Jornada atrasada · inventario heredado'))throw new Error('No se pudo abrir el panel dentro del tablero.');
           $('bc7-retro-end-date')?.focus();
           return true;
         }
@@ -4264,7 +4339,7 @@
         const open=window.__BC7_OPEN_EXISTING_PERIOD__;if(typeof open!=='function')throw new Error('El formulario de apertura aún no está disponible.');
         const warehouse=$('bc7-warehouse');if(!warehouse)throw new Error('Selector de almacén no disponible.');
         warehouse.value=warehouseId;
-        const opened=await open({start:date,warehouseId});if(opened===true){closeVisualCalendar();$('bc7-period-start')?.focus();}return opened;
+        const opened=await open({start:date,warehouseId,visual:true,stillSelected});if(opened===true)$('bc7-period-start')?.focus();return opened;
       },
       previewDraft:validateVisualDraft,
       createDraft:createVisualDraft,
@@ -4306,11 +4381,22 @@
   }
   function closeVisualCalendar(){
     const modal=$('bc7-visual-calendar-modal');if(!modal)return;
+    if(modal.querySelector('#bc7-period-modal,.bc7-checklist-modal'))return;
+    if(visualMount){
+      if(visualMount.node.id==='bc7-workspace')state.workspaceRequestVersion++;
+      restoreVisualPanel();
+    }
     modal.hidden=true;document.body.classList.remove('bc7-visual-calendar-open');
     const trigger=document.querySelector('[data-bc7-open-visual-calendar]');
     if(trigger){trigger.setAttribute('aria-expanded','false');trigger.focus();}
   }
-  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('bc7-visual-calendar-modal')?.hidden)closeVisualCalendar();});
+  document.addEventListener('keydown',function(e){
+    if(e.key!=='Escape'||!visualBoardOpen())return;
+    if($('bc7-visual-calendar-modal')?.querySelector('#bc7-period-modal,.bc7-checklist-modal'))return;
+    if(returnToVisualBoard()){e.preventDefault();return;}
+    if($('bc7-visual-calendar-modal')?.querySelector('.bc7-visual-calendar-layout.is-tools-open'))return;
+    closeVisualCalendar();
+  });
   document.addEventListener('click',async function(e){
     const modeBtn=e.target&&e.target.closest?e.target.closest('[data-bc7-receive-mode]'):null;
     if(modeBtn){
@@ -4379,6 +4465,7 @@
     }
     const t=e.target&&e.target.closest?e.target.closest('button,[data-bc7-build]'):null;if(!t)return;
     if(t.hasAttribute('data-bc7-open-visual-calendar')){await openVisualCalendar();return;}
+    if(t.hasAttribute('data-bc7-visual-back')){returnToVisualBoard();return;}
     if(t.hasAttribute('data-bc7-close-visual-calendar')){closeVisualCalendar();return;}
     if(t.hasAttribute('data-bc7-period-move')){try{await openPeriodMovePreview(t.getAttribute('data-bc7-period-move'));}catch(error){const detail=error&&!error.code&&error.message?error.message:friendlyError(error,'calendar');msg($('bc7-list-msg'),'No se pudo preparar el traslado. '+detail,'error');}return;}
     if(t.hasAttribute('data-bc7-period-cancel')){state.periodMoveDraft=null;renderCalendarDetail(state.calendarSelectedDate||dateHavana(),state.rows);return;}
@@ -4386,7 +4473,16 @@
     if(t.hasAttribute('data-bc7-month-prev')){const input=$('bc7-calendar-month');if(input)input.value=shiftMonth(input.value,-1);state.calendarSelectedDate=null;await loadCalendar();return;}
     if(t.hasAttribute('data-bc7-month-next')){const input=$('bc7-calendar-month');if(input)input.value=shiftMonth(input.value,1);state.calendarSelectedDate=null;await loadCalendar();return;}
     if(t.hasAttribute('data-bc7-month-today')){const input=$('bc7-calendar-month');if(input)input.value=dateHavana().slice(0,7);state.calendarSelectedDate=dateHavana();await loadCalendar();return;}
-    if(t.hasAttribute('data-bc7-open-planner')){closeVisualCalendar();const panel=$('bc7-admin-details');if(panel){panel.open=true;panel.scrollIntoView({behavior:'smooth',block:'start'});$('bc7-start-date')?.focus();}return;}
+    if(t.hasAttribute('data-bc7-open-planner')){
+      if(!state.admin)return;
+      if(mountVisualPanel($('bc7-admin-details'),'Programar jornada')){
+        const warehouse=$('bc7-warehouse'),start=$('bc7-start-date');
+        if(warehouse&&state.visualWarehouseId)warehouse.value=state.visualWarehouseId;
+        if(start){const date=state.calendarSelectedDate||dateHavana();start.value=date<dateHavana()?dateHavana():date;start.focus();}
+        buildDayRows();
+      }
+      return;
+    }
     if(t.hasAttribute('data-bc7-adjustment-add')){const form=t.closest('[data-bc7-adjust-form]');if(form)addAdjustmentRow(form);return;}
     if(t.hasAttribute('data-bc7-adjustment-remove')){removeAdjustmentRow(t);return;}
     if(t.hasAttribute('data-bc7-current-open')){await openCurrentSession(false);return;}
@@ -4397,10 +4493,10 @@
     if(t.hasAttribute('data-bc7-build')){buildDayRows();return;}
     if(t.hasAttribute('data-bc7-refresh')){await loadCalendar({force:true});return;}
     if(t.hasAttribute('data-bc7-preview')){await previewPattern(t);return;}
-    if(t.hasAttribute('data-bc7-create')){await createSchedule(t);return;}
+    if(t.hasAttribute('data-bc7-create')){const created=await createSchedule(t);if(created===true&&visualMount?.node.id==='bc7-admin-details')returnToVisualBoard();return;}
     if(t.hasAttribute('data-bc7-retro-handover-open')){await openRetroSuccessorPanel(t);return;}
     if(t.hasAttribute('data-bc7-start-retro')){await startRetroSuccessor(t);return;}
-    if(t.hasAttribute('data-bc7-open')){navTo('jornada');await openWorkspace(t.dataset.bc7Open);return;}
+    if(t.hasAttribute('data-bc7-open')){if(!visualBoardOpen())navTo('jornada');await openWorkspace(t.dataset.bc7Open);return;}
     if(t.hasAttribute('data-bc7-operational-close')){await closeOperationalSession(t);return;}
     if(t.hasAttribute('data-bc7-start')){await startSession(t);return;}
     if(t.hasAttribute('data-bc7-link-delivery')){await linkSharedDelivery(t);return;}

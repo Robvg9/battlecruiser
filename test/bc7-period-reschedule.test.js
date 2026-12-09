@@ -109,6 +109,8 @@ function setup(t, options = {}) {
       }
       if (name === "turno_actual_usuario") return { data: null, error: null };
       if (name === "bc5_mis_jornadas") return { data: rows, error: null };
+      if (name === "bc7_listar_entregas_sucesoras_pendientes") return {data:options.handovers||[],error:null};
+      if (name === "bc7_admin_programar_sucesora_pendiente") return {data:{sesion_id:"successor-1",fecha_inicio:options.handovers[0].fecha_destino,fecha_fin:payload.p_fecha_fin,responsable_id:payload.p_responsable_id,lineas_inventario:66},error:null};
       if (name === "bc5_reprogramar_periodo_jornada") {
         rows = rows.map((row) => ({
           ...row,
@@ -291,4 +293,62 @@ test("active, consolidated and non-admin rows cannot expose a whole-period move 
     "a non-admin cannot see the whole-period move action"
   );
   assert.equal(nonAdmin.window.document.querySelector("[data-bc7-period-move-form]"), null);
+});
+
+test("retroactive form and successful successor stay inside the same visual board",async t=>{
+  const date=addDays(todayHavana(),-1),end=addDays(date,2);
+  const delivery={entrega_id:"handover-1",almacen_id:"warehouse-1",almacen_nombre:"La Cueva",fecha_destino:date,fecha_inicio:addDays(date,-2),fecha_fin_anterior:addDays(date,-1),estado:"PENDIENTE_PROGRAMACION",lineas:66};
+  const env=setup(t,{handovers:[delivery]});
+  const {window:w,calls}=env,doc=w.document;
+  const get=id=>doc.getElementById(id);
+  assert.ok(await waitFor(()=>w.__BC7_JORNADA__?.visualPlanner.getSnapshot().admin===true));
+  doc.querySelector("[data-bc7-open-visual-calendar]").click();
+  assert.ok(await waitFor(()=>!get("bc7-visual-calendar-modal").hidden));
+  const api=w.__BC7_JORNADA__.visualPlanner;
+  assert.equal(api.setWarehouse("warehouse-1"),true);
+  get("bc7-calendar-month").value=date.slice(0,7);
+  api.selectDate(date);
+  const canonical=get("bc7-retro-successor-box"),parent=canonical.parentNode;
+  assert.equal(await api.openRetroactive(date,"warehouse-1"),true);
+  assert.equal(get("bc7-visual-calendar-modal").hidden,false);
+  assert.equal(get("bc7-calendar-section").hidden,false);
+  assert.equal(get("bc7-visual-inner-content").contains(canonical),true);
+  assert.equal(doc.querySelectorAll("#bc7-retro-successor-form").length,1);
+  assert.equal(get("bc7-retro-start-date").value,date);
+  get("bc7-retro-end-date").value=end;
+  get("bc7-retro-responsible").value="worker-1";
+  assert.equal(calls.filter(x=>x.name==="bc7_admin_programar_sucesora_pendiente").length,0);
+  get("bc7-retro-successor-form").dispatchEvent(new w.Event("submit",{bubbles:true,cancelable:true}));
+  assert.ok(await waitFor(()=>get("bc7-retro-handover-content").textContent.includes("Sucesora preparada")));
+  assert.equal(calls.filter(x=>x.name==="bc7_admin_programar_sucesora_pendiente").length,1);
+  assert.equal(get("bc7-visual-calendar-modal").hidden,false);
+  doc.querySelector("[data-bc7-visual-back]").click();
+  assert.equal(canonical.parentNode,parent);
+  assert.equal(get("bc7-visual-inner-panel").hidden,true);
+  assert.equal(get("bc7-visual-calendar-modal").hidden,false);
+  assert.equal(api.getSnapshot().selectedDate,date);
+});
+test("classic planner shortcut and unavailable session detail remain within the board",async t=>{
+  const {window:w,calls}=setup(t),doc=w.document,get=id=>doc.getElementById(id);
+  assert.ok(await waitFor(()=>w.__BC7_JORNADA__?.visualPlanner.getSnapshot().admin===true));
+  doc.querySelector("[data-bc7-open-visual-calendar]").click();
+  assert.ok(await waitFor(()=>!get("bc7-visual-calendar-modal").hidden));
+  const api=w.__BC7_JORNADA__.visualPlanner;
+  api.setWarehouse("warehouse-1");
+  const admin=get("bc7-admin-details"),parent=admin.parentNode;
+  doc.querySelector("[data-bc7-open-planner]").click();
+  assert.equal(get("bc7-visual-inner-content").contains(admin),true);
+  assert.equal(get("bc7-visual-calendar-modal").hidden,false);
+  assert.equal(get("bc7-warehouse").value,"warehouse-1");
+  doc.querySelector("[data-bc7-visual-back]").click();
+  assert.equal(admin.parentNode,parent);
+  assert.equal(get("bc7-visual-calendar-modal").hidden,false);
+  const workspace=get("bc7-workspace"),workspaceParent=workspace.parentNode;
+  assert.equal(await api.openSessionMovements("session-not-available"),false);
+  assert.equal(get("bc7-visual-inner-content").contains(workspace),true);
+  assert.equal(get("bc7-calendar-section").hidden,false);
+  doc.querySelector("[data-bc7-visual-back]").click();
+  assert.equal(workspace.parentNode,workspaceParent);
+  assert.equal(get("bc7-visual-calendar-modal").hidden,false);
+  assert.equal(calls.some(x=>x.name==="bc5_crear_jornada_unica"),false);
 });
