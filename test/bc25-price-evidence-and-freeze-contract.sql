@@ -15,6 +15,7 @@ BEGIN
  INSERT INTO auth.users(id) VALUES(worker_id) ON CONFLICT(id) DO NOTHING;
  INSERT INTO public.usuarios(id,activo,role_id,nombre) VALUES(worker_id,true,'30000000-0000-0000-0000-000000000002','QA worker') ON CONFLICT(id) DO NOTHING;
  INSERT INTO public.almacenes(id,nombre,tipo,activo) VALUES(wh,'QA BC25 synthetic','minorista',true);
+ INSERT INTO public.almacen_dependienta_configuracion(almacen_id,usuario_id,activo,salario_porcentaje_permanente,creado_por,actualizado_por) VALUES(wh,worker_id,true,5,owner_id,owner_id);
  PERFORM public.bc7_payroll_economic_activate(wh,d,99,'QA opening shortage only');
  INSERT INTO public.turnos(id,usuario_id,usuario_nombre,almacen_id,fecha,estado,estado_maestro,dias_turno,creado_por,created_by,apertura_real)
  VALUES(t,owner_id,'QA',wh,d,'ABIERTO','EN_CURSO',1,owner_id,owner_id,start_at);
