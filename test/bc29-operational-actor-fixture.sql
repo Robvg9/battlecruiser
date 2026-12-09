@@ -84,6 +84,8 @@ BEGIN
   RETURN v_result;
 END;
 $function$$legacy0$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_cerrar_turno_sesion(uuid) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_cerrar_turno_sesion(uuid) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_crear_sucesor_turno(uuid,integer)') IS NULL THEN
  EXECUTE $legacy1$CREATE OR REPLACE FUNCTION public.bc_crear_sucesor_turno(p_turno_anterior_id uuid, p_dias integer DEFAULT NULL::integer)
@@ -114,6 +116,8 @@ begin
   return n;
 end;
 $function$$legacy1$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_crear_sucesor_turno(uuid,integer) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_crear_sucesor_turno(uuid,integer) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_declarar_dinero(uuid,numeric)') IS NULL THEN
  EXECUTE $legacy2$CREATE OR REPLACE FUNCTION public.bc_declarar_dinero(p_turno_tramo_id uuid, p_monto numeric)
@@ -177,6 +181,8 @@ BEGIN
   RETURN r;
 END;
 $function$$legacy2$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_declarar_dinero(uuid,numeric) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_declarar_dinero(uuid,numeric) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_declarar_y_cerrar_turno_sesion(uuid,numeric)') IS NULL THEN
  EXECUTE $legacy3$CREATE OR REPLACE FUNCTION public.bc_declarar_y_cerrar_turno_sesion(p_turno_sesion_id uuid, p_monto numeric)
@@ -208,6 +214,8 @@ begin
   return jsonb_build_object('sesion_id',v_sesion.id,'tramo_id',v_tramo.id,'turno_id',v_sesion.turno_id,'estado_sesion','COMPLETADA','estado_tramo','COMPLETADO','estado_turno','EN_CURSO','monto',coalesce(v_existing_monto,p_monto),'declaracion_id',v_declaracion_id,'declaracion_creada',v_created);
 end;
 $function$$legacy3$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_declarar_y_cerrar_turno_sesion(uuid,numeric) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_declarar_y_cerrar_turno_sesion(uuid,numeric) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_iniciar_turno_sesion_secuencial(uuid)') IS NULL THEN
  EXECUTE $legacy4$CREATE OR REPLACE FUNCTION public.bc_iniciar_turno_sesion_secuencial(p_turno_sesion_id uuid)
@@ -302,6 +310,8 @@ begin
   return r;
 end;
 $function$$legacy4$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_iniciar_turno_sesion_secuencial(uuid) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_iniciar_turno_sesion_secuencial(uuid) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_iniciar_turno_sesion(uuid)') IS NULL THEN
  EXECUTE $legacy5$CREATE OR REPLACE FUNCTION public.bc_iniciar_turno_sesion(p_turno_sesion_id uuid)
@@ -327,6 +337,8 @@ begin
   return r;
 end;
 $function$$legacy5$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_iniciar_turno_sesion(uuid) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_iniciar_turno_sesion(uuid) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_interrumpir_y_relevar_con_declaracion(uuid,uuid,text,numeric)') IS NULL THEN
  EXECUTE $legacy6$CREATE OR REPLACE FUNCTION public.bc_interrumpir_y_relevar_con_declaracion(p_turno_tramo_id uuid, p_sustituto_id uuid, p_motivo text, p_monto numeric)
@@ -353,6 +365,8 @@ begin
   return nuevo;
 end;
 $function$$legacy6$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_interrumpir_y_relevar_con_declaracion(uuid,uuid,text,numeric) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_interrumpir_y_relevar_con_declaracion(uuid,uuid,text,numeric) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_interrumpir_y_relevar(uuid,uuid,text)') IS NULL THEN
  EXECUTE $legacy7$CREATE OR REPLACE FUNCTION public.bc_interrumpir_y_relevar(p_turno_tramo_id uuid, p_sustituto_id uuid, p_motivo text)
@@ -376,6 +390,8 @@ begin
   return r;
 end;
 $function$$legacy7$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_interrumpir_y_relevar(uuid,uuid,text) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_interrumpir_y_relevar(uuid,uuid,text) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_puede_forzar_cierre_turno()') IS NULL THEN
  EXECUTE $legacy8$CREATE OR REPLACE FUNCTION public.bc_puede_forzar_cierre_turno()
@@ -396,6 +412,8 @@ begin
   return lower(coalesce(v_role,'')) in ('dueño','dueno','admin','administrador');
 end;
 $function$$legacy8$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_puede_forzar_cierre_turno() FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_puede_forzar_cierre_turno() TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_recibir_entrega_inventario_y_crear_sucesor(uuid,integer,boolean,text)') IS NULL THEN
  EXECUTE $legacy9$CREATE OR REPLACE FUNCTION public.bc_recibir_entrega_inventario_y_crear_sucesor(p_entrega_id uuid, p_dias_sucesor integer DEFAULT NULL::integer, p_con_diferencias boolean DEFAULT false, p_comentario text DEFAULT NULL::text)
@@ -404,6 +422,8 @@ $function$$legacy8$;
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$ declare e public.turno_entregas_inventario; r public.turno_entregas_inventario; t public.turnos; n public.turnos; s public.turno_sesiones; begin select * into e from public.turno_entregas_inventario where id=p_entrega_id for update; if e.id is null then raise exception 'Entrega no encontrada'; end if; if e.estado <> 'PENDIENTE' then raise exception 'La entrega no está pendiente'; end if; r:=public.bc_recibir_entrega_inventario(p_entrega_id,p_con_diferencias,p_comentario); select * into t from public.turnos where id=r.turno_id; n:=public.bc_crear_sucesor_turno(t.id,p_dias_sucesor); for s in select * from public.turno_sesiones where turno_id=n.id loop insert into public.turno_asignaciones(turno_sesion_id,turno_id,usuario_id,asignado_por) values(s.id,n.id,r.recibido_por,r.recibido_por); end loop; insert into public.turno_eventos(turno_id,actor_user_id,tipo,payload) values(n.id,r.recibido_por,'RESPONSABLE_SUcesor_ASIGNADO',jsonb_build_object('usuario_id',r.recibido_por,'turno_anterior_id',t.id)); return n; end; $function$$legacy9$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_recibir_entrega_inventario_y_crear_sucesor(uuid,integer,boolean,text) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_recibir_entrega_inventario_y_crear_sucesor(uuid,integer,boolean,text) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_recibir_entrega_inventario(uuid,boolean,text)') IS NULL THEN
  EXECUTE $legacy10$CREATE OR REPLACE FUNCTION public.bc_recibir_entrega_inventario(p_entrega_id uuid, p_con_diferencias boolean, p_comentario text)
@@ -437,6 +457,8 @@ begin
  return r;
 end;
 $function$$legacy10$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_recibir_entrega_inventario(uuid,boolean,text) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_recibir_entrega_inventario(uuid,boolean,text) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc_recibir_entrega_inventario(uuid,text)') IS NULL THEN
  EXECUTE $legacy11$CREATE OR REPLACE FUNCTION public.bc_recibir_entrega_inventario(p_entrega_id uuid, p_comentario text DEFAULT NULL::text)
@@ -469,6 +491,8 @@ begin
  return r;
 end;
 $function$$legacy11$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc_recibir_entrega_inventario(uuid,text) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc_recibir_entrega_inventario(uuid,text) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc5_cerrar_jornada(uuid,text)') IS NULL THEN
  EXECUTE $legacy12$CREATE OR REPLACE FUNCTION public.bc5_cerrar_jornada(p_turno_sesion_id uuid, p_motivo_excepcion text DEFAULT NULL::text)
@@ -636,6 +660,8 @@ BEGIN
   RETURN v_result;
 END;
 $function$$legacy12$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc5_cerrar_jornada(uuid,text) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc5_cerrar_jornada(uuid,text) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc5_iniciar_jornada(uuid,text)') IS NULL THEN
  EXECUTE $legacy13$CREATE OR REPLACE FUNCTION public.bc5_iniciar_jornada(p_turno_sesion_id uuid, p_motivo_excepcion text DEFAULT NULL::text)
@@ -757,6 +783,8 @@ BEGIN
   RETURN v_tramo;
 END;
 $function$$legacy13$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc5_iniciar_jornada(uuid,text) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc5_iniciar_jornada(uuid,text) TO authenticated,service_role';
  END IF;
  IF to_regprocedure('public.bc7_confirmar_cambios_precio_conteo(uuid,jsonb)') IS NULL THEN
  EXECUTE $legacy14$CREATE OR REPLACE FUNCTION public.bc7_confirmar_cambios_precio_conteo(p_turno_sesion_id uuid, p_conteos jsonb)
@@ -909,6 +937,8 @@ BEGIN
   );
 END;
 $function$$legacy14$;
+ EXECUTE 'REVOKE EXECUTE ON FUNCTION public.bc7_confirmar_cambios_precio_conteo(uuid,jsonb) FROM PUBLIC,anon';
+ EXECUTE 'GRANT EXECUTE ON FUNCTION public.bc7_confirmar_cambios_precio_conteo(uuid,jsonb) TO authenticated,service_role';
  END IF;
 END $qa$;
 SET check_function_bodies=on;
