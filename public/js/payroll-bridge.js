@@ -288,6 +288,7 @@
     const host=modal.querySelector('.bc-payroll-admin-modal-content');
     await mountAdminPanel(host);
     const target=host.querySelector('#bc-payroll-admin-host');
+    if(!withdrawalId&&trigger?.dataset.bcpayOpenSection)selectPayrollTab(target,trigger.dataset.bcpayOpenSection);
     if(withdrawalId){
       selectPayrollTab(target,'withdrawals');
       const withdrawal=Array.from(host.querySelectorAll('[data-bcpay-withdrawal-id]')).find(el=>el.dataset.bcpayWithdrawalId===String(withdrawalId));
