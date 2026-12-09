@@ -3,7 +3,7 @@ DO $test$
 DECLARE v_owner uuid:='20000000-0000-0000-0000-000000000001';
  v_worker uuid:=gen_random_uuid();v_cc uuid:=gen_random_uuid();v_job uuid;v_report jsonb;v_denied boolean;
  v_role uuid:='30000000-0000-0000-0000-000000000002';
- v_turn uuid:=gen_random_uuid();v_prog uuid:=gen_random_uuid();v_wh uuid:=gen_random_uuid();d date:=current_date;
+ v_turn uuid:=gen_random_uuid();v_prog uuid:=gen_random_uuid();v_wh uuid:=gen_random_uuid();d date:=current_date+300;
 BEGIN
  PERFORM set_config('request.jwt.claim.sub',v_owner::text,true);
  PERFORM set_config('test.bc_admin','true',true);
@@ -11,7 +11,9 @@ BEGIN
  INSERT INTO public.usuarios(id,nombre,activo,archivado,role_id) VALUES(v_worker,'QA archive',true,false,v_role);
  INSERT INTO public.bc_cuevacoin_vinculos(bc_usuario_id,cc_perfil_id,confirmado_por,confirmado_en,activo)
  VALUES(v_worker,v_cc,v_owner,now(),true);
- INSERT INTO public.almacenes(id,nombre,tipo,activo) VALUES(v_wh,'QA archive isolated warehouse','minorista',true);
+ INSERT INTO public.almacenes(id,nombre,tipo,activo) VALUES(v_wh,'QA archive isolated warehouse','VENTA',true);
+ INSERT INTO public.turno_jornada_configuracion(almacen_id) VALUES(v_wh) ON CONFLICT(almacen_id) DO NOTHING;
+ PERFORM public.bc8_configurar_dependienta_almacen(v_wh,v_worker,true,5,'PERMANENTE');
  INSERT INTO public.turnos(id,usuario_id,usuario_nombre,almacen_id,fecha,estado,estado_maestro,dias_turno,creado_por,created_by)
  VALUES(v_turn,v_owner,'QA',v_wh,d,'PROGRAMADO','PROGRAMADO',1,v_owner,v_owner);
  INSERT INTO public.turno_jornada_programacion(id,turno_id,almacen_id,numero_dia,fecha,fecha_fin,trabaja,responsable_id,hora_inicio_prevista,hora_fin_prevista,zona_horaria,estado,creado_por,actualizado_por,salario_porcentaje)
