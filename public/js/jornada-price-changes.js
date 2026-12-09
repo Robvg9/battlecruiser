@@ -735,7 +735,6 @@
     window.addEventListener('focus',()=>refreshMarkup());
     window.addEventListener('hashchange',()=>refreshMarkup());
     window.addEventListener('bc:data-changed',()=>{markupLast=0;refreshMarkup(true);});
-    window.addEventListener('bc:auth-session-state',e=>{clearMarkup();if(e?.detail?.authenticated)setTimeout(()=>refreshMarkup(true),400);});
     window.setInterval(()=>refreshMarkup(),60000);
     refreshMarkup();
   }
@@ -756,8 +755,9 @@
     });
     window.setInterval(refreshPending, 20000);
     window.addEventListener('bc:auth-session-state', function (event) {
+      clearMarkup();
       if (event && event.detail && event.detail.authenticated) {
-        window.setTimeout(function () { refreshPending(); ensureOwnerButton(); }, 300);
+        window.setTimeout(function () { refreshPending(); ensureOwnerButton(); refreshMarkup(true); }, 300);
       } else {
         ownerActionAvailable = false;
         var button = document.querySelector('[data-bc-jpc-owner-open]');
