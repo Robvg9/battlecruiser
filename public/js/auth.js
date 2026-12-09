@@ -23,6 +23,21 @@ let _bcPendingSession = null;
 let _bcContextLoadScheduled = false;
 let _bcContextSessionHint = null;
 let _bcAuthBootResolved = false;
+// Keep the authenticated login form available to Android Autofill until commit finishes.
+// This holds only a session reference, never the username or password.
+let _bcNativeRememberGate = null;
+function bcBeginNativeRememberGate(session, checkbox) {
+  const bridge = window.BcNativeAutofill;
+  if (!checkbox?.checked || !bridge || typeof bridge.postMessage !== "function" || !session?.user?.id) return null;
+  const gate = { userId: session.user.id, session: null };
+  _bcNativeRememberGate = gate;
+  return gate;
+}
+function bcFinishNativeRememberGate(gate, committedSession) {
+  if (!gate || _bcNativeRememberGate !== gate) return;
+  _bcNativeRememberGate = null;
+  if (committedSession?.user?.id === gate.userId) showApp(gate.session || committedSession);
+}
 // No descartar una sesión válida mientras termina de prepararse la interfaz.
 let _bcAuthSessionDiscovered = false;
 let _bcAuthLastGetSessionErrorKind = null;
@@ -321,6 +336,14 @@ function bcUIReadyThen(fn) {
 function showApp(session) {
   if (!session || !session.user || _bcLegacyRecoveryRejected || _bcRecoveryMode) return;
   _bcAuthSessionDiscovered = true;
+  if (_bcNativeRememberGate) {
+    if (session.user.id === _bcNativeRememberGate.userId) {
+      _bcNativeRememberGate.session = session;
+      return;
+    }
+    // A different account invalidates the previous login's deferred transition.
+    _bcNativeRememberGate = null;
+  }
 
   const metadata = session.user.app_metadata || {};
   if (metadata.bc_password_change_required === true && !_bcMandatoryPasswordDismissed) {
@@ -375,6 +398,7 @@ function showApp(session) {
 }
 
 function showLogin() {
+  _bcNativeRememberGate = null;
   if (_bcMandatoryPasswordOverlay) bcCerrarFormularioCambioObligatorio();
   _bcMandatoryPasswordChange = false;
   _bcMandatoryPasswordDismissed = false;
@@ -704,20 +728,26 @@ function bcRememberLoginAccess(username, password, checkbox, clearPassword) {
   if (!remember) { clearPassword(); return; }
   try {
     if (window.BcNativeAutofill && typeof window.BcNativeAutofill.postMessage === "function") {
-      // Let Android finish its platform Autofill commit before clearing the field.
-      let cleared = false;
-      const finish = function () {
-        if (cleared) return;
-        cleared = true;
-        window.BcNativeAutofill.onmessage = null;
-        clearPassword();
-      };
-      window.BcNativeAutofill.onmessage = function (event) {
-        if (event.data === "finished") finish();
-      };
-      window.setTimeout(finish, 1500);
-      window.BcNativeAutofill.postMessage("login-success");
-      return;
+      // Resolve only after Android acknowledges the commit, or a bounded fallback.
+      // Never assume acknowledgment means the OS actually stored a credential.
+      const bridge = window.BcNativeAutofill;
+      return new Promise(function (resolve) {
+        let cleared = false;
+        const finish = function () {
+          if (cleared) return;
+          cleared = true;
+          bridge.onmessage = null;
+          clearPassword();
+          resolve();
+        };
+        try {
+          bridge.onmessage = function (event) {
+            if (event.data === "finished") finish();
+          };
+          window.setTimeout(finish, 1500);
+          bridge.postMessage("login-success");
+        } catch (_) { finish(); }
+      });
     } else if (typeof window.PasswordCredential === "function" && navigator.credentials &&
                typeof navigator.credentials.store === "function") {
       Promise.resolve(navigator.credentials.store(new window.PasswordCredential({
@@ -750,6 +780,8 @@ safeInit("login", () => {
 
     const nombreUsuario = usuarioInput ? usuarioInput.value.trim() : "";
     const password = document.getElementById("password").value;
+    let rememberGate = null;
+    let committedSession = null;
 
     try {
       if (!nombreUsuario) {
@@ -805,6 +837,9 @@ safeInit("login", () => {
         return;
       }
 
+      // setSession emits SIGNED_IN before its promise settles. Hold the visual
+      // transition so the native manager can still see the original form fields.
+      rememberGate = bcBeginNativeRememberGate(resultadoLogin.session, rememberAccess);
       const { error: errorSesion } = await client.auth.setSession({
         access_token: resultadoLogin.session.access_token,
         refresh_token: resultadoLogin.session.refresh_token,
@@ -813,12 +848,19 @@ safeInit("login", () => {
         loginError.textContent = "No se pudo establecer la sesión. Intenta nuevamente.";
         return;
       }
+      committedSession = resultadoLogin.session;
       const passwordField = document.getElementById("password");
-      bcRememberLoginAccess(nombreUsuario, password, rememberAccess, function () {
+      // Abort the save if a concurrent sign-out or account transition invalidated it.
+      if (rememberGate && _bcNativeRememberGate !== rememberGate) {
+        if (passwordField && passwordField.value === password) passwordField.value = "";
+        return;
+      }
+      await bcRememberLoginAccess(nombreUsuario, password, rememberAccess, function () {
         if (passwordField && passwordField.value === password) passwordField.value = "";
       });
       window.__BC_OFFLINE_AUTH__ = false;
       window.__BC_OFFLINE_AUTH_USER_ID__ = null;
+      bcFinishNativeRememberGate(rememberGate, committedSession);
       if (typeof window.bcOfflineRememberCredentials === "function" &&
           resultadoLogin.session.user && resultadoLogin.session.user.id) {
         try { await window.bcOfflineRememberCredentials(nombreUsuario, password, resultadoLogin.session.user.id); }
@@ -828,6 +870,7 @@ safeInit("login", () => {
       loginError.textContent = "Sin conexión o la red está lenta ahora mismo. Intenta de nuevo en un momento.";
       console.error("[Battlecruiser] (login) excepción inesperada", e);
     } finally {
+      bcFinishNativeRememberGate(rememberGate, committedSession);
       hideLoading();
       loginBtn.disabled = false;
       loginBtn.textContent = "Entrar";
