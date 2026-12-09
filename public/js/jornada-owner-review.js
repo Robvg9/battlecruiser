@@ -300,6 +300,7 @@
       const l=s.liquidacion||{};
       if(!['COMPLETADA','CANCELADA','CERRADA_OPERATIVAMENTE'].includes(s.estado))blockers.push('Jornada '+fmtDate(s.fecha)+': todavía está operativamente abierta.');
       if(['COMPLETADA','CERRADA_OPERATIVAMENTE'].includes(s.estado)&&l.calculable!==true)blockers.push('Jornada '+fmtDate(s.fecha)+': liquidación todavía no calculable');
+      if(['COMPLETADA','CERRADA_OPERATIVAMENTE'].includes(s.estado)&&l.criterio_ganancia==='DEVENGO_BAJAS_VENTA_V1'&&(l.ganancia_limpia_estado!=='COMPLETA'||l.ganancia_limpia==null))blockers.push('Jornada '+fmtDate(s.fecha)+': ganancia limpia pendiente; revisa costos, precios de bajas y clasificación de gastos.');
       const pendingPostCount=countPendingPostMovements(l);
       if(pendingPostCount>0)blockers.push('Jornada '+fmtDate(s.fecha)+': '+pendingPostCount+' movimientos posteriores sin clasificar');
     });
