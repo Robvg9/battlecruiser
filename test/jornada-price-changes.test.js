@@ -71,7 +71,7 @@ test("Movimientos exposes bulk price changes and the assigned worker cannot dism
   assert.ok(countGate.length>0);
   assert.doesNotMatch(countGate,/data-bc-jpc-close/);
   assert.match(ui,/setInterval\(refreshPending, 20000\)/);
-  assert.match(ui,/No se activó ningún precio/);
+  assert.match(ui,/Comprueba el estado antes de reintentar/);
   const ownerRows=ui.slice(ui.indexOf("function renderOwnerProducts"),ui.indexOf("function ownerModalHtml"));
   assert.match(ownerRows,/<article class="bc-jpc-product">/);
   assert.ok(
