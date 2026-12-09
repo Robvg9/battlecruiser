@@ -15,7 +15,7 @@ BEGIN
  IF auth.uid() IS NULL OR NOT public.bc_actor_is_admin() THEN
   RAISE EXCEPTION 'Solo el administrador puede configurar rentabilidad.' USING ERRCODE='42501'; END IF;
  IF p_objetivo IS NULL OR p_objetivo<0 OR p_objetivo>1000 OR p_objetivo<>round(p_objetivo,2) THEN
-  RAISE EXCEPTION 'Introduce un recargo objetivo válido (0–1000%).' USING ERRCODE='22023'; END IF;
+  RAISE EXCEPTION 'Introduce un recargo objetivo válido (0–1000%%).' USING ERRCODE='22023'; END IF;
  INSERT INTO private.bc_admin_markup_settings(singleton,objetivo,actualizado_por)
  VALUES(true,p_objetivo,auth.uid()) ON CONFLICT(singleton) DO UPDATE
  SET objetivo=excluded.objetivo,actualizado_por=excluded.actualizado_por,actualizado_en=now();
