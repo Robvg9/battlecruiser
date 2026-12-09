@@ -82,19 +82,19 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
   assert.ok(jornada.includes("function workerJornadaSessionActionsHtml(item){"));
   assert.match(render, /data-bc7-worker-shortcut=/);
   assert.match(render, /No tienes jornadas activas o pendientes/);
-  assert.match(jornada, /if\(t\.hasAttribute\('data-bc7-open'\)\)\{navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\);return;\}/);
+  assert.match(jornada, /if\(t\.hasAttribute\('data-bc7-open'\)\)\{if\(!visualBoardOpen\(\)\)navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\);return;\}/);
 });
 
 test("worker dashboard and owner review release versions are aligned with the precache", () => {
   assert.match(app, /\["permisos-navegacion\.js","67\.10"\]/);
   assert.match(serviceWorker, /permisos-navegacion\.js\?v=67\.10/);
-  assert.match(app, /\["bc7-jornada-ui\.js","7.89"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","7.90"\]/);
   assert.match(app, /\["jornada-owner-review\.js","1.26"\]/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.215"/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=7.89/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.216"/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=7.90/);
   assert.match(serviceWorker, /jornada-owner-review\.js\?v=1.26/);
-  assert.match(index, /style\.css\?v=9\.5\.215/);
-  assert.match(index, /app\.js\?v=9\.5\.215/);
+  assert.match(index, /style\.css\?v=9\.5\.216/);
+  assert.match(index, /app\.js\?v=9\.5\.216/);
 });
 
 test("Mis jornadas shows an explicit state while session and calendar startup are pending or failing", () => {

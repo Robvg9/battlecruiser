@@ -1,5 +1,5 @@
 // BattleCruiser — apertura administrativa de jornada ya iniciada
-// v1.10 — importación externa en opciones plegadas; mapeo y bloqueos conservados.
+// v1.11 — importación externa en opciones plegadas; mapeo y bloqueos conservados.
 (function(){
   'use strict';
   if(window.__BC7_PERIOD_OPENING__)return;
@@ -258,7 +258,7 @@
       return ['dependienta','dependientas','dueno'].includes(norm(role));
     });
   }
-  function showModal(people){
+  function showModal(people,context){
     style();
     modal=document.createElement('div');modal.id='bc7-period-modal';modal.className='bc7-period-overlay';
     const warehouse=currentWarehouse();
@@ -280,7 +280,10 @@
       '<p id="bc7-period-result" class="bc7-period-muted" role="status" aria-live="polite"></p>'+
       '<div class="bc7-period-actions"><button type="button" data-bc7-period-cancel>Cancelar</button><button type="button" class="primary" id="bc7-period-preview">Revisar inventario y entradas</button><button type="button" class="primary" id="bc7-period-confirm" disabled>Confirmar apertura</button></div>'+
       '</div>';
-    document.body.appendChild(modal);
+    const visual=$('bc7-visual-calendar-modal');
+    const board=visual&&!visual.hidden?visual:null;
+    if(context?.visual&&(!board||board.hidden||!context.stillSelected?.())){modal=null;throw new Error('Cambió la selección del tablero. Vuelve a seleccionar el día.');}
+    (board||document.body).appendChild(modal);
     modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('[data-bc7-period-cancel]'))closeModal();});
     modal.addEventListener('change',e=>{
       const checkbox=e.target&&e.target.closest?e.target.closest('[data-bc7-period-transfer]'):null;
@@ -467,7 +470,7 @@
       const people=await loadPeople();
       if(!people.length)throw new Error('No se pudo cargar la lista de dependientas activas.');
       if(modal||context&&(!window.__BC7_JORNADA__?.visualPlanner?.getSnapshot()?.admin||String(context.warehouseId)!==currentWarehouse()))return false;
-      showModal(people);
+      showModal(people,context);
       if(context&&context.start){
         const start=$("bc7-period-start"),end=$("bc7-period-end");
         start.value=context.start;const next=new Date(context.start+"T12:00:00Z");next.setUTCDate(next.getUTCDate()+1);end.value=next.toISOString().slice(0,10);

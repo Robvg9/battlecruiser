@@ -132,13 +132,13 @@ test("Empty dashboard queues disappear, but live approval, cash and communicatio
   assert.match(humanOperations, /function construirAlertasB7\(\)/);
 });
 
-test("All revised modules use matching online/offline cache keys in release 9.5.215", () => {
-  assert.equal(assertPwaReleaseAligned(assert, { app, serviceWorker, index }).appVersion, "9.5.215");
+test("All revised modules use matching online/offline cache keys in release 9.5.216", () => {
+  assert.equal(assertPwaReleaseAligned(assert, { app, serviceWorker, index }).appVersion, "9.5.216");
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "ui-operaciones-hub.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "bc-owner-quick-actions.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "jornada-price-changes.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "aprobaciones-admin.js" });
-  assert.match(index, /centro-control\.js\?v=9\.5\.215-economics/);
-  assert.match(serviceWorker, /comunicacion\.js\?v=9\.5\.215-alerts/);
+  assert.match(index, /centro-control\.js\?v=9\.5\.216-economics/);
+  assert.match(serviceWorker, /comunicacion\.js\?v=9\.5\.216-alerts/);
   assert.match(index, /operacion-humana\.js\?v=9\.5\.65/);
 });

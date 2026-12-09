@@ -109,7 +109,7 @@ test("Dependienta Jornada shortcuts activate the visible Jornada tab before open
   const historyStart = jornada.indexOf("if(t.hasAttribute('data-bc7-open'))");
   assert.ok(historyStart >= 0, "worker history open action must exist");
   const historyHandler = jornada.slice(historyStart, historyStart + 180);
-  assert.match(historyHandler, /navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\)/);
+  assert.match(historyHandler, /if\(!visualBoardOpen\(\)\)navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\)/);
 });
 
 test("Nómina is a separate Administration option and its panel is not mounted inside approvals", async (t) => {

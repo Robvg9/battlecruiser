@@ -111,8 +111,8 @@ test("admin UI exposes the retroactive period opening workflow and only confirms
   assert.match(ui, /bc7_admin_abrir_jornada_existente/);
   assert.match(ui, /column.*Fin|norm\\(v\\)==='fin'/);
   assert.match(ui, /stock general no se modificará/i);
-  assert.ok(app.includes('["bc7-periodo-apertura-ui.js","1.10"]'));
-  assert.ok(sw.includes("./js/bc7-periodo-apertura-ui.js?v=1.10"));
+  assert.ok(app.includes('["bc7-periodo-apertura-ui.js","1.11"]'));
+  assert.ok(sw.includes("./js/bc7-periodo-apertura-ui.js?v=1.11"));
   assertPwaReleaseAligned(assert,{app,serviceWorker,index});
 });
 
@@ -249,8 +249,8 @@ test("opening confirmation unlocks when the real start time or responsible chang
 test("period opening form version 1.9 is loaded dynamically and precached",()=>{
   const app=fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
   const sw=fs.readFileSync(path.join(__dirname, "../public/service-worker.js"), "utf8");
-  assert.ok(app.includes('["bc7-periodo-apertura-ui.js","1.10"]'));
-  assert.ok(sw.includes("./js/bc7-periodo-apertura-ui.js?v=1.10"));
+  assert.ok(app.includes('["bc7-periodo-apertura-ui.js","1.11"]'));
+  assert.ok(sw.includes("./js/bc7-periodo-apertura-ui.js?v=1.11"));
 });
 
 
@@ -317,4 +317,26 @@ test("retroactive form loads role-bearing authorized catalog and excludes inacti
   assert.equal(w.document.getElementById("bc7-period-start").value,"2026-12-07");assert.equal(w.document.getElementById("bc7-period-end").value,"2026-12-08");
   assert.deepEqual(Array.from(w.document.getElementById("bc7-period-person").options,o=>o.value),["","d"]);
   assert.equal(w.document.getElementById("bc7-period-confirm").disabled,true);assert.equal(calls.length,1);assert.equal(calls[0][0],"listar_usuarios_admin");
+});
+
+test("external inventory dialog opens and cancels inside the visual calendar",async t=>{
+  const {JSDOM}=require("jsdom");
+  const dom=new JSDOM('<select id="bc7-warehouse"><option value="w1">QA</option></select><div id="bc7-visual-calendar-modal"><div class="bc7-visual-calendar-dialog"></div></div>',{url:"https://qa.example",runScripts:"outside-only"});
+  t.after(()=>dom.window.close());const w=dom.window;
+  Object.defineProperty(w.navigator,"onLine",{value:true});
+  const calls=[];
+  w.client={rpc:async(name,args)=>{calls.push(name);return {data:[{id:"d",nombre:"Dependienta QA",rol:"Dependienta",activo:true}],error:null};}};
+  w.__BC7_JORNADA__={visualPlanner:{getSnapshot:()=>({admin:true})},refreshResponsibleStaff:async()=>[{id:"d",nombre:"Dependienta QA"}]};
+  w.eval(fs.readFileSync(path.join(__dirname,"../public/js/bc7-periodo-apertura-ui.js"),"utf8"));
+  const board=w.document.getElementById("bc7-visual-calendar-modal");
+  assert.equal(await w.__BC7_OPEN_EXISTING_PERIOD__({start:"2026-12-07",warehouseId:"w1",visual:true,stillSelected:()=>true}),true);
+  assert.equal(w.document.getElementById("bc7-period-modal").parentNode,board);
+  assert.equal(board.hidden,false);
+  assert.equal(w.document.getElementById("bc7-period-confirm").disabled,true);
+  w.document.querySelector("[data-bc7-period-cancel]").click();
+  assert.equal(w.document.getElementById("bc7-period-modal"),null);
+  assert.equal(board.hidden,false);
+  await assert.rejects(w.__BC7_OPEN_EXISTING_PERIOD__({start:"2026-12-07",warehouseId:"w1",visual:true,stillSelected:()=>false}),/Cambió la selección/);
+  assert.equal(w.document.getElementById("bc7-period-modal"),null);
+  assert.ok(calls.every(name=>name==="listar_usuarios_admin"));
 });
