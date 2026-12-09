@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const migration = fs.readFileSync("supabase/migrations/20261121124129_transfer_whatsapp_inventory_count_audit.sql", "utf8");
 const inventoryUi = fs.readFileSync("public/js/inventario-auditoria.js", "utf8");
 const transferUi = fs.readFileSync("public/js/movimiento-multiple.js", "utf8");
+const offlineUi = fs.readFileSync('public/js/offline.js','utf8');
 const app = fs.readFileSync("public/app.js", "utf8");
 const sw = fs.readFileSync("public/service-worker.js", "utf8");
 const index = fs.readFileSync("public/index.html", "utf8");
@@ -59,20 +60,15 @@ test("transfer receiver is persisted through a backward-compatible atomic RPC ex
   assert.match(transferUi, /listar_receptores_transferencia/);
 });
 
-test("WhatsApp share uses the compact recipient template only after successful online persistence", () => {
-  assert.match(transferUi, /📜 Entradas · /);
-  assert.match(transferUi, /Fecha: \*/);
-  assert.match(transferUi, /Recibe: \*@/);
-  assert.match(transferUi, /data\.lineas\.map/);
-  assert.match(transferUi, /lastShareText = lines\.join\('\\n'\)/);
-  assert.match(transferUi, /function formatQtyForShare\(value\)/);
-  assert.match(transferUi, /formatQtyForShare\(item\.cantidad\)/);
-  assert.match(transferUi, /navigator\.share/);
-  assert.match(transferUi, /web\.whatsapp\.com\/send\?text=/);
-  assert.match(transferUi, /if \(!result\.offline && result\.data\)/);
-  assert.match(transferUi, /const estaDesconectado = !navigator\.onLine/);
+test("WhatsApp receipt is available after durable local enqueue or confirmed online write", () => {
+  assert.match(offlineUi, /📜 Entradas · /);
+  assert.match(offlineUi, /Pendiente de sincronización con BattleCruiser/);
+  assert.match(offlineUi, /whatsapp:\/\/send\?text=/);
+  assert.match(offlineUi, /web\.whatsapp\.com\/send\?text=/);
+  assert.match(offlineUi, /bcTransferReceiptText\(bcTransferDisplay\(op\),true\)/);
+  assert.match(transferUi, /mostrarComprobante\(localData,!!result\.offline\)/);
+  assert.match(transferUi, /if\(receiverOwner\(\)===operationOwner && !result\.offline && result\.data\)/);
   assert.match(transferUi, /if \(receiver\) payload\.p_recibido_por = receiver/);
-  assert.match(transferUi, /no tendr[aá] comprobante de WhatsApp/i);
   assert.match(transferUi, /obtener_transferencia_compartir/);
 });
 

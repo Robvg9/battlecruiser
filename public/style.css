@@ -2403,3 +2403,28 @@ html[data-bc-theme="light"] select optgroup {
   #login-form .bc-remember-access, #login-form .bc-remember-help { grid-column:2; }
   #login-form .bc-remember-access { margin:2px 0; }
 }
+/* Pendientes · readable, compact, touch-friendly operation cards. */
+#tab-pendientes .pendientes-header{flex-wrap:wrap;gap:10px}
+#tab-pendientes #lista-pendientes{display:grid;gap:10px}
+#tab-pendientes .bc-pending-summary{font-size:.84rem;color:var(--mist);padding:3px 0}
+#tab-pendientes .bc-pending-summary strong{color:var(--text);font-size:1.15rem}
+#tab-pendientes .bc-pending-card{display:block;margin:0;padding:0;border-radius:14px;background:var(--stone);border:1px solid var(--gold-dim);overflow:hidden}
+#tab-pendientes .bc-pending-open{display:grid;width:100%;gap:9px;text-align:left;padding:13px 14px;background:none;border:0;color:var(--text);cursor:pointer}
+.bc-pending-card-head,.bc-pending-card-foot,.bc-pending-detail-head,.bc-pending-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.bc-pending-card-head{flex-wrap:wrap}.bc-pending-card-head>strong{font-size:1rem}
+.bc-pending-pill{display:inline-flex;align-items:center;font-size:.72rem;font-weight:650;line-height:1.35;border:1px solid var(--gold-dim);padding:4px 9px;border-radius:999px;color:var(--gold);width:fit-content;max-width:100%;overflow-wrap:anywhere}
+.bc-pending-pill.estado-requiere_atencion{color:var(--wine);border-color:currentColor}.bc-pending-pill.estado-sincronizando{color:var(--sage)}
+.bc-pending-route{font-weight:600;font-size:.93rem;overflow-wrap:anywhere}.bc-pending-sub,.bc-pending-card-foot{font-size:.77rem;color:var(--mist)}
+.bc-pending-card-foot{border-top:1px solid var(--gold-dim);padding-top:8px}.bc-pending-card-foot span:last-child{color:var(--gold)}
+#tab-pendientes #pendiente-detalle:not(.hidden){display:grid;gap:13px;border-radius:16px;padding:16px;background:var(--stone);border:1px solid var(--gold-dim)}
+.bc-pending-detail-head h3{margin:0 0 4px;font-size:1.18rem}.bc-pending-close{width:40px;height:40px;border-radius:50%;background:var(--stone-2);color:var(--text);font-size:1.5rem}
+.bc-pending-detail-body{display:grid;gap:9px}.bc-pending-transfer-route{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;padding:12px;border-radius:10px;background:var(--void);border:1px solid var(--gold-dim)}
+.bc-pending-transfer-route div{display:grid;gap:4px;min-width:0}.bc-pending-transfer-route small{color:var(--mist);font-size:.72rem}.bc-pending-transfer-route strong{overflow-wrap:anywhere;font-size:.85rem}
+.bc-pending-row{font-size:.86rem;padding:8px 0;border-bottom:1px solid var(--gold-dim);align-items:baseline}.bc-pending-row>span{min-width:0;overflow-wrap:anywhere;color:var(--mist)}.bc-pending-row>strong{max-width:60%;text-align:right;overflow-wrap:anywhere;color:var(--text)}
+.bc-pending-products h4{font-size:.82rem;color:var(--mist);margin:6px 0;display:flex;justify-content:space-between}.bc-pending-products .bc-pending-row>span{color:var(--text)}
+.bc-pending-note,.bc-pending-empty{margin:0;font-size:.84rem;line-height:1.45;color:var(--mist);padding:11px 12px;border-radius:9px;background:var(--void)}
+.bc-pending-error{color:var(--wine);font-size:.78rem;overflow-wrap:anywhere}.bc-pending-actions{display:flex;gap:8px;flex-wrap:wrap;padding:8px 12px}
+.bc-pending-share-row,#mov-transfer-share:not(:empty){display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+a.bc-pending-share{display:inline-flex;min-height:44px;align-items:center;justify-content:center;padding:8px 13px;border-radius:9px;background:#25d366;color:#052b17!important;font-weight:750;text-decoration:none}
+.bc-pending-copy{min-height:44px;padding:8px 12px;border-radius:9px;background:var(--stone-2);color:var(--text);border:1px solid var(--gold-dim)}.bc-pending-copy-status{flex-basis:100%;color:var(--mist);font-size:.75rem}
+@media(max-width:370px){.bc-pending-transfer-route{grid-template-columns:1fr}.bc-pending-transfer-route>span{transform:rotate(90deg);justify-self:start}.bc-pending-share,.bc-pending-copy{flex:1 1 100%}}

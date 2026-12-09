@@ -29,7 +29,7 @@ function setup(t, opts = {}) {
   );
   const { window } = dom;
   if(opts.offline) Object.defineProperty(window.navigator,"onLine",{configurable:true,value:false});
-  window.__recipientRpcCalls=0;window.__recipientWrites=0;
+  window.__recipientRpcCalls=0;window.__recipientWrites=0;window.__shareRpcCalls=0;
   Object.defineProperty(window.document, "readyState", { configurable: true, value: "complete" });
   const pendingTimers = [];
   window.setTimeout = (callback, delay) => {
@@ -59,6 +59,7 @@ function setup(t, opts = {}) {
         return { data: [{ id: "receiver-1", nombre: "Sheila Dependienta" }], error: null };
       }
       if (name === "obtener_transferencia_compartir") {
+        window.__shareRpcCalls++;
         return {
           data: {
             fecha: "2026-11-21T10:00:00.000Z",
@@ -109,13 +110,15 @@ function setup(t, opts = {}) {
   }
   window.confirm = () => true;
   window.__transferCalls = [];
-  window.ejecutarOperacion = async (type, payload) => {
-    window.__transferCalls.push({ type, payload });
-    return { ok: true, offline: !!opts.offline, data: "transfer-test-id" };
+  window.ejecutarOperacion = async (type, payload, uiSummary) => {
+    window.__transferCalls.push({ type, payload, uiSummary });
+    return { ok: true, offline: !!opts.offline, data: "transfer-test-id", operacion: {creado_en:'2026-12-09T13:29:00Z'} };
   };
   window.refrescarTransferencias = async () => {};
   window.refrescarStockYSelects = async () => {};
   window.refrescarAlmacenes = async () => {};
+  const receiptSource=fs.readFileSync(path.join(__dirname,"../public/js/offline.js"),"utf8");
+  window.eval(receiptSource.slice(receiptSource.indexOf('function bcPendingName('),receiptSource.indexOf('function bcPendingErrorText(')));
   window.eval(MULTIPLE_SOURCE);
   window.eval(SOURCE);
   t.after(() => window.close());
@@ -201,7 +204,7 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.notEqual(multiple, -1, "app.js debe cargar el módulo de transferencias múltiples");
   assert.ok(multiple < modal, "el panel múltiple debe existir antes de inicializar el modal");
   assert.ok(modal < purchaseRepair, "el módulo del modal debe cargarse antes de su reparador");
-  assert.match(sw, /movimiento-multiple\.js\?v=20261209\.2/);
+  assert.match(sw, /movimiento-multiple\.js\?v=20261209\.3/);
 });test("Transferencias: seleccionar primero y definir cantidades después registra una sola operación", async (t) => {
   const { window } = setup(t);
   window.document.querySelector('[data-bc165="transferencias"]').click();
@@ -394,6 +397,15 @@ test("Transferencias: catálogo de receptores autorizado se conserva tras reinic
   assert.equal(w.__transferCalls[0].payload.p_recibido_por,"receiver-1");
   await settle(()=>/guardada localmente/.test(panel.querySelector("#mov-multiple-msg").textContent));
   assert.match(panel.querySelector("#mov-multiple-msg").textContent,/guardada localmente/);
+  await settle(()=>!!panel.querySelector("#mov-transfer-share-btn"));
+  const share=panel.querySelector("#mov-transfer-share-btn");
+  const receipt=decodeURIComponent(share.href.split("text=")[1]);
+  assert.match(receipt,/Pendiente de sincronización/);
+  assert.match(receipt,/Sheila Dependienta/);
+  assert.match(receipt,/- 2 Producto 1/);
+  assert.equal(w.__shareRpcCalls,0);
+  assert.equal(w.__transferCalls[0].uiSummary.recibe,"Sheila Dependienta");
+  assert.equal(w.__transferCalls[0].payload.ui_summary,undefined);
 
   // A separate account cannot reuse the saved catalog.
   const foreign = setup(t,{db,owner:"other-fixture",offline:true}).window;

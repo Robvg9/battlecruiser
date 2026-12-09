@@ -268,7 +268,7 @@ test("B2.3-C: acción Eliminar quita la operación de la cola", async () => {
   }
 });
 
-test("B2.3-D: el detalle muestra idempotency_key, tipo, estado, fecha e intentos", async () => {
+test("B2.3-D: el detalle oculta identificadores internos y muestra datos operativos", async () => {
   const { window, document } = montarEntorno();
   marcarOnline(window);
   await esperar(30);
@@ -282,7 +282,7 @@ test("B2.3-D: el detalle muestra idempotency_key, tipo, estado, fecha e intentos
   const html = cont.innerHTML;
   assert.ok(/Compra/.test(html), "debe mostrar el tipo");
   assert.ok(/Requiere atención/.test(html), "debe mostrar el estado");
-  assert.ok(/idempotency_key/.test(html), "debe mostrar idempotency_key");
+  assert.ok(!/idempotency_key/.test(html) && !html.includes(op.idempotency_key), "no debe exponer idempotency_key");
   assert.ok(/Intentos/.test(html) && html.includes("3"), "debe mostrar intentos");
   assert.ok(/Motivo de atención/.test(html), "debe mostrar el motivo");
 });
