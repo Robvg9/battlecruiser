@@ -41,13 +41,13 @@ function createHarness(canAudit = true) {
   return { dom, win, actions, messages };
 }
 
-test("Conectividad renderiza seis métricas compactas y conserva las cuatro acciones", async () => {
+test("Conectividad renderiza seis métricas compactas y conserva las tres acciones de diagnóstico", async () => {
   const h = createHarness(true);
   try {
     const { document } = h.win;
     assert.equal(document.querySelectorAll("#cfg-diag-grid .cfg-metric").length, 6);
-    assert.equal(document.querySelectorAll("#cfg-mantenimiento .cfg-actions button").length, 4);
-    for (const id of ["cfg-ir-pendientes", "cfg-ir-mando", "cfg-actualizar-app", "cfg-refrescar-diag"]) {
+    assert.equal(document.querySelectorAll("#cfg-mantenimiento .cfg-actions button").length, 3);
+    for (const id of ["cfg-ir-pendientes", "cfg-ir-mando", "cfg-refrescar-diag"]) {
       assert.equal(document.querySelectorAll("#" + id).length, 1, "acción única: " + id);
     }
     assert.equal(document.getElementById("cfg-detalles-tecnicos").open, false, "el detalle secundario no ocupa espacio hasta solicitarlo");
@@ -58,8 +58,8 @@ test("Conectividad renderiza seis métricas compactas y conserva las cuatro acci
 
     document.getElementById("cfg-ir-pendientes").click();
     document.getElementById("cfg-ir-mando").click();
-    document.getElementById("cfg-actualizar-app").click();
-    assert.deepEqual(h.actions.slice(0, 3), ["pendientes", "mando", "actualizar-app"]);
+    assert.equal(document.getElementById("cfg-actualizar-app"), null);
+    assert.deepEqual(h.actions.slice(0, 2), ["pendientes", "mando"]);
 
     document.getElementById("cfg-refrescar-diag").click();
     await new Promise((resolve) => h.win.setTimeout(resolve, 0));
@@ -68,7 +68,7 @@ test("Conectividad renderiza seis métricas compactas y conserva las cuatro acci
 
     h.win.renderDiagnosticoConfig();
     assert.equal(document.querySelectorAll("#cfg-diag-grid .cfg-metric").length, 6, "el refresco no duplica tarjetas");
-    assert.equal(document.querySelectorAll("#cfg-mantenimiento .cfg-actions button").length, 4, "el refresco no duplica acciones");
+    assert.equal(document.querySelectorAll("#cfg-mantenimiento .cfg-actions button").length, 3, "el refresco no duplica acciones");
   } finally {
     h.dom.window.close();
   }

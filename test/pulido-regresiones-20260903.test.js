@@ -114,7 +114,7 @@ test('preferencias y conectividad están separadas; Configuración no vuelve a a
   assert.match(src, /getElementById\("tab-preferencias"\)/);
   assert.doesNotMatch(src, /Ajustes básicos|Región \/ Conexión|Cambiar contraseña|Administrador de datos|Cerrar sesión|Actualizar app \/ borrar caché|change-pass-btn|update-app-btn|logout-btn/);
   assert.match(loader, /getElementById\("tab-conectividad"\)/);
-  assert.match(loader, /cfg-actualizar-app/);
+  assert.doesNotMatch(loader, /cfg-actualizar-app/);
   assert.match(loader, /cfg-refrescar-diag/);
   assert.match(index, /id="tab-preferencias"/);
   assert.match(index, /id="tab-conectividad"/);

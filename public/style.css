@@ -171,6 +171,7 @@ button[type="submit"]:disabled { opacity: 0.6; cursor: default; transform: none;
   font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; cursor: pointer; text-transform: uppercase; padding: 6px;
 }
 .login-utility:hover { color: var(--gold); }
+a.login-utility { display: inline-block; text-decoration: none; text-align: center; }
 .app-shell { display: none; width: 100%; max-width: 760px; text-align: left; z-index: 2; margin: 16px auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .app-shell.visible { display: block; }
