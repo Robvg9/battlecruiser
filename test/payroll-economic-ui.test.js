@@ -34,7 +34,7 @@ test("dashboard and monthly report call read-only admin RPC, not credit actions"
  w.BCPayrollBridge={rpc:async(name,args)=>{calls.push([name,args]);return {filas:[],almacenes:[],resumen:{}};}};
  await api.refreshDashboard();api.mount(w.document.getElementById("host"));
  await new Promise(resolve=>w.setTimeout(resolve,20));
- assert.equal(calls.length,2);assert.ok(calls.every(c=>c[0]==="bc7_payroll_economic_month"&&/^\d{4}-\d{2}-01$/.test(c[1].p_mes)));
+ assert.equal(calls.length,3);assert.ok(calls.every(c=>(c[0]==="bc7_payroll_economic_month"||c[0]==="bc7_payroll_live_preview")&&/^\d{4}-\d{2}-01$/.test(c[1].p_mes)));
  assert.match(w.document.getElementById("host").textContent,/Resumen económico mensual/);
 });
 test("loader and Service Worker use same economic module",()=>{
@@ -61,10 +61,21 @@ test("owner with real turn permission can load activation; denied session sees e
  const {w,api,change}=fixture(t);const host=w.document.getElementById("host");
  let calls=0;w.BCPayrollBridge={rpc:async()=>{calls++;return {almacenes_configurables:[{id:"qa",nombre:"QA",inicio_minimo:"2026-12-10"}],filas:[],resumen:{}}}};
  api.mount(host);await new Promise(resolve=>w.setTimeout(resolve,20));
- assert.equal(calls,1);assert.ok(host.querySelector("[data-bcecon-activate]"));
+ assert.equal(calls,2);assert.ok(host.querySelector("[data-bcecon-activate]"));
  const store=host.querySelector("[data-bcecon-store]");store.value="qa";store.dispatchEvent(new w.Event("change",{bubbles:true}));
  assert.equal(host.querySelector("[data-bcecon-start]").min,"2026-12-10");
  change("qa-worker",false);host.querySelector("[data-bcecon-refresh]").click();
  assert.match(host.querySelector("[data-bcecon-result]").textContent,/autorización vigente/);
- assert.equal(host.querySelector("[data-bcecon-activate]"),null);assert.equal(calls,1);
+ assert.equal(host.querySelector("[data-bcecon-activate]"),null);assert.equal(calls,2);
+});
+
+test("open jornada preview distinguishes attributed sales from cash and keeps incomplete profit provisional",t=>{
+ const {api}=fixture(t);
+ const html=api.reportHtml({resumen:{ganancia_jornadas_en_politica:0},jornadas_en_curso:[{almacen:"QA",fecha:"2026-12-07",fecha_fin:"2026-12-09",efectivo_aprobado:146060,dias_aprobados:2,dias_sin_entrega:1,ventas_atribuidas:37780,unidades_atribuidas:110,salario_sobre_atribuidas:1889,bruta_parcial:4582,tramos_con_costo:2,tramos:6,final_confirmado:false,politica_activa:false}]});
+ assert.match(html,/Jornadas en curso · avance provisional/);
+ assert.match(html,/Falta inventario final/);
+ assert.match(html,/Sin jornadas desde el corte/);
+ assert.match(html,/El efectivo no equivale a las ventas totales/);
+ assert.match(html,/2\/6 tramos/);
+ assert.match(html,/no es el salario total ni está listo para pagar/);
 });
