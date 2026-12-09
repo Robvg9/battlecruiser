@@ -27,7 +27,7 @@ let _bcAuthBootResolved = false;
 // This holds only a session reference, never the username or password.
 let _bcNativeRememberGate = null;
 function bcBeginNativeRememberGate(session, checkbox) {
-  const bridge = window.BcNativeAutofill;
+  const bridge = window.BcNativeCredentialSave || window.BcNativeAutofill;
   if (!checkbox?.checked || !bridge || typeof bridge.postMessage !== "function" || !session?.user?.id) return null;
   const gate = { userId: session.user.id, session: null };
   _bcNativeRememberGate = gate;
@@ -725,9 +725,30 @@ function bcRememberIdentifier(username, checkbox) {
 function bcRememberLoginAccess(username, password, checkbox, clearPassword) {
   // Never persist a password ourselves. Offer it only to the OS/browser credential manager.
   const remember = bcRememberIdentifier(username, checkbox);
-  if (!remember) { clearPassword(); return; }
+  if (!remember || !username || !password) { clearPassword(); return; }
   try {
-    if (window.BcNativeAutofill && typeof window.BcNativeAutofill.postMessage === "function") {
+    if (window.BcNativeCredentialSave && typeof window.BcNativeCredentialSave.postMessage === "function") {
+      // The user opted in and the server login has succeeded. The credential is
+      // passed only to the same-origin native OS provider; never persisted here.
+      const bridge = window.BcNativeCredentialSave;
+      return new Promise(function (resolve) {
+        let done = false;
+        const finish = function () {
+          if (done) return;
+          done = true;
+          bridge.onmessage = null;
+          clearPassword();
+          resolve();
+        };
+        try {
+          bridge.onmessage = function (event) {
+            if (event.data === "requested" || event.data === "rejected") finish();
+          };
+          window.setTimeout(finish, 1500);
+          bridge.postMessage(JSON.stringify({action:"save-after-login",id:username,password:password}));
+        } catch (_) { finish(); }
+      });
+    } else if (window.BcNativeAutofill && typeof window.BcNativeAutofill.postMessage === "function") {
       // Resolve only after Android acknowledges the commit, or a bounded fallback.
       // Never assume acknowledgment means the OS actually stored a credential.
       const bridge = window.BcNativeAutofill;
@@ -763,6 +784,23 @@ safeInit("login", () => {
   const usuarioLabel = document.querySelector('label[for="email"]');
   const rememberAccess = document.getElementById("bc-remember-access");
   bcInitRememberAccess(usuarioInput, rememberAccess);
+  // A genuine link tap is checked by the native WebView before opening the OS picker.
+  // Older installed APKs and the browser do not expose a nonfunctional link.
+  if (window.BcNativeCredentialSave && typeof window.BcNativeCredentialSave.postMessage === "function") {
+    const anchor = document.getElementById("bc-native-update-login");
+    if (anchor && !document.getElementById("bc-native-credentials-login")) {
+      const link = document.createElement("a");
+      link.id = "bc-native-credentials-login";
+      link.className = "login-utility";
+      link.href = "/__bc_native_credentials__";
+      link.textContent = "Usar credenciales guardadas";
+      anchor.before(link);
+    }
+  }
+  if (window.BcNativeAutofill && !window.BcNativeCredentialSave) {
+    const hint = document.querySelector(".bc-remember-help");
+    if (hint) hint.textContent = "Para guardar contraseñas con el gestor seguro, actualiza también la APK firmada de BattleCruiser (sin desinstalar). El usuario se recuerda en este dispositivo.";
+  }
   if (usuarioInput) {
     usuarioInput.type = "text";
     usuarioInput.autocomplete = "username";

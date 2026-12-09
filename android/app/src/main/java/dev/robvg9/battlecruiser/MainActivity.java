@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import android.view.View;
 import android.view.autofill.AutofillManager;
+import org.json.JSONObject;
 import java.util.Collections;
 import androidx.webkit.WebViewCompat;
 import android.view.WindowInsets;
@@ -39,6 +40,41 @@ public final class MainActivity extends Activity {
     private final ExecutorService updater=Executors.newSingleThreadExecutor();
     private boolean updateInProgress;
     private AlertDialog updateMenu;
+    private NativePasswordManager passwords;
+    private long documentGeneration;
+
+    private boolean trustedLoginDocument() {
+        if (web == null || isFinishing() || isDestroyed() || web.getUrl() == null) return false;
+        Uri uri = Uri.parse(web.getUrl());
+        return local(uri) && ("/".equals(uri.getPath()) || "/index.html".equals(uri.getPath()));
+    }
+
+    private void credentialNotice(String text) {
+        if (!isFinishing() && !isDestroyed()) Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+    }
+
+    private void requestSavedPassword() {
+        if (!trustedLoginDocument() || passwords == null) return;
+        final long generation = documentGeneration;
+        // A link on an authenticated page must not open a password chooser.
+        web.evaluateJavascript("Boolean((function(){const f=document.getElementById('login-form'),p=document.getElementById('password'),b=document.getElementById('login-btn');return f&&p&&b&&!f.classList.contains('hidden')&&f.getClientRects().length&&!b.disabled&&!p.value;})())",
+            visible -> {
+            if (!"true".equals(visible) || generation != documentGeneration || !trustedLoginDocument()) return;
+            passwords.fill((id, password) -> {
+            if (generation != documentGeneration || !trustedLoginDocument()) return;
+            if (id == null || password == null) {
+                credentialNotice("No se recuperó ninguna credencial. Puedes iniciar sesión manualmente.");
+                return;
+            }
+            if (id.isEmpty() || id.length() > 320 || password.isEmpty() || password.length() > 4096) return;
+            // Only the signed local login document, never a URL, log or persistent storage.
+            // Do not submit automatically or overwrite a password the user has typed.
+            web.evaluateJavascript("(function(){const f=document.getElementById('login-form'),u=document.getElementById('email'),p=document.getElementById('password'),b=document.getElementById('login-btn');if(!f||!u||!p||!b||f.classList.contains('hidden')||!f.getClientRects().length||b.disabled||p.value)return;u.value="
+                + JSONObject.quote(id) + ";p.value=" + JSONObject.quote(password)
+                + ";u.dispatchEvent(new Event('input',{bubbles:true}));p.dispatchEvent(new Event('input',{bubbles:true}));})()", null);
+            });
+        });
+    }
 
     private static boolean local(Uri uri) {
         return "https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
@@ -73,6 +109,7 @@ public final class MainActivity extends Activity {
         settings.setSupportMultipleWindows(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSafeBrowsingEnabled(true);
+        passwords = new NativePasswordManager(this);
         // Only the exact bundled HTTPS origin can request an Autofill save prompt.
         // The message contains no user name, password, token or other secret.
         if(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)){
@@ -83,15 +120,45 @@ public final class MainActivity extends Activity {
                     try { if(manager!=null&&manager.isEnabled())manager.commit(); }
                     finally { reply.postMessage("finished"); }
                 });
+            // Separate capability: older APKs continue to use the legacy non-secret message.
+            WebViewCompat.addWebMessageListener(web,"BcNativeCredentialSave",Collections.singleton(HOME.substring(0,HOME.length()-1)),
+                (view,message,sourceOrigin,isMainFrame,reply)->{
+                    if(view!=web || !isMainFrame || !local(sourceOrigin) || !trustedLoginDocument()) return;
+                    try {
+                        String raw=message.getData();
+                        if(raw==null || raw.length()>30000) { reply.postMessage("rejected"); return; }
+                        JSONObject data=new JSONObject(raw);
+                        if(data.length()!=3 || !"save-after-login".equals(data.optString("action"))) { reply.postMessage("rejected"); return; }
+                        String id=data.getString("id"),password=data.getString("password");
+                        if(id.isEmpty() || id.length()>320 || password.isEmpty() || password.length()>4096) { reply.postMessage("rejected"); return; }
+                        AutofillManager manager=getSystemService(AutofillManager.class);
+                        if(manager!=null && manager.isEnabled()) manager.cancel();
+                        boolean accepted=passwords.save(id,password,credentialSaved->credentialNotice(credentialSaved
+                            ? "Credenciales guardadas en el gestor seguro."
+                            : "No se guardaron las credenciales. Puedes comprobar tu gestor seguro o seguir usando el acceso manual."));
+                        // An acknowledgment means only that the provider request started, not that it saved.
+                        reply.postMessage(accepted?"requested":"rejected");
+                    } catch(Exception error) { reply.postMessage("rejected"); }
+                });
         }
         loader=makeLoader();
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap favicon) {
+                documentGeneration++;
+                if(passwords!=null) passwords.cancel();
+                super.onPageStarted(view,url,favicon);
+            }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return resolve(loader,request);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
                 Uri uri=request.getUrl();
+                if (local(uri) && "/__bc_native_credentials__".equals(uri.getPath())) {
+                    if (request.hasGesture() && uri.getQuery()==null && uri.getFragment()==null
+                            && "GET".equals(request.getMethod())) requestSavedPassword();
+                    return true;
+                }
                 if (local(uri) && "/__bc_native_updates__".equals(uri.getPath())) {
                     if (request.hasGesture() && uri.getQuery()==null && uri.getFragment()==null
                             && "GET".equals(request.getMethod())) showUpdateMenu();
@@ -195,5 +262,5 @@ public final class MainActivity extends Activity {
     WebView webForTest() { return web; }
     @Override protected void onSaveInstanceState(Bundle out) { web.saveState(out); super.onSaveInstanceState(out); }
     @Override public void onBackPressed() { if(web.canGoBack()) web.goBack(); else super.onBackPressed(); }
-    @Override protected void onDestroy() { updater.shutdownNow(); if(web!=null){ web.destroy(); web=null; } super.onDestroy(); }
+    @Override protected void onDestroy() { if(passwords!=null) passwords.cancel(); updater.shutdownNow(); if(web!=null){ web.destroy(); web=null; } super.onDestroy(); }
 }

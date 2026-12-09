@@ -56,7 +56,7 @@ test("login markup, server success ordering and native origin restrictions remai
   assert.match(html,/id="bc-remember-access" type="checkbox"/);
   const login=auth.slice(auth.indexOf('safeInit("login",'),auth.indexOf('safeInit("password-recovery-request",'));
   assert.ok(login.indexOf("if (errorSesion)")<login.indexOf("bcRememberLoginAccess(nombreUsuario"));
-  assert.equal((native.match(/addWebMessageListener/g)||[]).length,1);
+  assert.equal((native.match(/addWebMessageListener/g)||[]).length,2);
   assert.match(native,/!isMainFrame\|\|!local\(sourceOrigin\)/);
   assert.match(native,/manager.commit\(\)/);
 });
@@ -98,4 +98,39 @@ test("SIGNED_IN cannot hide the form until the Android remember gate is released
   const login=auth.slice(auth.indexOf('safeInit("login",'),auth.indexOf('safeInit("password-recovery-request",'));
   assert.ok(login.indexOf("rememberGate = bcBeginNativeRememberGate")<login.indexOf("await client.auth.setSession"));
   assert.ok(login.indexOf("await bcRememberLoginAccess")<login.indexOf("bcFinishNativeRememberGate(rememberGate, committedSession)"));
+});
+
+test("explicit native provider receives only an opted-in successful login request, never local password storage",async()=>{
+  const messages=[];const bridge={postMessage:v=>messages.push(JSON.parse(v))};
+  const f=fixture({window:{BcNativeCredentialSave:bridge,BcNativeAutofill:{postMessage(){throw Error("legacy should not run");}}}});
+  f.init();f.remember("fixture-user","fixture-only");
+  assert.equal(messages.length,0);
+  f.checkbox.checked=true;
+  const p=f.remember("fixture-user","fixture-only");
+  assert.deepEqual(messages,[{action:"save-after-login",id:"fixture-user",password:"fixture-only"}]);
+  assert.deepEqual([...f.entries],[[KEY,"fixture-user"]]);
+  assert.equal(f.calls.length,1);
+  bridge.onmessage({data:"requested"});await p;
+  assert.equal(f.calls.length,2);
+  f.timers[0]();assert.equal(f.calls.length,2);
+});
+test("provider rejection and absent native response cannot block ordinary login",async()=>{
+  for(const reply of ["rejected",null]){
+    const bridge={postMessage(){}};
+    const f=fixture({window:{BcNativeCredentialSave:bridge}});
+    f.checkbox.checked=true;const p=f.remember("fixture-user","fixture-only");
+    if(reply)bridge.onmessage({data:reply});else f.timers[0]();
+    await p;assert.deepEqual(f.calls,["clear"]);
+  }
+});
+test("native retrieval requires a real gesture, a trusted local document and does not submit",()=>{
+  const mgr=fs.readFileSync(path.join(root,"android/app/src/main/java/dev/robvg9/battlecruiser/NativePasswordManager.java"),"utf8");
+  assert.match(native,/local\(uri\) && "\/__bc_native_credentials__"\.equals\(uri\.getPath\(\)\)[\s\S]*?request\.hasGesture\(\)[\s\S]*?requestSavedPassword\(\)/);
+  assert.match(native,/generation != documentGeneration \|\| !trustedLoginDocument\(\)/);
+  assert.match(native,/view!=web \|\| !isMainFrame \|\| !local\(sourceOrigin\) \|\| !trustedLoginDocument\(\)/);
+  assert.match(native,/b\.disabled\|\|p\.value\)return/);
+  assert.match(mgr,/new CreatePasswordRequest\(id, password, null, false, false\)/);
+  assert.match(mgr,/new GetPasswordOption\(Collections\.emptySet\(\), false, Collections\.emptySet\(\)\)/);
+  assert.doesNotMatch(mgr,/SharedPreferences|FileOutputStream|android\.util\.Log|System\.out/);
+  assert.match(auth,/link\.href = "\/__bc_native_credentials__"/);
 });

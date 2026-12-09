@@ -41,10 +41,10 @@ public class OfflineStartupTest {
             CountDownLatch rememberLatch=new CountDownLatch(1);
             AtomicReference<String> rememberState=new AtomicReference<>("");
             scenario.onActivity(a -> a.webForTest().evaluateJavascript(
-                "(()=>{const i=document.getElementById('email'),p=document.getElementById('password'),c=document.getElementById('bc-remember-access');if(!i||!p||!c||typeof bcInitRememberAccess!=='function'||!window.BcNativeAutofill)return false;const key='bc-remembered-username-v1';try{localStorage.removeItem(key);const fixture={value:''},check={checked:true,addEventListener(){}};bcRememberLoginAccess('qa-synthetic-user','',check,()=>{});bcInitRememberAccess(fixture,check);return fixture.value==='qa-synthetic-user'&&check.checked&&localStorage.getItem(key)==='qa-synthetic-user'&&p.autocomplete==='current-password'&&i.autocomplete==='username';}finally{localStorage.removeItem(key);}})()",
+                "(()=>{const i=document.getElementById('email'),p=document.getElementById('password'),c=document.getElementById('bc-remember-access');if(!i||!p||!c||typeof bcInitRememberAccess!=='function'||!window.BcNativeAutofill||!window.BcNativeCredentialSave||document.querySelector('#login-form #bc-native-credentials-login')?.getAttribute('href')!=='/__bc_native_credentials__')return false;const key='bc-remembered-username-v1';try{localStorage.removeItem(key);const fixture={value:''},check={checked:true,addEventListener(){}};bcRememberIdentifier('qa-synthetic-user',check);bcInitRememberAccess(fixture,check);return fixture.value==='qa-synthetic-user'&&check.checked&&localStorage.getItem(key)==='qa-synthetic-user'&&p.autocomplete==='current-password'&&i.autocomplete==='username';}finally{localStorage.removeItem(key);}})()",
                 value -> { rememberState.set(value); rememberLatch.countDown(); }));
             assertTrue("Remember access callback timeout",rememberLatch.await(10,TimeUnit.SECONDS));
-            assertEquals("Remembered identifier and Android Autofill bridge available","true",rememberState.get());
+            assertEquals("Remembered identifier and explicit Android credential provider available","true",rememberState.get());
         }
     }
 }
