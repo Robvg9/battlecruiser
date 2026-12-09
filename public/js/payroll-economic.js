@@ -25,7 +25,8 @@
       '<p>Ventas ya atribuidas por cambios de precio: <strong>'+esc(fmt(r.ventas_atribuidas))+'</strong> · '+esc(r.unidades_atribuidas)+' unidades.</p>'+
       '<p>Salario sobre esas ventas: '+esc(fmt(r.salario_sobre_atribuidas))+' (no es el salario total ni está listo para pagar).</p>'+
       '<p>Ganancia bruta parcial de tramos con costo registrado: '+esc(r.bruta_parcial==null?'Sin costo acreditado':fmt(r.bruta_parcial))+' · '+esc(r.tramos_con_costo)+'/'+esc(r.tramos)+' tramos.</p>'+
-      '<p class="muted">Ganancia limpia: '+esc(!r.final_confirmado?'Falta inventario final':!r.politica_activa?'Fuera de la política económica':'Pendiente de conciliación y cierre')+'. '+(!r.politica_activa?'Control económico aún no aplicable a esta jornada. ':'')+'El efectivo no equivale a las ventas totales.</p></div></article>').join('')+'</section>';
+      (r.ventas_totales_provisionales!=null?'<p>Ventas totales provisionales: <strong>'+esc(fmt(r.ventas_totales_provisionales))+'</strong> · Salario provisional: '+esc(fmt(r.salario_total_provisional))+'</p>':'')+
+      '<p class="muted">Ganancia limpia: '+esc(r.ganancia_limpia_provisional!=null?fmt(r.ganancia_limpia_provisional)+' (provisional)':!r.final_confirmado?'Falta inventario final':!r.politica_activa?'Fuera de la política económica':'Pendiente de conciliar costos, bajas y gastos')+'. '+(!r.politica_activa?'Control económico aún no aplicable a esta jornada. ':'')+'El efectivo no equivale a las ventas totales.</p></div></article>').join('')+'</section>';
   }
   function reportHtml(report){
     const t=report.resumen||{}, stores=report.almacenes||[],rows=report.filas||[],coverage=report.cobertura;
