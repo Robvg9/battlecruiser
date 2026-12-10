@@ -60,7 +60,7 @@ payrollResult=await payroll('credit_salary',{salary_id:salary});assert.equal(pay
 assert.equal(sql('cc',"select count(*) from public.transacciones where usuario_id='"+cc+"' and tipo='deposito_admin'"),'1');
 payrollResult=await payroll('withdraw_salary',{expense_id:expense});assert.equal(payrollResult.body.ok,true,JSON.stringify(payrollResult));
 assert.equal(sql('bc',"select cuevacoin_pago_estado from public.gastos where id='"+expense+"'"),'APLICADO');
-assert.equal(sql('cc',"select saldo from public.perfiles where id='"+cc+"'"),'0');
+assert.equal(sql('cc',"select saldo from public.perfiles where id='"+cc+"'"),'0.00');
 assert.equal(sql('cc',"select count(*) from public.transacciones where usuario_id='"+cc+"'"),'2');
 const ctx=()=>ok(rpc('bc','bc7_employee_archive_context',owner,{p_usuario_id:bc}));
 const ccArgs=(act,id)=>({p_admin_id:co,p_perfil_id:cc,p_bc_usuario_id:bc,p_accion:act,p_archivo_id:id});
