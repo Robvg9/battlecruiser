@@ -52,7 +52,7 @@ const ccActivate=()=>req('cc','/perfiles?id=eq.'+cc,ccOwner,{estado:'activo'},'P
 await ok(rpc('cc','cc_bc_employee_archive',service,ccArgs('VINCULAR',null)));
 assert.equal((await ok(req('bc','/usuarios?id=eq.'+bc,worker))).length,1);
 assert.equal((await ok(req('cc','/perfiles?id=eq.'+cc,ccWorker))).length,1);
-await fail('archive_employee',worker);assert.equal(ccCalls,0+0+1);
+await fail('archive_employee',worker);assert.equal(ccCalls,0);
 drop={side:'cc',path:'/rpc/cc_bc_employee_archive',action:'ARCHIVAR'};
 await fail('archive_employee');let c=await ctx(),job1=c.archivo_id;
 assert.equal(c.estado_sync,'PENDIENTE');
