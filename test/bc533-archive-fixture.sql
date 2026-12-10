@@ -69,3 +69,7 @@ REVOKE ALL ON FUNCTION public.registrar_auditoria(text,text,text,text,uuid,jsonb
 CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 ALTER EXTENSION pgcrypto SET SCHEMA extensions;
+
+-- Disposable Auth session shim; no production Auth data.
+CREATE TABLE IF NOT EXISTS auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL,created_at timestamptz,not_after timestamptz);
+DO $f$ BEGIN IF to_regprocedure('auth.jwt()') IS NULL THEN EXECUTE $q$CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$$q$;END IF;END $f$;

@@ -1,7 +1,7 @@
 BEGIN;
 DO $test$
 DECLARE v_owner uuid:='20000000-0000-0000-0000-000000000001';
- v_worker uuid:=gen_random_uuid();v_cc uuid:=gen_random_uuid();v_job uuid;v_report jsonb;v_denied boolean;v_proof text;v_restore_proof text;v_key bytea:=decode(repeat('42',32),'hex');
+ v_worker uuid:=gen_random_uuid();v_cc uuid:=gen_random_uuid();v_job uuid;v_report jsonb;v_denied boolean;v_proof text;v_restore_proof text;v_key bytea:=decode(repeat('42',32),'hex');v_old_session uuid:=gen_random_uuid();v_new_session uuid:=gen_random_uuid();
  v_role uuid:='30000000-0000-0000-0000-000000000002';
  v_turn uuid:=gen_random_uuid();v_prog uuid:=gen_random_uuid();v_wh uuid:=gen_random_uuid();d date:=current_date+300;
 BEGIN
@@ -57,8 +57,22 @@ BEGIN
  RAISE NOTICE 'F02_SERVER_RECEIPT_PASS';
  IF (SELECT count(*) FROM private.bc533_test_audit WHERE tipo='usuario_restauracion' AND actor=v_owner AND entidad=v_worker::text)<>1 THEN RAISE EXCEPTION 'Restoration audit missing or duplicated';END IF;
  IF EXISTS(SELECT 1 FROM public.usuarios WHERE id=v_worker AND (activo OR archivado)) THEN RAISE EXCEPTION 'Restored account not inactive';END IF;
+ -- Re-activation requires a new Auth session, not merely a refreshed old JWT.
+ INSERT INTO auth.sessions(id,user_id,created_at) VALUES(v_old_session,v_worker,clock_timestamp()-interval '1 day');
+ UPDATE public.usuarios SET activo=true WHERE id=v_worker;
+ INSERT INTO auth.sessions(id,user_id,created_at) VALUES(v_new_session,v_worker,clock_timestamp()+interval '1 second');
+ PERFORM set_config('request.jwt.claim.sub',v_worker::text,true);
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v_worker,'session_id',v_old_session)::text,true);
+ IF public.bc_archived_actor_allowed() THEN RAISE EXCEPTION 'F-03 stale session revived on activation';END IF;
+ PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v_worker,'session_id',v_new_session)::text,true);
+ IF NOT public.bc_archived_actor_allowed() THEN RAISE EXCEPTION 'F-03 fresh session denied';END IF;
+ DELETE FROM auth.sessions WHERE id=v_new_session;
+ IF public.bc_archived_actor_allowed() THEN RAISE EXCEPTION 'F-03 revoked fresh session accepted';END IF;
+ PERFORM set_config('request.jwt.claim.sub',v_owner::text,true);
+ UPDATE public.usuarios SET activo=false WHERE id=v_worker;
  PERFORM set_config('request.jwt.claim.sub',v_worker::text,true);
  PERFORM set_config('test.bc_admin','false',true);
+ RAISE NOTICE 'F03_BC_SESSION_FENCE_PASS';
  PERFORM set_config('test.perms','turnos:ver',true);
  IF public.bc_archived_actor_allowed() THEN RAISE EXCEPTION 'Inactive actor permitted';END IF;
  v_denied:=false;BEGIN PERFORM public.bc7_employee_archive_context(v_worker);EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;END;
