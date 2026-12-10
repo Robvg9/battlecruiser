@@ -1,0 +1,109 @@
+name: Block F encrypted recovery rehearsal
+on:
+  push:
+    branches: [qa/block-f-recovery-20261210]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dual-postgrest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      F_QA_JWT_KEY: isolated-fixture-jwt-key-not-production-20261210
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1b8ce0df4cb9f20826dca5e217f740b4cc1783c2
+      - uses: actions/checkout@v4
+        with:
+          repository: Robvg9/CuevaCoin
+          ref: d8d15ae80128476bdaeed4bbf0505f9c336f0373
+          path: cc-candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run two independent disposable PostgreSQL and PostgREST servers
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker network create f-qa-net
+          for side in bc cc; do
+            docker run -d --name f-qa-$side --network f-qa-net -e POSTGRES_PASSWORD=test-only postgres:17
+            for i in $(seq 1 60); do
+              if docker exec f-qa-$side pg_isready -U postgres; then break; fi
+              sleep 1
+            done
+            docker exec -i f-qa-$side psql -X -U postgres -v ON_ERROR_STOP=1 < test/block-f-dual-common.sql
+            docker exec -i f-qa-$side psql -X -U postgres -v ON_ERROR_STOP=1 < test/block-f-dual-$side.sql
+          done
+          for file in supabase/migrations/20261209220500_bc533_employee_archive.sql supabase/migrations/20261210104500_block_f_archive_server_receipts.sql supabase/migrations/20261210105000_block_f_archive_session_fence.sql supabase/migrations/20261210194657_payroll_server_receipts.sql; do
+            docker exec -i f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+          docker exec f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 -c "insert into private.bc_archive_bridge_key(secret) values(decode(repeat('42',32),'hex'))"
+          docker exec -i f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 < test/block-f-payroll-receipts.sql
+          docker exec f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 -c "insert into private.bc_payroll_bridge_key(secret) values(decode(repeat('43',32),'hex'))"
+          for file in cc-candidate/supabase/migrations/20261126161000_battlecruiser_payroll_bridge.sql cc-candidate/supabase/migrations/20261209221500_bc533_employee_archive_bridge.sql cc-candidate/supabase/migrations/20261210103500_block_f_archive_replay_fence.sql cc-candidate/supabase/migrations/20261210105500_block_f_archive_restore_session_fence.sql; do
+            docker exec -i f-qa-cc psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+          for side in bc cc; do
+            port=38081; guard=bc_archive_request_guard
+            if [ "$side" = cc ]; then port=38082; guard=cc_archive_request_guard; fi
+            docker run -d --name f-qa-api-$side --network f-qa-net -p 127.0.0.1:$port:3000 -e PGRST_DB_URI=postgres://authenticator:test-only@f-qa-$side:5432/postgres -e PGRST_DB_SCHEMAS=public,storage -e PGRST_DB_ANON_ROLE=anon -e PGRST_JWT_SECRET="$F_QA_JWT_KEY" -e PGRST_DB_PRE_REQUEST=public.$guard postgrest/postgrest:v12.2.3
+            for i in $(seq 1 60); do
+              if curl -fsS http://127.0.0.1:$port/ >/dev/null; then break; fi
+              sleep 1
+            done
+          done
+          node test/block-f-dual-postgrest.mjs
+      - name: Encrypted logical backup and clean recovery of both isolated projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          openssl rand -hex 32 > "$work/fixture-passphrase"
+          for side in bc cc; do
+            src=f-qa-$side
+            dst=f-qa-restore-$side
+            docker run -d --name "$dst" --network f-qa-net -e POSTGRES_PASSWORD=test-only postgres:17
+            for i in $(seq 1 60); do
+              if docker exec "$dst" pg_isready -U postgres; then break; fi
+              sleep 1
+            done
+            docker exec "$src" pg_dump -U postgres -Fc postgres > "$work/$side.dump"
+            docker exec "$src" pg_dumpall -U postgres --globals-only > "$work/$side.globals.sql"
+            tar -C "$work" -cf "$work/$side.tar" "$side.dump" "$side.globals.sql"
+            gpg --batch --pinentry-mode loopback --passphrase-file "$work/fixture-passphrase" --symmetric --cipher-algo AES256 --output "$work/$side.gpg" "$work/$side.tar"
+            sha256sum "$work/$side.tar" | cut -d' ' -f1 > "$work/$side.sha256"
+            rm "$work/$side.tar" "$work/$side.dump" "$work/$side.globals.sql"
+            gpg --batch --pinentry-mode loopback --passphrase-file "$work/fixture-passphrase" --decrypt --output "$work/$side.tar" "$work/$side.gpg"
+            test "$(sha256sum "$work/$side.tar" | cut -d' ' -f1)" = "$(cat "$work/$side.sha256")"
+            tar -C "$work" -xf "$work/$side.tar"
+            # The destination's bootstrap superuser already exists. All fixture roles,
+            # role settings and privileges are recovered from the encrypted archive.
+            sed '/^CREATE ROLE postgres;$/d' "$work/$side.globals.sql" | docker exec -i "$dst" psql -X -U postgres -v ON_ERROR_STOP=1 -q
+            docker exec -i "$dst" pg_restore -U postgres -d postgres --exit-on-error < "$work/$side.dump"
+            for kind in schema data; do
+              docker exec "$src" pg_dump -U postgres --"$kind"-only postgres | sed -E '/^\\(un)?restrict /d' > "$work/$side-$kind-before.sql"
+              docker exec "$dst" pg_dump -U postgres --"$kind"-only postgres | sed -E '/^\\(un)?restrict /d' > "$work/$side-$kind-after.sql"
+              diff -u "$work/$side-$kind-before.sql" "$work/$side-$kind-after.sql"
+            done
+            for instance in "$src" "$dst"; do
+              docker exec "$instance" pg_dumpall -U postgres --globals-only | sed -E '/^\\(un)?restrict /d' > "$work/$instance-globals.sql"
+            done
+            diff -u "$work/$src-globals.sql" "$work/$dst-globals.sql"
+            echo "F_RECOVERY_QA_${side^^}_PASS: encrypted archive, clean cluster, data/schema/roles/config parity"
+          done
+          # Verify the restored database denies direct legacy financial completion.
+          docker exec f-qa-restore-bc psql -X -U postgres -v ON_ERROR_STOP=1 -Atc "select case when to_regprocedure('public.bc7_payroll_finish_credit(uuid,uuid)') is null and to_regprocedure('public.bc7_payroll_finish_withdrawal(uuid,uuid)') is null then 'F_RECOVERY_QA_LEGACY_BOUNDARY_PASS' else 'FAIL' end" | grep -x F_RECOVERY_QA_LEGACY_BOUNDARY_PASS
+          echo "F_RECOVERY_QA_PASS: two independent PostgreSQL 17 clusters restored from encrypted synthetic backups"
+      - name: Diagnostic logs on failure
+        if: failure()
+        run: |
+          docker logs f-qa-api-bc || true
+          docker logs f-qa-api-cc || true
+      - name: Remove disposable services
+        if: always()
+        run: docker rm -f f-qa-api-bc f-qa-api-cc f-qa-bc f-qa-cc f-qa-restore-bc f-qa-restore-cc || true
