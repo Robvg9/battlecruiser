@@ -3064,8 +3064,10 @@
     const calculation=calculationPhaseHtml(detail);
     const op='<div class="bc7-panel-stack">'+checks+actionArea+'<div class="bc7-checklist-section-source" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation+'</div>';
     const mov='<div class="bc7-panel-stack"><div class="bc7-muted">Solo movimientos vinculados a esta sesión. El resto sigue en Movimientos → Historial.</div><div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-mov-refresh>Actualizar</button><button class="bc7-btn" type="button" data-bc7-open-movements>Abrir historial general</button></div><div id="bc7-movements"><div class="bc7-empty">Abre esta pestaña para consultar los movimientos.</div></div></div>';
+    const extendPeriodHtml=state.admin&&!final&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(status)
+      ?'<details class="bc7-detail"><summary>Ampliar fecha final de la jornada</summary><div class="bc7-detail-body"><p>Conserva el inicio, inventario y operaciones. Solo se admite una ampliación antes del cierre definitivo; el servidor valida conflictos y evidencias.</p><label class="bc7-field">Nueva fecha final<input id="bc7-extend-end" type="date" min="'+esc(s.fecha_fin||s.fecha)+'" value="'+esc(s.fecha_fin||s.fecha)+'"></label><label class="bc7-field">Motivo<input id="bc7-extend-reason" maxlength="1000"></label><button type="button" class="bc7-btn primary" data-bc7-extend-period="'+esc(s.id)+'">Confirmar ampliación</button><p id="bc7-extend-msg" role="status"></p></div></details>':'';
     $('bc7-workspace-title').textContent=fmtDateHuman(s.fecha)+(s.fecha_fin&&s.fecha_fin!==s.fecha?' – '+fmtDateHuman(s.fecha_fin):'')+' · '+warehouseName(s.almacen_id);
-    $('bc7-workspace-body').innerHTML='<div class="bc7-actions"><button type="button" class="bc7-btn primary" data-bc7-preview-jornada>Previsualizar cuadro completo</button></div>'+continuityNotice+'<div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Estado</small><b>'+esc(humanStatus(status))+'</b></div><div class="bc7-overview-item"><small>Responsable</small><b>'+esc(userName(s.responsable_id))+'</b></div><div class="bc7-overview-item"><small>Horario</small><b>'+esc(String(s.hora_inicio_prevista||'').slice(0,5))+'–'+esc(String(s.hora_fin_prevista||'').slice(0,5))+'</b></div></div><div class="bc7-workspace-tabs" role="tablist" aria-label="Secciones de la jornada"><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="inventario" aria-selected="true">Inventario</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="operacion" aria-selected="false">Operación y liquidación</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="movimientos" aria-selected="false">Movimientos</button></div><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="inventario">'+inv+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="operacion" hidden>'+op+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="movimientos" hidden>'+mov+'</section>';
+    $('bc7-workspace-body').innerHTML='<div class="bc7-actions"><button type="button" class="bc7-btn primary" data-bc7-preview-jornada>Previsualizar cuadro completo</button></div>'+extendPeriodHtml+continuityNotice+'<div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Estado</small><b>'+esc(humanStatus(status))+'</b></div><div class="bc7-overview-item"><small>Responsable</small><b>'+esc(userName(s.responsable_id))+'</b></div><div class="bc7-overview-item"><small>Horario</small><b>'+esc(String(s.hora_inicio_prevista||'').slice(0,5))+'–'+esc(String(s.hora_fin_prevista||'').slice(0,5))+'</b></div></div><div class="bc7-workspace-tabs" role="tablist" aria-label="Secciones de la jornada"><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="inventario" aria-selected="true">Inventario</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="operacion" aria-selected="false">Operación y liquidación</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="movimientos" aria-selected="false">Movimientos</button></div><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="inventario">'+inv+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="operacion" hidden>'+op+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="movimientos" hidden>'+mov+'</section>';
     $('bc7-workspace').hidden=false;setPageMode(true);$('bc7-workspace').scrollIntoView({behavior:'smooth',block:'start'});
     activateWorkspaceTab(state.workspaceTab);
   }
@@ -4466,6 +4468,30 @@
       return;
     }
     const t=e.target&&e.target.closest?e.target.closest('button,[data-bc7-build]'):null;if(!t)return;
+    if(t.hasAttribute('data-bc7-extend-period')){
+      if(!state.admin||!navigator.onLine)return;
+      const s=state.detail?.sesion;
+      const previous=s?.fecha_fin||s?.fecha;
+      const next=$('bc7-extend-end')?.value;
+      const reason=($('bc7-extend-reason')?.value||'').trim();
+      if(!s||String(s.id)!==t.getAttribute('data-bc7-extend-period')||!next||next<=previous||reason.length<5){
+        msg($('bc7-extend-msg'),'Selecciona una fecha posterior y un motivo de al menos cinco caracteres.','error');return;
+      }
+      if(!window.confirm('Ampliar la jornada hasta '+next+'? El servidor puede reabrir un cierre automático si es seguro.'))return;
+      const payload={p_sesion_id:s.id,p_fin_anterior:previous,p_fin_nuevo:next,p_motivo:reason};
+      const signature=JSON.stringify(payload);
+      if(!state.extendAttempt||state.extendAttempt.signature!==signature)state.extendAttempt={signature,key:crypto.randomUUID()};
+      t.disabled=true;
+      try{
+        await rpc('bc7_admin_ampliar_jornada',{...payload,p_idempotency_key:state.extendAttempt.key});
+        state.extendAttempt=null;
+        await openWorkspace(s.id);
+        await loadCalendar();
+        setStatus('Jornada ampliada correctamente.','ok');
+      }catch(error){msg($('bc7-extend-msg'),error?.message||'No se pudo ampliar la jornada.','error');}
+      finally{t.disabled=false;}
+      return;
+    }
     if(t.hasAttribute('data-bc7-open-visual-calendar')){await openVisualCalendar();return;}
     if(t.hasAttribute('data-bc7-visual-back')){returnToVisualBoard();return;}
     if(t.hasAttribute('data-bc7-close-visual-calendar')){closeVisualCalendar();return;}
