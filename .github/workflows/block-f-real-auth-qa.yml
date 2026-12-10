@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 56bf27ac14db2225ae6f5027064f6b33c1b2448f
+          ref: efd27f5bd6db14692e2bfc41caa4a761cd80cbfc
       - uses: actions/checkout@v4
         with:
           repository: Robvg9/CuevaCoin
