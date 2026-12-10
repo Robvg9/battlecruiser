@@ -60,16 +60,18 @@ async function esperarContextoYPermisos(window, timeoutMs = 5000) {
 function mockCliente({ perfil, permisos, usuarios, roles, ventasVisible = false } = {}) {
   const rpcCalls = [];
   const authListeners = [];
-  const emitAuthState = (event, session) => authListeners.slice().forEach((callback) => callback(event, session));
+  let currentSession = { user: { id: perfil?.[0]?.id || "u-test", email: "roberto@cueva.test" } };
+  const emitAuthState = (event, session) => {
+    currentSession = session;
+    authListeners.slice().forEach((callback) => callback(event, session));
+  };
   const client = {
     auth: {
-      getSession: async () => ({ data: { session: { user: { id: "u-test", email: "roberto@cueva.test" } } } }),
+      getSession: async () => ({ data: { session: currentSession } }),
       onAuthStateChange: (callback) => {
         if (typeof callback === "function") {
           authListeners.push(callback);
-          queueMicrotask(() => callback("INITIAL_SESSION", {
-            user: { id: "u-test", email: "roberto@cueva.test" },
-          }));
+          queueMicrotask(() => callback("INITIAL_SESSION", currentSession));
         }
         return {
           data: { subscription: { unsubscribe: () => {
@@ -166,12 +168,16 @@ test("B3.2: el contexto del usuario se carga desde el RPC perfil_usuario_actual"
 });
 
 test("B3.3: un usuario inactivo no puede operar (usuarioPuedeOperar false)", async () => {
-  const { window } = montarEntorno({
+  const { window, client } = montarEntorno({
     perfil: [{ id: "u-test", nombre: "X", activo: false, role_id: "r1", rol: "Dependiente" }],
     permisos: [{ seccion: "productos", accion: "ver" }],
   });
   marcarOnline(window);
-  await esperarContextoYPermisos(window);
+  assert.ok(await esperarHasta(() => client.__rpcCalls.some(c => c.nombre === "perfil_usuario_actual")));
+  assert.ok(await esperarHasta(() => !window.__BC_AUTH_REQUEST_GUARD__.isAuthenticated()), "la sesión de la cuenta inactiva debe rechazarse");
+  assert.strictEqual(window._usuarioActual(), null);
+  assert.strictEqual(window.__bcTestPermisosCargaExitosa(), false);
+  assert.strictEqual(window.tienePermiso("productos", "ver"), false);
   const puede = await window.usuarioPuedeOperar();
   assert.strictEqual(puede, false, "un usuario inactivo no debe poder operar");
 });
@@ -415,13 +421,14 @@ test("B3.2b R1: usuario sin permisos (backend responde array vacío) NO ve todo"
 });
 
 test("B3.3 (cierre): usuario inactivo bloqueado via usuario_esta_activo online (bloqueo real)", async () => {
-  // El mock devuelve perfil con activo=false y usuario_esta_activo devuelve false.
+  // La cuenta empieza activa; el servidor la desactiva durante la sesión.
   const { window, client } = montarEntorno({
-    perfil: [{ id: "u-test", nombre: "Inactivo", activo: false, role_id: "r1", rol: "Dependiente" }],
+    perfil: [{ id: "u-test", nombre: "Activo", activo: true, role_id: "r1", rol: "Dependiente" }],
     permisos: [{ seccion: "productos", accion: "ver" }],
   });
   marcarOnline(window);
   await esperarContextoYPermisos(window);
+  assert.strictEqual(window.tienePermiso("productos", "ver"), true);
   // Sobreescribir rpc para que usuario_esta_activo devuelva false explícitamente.
   client.rpc = async (nombre) => {
     if (nombre === "usuario_esta_activo") return { data: false, error: null };
