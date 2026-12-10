@@ -24,7 +24,7 @@ const { JSDOM } = require("jsdom");
 const { IDBFactory } = require("fake-indexeddb");
 
 // ---- helpers de entorno ----
-function montarEntorno() {
+function montarEntorno({ ventasVisible = false } = {}) {
   // HTML sin los <script> del CDN ni de app.js: los inyectamos a mano tras
   // montar el mock de Supabase, para que jsdom no intente cargar el CDN real.
   let html = require("fs").readFileSync(
@@ -71,6 +71,7 @@ function montarEntorno() {
       updateUser: async () => ({ data: { user: {} }, error: null }),
     },
     rpc: async (nombre, params) => {
+      if (nombre === "bc_get_ventas_visible") return { data: ventasVisible, error: null };
       rpcCalls.push({ nombre, params });
       // Por defecto éxito. Las pruebas pueden overridear client.__setRpcResult.
       return client.__rpcResult;
@@ -753,8 +754,8 @@ test("R9: cada movimiento de Últimos movimientos es accionable", async () => {
   });
 });
 
-test("R9: click en un movimiento navega al tab correspondiente", async () => {
-  const { window, document } = montarEntorno();
+test("R9: click en un movimiento navega a Ventas cuando está habilitada", async () => {
+  const { window, document } = montarEntorno({ ventasVisible: true });
   marcarOnline(window);
   await esperar(30);
   window._cache.ventas = [{ id: "v1", fecha: "2026-08-15T10:00:00Z", total: 100, almacenes: { nombre: "Caja 1" } }];
@@ -765,6 +766,20 @@ test("R9: click en un movimiento navega al tab correspondiente", async () => {
   assert.ok(document.querySelector('.tab-btn[data-tab="ventas"]').classList.contains("active"), "navega al tab ventas");
 });
 
+
+test("R9: movimiento de venta no abre Ventas cuando está oculta", async () => {
+  const { window, document } = montarEntorno();
+  marcarOnline(window);
+  await esperar(30);
+  window._cache.ventas = [{ id: "v1", fecha: "2026-08-15T10:00:00Z", total: 100, almacenes: { nombre: "Caja 1" } }];
+  window._cache.transferencias = [];
+  window._cache.vales = [];
+  window.renderResumen();
+  document.querySelector('#resumen-movs-lista .resumen-mov-item').click();
+  const ventas = document.querySelector('.tab-btn[data-tab="ventas"]');
+  assert.ok(ventas.hidden, "Ventas permanece oculta");
+  assert.ok(!ventas.classList.contains("active"), "no navega a una ruta oculta");
+});
 
 // ============================================================
 // R10 — Filtros operativos en movimientos (transferencias + vales)
