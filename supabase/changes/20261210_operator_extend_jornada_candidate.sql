@@ -34,7 +34,7 @@ BEGIN
  SELECT * INTO v_p FROM public.turno_jornada_programacion WHERE id=v_s.jornada_programacion_id FOR UPDATE NOWAIT;
  IF NOT FOUND THEN RAISE EXCEPTION 'Programación no encontrada'; END IF;
  SELECT * INTO v_t FROM public.turnos WHERE id=v_s.turno_id FOR UPDATE NOWAIT;
- IF NOT FOUND OR v_t.estado<>'ABIERTO' OR v_t.estado_maestro<>'EN_CURSO' OR v_t.cierre_real IS NOT NULL
+ IF NOT FOUND OR v_t.estado<>'ABIERTO' OR v_t.estado_maestro IS DISTINCT FROM 'EN_CURSO' OR v_t.cierre_real IS NOT NULL
    OR v_p.estado<>'PROGRAMADA' OR NOT v_p.trabaja OR v_p.turno_id<>v_s.turno_id
    OR v_p.fecha<>v_t.fecha OR v_s.fecha<>v_p.fecha
    OR (SELECT count(*) FROM public.turno_jornada_programacion WHERE turno_id=v_t.id)<>1
@@ -45,7 +45,7 @@ BEGIN
  IF coalesce(v_p.fecha_fin,v_p.fecha)<>p_fin_anterior THEN RAISE EXCEPTION 'El período cambió: vuelve a cargar la jornada'; END IF;
  IF p_fin_nuevo<=p_fin_anterior OR p_fin_nuevo-v_p.fecha+1>31
    OR p_fin_nuevo<(clock_timestamp() AT TIME ZONE v_p.zona_horaria)::date
-   OR (p_fin_nuevo::timestamp+v_p.hora_fin_prevista) AT TIME ZONE v_p.zona_horaria <= clock_timestamp() THEN
+   OR (p_fin_nuevo+v_p.hora_fin_prevista) AT TIME ZONE v_p.zona_horaria <= clock_timestamp() THEN
    RAISE EXCEPTION 'La nueva fecha debe ampliar el período y permitir un cierre futuro (máximo 31 días)';
  END IF;
  IF v_s.estado NOT IN ('EN_CURSO','CERRADA_OPERATIVAMENTE') OR v_s.cierre_forzado THEN
