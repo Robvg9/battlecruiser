@@ -25,7 +25,7 @@ Este registro es un punto de recuperación vivo. Actualizarlo después de cada a
 | BattleCruiser | Quality, PostgreSQL 17 y Windows smoke/regresión reportados como SUCCESS para los candidatos | #536: `ce97ac16d0b240511f5dc71a77aaa3c6391499b0` | [Quality](https://github.com/Robvg9/battlecruiser/actions/runs/48532315340), [PostgreSQL 17](https://github.com/Robvg9/battlecruiser/actions/runs/48532315359), [Windows](https://github.com/Robvg9/battlecruiser/actions/runs/48532315227) |
 | CuevaCoin | Auth/Edge E2E y UI integration SUCCESS observados; revalidar checks completos antes del cutover | #75: `67583c1a74c6813b149f6b15c9bcef9fa868bdba` | [Auth E2E](https://github.com/Robvg9/CuevaCoin/actions/runs/48529810565), [UI integration](https://github.com/Robvg9/CuevaCoin/actions/runs/48529810544) |
 | Producción / secreto | Sin cambios en esta ejecución; aún no verificados | Sin SHA LIVE nuevo | #533 sigue abierto; [comentario de seguimiento](https://github.com/Robvg9/battlecruiser/issues/533#issuecomment-7584071350) |
-| Recuperación del entorno | Desktop Commander figura Online, pero lectura y proceso terminaron en timeout. Las herramientas Supabase list_projects/get_project devolvieron Unknown tool. No hay verificación de CLI ni inventario actual | N/A | Requiere reconectar herramienta y repetir preflight; no reintentar escrituras pendientes |
+| Recuperación del entorno | Desktop Commander responde y no hay procesos activos; `Get-Command` y `where.exe` no encontraron Supabase CLI en PATH ni en ubicaciones comunes. Las herramientas Supabase list_projects/get_project devolvieron Unknown tool. `npm list -g supabase` aún no terminó | N/A | No se verificó CLI autenticada ni inventario actual; habilitar CLI/conector y repetir preflight. No reintentar escrituras pendientes |
 
 ## Controles técnicos
 
@@ -85,4 +85,4 @@ Este registro es un punto de recuperación vivo. Actualizarlo después de cada a
 
 ## Historial de actualizaciones
 
-- 2026-12-10: checkpoint creado desde misión adjunta y estado de PRs, Actions e incidencias consultados. No se cambiaron aplicaciones, bases LIVE, secretos ni datos comerciales. Supabase MCP devolvió Unknown tool; llamadas de lectura/proceso de Desktop Commander terminaron por timeout. Reabrir esta comprobación tras recuperar acceso.
+- 2026-12-10: checkpoint creado desde misión adjunta y estado de PRs, Actions e incidencias consultados. No se cambiaron aplicaciones, bases LIVE, secretos ni datos comerciales. Supabase MCP devolvió Unknown tool; Desktop Commander primero agotó tiempo de espera y luego respondió. En RobVG, `Get-Command`/`where.exe` no encontraron Supabase CLI en PATH ni ubicaciones comunes; la lista global npm seguía ejecutándose al corte. Reabrir el preflight al recuperar la CLI/conector.
