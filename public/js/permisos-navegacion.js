@@ -80,6 +80,48 @@
     });
   }
 
+  var ventasVisible = false;
+  var menuUser = null, menuLoaded = false, menuPending = false, menuGeneration = 0;
+  function canEditMenu(){return tienePermiso("categorias","ver")&&(tienePermiso("turnos","editar_any")||tienePermiso("ciclos","editar_any"));}
+  function menuClient(){return typeof client !== "undefined" ? client : window.client;}
+  function renderMenuControl(){
+    var grid = document.querySelector("#tab-config .bc-admin-grid");
+    if(!grid)return;
+    var card = document.getElementById("bc-menu-ventas-control");
+    if(!canEditMenu()){if(card)card.remove();return;}
+    if(!card){
+      card=document.createElement("section");card.id="bc-menu-ventas-control";card.className="bc-admin-card";
+      card.innerHTML='<h3>Visibilidad de Ventas</h3><p>Control global del menú. No modifica permisos ni registros de ventas.</p><button type="button">Cargando configuración…</button><p role="status"></p>';
+      grid.appendChild(card);
+      card.querySelector("button").addEventListener("click",async function(){
+        if(!canEditMenu()||!menuLoaded||!navigator.onLine||menuPending)return;
+        var generation=menuGeneration;menuPending=true;renderMenuControl();
+        try{
+          var result=await menuClient().rpc("bc_set_ventas_visible",{p_visible:!ventasVisible});
+          if(result.error||typeof result.data!=="boolean")throw result.error||new Error("Respuesta inválida");
+          if(generation!==menuGeneration)return;
+          ventasVisible=result.data;card.querySelector('[role="status"]').textContent="Configuración guardada.";
+          aplicarPermisosAInterfaz();
+        }catch(error){if(generation===menuGeneration)card.querySelector('[role="status"]').textContent="No se pudo guardar la configuración.";}
+        finally{if(generation===menuGeneration){menuPending=false;renderMenuControl();}}
+      });
+    }
+    var button=card.querySelector("button");button.disabled=!menuLoaded||menuPending||!navigator.onLine;
+    button.textContent=menuLoaded?(ventasVisible?"Ocultar Ventas":"Mostrar Ventas"):"Configuración no disponible";
+  }
+  function refreshMenu(ready,userId){
+    if(menuUser!==userId){menuUser=userId;menuGeneration++;ventasVisible=false;menuLoaded=false;menuPending=false;}
+    renderMenuControl();
+    if(!ready||menuLoaded||menuPending||!navigator.onLine||(!tienePermiso("ventas","ver")&&!canEditMenu()))return;
+    var api=menuClient();if(!api||typeof api.rpc!=="function")return;
+    menuPending=true;var generation=menuGeneration;
+    Promise.resolve(api.rpc("bc_get_ventas_visible",{})).then(function(result){
+      if(generation!==menuGeneration||result.error||typeof result.data!=="boolean")return;
+      menuLoaded=true;ventasVisible=result.data;aplicarPermisosAInterfaz();
+    }).catch(function(){}).finally(function(){if(generation===menuGeneration){menuPending=false;renderMenuControl();}});
+  }
+  window.addEventListener("online",function(){menuLoaded=false;aplicarPermisosAInterfaz();});
+
   function puedeVerRuta(tab) {
     if (!usuarioActual() || !permisosListos()) return false;
     if (RUTAS_SIEMPRE_OCULTAS[tab]) return false;
@@ -89,7 +131,7 @@
     if (tab === "config") {
       return tienePermiso("categorias", "ver");
     }
-    if (tab === "ventas" && esDependienta()) return false;
+    if (tab === "ventas" && (esDependienta() || !ventasVisible)) return false;
     var seccion = TAB_A_SECCION[tab];
     return !!seccion && tienePermiso(seccion, "ver");
   }
@@ -193,6 +235,7 @@
     var ready = loggedIn && cargaOk;
     var userId = loggedIn ? String((usuarioActual()||{}).id||"") : "";
     if (userId !== homeInicialUsuarioId) { homeInicialUsuarioId = userId; homeInicialAplicado = false; }
+    refreshMenu(ready,userId);
     var shell = document.getElementById("app-shell");
     var shellVisible = !!(shell && shell.classList.contains("visible"));
 
