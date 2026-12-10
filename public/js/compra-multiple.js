@@ -71,10 +71,11 @@
       if(!navigator.onLine)return [];
       var result=await client.rpc('bc_purchase_presentations_list',{p_producto_id:productoId});
       if(result.error)throw result.error;
-      var catalog=(result.data||[]).filter(function(x){return x.activo===true&&Number(x.factor)>0;}).map(function(x){return {presentacion_id:x.id,factor:x.factor,presentaciones:{nombre:x.nombre},catalogo:true};});
+      if(!Array.isArray(result.data))throw Error('Catálogo inválido');
+      var catalog=result.data.filter(function(x){return x.activo===true&&Number(x.factor)>0;}).map(function(x){return {presentacion_id:x.id,factor:x.factor,presentaciones:{nombre:x.nombre},catalogo:true};});
       var existing=typeof cargarAsociacionesProducto==='function'?await cargarAsociacionesProducto(productoId):[];
       return catalog.concat((existing||[]).filter(function(x){return x.activo!==false&&x.presentacion_id&&Number(x.factor)>0&&!catalog.some(function(y){return String(y.presentaciones.nombre).toLowerCase()===String(x.presentaciones?.nombre||'').toLowerCase()&&Number(y.factor)===Number(x.factor);});}));
-    }catch(e){console.warn('[BattleCruiser] presentaciones compra:',e);return [];}
+    }catch(e){console.warn('[BattleCruiser] presentaciones compra:',e);var fallback=[];fallback.catalogError=true;return fallback;}
   }
 
   function injectStyles(){
@@ -307,11 +308,12 @@
       }));
       lista.innerHTML = datasets.map(function(data){
         var item = data.product, id = String(item.id), draft = data.draft, associations = data.associations;
-        var options = '<option value="">Unidad base · ×1</option>' + associations.map(function(item){
+        var options = (associations.catalogError?'<option value="" disabled selected>Catálogo no disponible</option>':'<option value="">Unidad base · ×1</option>') + associations.map(function(item){
           return '<option value="' + esc(item.presentacion_id) + '"' + (String(draft.presentation || '') === String(item.presentacion_id) ? ' selected' : '') + '>' +
             esc(item.presentaciones && item.presentaciones.nombre || 'Presentación') + ' · ×' + Number(item.factor) + '</option>';
         }).join('');
         var selectedPresentation = associations.find(function(item){ return String(item.presentacion_id) === String(draft.presentation || ''); });
+        if(draft.presentation&&!selectedPresentation){options='<option value="__invalid" selected disabled>Presentación no disponible · selecciona otra</option>'+options;}
         var unitName = selectedPresentation && selectedPresentation.presentaciones ? selectedPresentation.presentaciones.nombre : 'unidad base';
         return '<article class="compra-detail-row" data-compra-detail="' + esc(id) + '">' +
           '<div class="compra-detail-heading"><strong>' + esc(item.nombre) + '</strong><small>' + esc(item.unidad || 'Unidad base') + '</small></div>' +
@@ -367,6 +369,7 @@
         var costInput = row.querySelector('[data-compra-cost]');
         var presentationSelect = row.querySelector('[data-compra-presentation]');
         var q = Number(quantityInput && quantityInput.value), c = Number(costInput && costInput.value);
+        if(associationsByProduct[id]?.catalogError){msg('No se pudo consultar el catálogo de compra. Vuelve a seleccionar el producto.',false);return null;}
         var association = (associationsByProduct[id] || []).find(function(value){ return String(value.presentacion_id) === String(presentationSelect && presentationSelect.value || ''); });
         if (!item || !Number.isFinite(q) || q <= 0 || !costInput || costInput.value.trim() === '' || !Number.isFinite(c) || c < 0) {
           msg('Completa una cantidad y un costo válido para cada producto seleccionado.', false);

@@ -65,7 +65,7 @@ BEGIN
 END;$$;
 CREATE FUNCTION public.bc_reportes_jornadas_v2(p_desde date,p_hasta date,p_almacen_id uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-DECLARE v_report jsonb;v_days jsonb;
+DECLARE v_report jsonb;v_days jsonb;v_jornadas jsonb;
 BEGIN
  v_report:=public.bc_reportes_jornadas_cerradas(p_desde,p_hasta,p_almacen_id);
  SELECT coalesce(jsonb_agg(jsonb_build_object('fecha',d.fecha,'efectivo_aprobado',d.total) ORDER BY d.fecha),'[]'::jsonb) INTO v_days FROM (
@@ -74,7 +74,16 @@ BEGIN
  WHERE e.estado='APROBADA' AND e.monto_aprobado IS NOT NULL AND s.bloque='JORNADA' AND s.estado='COMPLETADA' AND t.estado='CERRADO' AND a.tipo='minorista'
  AND e.fecha BETWEEN p_desde AND p_hasta AND (p_almacen_id IS NULL OR e.almacen_id=p_almacen_id) GROUP BY e.fecha
  ) d;
- RETURN v_report||jsonb_build_object('dias',v_days);
+ -- Never reconstruct clean profit from today's costs or an unclassified withdrawal.
+ SELECT coalesce(jsonb_agg(j||jsonb_build_object('ganancia_limpia',
+ CASE WHEN snap.liq->>'ganancia_limpia_estado'='COMPLETA' AND jsonb_typeof(snap.liq->'ganancia_limpia')='number' THEN (snap.liq->>'ganancia_limpia')::numeric END) ORDER BY ord),'[]'::jsonb)
+ INTO v_jornadas FROM jsonb_array_elements(v_report->'jornadas') WITH ORDINALITY e(j,ord)
+ JOIN public.turno_sesiones s ON s.id=(j->>'id')::uuid
+ LEFT JOIN LATERAL (SELECT CASE WHEN count(DISTINCT x->'liquidacion')=1 THEN (array_agg(x->'liquidacion'))[1] END liq
+ FROM public.bc_nomina_salarios n CROSS JOIN LATERAL jsonb_array_elements(
+ CASE WHEN jsonb_typeof(n.snapshot->'sesiones')='array' THEN n.snapshot->'sesiones' ELSE '[]'::jsonb END) x
+ WHERE n.turno_id=s.turno_id AND x->>'id'=s.id::text) snap ON true;
+ RETURN v_report||jsonb_build_object('dias',v_days,'jornadas',v_jornadas);
 END;$$;
 REVOKE ALL ON FUNCTION public.bc_purchase_presentations_list(uuid),public.bc_purchase_presentations_save(uuid,text,numeric,boolean,uuid),public.bc_registrar_compra_catalogo(uuid,text,timestamptz,jsonb,uuid),public.bc_reportes_jornadas_v2(date,date,uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc_purchase_presentations_list(uuid),public.bc_purchase_presentations_save(uuid,text,numeric,boolean,uuid),public.bc_registrar_compra_catalogo(uuid,text,timestamptz,jsonb,uuid),public.bc_reportes_jornadas_v2(date,date,uuid) TO authenticated;

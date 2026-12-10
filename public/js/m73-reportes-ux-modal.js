@@ -124,7 +124,7 @@
       '@media(max-width:420px){.bc-m73-ranking-row{grid-template-columns:22px minmax(0,1fr) minmax(72px,32%);gap:6px;padding:7px}.bc-m73-ranking-row .rank-amount{max-width:none}}',
       '.bc-m73-empty{padding:24px 10px;text-align:center;color:var(--mist,#aaa);font-size:.78rem}',
       '#tab-reportes .bc-m42-detail-launch{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}',
-      '@media(max-width:640px){.bc-m73-modal{padding:4px}.bc-m73-modal-card{width:100%;max-height:96vh;max-height:96dvh;border-radius:10px}.bc-m73-modal-head{padding:10px 12px}.bc-m73-modal-body{padding:8px}#bc-m73-report-modal .bc-m42-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.bc-m73-ranking-row{grid-template-columns:24px minmax(0,1fr) auto;padding:9px}.bc-m73-ranking-row .rank-amount{font-size:.72rem}}'
+      '@media(max-width:640px){.bc-m73-modal{padding:4px}.bc-m73-modal-card{width:100%;max-height:96vh;max-height:96dvh;border-radius:10px}.bc-m73-modal-head{padding:10px 12px}.bc-m73-modal-body{padding:8px}#bc-m73-report-modal .bc-m42-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.bc-m73-ranking-row{grid-template-columns:22px minmax(0,1fr) minmax(72px,32%);padding:7px}.bc-m73-ranking-row .rank-amount{font-size:.72rem}}'
     ].join('\n');
     document.head.appendChild(style);
   }
@@ -386,7 +386,7 @@
       if (target && !target.classList.contains('active')) target.click();
     }
     var modal = getReportModal();
-    var labels={ventas:'Ventas de jornadas',compras:'Compras a proveedores',rentabilidad:'Rentabilidad',stock:'Existencias y mínimos',transferencias:'Transferencias entre almacenes',movimientos:'Historial de movimientos'};
+    var labels={ventas:'Ventas de jornadas',compras:'Compras a proveedores',rentabilidad:'Rentabilidad',stock:'Existencias y mínimos',transferencias:'Transferencias entre almacenes',movimiento:'Historial de movimientos',vales:'Vales registrados'};
     showModal(modal, labels[reporte]||'Información detallada');
     ensurePeriodControls();
   }

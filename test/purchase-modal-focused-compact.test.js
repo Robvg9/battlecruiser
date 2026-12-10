@@ -10,7 +10,7 @@ const PURCHASE = fs.readFileSync(path.join(__dirname, "..", "public/js/compra-mu
 const PICKER = fs.readFileSync(path.join(__dirname, "..", "public/js/product-select-search.js"), "utf8");
 const STYLE = fs.readFileSync(path.join(__dirname, "..", "public/style.css"), "utf8");
 
-function createPurchaseWindow(t) {
+function createPurchaseWindow(t, catalog = []) {
   const dom = new JSDOM(
     "<!doctype html><html><head></head><body><main class='main-content'></main></body></html>",
     { url: "https://battlecruiser.test/", runScripts: "outside-only", pretendToBeVisual: true }
@@ -31,6 +31,7 @@ function createPurchaseWindow(t) {
   w.cargarAsociacionesProducto = async () => [];
   w.client = {
     rpc: async (name, payload) => {
+      if (name === "bc_purchase_presentations_list") return { data: catalog, error: null };
       rpcCalls.push({ name, payload });
       return { data: { ok: true }, error: null };
     },
@@ -187,4 +188,23 @@ test("Nueva Compra styles the visible searchable-picker buttons, not only hidden
   assert.ok(STYLE.includes(
     "#tab-compras .compra-cabecera .bc-product-picker-field > .bc-product-picker-trigger:focus-visible"
   ));
+});
+
+test("compra con presentación predefinida usa catálogo y no pide nombre ni factor", async (t) => {
+ const {w,rpcCalls}=createPurchaseWindow(t,[{id:"box-1",nombre:"Caja",factor:24,activo:true}]);
+ await w.__BC_COMPRAS_ACTIVAR();
+ const d=w.document;d.getElementById("compra-multiple-almacen").value="warehouse-1";
+ await chooseProductAndFill(w,d,"product-1",2,600);
+ const row=d.querySelector('[data-compra-detail="product-1"]');
+ const select=row.querySelector('[data-compra-presentation]');
+ assert.match(select.textContent,/Caja · ×24/);
+ assert.equal(row.querySelectorAll('input').length,2);
+ select.value="box-1";select.dispatchEvent(new w.Event("change",{bubbles:true}));
+ d.getElementById("compra-multiple-confirmar").click();await tick(w);
+ assert.equal(rpcCalls.length,1);
+ assert.equal(rpcCalls[0].name,"bc_registrar_compra_catalogo");
+ const line=rpcCalls[0].payload.p_lineas[0];
+ assert.equal(line.catalogo_id,"box-1");assert.equal(line.factor_esperado,24);
+ assert.equal(line.cantidad,2);assert.equal(line.costo_unitario,600);
+ assert.equal(line.nombre_esperado,"Caja");
 });

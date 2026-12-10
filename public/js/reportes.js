@@ -330,7 +330,7 @@ function renderCompras(filas) {
     const estadoTxt = ESTADO_TXT[c.estado] || c.estado || "—";
     const card = document.createElement("article");
     card.className = "bc-report-card";
-    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(c.producto || "—") + '</span><span class="bc-report-card-meta">' + escHtml(estadoTxt) + '</span></div><div class="bc-report-card-meta"><span>' + escHtml(c.almacen || "—") + '</span><span>' + fecha + '</span><span>' + fmtNumReporte(c.cantidad_restante ?? 0) + ' de ' + fmtNumReporte(c.cantidad_inicial ?? 0) + ' u restantes</span></div><details><summary>Ver costos</summary><div class="bc-report-metrics"><div class="bc-report-metric"><strong>$' + money(c.costo_unitario || 0) + '</strong><small>Costo unitario</small></div><div class="bc-report-metric"><strong>$' + money(c.costo_total || 0) + '</strong><small>Costo total</small></div></div></details>';
+    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(c.producto || "—") + '</span><span class="bc-report-card-meta">' + escHtml(estadoTxt) + '</span></div><div class="bc-report-card-meta"><span>' + escHtml(c.almacen || "—") + '</span><span>' + fecha + '</span><span>' + fmtNumReporte(c.cantidad_inicial ?? 0) + ' u compradas · ' + fmtNumReporte(c.cantidad_restante ?? 0) + ' restantes</span></div><details open><summary>Costos de compra</summary><div class="bc-report-metrics"><div class="bc-report-metric"><strong>$' + money(c.costo_unitario || 0) + '</strong><small>Costo unitario</small></div><div class="bc-report-metric"><strong>$' + money(c.costo_total || 0) + '</strong><small>Costo total</small></div></div></details>';
     el.appendChild(card);
   });
 }

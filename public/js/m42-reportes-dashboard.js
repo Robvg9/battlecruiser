@@ -209,7 +209,7 @@
       });
     const series=daily?[['total','Efectivo aprobado','#d4b05c']]:[['total','Ventas','#d4b05c'],['bruta','Ganancia bruta est.','#77c79a'],['bajas','Costo bajas/mermas est.','#ef8a91'],['limpia','Ganancia limpia','#79b9ef']];
     const legend=document.getElementById('bc-m42-chart-legend');if(legend)legend.innerHTML=series.filter(([key])=>points.some(p=>p[key]!=null)).map(([,name,color])=>'<span style="color:'+color+'">● '+name+'</span>').join('');
-    const desc=document.getElementById('bc-m42-chart-description');if(desc)desc.textContent=daily?'Efectivo entregado y aprobado por día. Las ventas y ganancias diarias no se deducen del efectivo.':'Cada punto corresponde a una jornada completa. Solo se trazan importes con evidencia.';
+    const desc=document.getElementById('bc-m42-chart-description');if(desc)desc.textContent=daily?'Efectivo entregado y aprobado por día. Las ventas y ganancias diarias no se deducen del efectivo.':'Cada punto corresponde a una jornada completa. La ganancia limpia solo aparece si está certificada.';
     const w=canvas.clientWidth||640,h=canvas.clientHeight||270,ratio=window.devicePixelRatio||1;
     canvas.width=Math.max(1,Math.round(w*ratio));canvas.height=Math.max(1,Math.round(h*ratio));ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
     if(!points.length){ctx.fillStyle='rgba(201,192,168,.8)';ctx.font='12px Inter,sans-serif';ctx.textAlign='center';ctx.fillText('Sin datos para este período.',w/2,h/2);return;}
