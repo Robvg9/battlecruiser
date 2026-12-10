@@ -10,7 +10,9 @@ import vm from 'node:vm';
 const bc='10000000-0000-4000-8000-000000000002',cc='20000000-0000-4000-8000-000000000002';
 const bo='10000000-0000-4000-8000-000000000001',co='20000000-0000-4000-8000-000000000001';
 const bs='30000000-0000-4000-8000-000000000002',cs='40000000-0000-4000-8000-000000000002';
-const key='42'.repeat(32),jwtKey=process.env.F_QA_JWT_KEY;
+const salary='50000000-0000-4000-8000-000000000003',expense='50000000-0000-4000-8000-000000000004';
+const salaryKey='60000000-0000-4000-8000-000000000003',expenseKey='60000000-0000-4000-8000-000000000004';
+const key='42'.repeat(32),payrollKey='43'.repeat(32),jwtKey=process.env.F_QA_JWT_KEY;
 const urls={bc:'http://127.0.0.1:38081',cc:'http://127.0.0.1:38082'};
 function token(sub,session_id,role='authenticated'){
  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
@@ -41,10 +43,25 @@ const transport=async(url,init)=>{
  if(drop&&drop.side===side&&drop.path===path&&(!drop.action||drop.action===action)&&r.ok){drop=null;return new Response(JSON.stringify({message:'QA lost response after commit'}),{status:503})}
  return r;
 };
-vm.runInNewContext(bridge,{Deno:{serve:f=>handler=f,env:{get:k=>({SUPABASE_URL:'https://cc.qa.invalid',SUPABASE_SERVICE_ROLE_KEY:service,BC_ARCHIVE_RECEIPT_KEY:key})[k]}},fetch:transport,Request,Response,Headers,URL,console,crypto:globalThis.crypto,TextEncoder,Uint8Array});
+vm.runInNewContext(bridge,{Deno:{serve:f=>handler=f,env:{get:k=>({SUPABASE_URL:'https://cc.qa.invalid',SUPABASE_SERVICE_ROLE_KEY:service,BC_ARCHIVE_RECEIPT_KEY:key,BC_PAYROLL_RECEIPT_KEY:payrollKey})[k]}},fetch:transport,Request,Response,Headers,URL,console,crypto:globalThis.crypto,TextEncoder,Uint8Array});
 async function call(action,t=owner,extra={}){const r=await handler(new Request('https://cc.qa.invalid/bridge',{method:'POST',headers:{origin:'https://battlecruiser.robvg9.workers.dev',authorization:'Bearer '+t,'content-type':'application/json'},body:JSON.stringify({action,bc_usuario_id:bc,...extra})}));return {status:r.status,body:await r.json()}}
+async function payroll(action,extra){const r=await handler(new Request('https://cc.qa.invalid/bridge',{method:'POST',headers:{origin:'https://battlecruiser.robvg9.workers.dev',authorization:'Bearer '+owner,'content-type':'application/json'},body:JSON.stringify({action,...extra})}));return {status:r.status,body:await r.json()}}
 async function success(action){const r=await call(action);assert.equal(r.body.ok,true,JSON.stringify(r))}
 async function fail(action,t=owner){const r=await call(action,t);assert.equal(r.body.ok,false,JSON.stringify(r))}
+// Exercise the real CC server RPC and its durable idempotency row through the
+// actual Edge bridge, then the exact receipt-verified BC finish RPCs.
+sql('bc',"insert into public.bc_nomina_salarios(id,usuario_id,estado,cuevacoin_perfil_id,salario_neto,idempotency_key) values('"+salary+"','"+bc+"','LISTO_PARA_PAGO','"+cc+"',25.50,'"+salaryKey+"')");
+sql('bc',"insert into public.gastos(id,beneficiario_usuario_id,categoria_nomina,estado,cuevacoin_perfil_id,monto,idempotency_key,cuevacoin_pago_estado) values('"+expense+"','"+bc+"','SALARIOS','PENDIENTE','"+cc+"',25.50,'"+expenseKey+"','PENDIENTE')");
+await ok(rpc('bc','bc7_payroll_begin_credit',owner,{p_salary_id:salary}));
+await denied(rpc('bc','bc7_payroll_finish_credit',owner,{p_salary_id:salary,p_cc_transaccion_id:randomUUID(),p_receipt:'0'.repeat(64)}));
+let payrollResult=await payroll('credit_salary',{salary_id:salary});assert.equal(payrollResult.body.ok,true,JSON.stringify(payrollResult));
+assert.equal(sql('bc',"select estado from public.bc_nomina_salarios where id='"+salary+"'"),'PAGADO');
+payrollResult=await payroll('credit_salary',{salary_id:salary});assert.equal(payrollResult.body.ok,true,JSON.stringify(payrollResult));
+assert.equal(sql('cc',"select count(*) from public.transacciones where usuario_id='"+cc+"' and tipo='deposito_admin'"),'1');
+payrollResult=await payroll('withdraw_salary',{expense_id:expense});assert.equal(payrollResult.body.ok,true,JSON.stringify(payrollResult));
+assert.equal(sql('bc',"select cuevacoin_pago_estado from public.gastos where id='"+expense+"'"),'APLICADO');
+assert.equal(sql('cc',"select saldo from public.perfiles where id='"+cc+"'"),'0');
+assert.equal(sql('cc',"select count(*) from public.transacciones where usuario_id='"+cc+"'"),'2');
 const ctx=()=>ok(rpc('bc','bc7_employee_archive_context',owner,{p_usuario_id:bc}));
 const ccArgs=(act,id)=>({p_admin_id:co,p_perfil_id:cc,p_bc_usuario_id:bc,p_accion:act,p_archivo_id:id});
 const bcActivate=()=>req('bc','/usuarios?id=eq.'+bc,owner,{activo:true},'PATCH');

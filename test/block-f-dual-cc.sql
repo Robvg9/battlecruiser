@@ -2,6 +2,8 @@ CREATE SCHEMA fortuna_private;
 CREATE TABLE public.perfiles(id uuid PRIMARY KEY,es_admin boolean,es_dependiente boolean,estado text,saldo numeric,nombre text,usuario text);
 CREATE TABLE public.solicitudes_retiro(usuario_id uuid,estado text);
 CREATE TABLE public.auditoria(usuario_id uuid,usuario_nombre text,accion text);
+CREATE TABLE public.transacciones(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),usuario_id uuid,admin_id uuid,tipo text,cantidad numeric,saldo_antes numeric,saldo_despues numeric,motivo text);
+CREATE TABLE public.notificaciones(usuario_id uuid,mensaje text,leida boolean,tipo_evento text);
 ALTER TABLE public.perfiles ENABLE ROW LEVEL SECURITY;
 CREATE POLICY qa_read ON public.perfiles FOR SELECT TO authenticated USING(id=auth.uid() OR auth.uid()='20000000-0000-4000-8000-000000000001');
 CREATE POLICY qa_update ON public.perfiles FOR UPDATE TO authenticated USING(auth.uid()='20000000-0000-4000-8000-000000000001') WITH CHECK(auth.uid()='20000000-0000-4000-8000-000000000001');

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Robvg9/CuevaCoin
-          ref: 67583c1a74c6813b149f6b15c9bcef9fa868bdba
+          ref: d8d15ae80128476bdaeed4bbf0505f9c336f0373
           path: cc-candidate
       - uses: actions/setup-node@v4
         with:
@@ -35,11 +35,13 @@ jobs:
             docker exec -i f-qa-$side psql -X -U postgres -v ON_ERROR_STOP=1 < test/block-f-dual-common.sql
             docker exec -i f-qa-$side psql -X -U postgres -v ON_ERROR_STOP=1 < test/block-f-dual-$side.sql
           done
-          for file in supabase/migrations/20261209220500_bc533_employee_archive.sql supabase/migrations/20261210104500_block_f_archive_server_receipts.sql supabase/migrations/20261210105000_block_f_archive_session_fence.sql; do
+          for file in supabase/migrations/20261209220500_bc533_employee_archive.sql supabase/migrations/20261210104500_block_f_archive_server_receipts.sql supabase/migrations/20261210105000_block_f_archive_session_fence.sql supabase/migrations/20261210194657_payroll_server_receipts.sql; do
             docker exec -i f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
           docker exec f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 -c "insert into private.bc_archive_bridge_key(secret) values(decode(repeat('42',32),'hex'))"
-          for file in cc-candidate/supabase/migrations/20261209221500_bc533_employee_archive_bridge.sql cc-candidate/supabase/migrations/20261210103500_block_f_archive_replay_fence.sql cc-candidate/supabase/migrations/20261210105500_block_f_archive_restore_session_fence.sql; do
+          docker exec -i f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 < test/block-f-payroll-receipts.sql
+          docker exec f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 -c "insert into private.bc_payroll_bridge_key(secret) values(decode(repeat('43',32),'hex'))"
+          for file in cc-candidate/supabase/migrations/20261126161000_battlecruiser_payroll_bridge.sql cc-candidate/supabase/migrations/20261209221500_bc533_employee_archive_bridge.sql cc-candidate/supabase/migrations/20261210103500_block_f_archive_replay_fence.sql cc-candidate/supabase/migrations/20261210105500_block_f_archive_restore_session_fence.sql; do
             docker exec -i f-qa-cc psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
           for side in bc cc; do
