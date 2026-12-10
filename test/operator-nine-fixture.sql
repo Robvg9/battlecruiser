@@ -77,7 +77,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.bc7_guard_jornada_inventory()
  RETURNS trigger
@@ -126,7 +126,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.bc_actor_is_admin()
  RETURNS boolean
@@ -136,7 +136,7 @@ CREATE OR REPLACE FUNCTION public.bc_actor_is_admin()
 AS $function$
   SELECT public.tiene_permiso('turnos','editar_any')
       OR public.tiene_permiso('ciclos','editar_any');
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.bc_apply_stock_purchase_increment(p_producto_id uuid, p_almacen_id uuid, p_cantidad numeric)
  RETURNS void
@@ -159,7 +159,7 @@ BEGIN
     updated_at=now();
   PERFORM set_config('app.bc_purchase_stock_write','off',true);
 END;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.bc_producto_restaurar(p_producto_id uuid, p_motivo text)
  RETURNS uuid
@@ -179,7 +179,7 @@ BEGIN
   INSERT INTO public.productos_archivo_historial(producto_id,accion,motivo,actor_id) VALUES(v_producto.id,'RESTAURADO',v_motivo,auth.uid());
   RETURN v_producto.id;
 END;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.obtener_conversion_presentacion(p_producto_id uuid, p_presentacion_id uuid, p_cantidad numeric)
  RETURNS TABLE(factor numeric, unidades_base numeric)
@@ -240,7 +240,7 @@ begin
 
   return query select v_factor as factor, (p_cantidad * v_factor) as unidades_base;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION private.reclamar_idempotencia(p_idempotency_key uuid, p_usuario_id uuid, p_tipo_operacion text, p_payload jsonb)
  RETURNS uuid
@@ -279,7 +279,7 @@ begin
 
   return v_existente.resultado_id;
 end;
-$function$
+$function$;
 
 CREATE OR REPLACE FUNCTION public.validar_producto_activo_en_mutacion()
  RETURNS trigger
@@ -294,7 +294,7 @@ BEGIN
   IF v_activo IS DISTINCT FROM true THEN RAISE EXCEPTION 'El producto está inactivo o no existe.' USING ERRCODE = 'P0001'; END IF;
   RETURN NEW;
 END;
-$function$
+$function$;
 
 CREATE TRIGGER validate_product BEFORE INSERT ON public.lotes_compra FOR EACH ROW EXECUTE FUNCTION public.validar_producto_activo_en_mutacion();
 CREATE TRIGGER no_overlap BEFORE INSERT OR UPDATE OF almacen_id,fecha,fecha_fin,trabaja,responsable_id,estado ON public.turno_jornada_programacion FOR EACH ROW EXECUTE FUNCTION public.bc5_guard_jornada_assignment_conflicts();

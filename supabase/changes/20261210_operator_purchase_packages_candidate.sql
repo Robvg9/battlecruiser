@@ -174,7 +174,7 @@ BEGIN
   WHERE idempotency_key=p_idempotency_key;
   RETURN v_compra_id;
 END;
-$function$
+$function$;
 
 REVOKE ALL ON FUNCTION public.bc_registrar_compra_embalajes(uuid,text,timestamptz,jsonb,uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.bc_registrar_compra_embalajes(uuid,text,timestamptz,jsonb,uuid) TO authenticated;
