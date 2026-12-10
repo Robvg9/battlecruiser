@@ -115,7 +115,7 @@ jobs:
           sql("CREATE POLICY block_f_qa_storage_owner ON storage.objects FOR ALL TO authenticated USING (bucket_id='block-f-qa' AND split_part(name,'/',1)=auth.uid()::text) WITH CHECK (bucket_id='block-f-qa' AND split_part(name,'/',1)=auth.uid()::text);");
           const migrations=side==='bc'?['supabase/migrations/20261209220500_bc533_employee_archive.sql','supabase/migrations/20261210104500_block_f_archive_server_receipts.sql','supabase/migrations/20261210105000_block_f_archive_session_fence.sql','supabase/migrations/20261210194657_payroll_server_receipts.sql']:['cc-candidate/supabase/migrations/20261126161000_battlecruiser_payroll_bridge.sql','cc-candidate/supabase/migrations/20261209221500_bc533_employee_archive_bridge.sql','cc-candidate/supabase/migrations/20261210103500_block_f_archive_replay_fence.sql','cc-candidate/supabase/migrations/20261210105500_block_f_archive_restore_session_fence.sql'];
           for(const m of migrations)sql(file(m));
-          sql('ALTER PUBLICATION supabase_realtime ADD TABLE public.'+table+'; NOTIFY pgrst,\'reload schema\'; NOTIFY pgrst,\'reload config\';');
+          sql('ALTER TABLE public.'+table+' REPLICA IDENTITY FULL; ALTER PUBLICATION supabase_realtime ADD TABLE public.'+table+'; NOTIFY pgrst,\'reload schema\'; NOTIFY pgrst,\'reload config\';');
           await new Promise(r=>setTimeout(r,2000));
           const object=worker.id+'/fixture.txt';
           const readable=async c=>c.from(table).select('id').eq('id',worker.id);
@@ -132,12 +132,16 @@ jobs:
           await allowed(worker.c,'initial active session');
           function marker(s){sql("UPDATE public."+table+" SET nombre='"+s+"' WHERE id='"+worker.id+"';");}
           async function watch(c){
+            const session=check(await c.auth.getSession(),'realtime auth session').session;assert.ok(session?.access_token);
+            await c.realtime.setAuth(session.access_token);
             const seen=[];const channel=c.channel('block-f-'+randomUUID()).on('postgres_changes',{event:'UPDATE',schema:'public',table,filter:'id=eq.'+worker.id},p=>seen.push(p.new?.nombre));
             await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Realtime subscribe timeout')),12000);channel.subscribe(status=>{if(status==='SUBSCRIBED'){clearTimeout(timer);resolve();}else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){clearTimeout(timer);reject(Error('Realtime '+status));}});});
+            await new Promise(r=>setTimeout(r,1200));
             return {seen,channel};
           }
-          async function waitFor(seen,word){for(let i=0;i<40&&!seen.includes(word);i++)await new Promise(r=>setTimeout(r,250));assert.ok(seen.includes(word),'Realtime positive control '+word);}
-          const oldWatch=await watch(worker.c);marker('qa-active-before');await waitFor(oldWatch.seen,'qa-active-before');
+          async function waitFor(seen,word){for(let i=0;i<30&&!seen.includes(word);i++){marker(word);await new Promise(r=>setTimeout(r,700));}return seen.includes(word);}
+          const oldWatch=await watch(worker.c);const positiveBefore=await waitFor(oldWatch.seen,'qa-active-before');
+          console.log('Realtime initial positive control: '+positiveBefore);
           const updateState=(bc,cc)=>sql('UPDATE public.'+table+' SET '+(side==='bc'?bc:cc)+" WHERE id='"+worker.id+"';");
           updateState('archivado=true,activo=false',"estado='archivado'");
           await blocked(worker.c,'archived');marker('qa-archived');
@@ -147,16 +151,25 @@ jobs:
           if(!refreshed.error)await blocked(worker.c,'reactivated refreshed old session');
           const fresh=client(anon);check(await fresh.auth.signInWithPassword({email:worker.email,password:worker.password}),'fresh Auth sign-in');
           await allowed(fresh,'fresh session after reactivation');
-          const newWatch=await watch(fresh);marker('qa-fresh');await waitFor(newWatch.seen,'qa-fresh');
-          assert.ok(!oldWatch.seen.some(s=>['qa-archived','qa-old-after-reactivation','qa-fresh'].includes(s)),'stale realtime subscription received protected event');
+          const newWatch=await watch(fresh);const positiveAfter=await waitFor(newWatch.seen,'qa-fresh');
+          console.log('Realtime fresh positive control: '+positiveAfter);
           const freshSession=check(await fresh.auth.getSession(),'fresh session').session;
           const claims=JSON.parse(Buffer.from(freshSession.access_token.split('.')[1],'base64url'));
           assert.match(claims.session_id,/^[0-9a-f-]{36}$/i);
           sql("DELETE FROM auth.sessions WHERE id='"+claims.session_id+"';");await blocked(fresh,'revoked fresh session');
           await worker.c.removeChannel(oldWatch.channel);await fresh.removeChannel(newWatch.channel);
-          console.log('F03_REAL_AUTH_STORAGE_REALTIME_PASS '+side+': real Auth signup/refresh/fresh login, old and revoked REST/Storage denied, stale realtime denied, fresh realtime positive control. Synthetic fixtures only.');
+          console.log('F03_REAL_AUTH_STORAGE_PASS '+side+': real Auth signup/refresh/fresh login, old and revoked REST/Storage denied. Synthetic fixtures only.');
+          assert.ok(positiveBefore&&positiveAfter,'Realtime positive controls must both pass; cannot certify negative delivery otherwise');
+          assert.ok(!oldWatch.seen.some(s=>['qa-archived','qa-old-after-reactivation','qa-fresh'].includes(s)),'stale realtime subscription received protected event');
+          console.log('F03_REALTIME_PASS '+side+': active and fresh positive controls, stale subscription denied.');
           JS
           node verify.mjs
+      - name: Summarize local Realtime diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          docker exec "supabase_db_block-f-qa-$QA_SIDE" psql -X -U postgres -d postgres -Atc "select pubname,schemaname,tablename from pg_publication_tables where pubname='supabase_realtime'; select slot_name,active from pg_replication_slots;" || true
+          docker logs "supabase_realtime_block-f-qa-$QA_SIDE" 2>&1 | grep -Ei 'error|warning|replication|subscription' | sed -E 's/[A-Za-z0-9_=-]{40,}/[redacted]/g' | tail -35 || true
       - name: Stop and remove disposable local stack
         if: always()
         shell: bash
