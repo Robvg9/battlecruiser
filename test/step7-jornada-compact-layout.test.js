@@ -12,11 +12,11 @@ test("Step 7 uses a compact help modal and places the active Jornada before plan
  assert.match(ui,/¿Para qué sirve esta sección\?/);
  assert.match(ui,/id="bc7-current-session-card"/);
  assert.match(ui,/id="bc7-calendar-section"/);
- assert.match(mobileCss,/#tab-jornada \.bc7-wrap\{display:flex;flex-direction:column;gap:12px\}/);
- assert.match(mobileCss,/#tab-jornada #bc7-current-session-card\{order:1\}/);
- assert.match(mobileCss,/#tab-jornada #bc7-calendar-section\{order:2\}/);
- assert.match(mobileCss,/#tab-jornada #bc7-admin-details\{order:3\}/);
- assert.match(mobileCss,/#tab-jornada #bc7-workspace\{order:4\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) \.bc7-wrap\{display:flex;flex-direction:column;gap:12px\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-current-session-card\{order:1\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-calendar-section\{order:2\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-admin-details\{order:3\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-workspace\{order:4\}/);
  assert.match(ui,/<details id=\\?"bc7-admin-details\\?" class=\\?"bc7-admin-details\\?" hidden>/);
  assert.match(ui,/id="bc7-calendar-section"/);
  assert.match(ui,/function setPageMode\(workspace\)/);

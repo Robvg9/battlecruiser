@@ -81,9 +81,11 @@ test("Control Center shortcuts use verified modal openers and visible destinatio
   assert.match(quickActions, /async function openMovementModal/);
   assert.match(quickActions, /modal && modal\.dataset\.type === kind/);
   assert.match(quickActions, /async function openLowStock/);
-  assert.match(quickActions, /navigate\('jornada'\)/);
+  assert.match(quickActions, /openCurrentQuick\(/);
+  assert.doesNotMatch(quickActions, /navigate\('jornada'\)/);
   assert.match(quickActions, /navigate\('pendientes'\)/);
-  assert.match(jornadaUi, /navTo\('jornada'\);[\s\S]*openWorkspace\(sessionId\)/);
+  assert.match(jornadaUi, /startQuickPortal\('worker'\)/);
+  assert.match(jornadaUi, /startQuickPortal\('owner'\)/);
 });
 
 test("Operations dialogs open on the first tap while catalogs load in the visible modal", () => {

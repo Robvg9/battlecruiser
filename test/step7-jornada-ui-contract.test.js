@@ -101,8 +101,8 @@ test("Step 7 interface uses the canonical jornada RPCs and explicit safe-write c
   assert.match(ui,/data-bc7-reinvestment-unit-cost/,"reinvestment captures the unit cost");
   assert.match(ui,/Math\.round\(quantity\*unitCost\*100\)\/100/,"reinvestment total is derived from quantity multiplied by unit cost");
   assert.match(ui,/data-bc7-reinvestment-estimate/,"the reinvestment form previews the calculated total");
-  assert.match(jornadaCss,/#tab-jornada #bc7-movements \.bc7-table-wrap[\s\S]*overflow-x: auto !important/,"movement table scrolls inside its own container");
-  assert.match(jornadaCss,/#tab-jornada #bc7-movements \.bc7-movements-table[\s\S]*min-width: 760px/,"movement columns remain readable without pushing the refresh action outside the panel");
+  assert.match(jornadaCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-movements \.bc7-table-wrap[\s\S]*overflow-x: auto !important/,"movement table scrolls inside its own container");
+  assert.match(jornadaCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-movements \.bc7-movements-table[\s\S]*min-width: 760px/,"movement columns remain readable without pushing the refresh action outside the panel");
   assert.match(ui,/data-bc7-ajust-type/,"cuando el rol tiene ambos permisos se puede elegir baja o merma");
   for(const cause of ["Producto vencido","Producto roto o dañado","Consumo del dueño","Otra causa"]) assert.ok(ui.includes(cause),`falta el motivo ${cause}`);
   assert.match(ui,/const adjustmentStorageType=canCreateBaja\?'baja':'merma'/,"el tipo predeterminado respeta los permisos disponibles");
