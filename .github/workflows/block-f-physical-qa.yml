@@ -87,6 +87,14 @@ jobs:
               }
           }
           JAVA
+          # Official alternate Maven Central host avoids transient repo.maven.apache.org throttling.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/settings.gradle')
+          s=p.read_text()
+          assert 'mavenCentral()' in s
+          p.write_text(s.replace('mavenCentral()', 'maven { url = uri("https://repo1.maven.org/maven2") }'))
+          PY
           gradle -p android --no-daemon -PbcPhysicalQa=true assembleDebug assembleDebugAndroidTest
       - name: Verify isolated APK identity, certificate, absence of INTERNET permission
         shell: bash
