@@ -60,7 +60,7 @@ payrollResult=await payroll('credit_salary',{salary_id:salary});assert.equal(pay
 assert.equal(sql('cc',"select count(*) from public.transacciones where usuario_id='"+cc+"' and tipo='deposito_admin'"),'1');
 payrollResult=await payroll('withdraw_salary',{expense_id:expense});assert.equal(payrollResult.body.ok,true,JSON.stringify(payrollResult));
 assert.equal(sql('bc',"select cuevacoin_pago_estado from public.gastos where id='"+expense+"'"),'APLICADO');
-assert.equal(sql('cc',"select saldo from public.perfiles where id='"+cc+"'"),'0.00');
+assert.equal(Number(sql('cc',"select saldo from public.perfiles where id='"+cc+"'")),0);
 assert.equal(sql('cc',"select count(*) from public.transacciones where usuario_id='"+cc+"'"),'2');
 const ctx=()=>ok(rpc('bc','bc7_employee_archive_context',owner,{p_usuario_id:bc}));
 const ccArgs=(act,id)=>({p_admin_id:co,p_perfil_id:cc,p_bc_usuario_id:bc,p_accion:act,p_archivo_id:id});
@@ -109,7 +109,7 @@ await success('restore_employee');
 await denied(rpc('cc','cc_bc_employee_archive',service,ccArgs('ARCHIVAR',job1)));
 await denied(rpc('cc','cc_block_f_confirm_bc_restore',ccOwner,{p_perfil_id:cc,p_bc_usuario_id:bc,p_archivo_id:job2}));
 assert.equal(sql('cc',"select count(*) from fortuna_private.bc_employee_archive_operation_ids where perfil_id='"+cc+"'"),'2');
-assert.equal(sql('cc',"select saldo from perfiles where id='"+cc+"'"),'0');
+assert.equal(Number(sql('cc',"select saldo from perfiles where id='"+cc+"'")),0);
 assert.equal(sql('cc',"select count(*) from auditoria where accion like 'Archivó mediante BattleCruiser:%'"),'2');
 assert.equal(sql('bc',"select count(*) from private.qa_audit where tipo='usuario_archivo'"),'2');
 assert.equal(sql('cc',"select count(*) from perfiles"),'2');
