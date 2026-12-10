@@ -127,6 +127,9 @@ function montarEntorno(opciones = {}) {
 
   // Exponer const internas vía reescritura (solo para test, sin tocar public/app.js).
   let appJs = require("./_leer-app-js").leerAppJsConcatenado(__dirname);
+  // Exercise actual production authorization/admin module, not compatibility stand-ins.
+  appJs += "\n" + fs.readFileSync(path.join(__dirname, "../public/js/usuarios-permisos-rest.js"), "utf8");
+  appJs += "\n" + fs.readFileSync(path.join(__dirname, "../public/js/runtime-productos-hardening.js"), "utf8");
   appJs = appJs
     .replace(/const _cache = \\{/, "window._cache = {")
     .replace(/let _operacionesPendientesCache = \\[\\];/, "window._operacionesPendientesCache = [];")
@@ -394,8 +397,10 @@ test("B3.2 Degradación: si el SQL de B3 no está aplicado, la app sigue usable"
   // Sin SQL de B3, el contexto degrada: usuario mínimo desde Auth, permisos vacíos.
   assert.ok(window._usuarioActual(), "hay contexto mínimo desde Auth");
   assert.strictEqual(window.contextoB3Disponible(), false, "B3 no disponible sin SQL");
-  // tienePermiso degrada a true (no bloquea la app existente; seguridad real en backend).
-  assert.strictEqual(window.tienePermiso("productos", "ver"), true, "degradación: no bloquea");
+  // The historical compatibility shim must not grant access for missing SQL.
+  assert.strictEqual(window.__bcTestPermisosCargaExitosa(), false);
+  assert.strictEqual(await window.usuarioPuedeOperar(), false, "sin SQL no autoriza operaciones");
+  assert.strictEqual(window._permisosEfectivosRef().productos, undefined);
 });
 
 test("B3.2b R1: usuario sin permisos (backend responde array vacío) NO ve todo", async () => {
@@ -441,5 +446,7 @@ test("B3.3 (cierre): usuario inactivo bloqueado via usuario_esta_activo online (
   // Y ejecutarOperacion debe rechazar.
   const res = await window.ejecutarOperacion("venta", { p_almacen_id: "a1", p_lineas: [] });
   assert.strictEqual(res.ok, false, "operación rechazada para usuario inactivo");
-  assert.ok(/inactivo/i.test(res.error.message), "mensaje claro de inactivo");
+  assert.ok(/inactivo|inicia sesi|sesi[oó]n cambi/i.test(res.error.message), "mensaje claro de cuenta/sesión rechazada");
+  assert.strictEqual(window.__bcTestPermisosCargaExitosa(), false);
+  assert.strictEqual(window._usuarioActual(), null);
 });

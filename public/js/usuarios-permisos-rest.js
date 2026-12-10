@@ -15,17 +15,33 @@ async function usuarioPuedeOperar(options) {
   const checkedId = String(_usuarioActualId || "");
   const sameProfile = () => authReadyForAdminReads() && _usuarioActual === checkedProfile &&
     String(_usuarioActualId || "") === checkedId;
-  if (!contextoB3Disponible()) return true;
-  if (!navigator.onLine) return checkedProfile.activo !== false;
+  if (!contextoB3Disponible() || !_permisosCargaExitosa || !checkedId ||
+      String(checkedProfile.id) !== checkedId) return false;
+  if (!navigator.onLine) return checkedProfile.activo === true;
   try {
-    const { data, error } = await client.rpc("usuario_esta_activo", {});
+    const result = await client.rpc("usuario_esta_activo", {});
     if (!sameProfile()) return false;
-    if (!error) {
-      checkedProfile.activo = data === true;
-      return data === true;
+    if (!result.error) {
+      if (result.data === true) return true;
+      checkedProfile.activo = false;
+      if (typeof bcInvalidarContextoRevocado === "function") bcInvalidarContextoRevocado(checkedId);
+      return false;
     }
-  } catch (e) { }
-  return sameProfile() && checkedProfile.activo !== false;
+    if (typeof bcEsDenegacionContexto === "function" && bcEsDenegacionContexto(result)) {
+      if (typeof bcInvalidarContextoRevocado === "function") bcInvalidarContextoRevocado(checkedId);
+      return false;
+    }
+    return !!(options && options.localQueue === true && typeof bcErrorEsRedOTimeout === "function" &&
+      bcErrorEsRedOTimeout(result.error, false) && sameProfile() && checkedProfile.activo === true);
+  } catch (e) {
+    if (!sameProfile()) return false;
+    if (typeof bcEsDenegacionContexto === "function" && bcEsDenegacionContexto(e)) {
+      if (typeof bcInvalidarContextoRevocado === "function") bcInvalidarContextoRevocado(checkedId);
+      return false;
+    }
+    return !!(options && options.localQueue === true && typeof bcErrorEsRedOTimeout === "function" &&
+      bcErrorEsRedOTimeout(e, false) && checkedProfile.activo === true);
+  }
 }
 
 function sincronizarUsuarioIdParaOperaciones() {
