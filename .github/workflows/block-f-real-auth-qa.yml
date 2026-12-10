@@ -1,0 +1,165 @@
+name: Block F real local Auth and Storage session fence
+on:
+  push:
+    branches: [qa/block-f-recovery-20261210]
+    paths: ['.github/workflows/block-f-real-auth-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  auth-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [bc, cc]
+    env:
+      QA_SIDE: ${{ matrix.side }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1b8ce0df4cb9f20826dca5e217f740b4cc1783c2
+      - uses: actions/checkout@v4
+        with:
+          repository: Robvg9/CuevaCoin
+          ref: d8d15ae80128476bdaeed4bbf0505f9c336f0373
+          path: cc-candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.2.0
+      - name: Start unlinked disposable stack with real Auth, Storage and Realtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/f-real/supabase"
+          cd "$RUNNER_TEMP/f-real"
+          cat > supabase/config.toml <<EOF
+          project_id = "block-f-qa-$QA_SIDE"
+          [api]
+          enabled = true
+          port = 54321
+          schemas = ["public", "graphql_public"]
+          extra_search_path = ["public", "extensions"]
+          [db]
+          port = 54322
+          shadow_port = 54320
+          major_version = 17
+          [db.seed]
+          enabled = false
+          [auth]
+          enabled = true
+          site_url = "http://127.0.0.1:3000"
+          jwt_expiry = 3600
+          enable_signup = true
+          [auth.email]
+          enabled = true
+          enable_confirmations = false
+          [storage]
+          enabled = true
+          [realtime]
+          enabled = true
+          [studio]
+          enabled = false
+          [analytics]
+          enabled = false
+          EOF
+          supabase config validate
+          supabase start -x imgproxy,mailpit,postgres-meta,studio,logflare,vector,supavisor,edge-runtime
+          supabase status -o env > "$RUNNER_TEMP/f-real/local.env"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund --save-exact @supabase/supabase-js@2.45.4
+      - name: Run real session, refresh, storage and realtime isolation tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/f-real"
+          set -a; source local.env; set +a
+          cat > verify.mjs <<'JS'
+          import assert from 'node:assert/strict';
+          import { randomUUID, randomBytes } from 'node:crypto';
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import path from 'node:path';
+          import { createClient } from '@supabase/supabase-js';
+          const side=process.env.QA_SIDE;
+          const root=process.env.GITHUB_WORKSPACE;
+          const url=process.env.API_URL;
+          assert.ok(['bc','cc'].includes(side));
+          assert.match(url,/^http:\/\/(127\.0\.0\.1|localhost):54321\/?$/);
+          const anon=process.env.ANON_KEY||process.env.PUBLISHABLE_KEY;
+          const service=process.env.SERVICE_ROLE_KEY||process.env.SECRET_KEY;
+          assert.ok(anon&&service);
+          const authOptions={persistSession:false,autoRefreshToken:false,detectSessionInUrl:false};
+          const client=key=>createClient(url,key,{auth:authOptions});
+          const admin=client(service);
+          const check=(r,label)=>{assert.equal(r.error,null,label+': '+(r.error?.message||''));return r.data;};
+          const sql=statement=>execFileSync('docker',['exec','-i','supabase_db_block-f-qa-'+side,'psql','-X','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-qAt'],{input:statement,encoding:'utf8'}).trim();
+          const file=p=>readFileSync(path.join(root,p),'utf8');
+          async function signup(label){
+            const c=client(anon),email='block-f-'+label+'-'+randomUUID()+'@example.com',password='QA!aA1'+randomBytes(24).toString('hex');
+            const data=check(await c.auth.signUp({email,password}),'local Auth signup');
+            assert.ok(data.user?.id&&data.session?.access_token);
+            return {c,id:data.user.id,email,password,session:data.session};
+          }
+          const owner=await signup('owner'), worker=await signup('worker');
+          const table=side==='bc'?'usuarios':'perfiles';
+          const prefix=side==='bc'?'10000000':'20000000';
+          let fixture=file('test/block-f-dual-'+side+'.sql').split('\n').filter(line=>!/^INSERT INTO (auth\.users|auth\.sessions|storage\.objects)\b/.test(line)).join('\n');
+          fixture=fixture.replaceAll(prefix+'-0000-4000-8000-000000000001',owner.id).replaceAll(prefix+'-0000-4000-8000-000000000002',worker.id).replace('CREATE SCHEMA extensions;','CREATE SCHEMA IF NOT EXISTS extensions;').replace('CREATE EXTENSION pgcrypto WITH SCHEMA extensions;','CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;');
+          sql(fixture);
+          check(await admin.storage.createBucket('block-f-qa',{public:false}),'private local bucket');
+          sql("CREATE POLICY block_f_qa_storage_owner ON storage.objects FOR ALL TO authenticated USING (bucket_id='block-f-qa' AND split_part(name,'/',1)=auth.uid()::text) WITH CHECK (bucket_id='block-f-qa' AND split_part(name,'/',1)=auth.uid()::text);");
+          const migrations=side==='bc'?['supabase/migrations/20261209220500_bc533_employee_archive.sql','supabase/migrations/20261210104500_block_f_archive_server_receipts.sql','supabase/migrations/20261210105000_block_f_archive_session_fence.sql','supabase/migrations/20261210194657_payroll_server_receipts.sql']:['cc-candidate/supabase/migrations/20261126161000_battlecruiser_payroll_bridge.sql','cc-candidate/supabase/migrations/20261209221500_bc533_employee_archive_bridge.sql','cc-candidate/supabase/migrations/20261210103500_block_f_archive_replay_fence.sql','cc-candidate/supabase/migrations/20261210105500_block_f_archive_restore_session_fence.sql'];
+          for(const m of migrations)sql(file(m));
+          sql('ALTER PUBLICATION supabase_realtime ADD TABLE public.'+table+'; NOTIFY pgrst,\'reload schema\'; NOTIFY pgrst,\'reload config\';');
+          await new Promise(r=>setTimeout(r,2000));
+          const object=worker.id+'/fixture.txt';
+          const readable=async c=>c.from(table).select('id').eq('id',worker.id);
+          const readFile=async c=>c.storage.from('block-f-qa').download(object);
+          const blocked=async(c,label)=>{
+            const row=await readable(c);assert.ok(row.error||row.data.length===0,label+' REST must deny');
+            const objectResult=await readFile(c);assert.ok(objectResult.error,label+' Storage must deny');
+          };
+          const allowed=async(c,label)=>{
+            assert.deepEqual(check(await readable(c),label+' REST'),[{id:worker.id}]);
+            const data=check(await readFile(c),label+' Storage');assert.equal(await data.text(),'synthetic fixture only');
+          };
+          check(await worker.c.storage.from('block-f-qa').upload(object,new Blob(['synthetic fixture only'],{type:'text/plain'})), 'active Storage upload');
+          await allowed(worker.c,'initial active session');
+          function marker(s){sql("UPDATE public."+table+" SET nombre='"+s+"' WHERE id='"+worker.id+"';");}
+          async function watch(c){
+            const seen=[];const channel=c.channel('block-f-'+randomUUID()).on('postgres_changes',{event:'UPDATE',schema:'public',table,filter:'id=eq.'+worker.id},p=>seen.push(p.new?.nombre));
+            await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Realtime subscribe timeout')),12000);channel.subscribe(status=>{if(status==='SUBSCRIBED'){clearTimeout(timer);resolve();}else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){clearTimeout(timer);reject(Error('Realtime '+status));}});});
+            return {seen,channel};
+          }
+          async function waitFor(seen,word){for(let i=0;i<40&&!seen.includes(word);i++)await new Promise(r=>setTimeout(r,250));assert.ok(seen.includes(word),'Realtime positive control '+word);}
+          const oldWatch=await watch(worker.c);marker('qa-active-before');await waitFor(oldWatch.seen,'qa-active-before');
+          const updateState=(bc,cc)=>sql('UPDATE public.'+table+' SET '+(side==='bc'?bc:cc)+" WHERE id='"+worker.id+"';");
+          updateState('archivado=true,activo=false',"estado='archivado'");
+          await blocked(worker.c,'archived');marker('qa-archived');
+          updateState('archivado=false,activo=false',"estado='inactivo'");await blocked(worker.c,'restored inactive');
+          updateState('archivado=false,activo=true',"estado='activo'");await blocked(worker.c,'reactivated old token');marker('qa-old-after-reactivation');
+          const refreshed=await worker.c.auth.refreshSession();
+          if(!refreshed.error)await blocked(worker.c,'reactivated refreshed old session');
+          const fresh=client(anon);check(await fresh.auth.signInWithPassword({email:worker.email,password:worker.password}),'fresh Auth sign-in');
+          await allowed(fresh,'fresh session after reactivation');
+          const newWatch=await watch(fresh);marker('qa-fresh');await waitFor(newWatch.seen,'qa-fresh');
+          assert.ok(!oldWatch.seen.some(s=>['qa-archived','qa-old-after-reactivation','qa-fresh'].includes(s)),'stale realtime subscription received protected event');
+          const freshSession=check(await fresh.auth.getSession(),'fresh session').session;
+          const claims=JSON.parse(Buffer.from(freshSession.access_token.split('.')[1],'base64url'));
+          assert.match(claims.session_id,/^[0-9a-f-]{36}$/i);
+          sql("DELETE FROM auth.sessions WHERE id='"+claims.session_id+"';");await blocked(fresh,'revoked fresh session');
+          await worker.c.removeChannel(oldWatch.channel);await fresh.removeChannel(newWatch.channel);
+          console.log('F03_REAL_AUTH_STORAGE_REALTIME_PASS '+side+': real Auth signup/refresh/fresh login, old and revoked REST/Storage denied, stale realtime denied, fresh realtime positive control. Synthetic fixtures only.');
+          JS
+          node verify.mjs
+      - name: Stop and remove disposable local stack
+        if: always()
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/f-real"
+          supabase stop --no-backup
