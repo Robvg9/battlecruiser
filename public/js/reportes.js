@@ -110,6 +110,7 @@ async function refrescarResumenEjecutivo() {
     }
     const jornada=await cargarVentasJornadas(f);
     const covered=Number(jornada.jornadas_con_datos)||0;
+    if(!data)throw new Error("Resumen ejecutivo no disponible");
     data.ventas={cantidad:covered,ingresos:jornada.ingresos,unidades:jornada.unidades,ticket_promedio:null,
       origen_jornada:true,sin_datos:jornada.jornadas_sin_datos};
     data.margen={disponible:false,nota:"Consulta el ranking por jornadas; no se mezcla con costos POS."};
@@ -352,8 +353,8 @@ function renderRentabilidad(filas) {
       cmvTxt = "$" + money(cmvNum);
       ganTxt = "$" + money(gan);
       margenTxt = money(margen) + "%";
-      lineasSinCosto += 1;
     } else {
+      lineasSinCosto += 1;
       cmvTxt = "No disponible";
       ganTxt = "—";
       margenTxt = "—";

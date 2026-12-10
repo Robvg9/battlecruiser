@@ -25,7 +25,7 @@ async function esperarHasta(condicion, timeoutMs = 2000, intervaloMs = 10) {
   return Boolean(condicion());
 }
 
-function mockCliente({ perfil, permisos, resumen, ventas, transferencias, vales, stock, movimiento, rentabilidad, compras } = {}) {
+function mockCliente({ perfil, permisos, resumen, ventas, jornadas, transferencias, vales, stock, movimiento, rentabilidad, compras } = {}) {
   const rpcCalls = [];
   const client = {
     auth: {
@@ -41,7 +41,8 @@ function mockCliente({ perfil, permisos, resumen, ventas, transferencias, vales,
       if (nombre === "permisos_usuario_actual") return { data: permisos || [], error: null };
       if (nombre === "usuario_esta_activo") return { data: perfil ? !!perfil[0].activo : null, error: null };
       if (nombre === "reporte_resumen_ejecutivo") return { data: resumen || null, error: null };
-      if (nombre === "reporte_ventas") return { data: ventas || [], error: null };
+      if (nombre === "bc_reportes_jornadas_cerradas") return { data: jornadas || {jornadas:ventas||[],productos:[],jornadas_con_datos:(ventas||[]).length,jornadas_sin_datos:0,ingresos:(ventas||[]).reduce((sum,v)=>sum+v.total,0),unidades:null}, error:null };
+      if (nombre === "reporte_ventas") throw new Error("El informe de jornadas no debe consultar ventas POS");
       if (nombre === "reporte_transferencias") return { data: transferencias || [], error: null };
       if (nombre === "reporte_vales") return { data: vales || [], error: null };
       if (nombre === "reporte_stock") return { data: stock || [], error: null };
@@ -154,8 +155,9 @@ test("B5.5: el resumen ejecutivo se carga con datos reales del RPC", async () =>
   const { window, document } = montarEntorno({
     perfil: [{ id: "u-test", nombre: "Roberto", activo: true, role_id: "r1", rol: "Dueño" }],
     permisos: [{ seccion: "reportes", accion: "ver" }],
+    jornadas: {jornadas:[],productos:[],jornadas_con_datos:15,jornadas_sin_datos:2,ingresos:50000,unidades:80},
     resumen: {
-      ventas: { cantidad: 15, ingresos: 50000, unidades: 80, ticket_promedio: 3333.33 },
+      ventas: { cantidad: 999, ingresos: 999999, unidades: 999, ticket_promedio: 3333.33 },
       transferencias: { cantidad: 3, unidades: 20 },
       vales: { cantidad: 2, unidades: 5 },
       inventario: { productos: 40, unidades: 500, stock_bajo: 4, stock_agotado: 1 },
@@ -181,7 +183,7 @@ test("B5.5: el resumen ejecutivo se carga con datos reales del RPC", async () =>
   );
   assert.ok(resumen.innerHTML.includes("50\u202f000.00"), "debe mostrar ingresos");
   assert.ok(resumen.innerHTML.includes("No existe tabla histórica"), "debe mostrar nota de compras no disponible");
-  assert.ok(resumen.innerHTML.includes("No existe costo histórico"), "debe mostrar nota de margen no disponible");
+  assert.ok(resumen.innerHTML.includes("no se mezcla con costos POS"), "debe mostrar nota de margen no disponible");
 });
 
 test("B5.6: reporte de ventas muestra líneas reales con precio histórico", async () => {
@@ -226,7 +228,7 @@ test("B5.6: estado vacío cuando no hay datos", async () => {
   pestañaVentas.click();
   const detalle = document.getElementById("rep-detalle");
   assert.ok(
-    await esperarHasta(() => /Sin ventas/.test(detalle.innerHTML), 5000, 10),
+    await esperarHasta(() => /Sin liquidaciones de jornadas cerradas/.test(detalle.innerHTML), 5000, 10),
     "debe mostrar estado vacío dentro de 5 s"
   );
 });
@@ -372,7 +374,7 @@ test("B5.10: las siete pestañas de subreportes llaman al RPC correcto y renderi
   await esperarPermisoReportes(window);
   const detalle = document.getElementById("rep-detalle");
   const casos = [
-    ["ventas", "reporte_ventas", "VENTA_FIXTURE"],
+    ["ventas", "bc_reportes_jornadas_cerradas", "VENTA_FIXTURE"],
     ["compras", "historial_compras", "COMPRA_FIXTURE"],
     ["rentabilidad", "rentabilidad_ventas", "RENT_FIXTURE"],
     ["transferencias", "reporte_transferencias", "TRF_ORIGEN_FIXTURE"],
