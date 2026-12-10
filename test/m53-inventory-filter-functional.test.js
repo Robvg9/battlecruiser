@@ -226,3 +226,12 @@ test("Paso 4 inventario: una lectura fallida no presenta los valores como ceros 
   assert.match(metrics.textContent, /No disponible/);
   assert.doesNotMatch(metrics.textContent, /\$0(?:\.00)?|Productos\s*0|Bajo mínimo\s*0|Agotados\s*0/);
 });
+
+test("fresh archive status overrides stale catalog and archive is at top",async(t)=>{
+ const {window:w}=await boot(t);const d=w.document;
+ const open=d.getElementById("bc-inventory-archive-open");assert.ok(open);assert.equal(open.hidden,false);assert.equal(open.previousElementSibling.className,"bc-m53-hero");
+ w._cache={productos:[{id:"p-agotado",activo:true,nombre:"Harina"}]};
+ w.client.from=(table)=>({select:()=>table==="productos"?Promise.resolve({data:[{id:"p-agotado",activo:false,archivado_at:"2026-12-10",nombre:"Harina"},{id:"p-normal",activo:true,nombre:"Café"},{id:"p-bajo",activo:true,nombre:"Azúcar"}],error:null}):{eq:()=>({order:async()=>({data:[],error:null})})}});
+ await w.refrescarInventario();assert.deepEqual(visibleIds(w),["p-normal","p-bajo"]);
+ w.__BCInventoryArchiveConfirmed("p-normal");assert.ok(visibleIds(w).includes("p-normal"));
+});

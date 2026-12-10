@@ -1,8 +1,8 @@
 // BattleCruiser — shared searchable chooser for operational products and warehouses.
 (function () {
   'use strict';
-  if (window.__BC_PRODUCT_SELECT_PICKER__ === '2.5') return;
-  window.__BC_PRODUCT_SELECT_PICKER__ = '2.5';
+  if (window.__BC_PRODUCT_SELECT_PICKER__ === '2.6') return;
+  window.__BC_PRODUCT_SELECT_PICKER__ = '2.6';
   const PRODUCT_KNOWN = new Set(['compra-producto','venta-producto','trf-producto','vale-producto','pp-producto-select','mov-multiple-producto']);
   const WAREHOUSE_KNOWN = new Set(['alm-selector','compra-multiple-almacen','trf-origen','trf-destino','vale-almacen','mov-multiple-origen','mov-multiple-destino','bc-bajas-warehouse','inv-filtro-almacen','op-g-alm','op-r-alm']);
   const PRODUCT_EXCLUDED = /categor[ií]|presentaci[oó]n|almac[eé]n|warehouse|motivo|estado|tipo|pago|prioridad|usuario/i;
@@ -16,6 +16,9 @@
   function kindFor(select) {
     if (!select || select.tagName !== 'SELECT' || select.multiple || select.dataset.bcSelectPicker === '1' || select.dataset.bcProductPicker === '1') return null;
     if (select.closest('#legacy-product-purchase') || select.closest('#bc-product-picker-modal')) return null;
+    if (['bc-m42-top-sort','bc-m73-ranking-sort'].includes(select.id)) return 'ranking';
+    if (select.id === 'bc-pc-product') return 'product';
+    if (select.id === 'bc-productos-categoria-filter') return 'category';
     const text = identity(select);
     if (select.id === 'venta-producto' && document.getElementById('venta-producto-buscar')) return null;
     if (select.id === 'compra-multiple-presentacion') return 'unit';
@@ -108,8 +111,9 @@
       status.textContent = Array.from(active.options).find(option => !option.value)?.textContent || 'Selector no disponible.';
       return;
     }
-    const term = norm(search.value);
-    const matches = Array.from(active.options).filter(option => option.value && !option.disabled && norm(option.textContent).includes(term));
+    const term = search.hidden ? '' : norm(search.value);
+    const selectable = option => !option.disabled && (option.value !== '' || active.dataset.bcAllowEmpty === '1');
+    const matches = Array.from(active.options).filter(option => selectable(option) && norm(option.textContent).includes(term));
     results.innerHTML = '';
     matches.forEach(option => {
       const button = document.createElement('button'); button.type = 'button';
@@ -119,7 +123,7 @@
     });
     const plural = activeKind === 'warehouse' ? 'almacenes' : activeKind === 'product' ? 'productos' : activeKind === 'unit' ? 'unidades' : 'opciones';
     const singular = activeKind === 'warehouse' ? 'almacén' : activeKind === 'product' ? 'producto' : activeKind === 'unit' ? 'unidad' : 'opción';
-    const available = Array.from(active.options).some(option => option.value && !option.disabled);
+    const available = Array.from(active.options).some(selectable);
     status.textContent = matches.length ? matches.length + ' ' + (matches.length === 1 ? singular : plural) : !available ? (Array.from(active.options).find(option => !option.value)?.textContent || 'No hay opciones disponibles.') : 'No hay ' + plural + ' que coincidan.';
   }
   function open(select, kind) {
@@ -137,6 +141,9 @@
     search.placeholder = 'Buscar ' + noun + '…';
     search.setAttribute('aria-label', 'Buscar ' + noun);
     search.value = '';
+    search.hidden = activeKind === 'ranking';
+    search.style.display = search.hidden ? 'none' : '';
+    search.disabled = search.hidden;
     // Product lookups benefit from typing; short lists must not summon the mobile keyboard.
     search.removeAttribute('data-bc-picker-initial');
     const closeButton = modal.querySelector('.bc-product-picker-close');
@@ -185,7 +192,7 @@
     button.type = 'button';
     button.className = 'bc-product-picker-trigger is-placeholder';
     const text = identity(select).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase();
-    const noun = isPurchaseUnit ? 'unidad base' : /almacen|warehouse|origen|destino/.test(text) ? 'almacén' : /producto|product/.test(text) ? 'producto' : /categor/.test(text) ? 'categoría' : /presentacion/.test(text) ? 'presentación' : /proveedor/.test(text) ? 'proveedor' : /usuario|empleado|trabajador|dependienta|recibido|recibe|responsable/.test(text) ? 'persona' : /pago/.test(text) ? 'método de pago' : /estado/.test(text) ? 'estado' : /tipo/.test(text) ? 'tipo' : /motivo/.test(text) ? 'motivo' : /unidad/.test(text) ? 'unidad' : /rol/.test(text) ? 'rol' : 'opción';
+    const noun = kind === 'ranking' ? 'orden del ranking' : kind === 'category' ? 'categoría' : isPurchaseUnit ? 'unidad base' : /almacen|warehouse|origen|destino/.test(text) ? 'almacén' : /producto|product/.test(text) ? 'producto' : /categor/.test(text) ? 'categoría' : /presentacion/.test(text) ? 'presentación' : /proveedor/.test(text) ? 'proveedor' : /usuario|empleado|trabajador|dependienta|recibido|recibe|responsable/.test(text) ? 'persona' : /pago/.test(text) ? 'método de pago' : /estado/.test(text) ? 'estado' : /tipo/.test(text) ? 'tipo' : /motivo/.test(text) ? 'motivo' : /unidad/.test(text) ? 'unidad' : /rol/.test(text) ? 'rol' : 'opción';
     if (isPurchaseProduct || isPurchaseUnit) {
       const label = document.createElement('span');
       label.className = 'bc-product-picker-field-label';

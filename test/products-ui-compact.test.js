@@ -62,7 +62,9 @@ test("Products has one add action, a live category filter and keeps search",(t)=
  filter.value="cat-secos";filter.dispatchEvent(new c.window.Event("change",{bubbles:true}));
  assert.ok(c.document.querySelector("[data-ctx-id='p-1']").classList.contains("bc-category-hidden"));
  assert.ok(!c.document.querySelector("[data-ctx-id='p-2']").classList.contains("bc-category-hidden"));
- c.document.getElementById("bc-productos-clear-category").click();
+ assert.equal(c.document.getElementById("bc-productos-clear-category"),null);
+ assert.equal(filter.options[0].textContent,"Todos");
+ filter.value="";filter.dispatchEvent(new c.window.Event("change",{bubbles:true}));
  assert.ok(!c.document.querySelector("[data-ctx-id='p-1']").classList.contains("bc-category-hidden"));
  assert.equal(c.document.getElementById("bc-productos-categoria-filter").value,"");
 });

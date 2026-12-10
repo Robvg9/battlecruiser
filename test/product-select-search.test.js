@@ -60,7 +60,7 @@ test("product selects use one modal search and keep the native select contract",
 });
 test("module and cache manifest are versioned together",()=>{
  const app=fs.readFileSync(path.join(root,"public/app.js"),"utf8"),sw=fs.readFileSync(path.join(root,"public/service-worker.js"),"utf8");
- assert.match(app,/\["product-select-search\.js","2\.5"\]/);assert.match(sw,/product-select-search\.js\?v=2\.5/);assert.match(sw,/bajas-multiple\.js\?v=1\.8/);
+ assert.match(app,/\["product-select-search\.js","2\.6"\]/);assert.match(sw,/product-select-search\.js\?v=2\.6/);assert.match(sw,/bajas-multiple\.js\?v=1\.8/);
 });
 test("warehouse and receiver pickers leave the keyboard closed, product search retains focus",()=>{
  const {JSDOM}=require("jsdom");
@@ -97,5 +97,14 @@ test("personnel chooser distinguishes missing catalog from search mismatch and b
   w.__BC_PRODUCT_PICKER_CLOSE__();
   w.__BC_PRODUCT_PICKER_OPEN__(select,"generic");
   assert.equal(modal.hidden,true);
+ }finally{dom.window.close();}
+});
+
+test("ranking filters never focus or show search; Todos is selectable inside categories",()=>{
+ const {JSDOM}=require("jsdom");const dom=new JSDOM('<body><select id="bc-m42-top-sort" aria-label="Ordenar ranking de productos"><option value="a">Más ventas</option><option value="b">Más bajas</option></select><select id="bc-m73-ranking-sort"><option value="a">Más ventas</option></select><select id="bc-productos-categoria-filter" data-bc-allow-empty="1"><option value="">Todos</option><option value="bebidas" selected>Bebidas</option></select><select id="bc-pc-product"><option value="">Seleccionar</option><option value="beer">Cerveza</option></select></body>',{runScripts:"outside-only"});
+ try{const w=dom.window,d=w.document;w.eval(manager);w.eval(source);
+ for(const id of ["bc-m42-top-sort","bc-m73-ranking-sort"]){const sel=d.getElementById(id);sel.parentElement.querySelector("button").click();const search=d.getElementById("bc-product-picker-search");assert.equal(search.hidden,true);assert.equal(search.disabled,true);assert.notEqual(d.activeElement,search);w.__BC_PRODUCT_PICKER_CLOSE__();}
+ const cat=d.getElementById("bc-productos-categoria-filter");cat.parentElement.querySelector("button").click();d.querySelector('[data-bc-product-value=""]').click();assert.equal(cat.value,"");assert.equal(cat.parentElement.querySelector("button").textContent,"Todos");
+ d.getElementById("bc-pc-product").parentElement.querySelector("button").click();assert.equal(d.getElementById("bc-product-picker-search").hidden,false);assert.equal(d.activeElement.id,"bc-product-picker-search");
  }finally{dom.window.close();}
 });
