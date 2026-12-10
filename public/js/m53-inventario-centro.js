@@ -190,7 +190,7 @@
     let modal=document.getElementById('bc-inventory-archive-modal');
     if(!modal){
       modal=document.createElement('dialog');modal.id='bc-inventory-archive-modal';modal.style.cssText='width:min(620px,94vw);max-height:88dvh;overflow:auto;background:var(--void,#0c1c18);color:var(--text,#eee);border:1px solid var(--gold);border-radius:12px;padding:12px';
-      modal.innerHTML='<header style="display:flex;justify-content:space-between;gap:8px"><h3>Productos archivados</h3><button type="button" data-archive-close>Cerrar</button></header><label>Buscar<input type="search" data-archive-search placeholder="Nombre del producto"></label><div data-archive-results></div><p role="status" data-archive-msg></p>';
+      modal.innerHTML='<header style="display:flex;justify-content:space-between;gap:8px"><h3>Productos archivados</h3><button type="button" data-archive-close autofocus>Cerrar</button></header><label>Buscar<input type="search" data-archive-search placeholder="Nombre del producto"></label><div data-archive-results></div><p role="status" data-archive-msg></p>';
       document.body.appendChild(modal);modal.querySelector('[data-archive-close]').onclick=()=>modal.close();
     }
     const results=modal.querySelector('[data-archive-results]'),status=modal.querySelector('[data-archive-msg]'),search=modal.querySelector('[data-archive-search]');
@@ -324,10 +324,14 @@
       toolbar.id = 'inv-toolbar-m53';
       filters.after(toolbar);
     }
-    if(!toolbar.querySelector('#bc-inventory-archive-open')&&typeof window.tienePermiso==='function'&&window.tienePermiso('productos','editar')&&(window.tienePermiso('turnos','editar_any')||window.tienePermiso('ciclos','editar_any'))){
-      const button=document.createElement('button');button.type='button';button.id='bc-inventory-archive-open';button.className='bc-m53-btn';button.textContent='Productos archivados';toolbar.appendChild(button);
-      button.addEventListener('click',openArchivedProducts);
+    let archiveButton=tab.querySelector('#bc-inventory-archive-open');
+    const allowed=typeof window.tienePermiso==='function'&&window.tienePermiso('productos','editar')&&(window.tienePermiso('turnos','editar_any')||window.tienePermiso('ciclos','editar_any'));
+    if(!archiveButton){
+      archiveButton=document.createElement('button');archiveButton.type='button';archiveButton.id='bc-inventory-archive-open';archiveButton.className='bc-m53-btn';archiveButton.textContent='Productos archivados';
+      archiveButton.style.cssText='display:block;width:100%;margin:8px 0;min-height:40px';
+      hero.after(archiveButton);archiveButton.addEventListener('click',openArchivedProducts);
     }
+    archiveButton.hidden=!allowed;archiveButton.style.display=allowed?'block':'none';
     if (!toolbar.querySelector('.bc-m53-view-tools')) {
       const tools = document.createElement('div');
       tools.className = 'bc-m53-view-tools';
@@ -796,11 +800,13 @@
       const latestCountRequest = conTiempoLimite(Promise.resolve().then(function () {
         return client.rpc('inventario_ultimo_cuadre_final', { p_almacen_id: almacen });
       }), 'ultimo-cuadre').catch(function (error) { return { data: null, error: error }; });
-      const [res, mixedRes, warehousesRes, latestCountRes] = await Promise.all([
+      const productStatusRequest=typeof client.from==='function' ? conTiempoLimite(Promise.resolve().then(()=>client.from('productos').select('id,activo,archivado_at,producto_padre_id,inventario_mixto,nombre,unidad')), 'estado-productos').catch(error=>({data:null,error})) : Promise.resolve({data:null,error:null});
+      const [res, mixedRes, warehousesRes, latestCountRes, productStatusRes] = await Promise.all([
         conTiempoLimite(client.rpc('inventario_enriquecido', { p_almacen_id: almacen }), 'inventario'),
         conTiempoLimite(client.rpc('inventario_mixto_enriquecido', { p_almacen_id: almacen }), 'inventario-mixto'),
         warehouseCatalogRequest,
-        latestCountRequest
+        latestCountRequest,
+        productStatusRequest
       ]);
       const latestCountByKey = new Map();
       _latestCountStatus = latestCountRes && !latestCountRes.error && Array.isArray(latestCountRes.data) ? 'ready' : 'unavailable';
@@ -925,6 +931,7 @@
       // Catalog-only normal products must remain configurable before their first
       // purchase or transfer. Do not synthesize rows when a warehouse filter is
       // active, because the product may already be assigned to another warehouse.
+      if(!productStatusRes.error&&Array.isArray(productStatusRes.data))productCatalog=productStatusRes.data;
       const unassignedProductRows = !almacen ? productCatalog.filter(function (product) {
         return product && product.activo !== false && !product.producto_padre_id &&
           !product.inventario_mixto && !visibleProductIds.has(String(product.id));
@@ -942,6 +949,7 @@
           __bc_sin_asignacion: true
         };
       }) : [];
+      // Fresh server status takes precedence over a stale device catalogue.
       const archivedIds=new Set(productCatalog.filter(p=>p.archivado_at).map(p=>String(p.id)));
       _allRows = ordinaryVisibleRows.concat(mixedRowsWithWarehouseIds, unassignedProductRows).filter(row=>!archivedIds.has(String(row.producto_id))||num(row.cantidad)!==0);
       window._invFilas = _allRows;
@@ -973,6 +981,7 @@
   }
 
   function installHooks() {
+    window.__BCInventoryArchiveConfirmed=function(productId){_allRows=_allRows.filter(row=>String(row.producto_id)!==String(productId)||num(row.cantidad)!==0);window._invFilas=_allRows;paint();};
     window.refrescarInventario = function () { return cargarInventario(); };
     if (!window.__BC_M53_DATA_CHANGE_BOUND__) {
       window.__BC_M53_DATA_CHANGE_BOUND__ = true;

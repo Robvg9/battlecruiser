@@ -93,10 +93,12 @@
           if(!navigator.onLine)throw Error('Se requiere conexión.');
           const x=await getClient().rpc('bc_producto_archivar',{p_producto_id:archiveButton.dataset.productId,p_motivo:reason.trim()});
           if(x.error)throw x.error;
+          if(typeof window.__BCInventoryArchiveConfirmed==='function')window.__BCInventoryArchiveConfirmed(archiveButton.dataset.productId);
           modalSequence++;modal.classList.add('hidden');
           if(typeof window.refrescarProductos==='function')await window.refrescarProductos();
           if(typeof window.bcNotificarCambioDatos==='function')window.bcNotificarCambioDatos('producto',false);
           if(typeof window.refrescarInventario==='function')await window.refrescarInventario();
+          window.alert('Producto archivado. Puedes consultarlo en Inventario → Productos archivados.');
         }).catch(e=>{if(status)status.textContent=e.message||'No se pudo archivar.';}).finally(()=>archiveButton.disabled=false);
         return;
       }
