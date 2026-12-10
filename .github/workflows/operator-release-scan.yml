@@ -1,0 +1,17 @@
+name: Operator release version inventory
+on:
+  push:
+    branches: [fix/operator-nine-requests-20261210]
+    paths: ['.github/workflows/operator-release-scan.yml']
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: List exact current-version and modified-module references
+        run: |
+          git grep -l -F '9.5.225' -- public test android package.json package-lock.json || true
+          git grep -l -F '9\.5\.225' -- test || true
+          git grep -l -E '7[.\\]+90|67[.\\]+10|27[.\\]+18|42[.\\]+3|73[.\\]+5|75[.\\]+14|20261116[.\\]+3|20261208[.\\]+1' -- test || true
