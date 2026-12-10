@@ -27,5 +27,5 @@ jobs:
       - name: Apply disposable compatibility fixture and candidate SQL only
         run: |
           psql -X -v ON_ERROR_STOP=1 -f test/operator-nine-fixture.sql
-          for f in supabase/migrations/20261210154*_operator_*.sql; do psql -X -v ON_ERROR_STOP=1 -f "$f"; done
+          for f in supabase/migrations/202612101622*_operator_*.sql; do psql -X -v ON_ERROR_STOP=1 -f "$f"; done
           psql -X -v ON_ERROR_STOP=1 -f test/operator-nine-contract.sql
