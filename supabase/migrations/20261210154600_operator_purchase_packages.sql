@@ -1,4 +1,8 @@
--- CANDIDATE ONLY. Do not deploy until isolated tests and migration registration.
+-- Forward migration: preserve the original purchase document alongside base stock units.
+ALTER TABLE public.lotes_compra ADD COLUMN IF NOT EXISTS compra_embalaje text;
+ALTER TABLE public.lotes_compra ADD COLUMN IF NOT EXISTS compra_factor numeric;
+ALTER TABLE public.lotes_compra ADD COLUMN IF NOT EXISTS compra_cantidad_documento numeric;
+ALTER TABLE public.lotes_compra ADD COLUMN IF NOT EXISTS compra_costo_documento numeric;
 CREATE OR REPLACE FUNCTION public.bc_registrar_compra_embalajes(p_almacen_id uuid, p_proveedor text DEFAULT NULL::text, p_fecha timestamp with time zone DEFAULT now(), p_lineas jsonb DEFAULT '[]'::jsonb, p_idempotency_key uuid DEFAULT NULL::uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -154,11 +158,13 @@ BEGIN
 
     INSERT INTO public.lotes_compra(
       producto_id,almacen_id,cantidad_inicial,cantidad_restante,
-      costo_unitario,fecha_compra,origen,usuario_id,compra_id
+      costo_unitario,fecha_compra,origen,usuario_id,compra_id,
+      compra_embalaje,compra_factor,compra_cantidad_documento,compra_costo_documento
     )
     VALUES(
       v_producto_id,p_almacen_id,v_cantidad_final,v_cantidad_final,
-      v_costo_unitario_base,coalesce(p_fecha,now()),'compra',v_uid,v_compra_id
+      v_costo_unitario_base,coalesce(p_fecha,now()),'compra',v_uid,v_compra_id,
+      v_embalaje,v_factor,v_cantidad_documento,v_costo
     );
 
     PERFORM private.bc_apply_stock_purchase_increment(

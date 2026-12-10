@@ -12,8 +12,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          run-id: 48583725255
-          name: battlecruiser-live-offline-e2e-48583725255
+          run-id: 48585845583
+          name: battlecruiser-live-offline-e2e-48585845583
           github-token: ${{ github.token }}
           path: diagnostics
       - name: Identify actual failed tests

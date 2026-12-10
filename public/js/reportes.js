@@ -142,7 +142,7 @@ function renderResumenEjecutivo(d) {
   const v = d.ventas || {}, t = d.transferencias || {}, va = d.vales || {}, inv = d.inventario || {}, comp = d.compras || {}, mar = d.margen || {};
   el.innerHTML =
     card("Ventas de jornadas", v.ingresos==null?"Sin datos":"$"+money(v.ingresos), fmtNumReporte(v.cantidad || 0)+" jornadas con datos · "+fmtNumReporte(v.sin_datos||0)+" sin evidencia") +
-    card("Unidades vendidas", fmtNumReporte(v.unidades || 0)) +
+    card("Unidades vendidas", v.unidades==null?"Sin datos":fmtNumReporte(v.unidades)) +
     card("Transferencias", fmtNumReporte(t.cantidad || 0), fmtNumReporte(t.unidades || 0) + " unidades") +
     card("Vales", fmtNumReporte(va.cantidad || 0), fmtNumReporte(va.unidades || 0) + " unidades") +
     card("Productos en stock", fmtNumReporte(inv.productos || 0), fmtNumReporte(inv.unidades || 0) + " unidades") +
@@ -212,11 +212,18 @@ async function refrescarSubReporte() {
       }));
       if (!error) renderCompras(data);
     } else if (_repSubreporte === "rentabilidad") {
-      ({ data, error } = await client.rpc("rentabilidad_ventas", {
-        p_desde: f.desde, p_hasta: f.hasta, p_almacen_id: f.almacen,
-        p_limite: _REP_POR_PAG, p_offset: _repPagina * _REP_POR_PAG,
-      }));
-      if (!error) renderRentabilidad(data);
+      const jornada=await cargarVentasJornadas(f);
+      // Use the entire period for totals, not a POS page or today's catalogue prices.
+      data=jornada.jornadas.map(j=>{
+        const lines=Array.isArray(j.lineas)?j.lineas:[];
+        const available=lines.length>0&&lines.every(l=>l.ganancia!=null&&l.perdida_costo_estimada!=null&&Number.isFinite(Number(l.ganancia))&&Number.isFinite(Number(l.perdida_costo_estimada)));
+        const margin=available?lines.reduce((sum,l)=>sum+Number(l.ganancia)-Number(l.perdida_costo_estimada),0):null;
+        return {id:j.id,fecha:j.fecha,almacen:j.almacen,ingreso:j.total,costo_disponible:available,costo_total:available?Number(j.total)-margin:null,margen:margin,margen_porcentaje:available&&Number(j.total)>0?100*margin/Number(j.total):null};
+      });
+      renderRentabilidad(data);
+      el.insertAdjacentHTML("afterbegin",'<p class="lista-estado">Margen estimado de jornadas cerradas tras bajas y mermas; no es costo FIFO certificado ni ganancia neta. '+escHtml(String(jornada.jornadas_sin_datos||0))+' jornadas sin evidencia.</p>');
+      document.getElementById("rep-paginacion")?.replaceChildren();
+      return;
     }
     if (error) {
       const msg = String(error.message || error.code || error);
@@ -363,7 +370,7 @@ function renderRentabilidad(filas) {
     card.className = "bc-report-card";
     const title = r.producto || r.almacen || "Venta";
     const sub = r.almacen && r.producto ? escHtml(r.almacen) + ' · ' : '';
-    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(title) + '</span><span class="bc-report-card-meta">' + sub + (r.fecha ? fechaHoraReporte(r.fecha) : "—") + '</span></div><div class="bc-report-metrics"><div class="bc-report-metric"><strong>$' + money(ingresos) + '</strong><small>Ingresos</small></div><div class="bc-report-metric"><strong>' + escHtml(cmvTxt) + '</strong><small>Costo</small></div><div class="bc-report-metric"><strong>' + escHtml(ganTxt) + '</strong><small>Ganancia</small></div><div class="bc-report-metric"><strong>' + escHtml(margenTxt) + '</strong><small>Margen</small></div></div>' + (!costoDisponible ? '<p class="bc-report-card-meta bc-report-unavailable">Falta el costo real; no se calcula ganancia.</p>' : '');
+    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(title) + '</span><span class="bc-report-card-meta">' + sub + (r.fecha ? fechaHoraReporte(r.fecha) : "—") + '</span></div><div class="bc-report-metrics"><div class="bc-report-metric"><strong>$' + money(ingresos) + '</strong><small>Ingresos</small></div><div class="bc-report-metric"><strong>' + escHtml(cmvTxt) + '</strong><small>Costo estimado incl. bajas</small></div><div class="bc-report-metric"><strong>' + escHtml(ganTxt) + '</strong><small>Margen estimado</small></div><div class="bc-report-metric"><strong>' + escHtml(margenTxt) + '</strong><small>Margen</small></div></div>' + (!costoDisponible ? '<p class="bc-report-card-meta bc-report-unavailable">Falta evidencia de costo; no se calcula ganancia.</p>' : '');
     el.appendChild(card);
   });
   const tot = document.createElement("article");
@@ -386,14 +393,14 @@ function renderRentabilidad(filas) {
   }
   const notaTotales = lineasSinCosto > 0
     ? '<p class="bc-report-card-meta bc-report-unavailable">' + (hayCostoAlguno
-      ? lineasSinCosto + (lineasSinCosto === 1 ? " venta sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles." : " ventas sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles.")
-      : "Falta el costo real; no se calcula ganancia.") + '</p>'
+      ? lineasSinCosto + (lineasSinCosto === 1 ? " jornada sin costo histórico; el costo conocido se muestra, pero ganancia y margen totales no están disponibles." : " jornadas sin costo histórico; el costo conocido se muestra, pero ganancia y margen totales no están disponibles.")
+      : "Falta evidencia de costo; no se calcula ganancia.") + '</p>'
     : "";
   tot.innerHTML = '<div class="bc-report-card-head"><strong class="bc-report-card-title">Totales del período</strong></div>' +
     '<div class="bc-report-metrics">' +
     '<div class="bc-report-metric"><strong>$' + money(totalIng) + '</strong><small>Ingresos</small></div>' +
-    '<div class="bc-report-metric"><strong>' + escHtml(totCmvTxt) + '</strong><small>Costo</small></div>' +
-    '<div class="bc-report-metric"><strong>' + escHtml(totGanTxt) + '</strong><small>Ganancia</small></div>' +
+    '<div class="bc-report-metric"><strong>' + escHtml(totCmvTxt) + '</strong><small>Costo estimado incl. bajas</small></div>' +
+    '<div class="bc-report-metric"><strong>' + escHtml(totGanTxt) + '</strong><small>Margen estimado</small></div>' +
     '<div class="bc-report-metric"><strong>' + escHtml(totMargenTxt) + '</strong><small>Margen</small></div>' +
     '</div>' + notaTotales;
   el.appendChild(tot);

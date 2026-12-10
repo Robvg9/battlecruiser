@@ -14,7 +14,7 @@ BEGIN
  purchase:=public.bc_registrar_compra_embalajes(warehouse,NULL,cutoff,payload,key);
  retry:=public.bc_registrar_compra_embalajes(warehouse,NULL,cutoff,payload,key);
  IF purchase<>retry OR (SELECT total FROM compras WHERE id=purchase)<>240 OR (SELECT cantidad FROM stock WHERE producto_id=product)<>24
- OR (SELECT costo_unitario FROM lotes_compra WHERE compra_id=purchase)<>10 OR (SELECT count(*) FROM lotes_compra WHERE compra_id=purchase)<>1 THEN RAISE EXCEPTION 'Package conversion or retry failed'; END IF;
+ OR (SELECT costo_unitario FROM lotes_compra WHERE compra_id=purchase)<>10 OR (SELECT compra_factor FROM lotes_compra WHERE compra_id=purchase)<>24 OR (SELECT compra_embalaje FROM lotes_compra WHERE compra_id=purchase)<>'Caja' OR (SELECT compra_costo_documento FROM lotes_compra WHERE compra_id=purchase)<>240 OR (SELECT count(*) FROM lotes_compra WHERE compra_id=purchase)<>1 THEN RAISE EXCEPTION 'Package conversion or retry failed'; END IF;
  purchase:=public.bc_registrar_compra_embalajes(warehouse,NULL,cutoff,jsonb_build_array(jsonb_build_object('producto_id',archived,'cantidad',2,'costo_unitario',240,'factor_compra',24,'nombre_embalaje','Caja')),gen_random_uuid());
  IF (SELECT activo FROM productos WHERE id=archived) IS DISTINCT FROM true OR (SELECT cantidad FROM stock WHERE producto_id=archived)<>48 OR (SELECT total FROM compras WHERE id=purchase)<>480 OR (SELECT count(*) FROM productos_archivo_historial WHERE producto_id=archived AND accion='RESTAURADO')<>1 THEN RAISE EXCEPTION 'Archive restoration failed'; END IF;
  refused:=false;
