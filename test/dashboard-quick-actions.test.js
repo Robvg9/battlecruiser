@@ -161,3 +161,13 @@ test("Nómina is a separate Administration option and its panel is not mounted i
   assert.equal(window.document.querySelector("#tab-config").contains(modal), false,
     "the management modal is mounted at the document level, not nested in the approvals area");
 });
+
+
+test("Worker quick submissions return without silently marking the checklist complete", () => {
+  const start=jornada.indexOf("async function submitFinance("), end=jornada.indexOf("function cutHtml",start);
+  assert.match(jornada.slice(start,end),/finishWorkerQuick\(type==='gasto'/);
+  assert.match(jornada,/if\(quickPortal\?\.kind==='worker'\)\{finishWorkerQuick\(successMessage/);
+  assert.match(jornada,/if\(!options\.requireComplete\)finishWorkerQuick/);
+  assert.match(jornada,/if\(!confirm\('Esta sección ya fue confirmada/);
+  assert.match(jornada,/finishWorkerQuick\('Guardado localmente; pendiente de sincronización/);
+});

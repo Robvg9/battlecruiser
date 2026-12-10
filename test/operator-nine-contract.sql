@@ -2,7 +2,7 @@
 DO $test$
 DECLARE
  admin uuid:=gen_random_uuid(); worker uuid:=gen_random_uuid(); warehouse uuid:=gen_random_uuid(); product uuid:=gen_random_uuid(); archived uuid:=gen_random_uuid(); manual uuid:=gen_random_uuid();
- tid uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); pid uuid:=gen_random_uuid(); trid uuid:=gen_random_uuid(); key uuid:=gen_random_uuid(); result jsonb; purchase uuid; retry uuid;
+ tid uuid:=gen_random_uuid(); sid uuid:=gen_random_uuid(); pid uuid:=gen_random_uuid(); tid2 uuid:=gen_random_uuid(); sid2 uuid:=gen_random_uuid(); pid2 uuid:=gen_random_uuid(); trid uuid:=gen_random_uuid(); key uuid:=gen_random_uuid(); result jsonb; purchase uuid; retry uuid;
  base date:=(now() AT TIME ZONE 'America/Havana')::date-3; old_end date:=base+2; new_end date:=base+4; cutoff timestamptz:=(old_end+time '23:00') AT TIME ZONE 'America/Havana'; payload jsonb; refused boolean;
 BEGIN
  PERFORM set_config('test.uid',admin::text,false);
@@ -54,8 +54,11 @@ BEGIN
  UPDATE turnos SET estado='CERRADO',estado_maestro='CERRADO' WHERE id=tid;
  UPDATE turno_sesiones SET estado='COMPLETADA' WHERE id=sid;
  INSERT INTO bc_nomina_salarios VALUES(tid,jsonb_build_object('sesiones',jsonb_build_array(jsonb_build_object('id',sid,'liquidacion',jsonb_build_object('calculable',true,'ventas_estimadas',100,'unidades_vendidas',10,'lineas',jsonb_build_array(jsonb_build_object('producto_id',product,'nombre','Beer','unidades_vendidas',10,'importe_estimado',100,'precio_unitario',10,'bajas_aprobadas',2,'mermas_aprobadas',1,'ganancia_bruta_estimada',50,'costo_unitario_estimado',5)))))));
- result:=public.bc_reportes_jornadas_cerradas(base,new_end,warehouse);
- IF (result->>'jornadas_con_datos')::int<>1 OR (result->>'ingresos')::numeric<>100 OR (result->'productos'->0->>'margen_tras_bajas_estimado')::numeric<>35 THEN RAISE EXCEPTION 'Jornada report mismatch: %',result; END IF;
+ INSERT INTO turnos VALUES(tid2,'CERRADO','CERRADO',base-1,now(),1,now());
+ INSERT INTO turno_jornada_programacion VALUES(pid2,tid2,warehouse,1,base-1,base-1,true,worker,time '23:00','America/Havana','PROGRAMADA',now(),admin);
+ INSERT INTO turno_sesiones(id,turno_id,almacen_id,numero_dia,bloque,fecha,estado,jornada_programacion_id) VALUES(sid2,tid2,warehouse,1,'JORNADA',base-1,'COMPLETADA',pid2);
+ result:=public.bc_reportes_jornadas_cerradas(base-1,new_end,warehouse);
+ IF (result->>'jornadas_sin_datos')::int<>1 OR (result->>'jornadas_con_datos')::int<>1 OR (result->>'ingresos')::numeric<>100 OR (result->'productos'->0->>'margen_tras_bajas_estimado')::numeric<>35 THEN RAISE EXCEPTION 'Jornada report mismatch: %',result; END IF;
  PERFORM set_config('test.uid',worker::text,false); PERFORM set_config('test.admin','no',false);
  refused:=false;BEGIN PERFORM public.bc_set_ventas_visible(true);EXCEPTION WHEN insufficient_privilege THEN refused:=true;END;
  IF NOT refused THEN RAISE EXCEPTION 'Worker could change menu'; END IF;

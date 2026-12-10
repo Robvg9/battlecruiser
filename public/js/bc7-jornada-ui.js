@@ -1098,7 +1098,7 @@
       await openVisualCalendar();
       if(quickPortal!==context)return false;
       const candidates=Array.from(new Map((state.rows||[]).filter(row=>row.sesion_id&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(row.sesion_estado||row.estado||'').toUpperCase())&&String(row.turno_estado_maestro||row.turno_estado||'').toUpperCase()!=='CERRADO').map(row=>[String(row.sesion_id),row])).values());
-      if(candidates.length===1){const opened=await openWorkspace(candidates[0].sesion_id);if(!opened)return false;}
+      if(candidates.length===1){const opened=await openWorkspace(candidates[0].sesion_id);if(!opened){closeVisualCalendar();return false;}}
       return true;
     }catch(error){closeVisualCalendar();throw error;}
   }
@@ -1992,6 +1992,7 @@
         msg($('bc7-cash-days-msg')||message,'Entregas diarias guardadas y confirmadas por el servidor.','ok');
         setStatus('Entregas diarias del período actualizadas.','ok');
       }
+      if(!options.requireComplete)finishWorkerQuick('Entrega diaria confirmada por el servidor; pendiente de revisión administrativa.');
       return true;
     }catch(e){
       msg($('bc7-cash-days-msg')||message,friendlyError(e,'create')+' '+String(e&&e.message||'')+' Las claves de idempotencia se conservaron para evitar duplicados.','error');
@@ -2287,6 +2288,7 @@
         form.reset();keyField.value='';
         msg(message,'Guardado en este dispositivo para esta Jornada. Queda pendiente de sincronización; todavía no se ha aplicado al stock ni a caja. Referencia local: '+(createdId.queueId||'pendiente'),'ok');
         setStatus('Gasto/reinversión pendiente de sincronización. No se confirmó ningún efecto real.','ok');
+        finishWorkerQuick('Guardado localmente; pendiente de sincronización. Sin efecto real confirmado.');
         return;
       }
       const canReadThisType=state.admin||can('turnos','ver');
@@ -2295,6 +2297,7 @@
         msg(message,'El servidor guardó la operación. No aparece en el historial de esta cuenta porque tu usuario no tiene permiso para consultarlo; los gastos siguen el proceso habitual de aprobación.','ok');
         await loadCalendar();
         setStatus('Operación aceptada por el servidor. El historial requiere el permiso de lectura de la sección.','ok');
+        finishWorkerQuick('Operación aceptada por el servidor; el historial requiere permiso de lectura.');
         return;
       }
       const verified=await loadFinances(state.detail);
@@ -2307,6 +2310,7 @@
       msg(message,type==='gasto'?'Gasto enviado y visible en la jornada; queda pendiente de aprobación.':'Reinversión aplicada: stock, lote FIFO y salida de caja actualizados. No requiere aprobación administrativa.','ok');
       await loadCalendar();
       setStatus('Operación financiera registrada y leída desde el servidor.','ok');
+      finishWorkerQuick(type==='gasto'?'Gasto enviado; pendiente de aprobación. La sección sigue abierta.':'Reinversión confirmada por el servidor. La sección sigue abierta.');
     }catch(e){
       msg(message,friendlyError(e,'create')+' La operación no quedó confirmada; no repitas el envío con otra clave.','error');
       const rawDetails=String(e&&(e.details||e.hint)||'');
@@ -3716,6 +3720,7 @@
     }
     const completed=state.detail?.checklist?.[section]?.completado===true;
     if(editableSections.includes(section)&&completed){
+      if(!confirm('Esta sección ya fue confirmada. ¿Quieres reabrirla para registrar movimientos adicionales?')){finishWorkerQuick();return false;}
       if(!navigator.onLine){
         finishWorkerQuick('Sin conexión: no se puede reabrir el bloque hasta verificarlo con el servidor.');
         return false;
@@ -4003,7 +4008,7 @@
       if(result&&result.__bcOfflineQueued){
         keyField.value='';form.reset();
         const queuedMessage='Solicitud guardada localmente para esta Jornada. Sigue pendiente de sincronización y revisión; el stock no se ha modificado. Referencia local: '+(result.queueId||'pendiente');
-        msg(msgEl,queuedMessage,'ok');setStatus(queuedMessage,'ok');return;
+        msg(msgEl,queuedMessage,'ok');setStatus(queuedMessage,'ok');finishWorkerQuick(queuedMessage);return;
       }
       const bajaState=String(result?.estado||'PENDIENTE').toUpperCase();
       const successMessage=storageType==='baja'
@@ -4019,6 +4024,7 @@
       // current Bajas modal mounted so the worker can immediately confirm Step 4.
       Array.from(form.querySelectorAll('[data-bc7-adjustment-row]')).slice(1).forEach(row=>row.remove());
       syncAdjustmentRows(form);
+      if(quickPortal?.kind==='worker'){finishWorkerQuick(successMessage+' La sección sigue abierta para registrar más bajas o confirmar que no faltan.');return;}
       if(keepBajasPanelOpen){
         msg(msgEl,successMessage,'ok');
         const modalState=checklistModalContext.root.querySelector('[data-bc7-checklist-modal-state]');

@@ -39,8 +39,10 @@ BEGIN
     (x->>'precio_unitario')::numeric precio_unitario,
     (x->>'bajas_aprobadas')::numeric bajas,
     (x->>'mermas_aprobadas')::numeric mermas,
-    CASE WHEN jsonb_typeof(x->'ganancia_bruta_estimada')='number' THEN (x->>'ganancia_bruta_estimada')::numeric END ganancia,
-    CASE WHEN jsonb_typeof(x->'costo_unitario_estimado')='number' THEN
+    CASE WHEN (x->>'unidades_vendidas')::numeric=0 AND (x->>'importe_estimado')::numeric=0 THEN 0
+      WHEN jsonb_typeof(x->'ganancia_bruta_estimada')='number' THEN (x->>'ganancia_bruta_estimada')::numeric END ganancia,
+    CASE WHEN (x->>'bajas_aprobadas')::numeric=0 AND (x->>'mermas_aprobadas')::numeric=0 THEN 0
+      WHEN jsonb_typeof(x->'costo_unitario_estimado')='number' THEN
       (x->>'costo_unitario_estimado')::numeric*((x->>'bajas_aprobadas')::numeric+(x->>'mermas_aprobadas')::numeric) END perdida_costo_estimada
    FROM usable u CROSS JOIN LATERAL jsonb_array_elements(u.liquidacion->'lineas') x
  ), productos AS (
