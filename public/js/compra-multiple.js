@@ -71,7 +71,9 @@
       if(!navigator.onLine)return [];
       var result=await client.rpc('bc_purchase_presentations_list',{p_producto_id:productoId});
       if(result.error)throw result.error;
-      return (result.data||[]).filter(function(x){return x.activo===true&&Number(x.factor)>0;}).map(function(x){return {presentacion_id:x.id,factor:x.factor,presentaciones:{nombre:x.nombre},catalogo:true};});
+      var catalog=(result.data||[]).filter(function(x){return x.activo===true&&Number(x.factor)>0;}).map(function(x){return {presentacion_id:x.id,factor:x.factor,presentaciones:{nombre:x.nombre},catalogo:true};});
+      var existing=typeof cargarAsociacionesProducto==='function'?await cargarAsociacionesProducto(productoId):[];
+      return catalog.concat((existing||[]).filter(function(x){return x.activo!==false&&x.presentacion_id&&Number(x.factor)>0&&!catalog.some(function(y){return String(y.presentaciones.nombre).toLowerCase()===String(x.presentaciones?.nombre||'').toLowerCase()&&Number(y.factor)===Number(x.factor);});}));
     }catch(e){console.warn('[BattleCruiser] presentaciones compra:',e);return [];}
   }
 
@@ -379,14 +381,14 @@
         nextLines.push({
           key: id + '::' + (association ? association.presentacion_id : 'base'),
           producto_id: item.id, nombre: item.nombre,
-          cantidad: q,
-          cantidad_presentacion: null,
+          cantidad: association&&!association.catalogo ? null:q,
+          cantidad_presentacion: association&&!association.catalogo?q:null,
           cantidad_documento: q,
-          presentacion_id: null,
+          presentacion_id: association&&!association.catalogo?association.presentacion_id:null,
           presentacion_nombre: presentationName,
           factor: association ? Number(association.factor) : 1,
           costo: c, archived: !!item.archivado_at,
-          catalogPackage: association ? {catalogo_id:association.presentacion_id,factor_esperado:Number(association.factor),nombre_esperado:presentationName} : null
+          catalogPackage: association&&association.catalogo ? {catalogo_id:association.presentacion_id,factor_esperado:Number(association.factor),nombre_esperado:presentationName} : null
         });
       }
       if (!nextLines.length) { msg('Selecciona al menos un producto.', false); return null; }

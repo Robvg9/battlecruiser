@@ -78,3 +78,21 @@ BEGIN
 END;$$;
 REVOKE ALL ON FUNCTION public.bc_purchase_presentations_list(uuid),public.bc_purchase_presentations_save(uuid,text,numeric,boolean,uuid),public.bc_registrar_compra_catalogo(uuid,text,timestamptz,jsonb,uuid),public.bc_reportes_jornadas_v2(date,date,uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.bc_purchase_presentations_list(uuid),public.bc_purchase_presentations_save(uuid,text,numeric,boolean,uuid),public.bc_registrar_compra_catalogo(uuid,text,timestamptz,jsonb,uuid),public.bc_reportes_jornadas_v2(date,date,uuid) TO authenticated;
+
+-- Archived products: expose only a bounded, admin-authorized read model.
+CREATE FUNCTION public.bc_inventory_archived_products()
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE v_result jsonb;
+BEGIN
+ IF auth.uid() IS NULL OR NOT public.tiene_permiso('productos','editar') OR NOT public.bc_actor_is_admin() THEN RAISE EXCEPTION 'Sin permiso para consultar archivo' USING ERRCODE='42501'; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',p.id,'nombre',p.nombre,'unidad',p.unidad,'archivado_at',p.archivado_at,'motivo',p.motivo_archivo,
+ 'ultima_compra',CASE WHEN l.id IS NOT NULL THEN jsonb_build_object('fecha',l.fecha_compra,'costo_unitario',l.costo_unitario,'cantidad',l.cantidad_inicial,'embalaje',l.compra_embalaje,'factor',l.compra_factor,'costo_documento',l.compra_costo_documento) END,
+ 'historial',coalesce(h.events,'[]'::jsonb)) ORDER BY p.archivado_at DESC,p.nombre),'[]'::jsonb) INTO v_result
+ FROM public.productos p
+ LEFT JOIN LATERAL (SELECT x.* FROM public.lotes_compra x WHERE x.producto_id=p.id AND x.origen='compra' ORDER BY x.fecha_compra DESC,x.id DESC LIMIT 1) l ON true
+ LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('accion',x.accion,'motivo',x.motivo,'fecha',x.creado_en) ORDER BY x.creado_en DESC,x.id DESC) events FROM (SELECT * FROM public.productos_archivo_historial WHERE producto_id=p.id ORDER BY creado_en DESC,id DESC LIMIT 20) x) h ON true
+ WHERE p.archivado_at IS NOT NULL;
+ RETURN v_result;
+END;$$;
+REVOKE ALL ON FUNCTION public.bc_inventory_archived_products() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.bc_inventory_archived_products() TO authenticated;
