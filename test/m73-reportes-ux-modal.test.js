@@ -59,7 +59,7 @@ test("M73 reportes: siete días por defecto, ranking agregado y modales sin scro
     calls.push({ name, params });
     assert.equal(name,"bc_reportes_jornadas_cerradas");
     return { error: null, data: {jornadas_con_datos:8,jornadas_sin_datos:2,productos:[
-      { producto: "Cerveza Bucanero", unidades: 12, ingresos: 7800, jornadas: 8, bajas:2,mermas:1,margen_tras_bajas_estimado:2100,costo_bajas_estimado:600 },
+      { producto: "Cerveza Bucanero", unidades: 12, ingresos: 7800, jornadas: 8, bajas:2,mermas:1,ganancia_bruta:2700,margen_tras_bajas_estimado:2100,costo_bajas_estimado:600 },
       { producto: "Masareal", unidades: 2, ingresos: 400, jornadas: 2,bajas:0,mermas:0,margen_tras_bajas_estimado:null,costo_bajas_estimado:null }
     ]} };
   } };
@@ -91,14 +91,20 @@ test("M73 reportes: siete días por defecto, ranking agregado y modales sin scro
   assert.ok(placeholder && placeholder.hidden, "only an empty hidden placeholder remains to prevent inline accordion recreation");
   assert.equal(placeholder.querySelector("#rep-detalle"), null, "all report contents live in the modal");
 
+  const topSort=window.document.getElementById("bc-m42-top-sort");
+  assert.ok(topSort,"ranking sort is directly accessible");
+  topSort.value="bruta_desc";topSort.dispatchEvent(new window.Event("change",{bubbles:true}));
+  await new Promise(resolve=>window.setTimeout(resolve,20));
+  assert.match(window.document.querySelector("#bc-m42-top-products").textContent,/Ganancia bruta est\./);
+  assert.match(window.document.querySelector("#bc-m42-top-products .bc-m73-ranking-row").textContent,/Cerveza Bucanero/);
+  topSort.value="unidades_desc";topSort.dispatchEvent(new window.Event("change",{bubbles:true}));
   window.document.getElementById("bc-m42-open-details").click();
   await new Promise(resolve => window.setTimeout(resolve, 20));
   const ranking = window.document.getElementById("bc-m73-ranking-modal");
   assert.ok(ranking && !ranking.hidden, "Ver todos opens a separate ranking modal");
   assert.match(ranking.textContent, /Cerveza Bucanero/);
-  assert.match(ranking.textContent, /Margen estimado tras bajas/i);
-  assert.match(ranking.textContent, /Costo estimado de bajas y mermas/i);
-  assert.match(ranking.textContent, /no es ganancia neta ni costo FIFO certificado/i, "the ranking labels estimated margin honestly");
+  assert.match(ranking.textContent, /Vendidas/i);
+  assert.doesNotMatch(ranking.textContent,/Fuente: liquidaciones históricas/);
   assert.ok(window.document.body.classList.contains("bc-m73-modal-open"), "background scrolling is locked");
   const sort = ranking.querySelector("#bc-m73-ranking-sort");
   sort.value = "ingresos_asc";
@@ -110,7 +116,7 @@ test("M73 reportes: siete días por defecto, ranking agregado y modales sin scro
   await new Promise(resolve => window.setTimeout(resolve, 10));
   assert.match(ranking.querySelector(".bc-m73-ranking-row").textContent,/Cerveza Bucanero/,"known margin ranks before unknown");
   assert.ok(calls.every(x=>x.name==="bc_reportes_jornadas_cerradas"),"no POS ranking request");
-  assert.match(ranking.textContent, /Sin evidencia/i);
+  assert.match(ranking.textContent, /—/,"unknown margin is not represented as zero");
 
   window.document.querySelector(".bc-m45-quick-btn[data-rep=ventas]").click();
   await new Promise(resolve => window.setTimeout(resolve, 10));

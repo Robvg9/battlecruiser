@@ -68,20 +68,14 @@
   async function presentacionesDeProducto(productoId){
     if (!productoId) return [];
     try {
-      if (typeof cargarAsociacionesProducto === 'function') {
-        var d = await cargarAsociacionesProducto(productoId);
-        return Array.isArray(d) ? d.filter(function(x){ return x.activo !== false && x.presentacion_id && Number(x.factor) > 0; }) : [];
-      }
-      var data = await withCache('asociaciones:' + productoId, function(){
-        return client.from('producto_presentaciones')
-          .select('id,presentacion_id,factor,activo,presentaciones(nombre)')
-          .eq('producto_id', productoId).eq('activo', true).order('created_at');
-      });
-      return Array.isArray(data) ? data.filter(function(x){ return x.presentacion_id && Number(x.factor) > 0; }) : [];
-    } catch (e) {
-      console.warn('[BattleCruiser] presentaciones compra:', e);
-      return [];
-    }
+      if(!navigator.onLine)return [];
+      var result=await client.rpc('bc_purchase_presentations_list',{p_producto_id:productoId});
+      if(result.error)throw result.error;
+      if(!Array.isArray(result.data))throw Error('Catálogo inválido');
+      var catalog=result.data.filter(function(x){return x.activo===true&&Number(x.factor)>0;}).map(function(x){return {presentacion_id:x.id,factor:x.factor,presentaciones:{nombre:x.nombre},catalogo:true};});
+      var existing=typeof cargarAsociacionesProducto==='function'?await cargarAsociacionesProducto(productoId):[];
+      return catalog.concat((existing||[]).filter(function(x){return x.activo!==false&&x.presentacion_id&&Number(x.factor)>0&&!catalog.some(function(y){return String(y.presentaciones.nombre).toLowerCase()===String(x.presentaciones?.nombre||'').toLowerCase()&&Number(y.factor)===Number(x.factor);});}));
+    }catch(e){console.warn('[BattleCruiser] presentaciones compra:',e);var fallback=[];fallback.catalogError=true;return fallback;}
   }
 
   function injectStyles(){
@@ -290,8 +284,7 @@
           presentation: row.querySelector('[data-compra-presentation]')?.value || '',
           quantity: row.querySelector('[data-compra-quantity]')?.value || '',
           cost: row.querySelector('[data-compra-cost]')?.value || '',
-          factor: row.querySelector('[data-compra-factor]')?.value || '',
-          packageName: row.querySelector('[data-compra-package]')?.value || ''
+
         };
       });
     }
@@ -315,11 +308,12 @@
       }));
       lista.innerHTML = datasets.map(function(data){
         var item = data.product, id = String(item.id), draft = data.draft, associations = data.associations;
-        var options = '<option value="">Unidad base</option><option value="custom-package"' + (draft.presentation === 'custom-package' ? ' selected' : '') + '>Embalaje personalizado (caja, paquete…)</option>' + associations.map(function(item){
+        var options = (associations.catalogError?'<option value="" disabled selected>Catálogo no disponible</option>':'<option value="">Unidad base · ×1</option>') + associations.map(function(item){
           return '<option value="' + esc(item.presentacion_id) + '"' + (String(draft.presentation || '') === String(item.presentacion_id) ? ' selected' : '') + '>' +
             esc(item.presentaciones && item.presentaciones.nombre || 'Presentación') + ' · ×' + Number(item.factor) + '</option>';
         }).join('');
         var selectedPresentation = associations.find(function(item){ return String(item.presentacion_id) === String(draft.presentation || ''); });
+        if(draft.presentation&&!selectedPresentation){options='<option value="__invalid" selected disabled>Presentación no disponible · selecciona otra</option>'+options;}
         var unitName = selectedPresentation && selectedPresentation.presentaciones ? selectedPresentation.presentaciones.nombre : 'unidad base';
         return '<article class="compra-detail-row" data-compra-detail="' + esc(id) + '">' +
           '<div class="compra-detail-heading"><strong>' + esc(item.nombre) + '</strong><small>' + esc(item.unidad || 'Unidad base') + '</small></div>' +
@@ -327,11 +321,8 @@
             '<label>Presentación<select data-compra-presentation>' + options + '</select></label>' +
             '<label>Cantidad<input type="number" min="0.0001" step="any" inputmode="decimal" data-compra-quantity value="' + esc(draft.quantity || '') + '" placeholder="Cantidad"></label>' +
             '<label>Costo por unidad/presentación<input type="number" min="0" step="0.01" inputmode="decimal" data-compra-cost value="' + esc(draft.cost || '') + '" placeholder="Costo"></label>' +
-          '</div><div class="compra-detail-fields" data-compra-custom' + (draft.presentation === 'custom-package' ? '' : ' hidden style="display:none"') + '>' +
-            '<label>Nombre del embalaje<input maxlength="80" data-compra-package value="' + esc(draft.packageName || 'Caja') + '"></label>' +
-            '<label>Unidades por embalaje<input type="number" min="1" max="100000" step="1" data-compra-factor value="' + esc(draft.factor || '') + '"></label>' +
           '</div><small data-compra-conversion aria-live="polite"></small><small class="compra-detail-help" data-compra-detail-help>' +
-            (selectedPresentation ? esc(unitName) + ' = ' + Number(selectedPresentation.factor) + ' unidades base. El costo se registra por ' + esc(unitName) + '.' : 'Sin presentación: cantidad y costo en unidades base.') +
+            (selectedPresentation ? esc(unitName)+' · ×'+Number(selectedPresentation.factor) : '') +
           '</small></article>';
       }).join('') || '<p class="lista-estado">Vuelve al paso anterior y selecciona al menos un producto.</p>';
       updatePurchaseTotal();
@@ -342,12 +333,12 @@
       var amount = 0, valid = 0;
       lista.querySelectorAll('[data-compra-detail]').forEach(function(row){
         var quantity = Number(row.querySelector('[data-compra-quantity]')?.value);
-        var custom = row.querySelector('[data-compra-presentation]')?.value === 'custom-package';
-        var factor = Number(row.querySelector('[data-compra-factor]')?.value);
+        var selected=(associationsByProduct[row.dataset.compraDetail]||[]).find(function(x){return x.presentacion_id===row.querySelector('[data-compra-presentation]')?.value;});
+        var factor=selected?Number(selected.factor):1;
         var conversion = row.querySelector('[data-compra-conversion]');
         var costValue = row.querySelector('[data-compra-cost]')?.value;
         var costNumber = Number(costValue);
-        if (conversion) conversion.textContent = custom && Number.isInteger(factor) && factor > 0 && quantity > 0 && costValue !== '' && Number.isFinite(costNumber) && costNumber >= 0 ? fmtNumCompra(quantity * factor) + ' unidades · ' + (costNumber/factor).toFixed(4) + ' CUP por unidad' : '';
+        if (conversion) conversion.textContent = selected && Number.isInteger(factor) && factor > 0 && quantity > 0 && costValue !== '' && Number.isFinite(costNumber) && costNumber >= 0 ? fmtNumCompra(quantity * factor) + ' unidades · ' + (costNumber/factor).toFixed(4) + ' CUP por unidad' : '';
         if (Number.isFinite(quantity) && quantity > 0 && costValue !== '' && Number.isFinite(costNumber) && costNumber >= 0) {
           amount += quantity * costNumber; valid += 1;
         }
@@ -378,6 +369,7 @@
         var costInput = row.querySelector('[data-compra-cost]');
         var presentationSelect = row.querySelector('[data-compra-presentation]');
         var q = Number(quantityInput && quantityInput.value), c = Number(costInput && costInput.value);
+        if(associationsByProduct[id]?.catalogError){msg('No se pudo consultar el catálogo de compra. Vuelve a seleccionar el producto.',false);return null;}
         var association = (associationsByProduct[id] || []).find(function(value){ return String(value.presentacion_id) === String(presentationSelect && presentationSelect.value || ''); });
         if (!item || !Number.isFinite(q) || q <= 0 || !costInput || costInput.value.trim() === '' || !Number.isFinite(c) || c < 0) {
           msg('Completa una cantidad y un costo válido para cada producto seleccionado.', false);
@@ -386,24 +378,20 @@
           return null;
         }
         if (association && !(Number(association.factor) > 0)) { msg('Una presentación no tiene factor válido. Corrige la selección.', false); return null; }
-        var custom = presentationSelect && presentationSelect.value === 'custom-package';
-        var factor = Number(row.querySelector('[data-compra-factor]')?.value);
-        var packageName = String(row.querySelector('[data-compra-package]')?.value || '').trim();
-        if (custom && (!Number.isInteger(q) || !Number.isInteger(factor) || factor < 1 || factor > 100000 || !packageName || packageName.length > 80)) {
-          msg('Indica un nombre y un número entero válido de embalajes y unidades por embalaje.', false); return null;
-        }
+        if(presentationSelect.value&&!association){msg('Selecciona una presentación vigente.',false);return null;}
+        if(association&&!Number.isInteger(q)){msg('La cantidad de presentaciones debe ser entera.',false);return null;}
         var presentationName = association && association.presentaciones ? association.presentaciones.nombre : null;
         nextLines.push({
           key: id + '::' + (association ? association.presentacion_id : 'base'),
           producto_id: item.id, nombre: item.nombre,
-          cantidad: association ? null : q,
-          cantidad_presentacion: association ? q : null,
+          cantidad: association&&!association.catalogo ? null:q,
+          cantidad_presentacion: association&&!association.catalogo?q:null,
           cantidad_documento: q,
-          presentacion_id: association ? association.presentacion_id : null,
+          presentacion_id: association&&!association.catalogo?association.presentacion_id:null,
           presentacion_nombre: presentationName,
           factor: association ? Number(association.factor) : 1,
           costo: c, archived: !!item.archivado_at,
-          customPackage: custom ? {factor_compra:factor,nombre_embalaje:packageName} : null
+          catalogPackage: association&&association.catalogo ? {catalogo_id:association.presentacion_id,factor_esperado:Number(association.factor),nombre_esperado:presentationName} : null
         });
       }
       if (!nextLines.length) { msg('Selecciona al menos un producto.', false); return null; }
@@ -414,7 +402,7 @@
       lista.innerHTML = lineas.length
         ? lineas.map(function(l, i){
             var etiqueta = l.presentacion_nombre
-              ? (fmtNumCompra(l.cantidad_presentacion) + ' × ' + esc(l.presentacion_nombre))
+              ? (fmtNumCompra(l.cantidad_documento) + ' × ' + esc(l.presentacion_nombre))
               : (fmtNumCompra(l.cantidad) + ' unidades');
             var subtotal = (l.cantidad_documento * l.costo).toFixed(2);
             return '<div class="lista-item"><span><strong>' + esc(l.nombre) + '</strong>' +
@@ -474,7 +462,7 @@
           costo_unitario: l.costo,
           presentacion_id: l.presentacion_id,
           cantidad_presentacion: l.cantidad_presentacion
-        }, l.customPackage || {});
+        }, l.catalogPackage || {});
       });
     }
 
@@ -523,11 +511,11 @@
 
       try {
         // Never send the new fields to an older RPC: an old server would ignore them.
-        if (lineas.some(function(l){ return l.customPackage || l.archived; })) {
-          if (!navigator.onLine) throw new Error('Las compras con embalajes personalizados o productos archivados requieren conexión.');
+        if (lineas.some(function(l){ return l.catalogPackage || l.archived; })) {
+          if (!navigator.onLine) throw new Error('Las compras con presentaciones o productos archivados requieren conexión.');
           var signature = JSON.stringify(payloadMultiple);
           if (!packageAttempt || packageAttempt.signature !== signature) packageAttempt = {signature:signature,key:crypto.randomUUID()};
-          var packageResult = await client.rpc('bc_registrar_compra_embalajes', Object.assign({},payloadMultiple,{p_idempotency_key:packageAttempt.key}));
+          var packageResult = await client.rpc('bc_registrar_compra_catalogo', Object.assign({},payloadMultiple,{p_idempotency_key:packageAttempt.key}));
           if (packageResult.error) throw packageResult.error;
           packageAttempt = null;
           resetPurchaseSelection();
@@ -601,18 +589,15 @@
     if (nextProducts) nextProducts.addEventListener('click', function(){ showPurchaseStep(2); });
     if (backProducts) backProducts.addEventListener('click', function(){ showPurchaseStep(1); });
     lista.addEventListener('input', function(event){
-      if (event.target.matches('[data-compra-quantity],[data-compra-cost],[data-compra-factor]')) updatePurchaseTotal();
+      if (event.target.matches('[data-compra-quantity],[data-compra-cost]')) updatePurchaseTotal();
     });
     lista.addEventListener('change', function(event){
       if (!event.target.matches('[data-compra-presentation]')) return;
       var row = event.target.closest('[data-compra-detail]');
       if (!row) return;
       var association = (associationsByProduct[row.dataset.compraDetail] || []).find(function(item){ return String(item.presentacion_id) === String(event.target.value); });
-      var custom = event.target.value === 'custom-package';
-      var customFields = row.querySelector('[data-compra-custom]');
-      if (customFields) { customFields.hidden = !custom; customFields.style.display = custom ? '' : 'none'; }
       var hint = row.querySelector('[data-compra-detail-help]');
-      if (hint) hint.textContent = custom ? 'Cantidad de embalajes y costo por embalaje.' : association
+      if (hint) hint.textContent = association
         ? ((association.presentaciones && association.presentaciones.nombre || 'Presentación') + ' = ' + Number(association.factor) + ' unidades base. El costo se registra por esa presentación.')
         : 'Sin presentación: cantidad y costo en unidades base.';
       updatePurchaseTotal();

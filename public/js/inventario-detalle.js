@@ -81,6 +81,25 @@
         modal.classList.add('hidden');
         return;
       }
+      const archiveButton=event.target.closest('[data-bc-inv-archive]');
+      if(archiveButton){
+        event.preventDefault();
+        const reason=window.prompt('Motivo del archivado (mínimo 5 caracteres):','Producto sin reposición');
+        if(reason==null||reason.trim().length<5)return;
+        if(!window.confirm('Archivar este producto del catálogo operativo? Se conserva el historial.'))return;
+        archiveButton.disabled=true;
+        const status=modal.querySelector('[data-bc-inv-archive-status]');
+        Promise.resolve().then(async()=>{
+          if(!navigator.onLine)throw Error('Se requiere conexión.');
+          const x=await getClient().rpc('bc_producto_archivar',{p_producto_id:archiveButton.dataset.productId,p_motivo:reason.trim()});
+          if(x.error)throw x.error;
+          modalSequence++;modal.classList.add('hidden');
+          if(typeof window.refrescarProductos==='function')await window.refrescarProductos();
+          if(typeof window.bcNotificarCambioDatos==='function')window.bcNotificarCambioDatos('producto',false);
+          if(typeof window.refrescarInventario==='function')await window.refrescarInventario();
+        }).catch(e=>{if(status)status.textContent=e.message||'No se pudo archivar.';}).finally(()=>archiveButton.disabled=false);
+        return;
+      }
       const configureFlavorsButton = event.target.closest('[data-bc-configure-flavors]');
       if (configureFlavorsButton) {
         event.preventDefault();
@@ -119,7 +138,7 @@
     if (!supabaseClient) return cached || null;
     try {
       const result = await supabaseClient.from('productos')
-        .select('id, nombre, unidad, categorias(nombre), presentaciones(nombre), inventario_mixto, producto_padre_id, variante_nombre')
+        .select('id, nombre, unidad, categorias(nombre), presentaciones(nombre), inventario_mixto, producto_padre_id, variante_nombre,activo,archivado_at')
         .eq('id', productId)
         .maybeSingle();
       if (result.error) throw result.error;
@@ -207,6 +226,7 @@
     const canEditFlavors = !!productId &&
       typeof window.tienePermiso === 'function' &&
       (window.tienePermiso('productos', 'editar') || window.tienePermiso('productos', 'editar_any'));
+    const canArchive=!!meta&&!meta.archivado_at&&!meta.producto_padre_id&&!mixed&&meta.activo!==false&&typeof window.tienePermiso==='function'&&window.tienePermiso('productos','editar')&&(window.tienePermiso('turnos','editar_any')||window.tienePermiso('ciclos','editar_any'));
     const warehouseCatalog = Array.isArray(window._cache && window._cache.almacenes)
       ? window._cache.almacenes.filter(warehouse => warehouse && warehouse.activo !== false && warehouse.id)
       : [];
@@ -305,6 +325,7 @@
             '</div><div class="bc-inv-minimum-feedback" data-bc-assign-feedback role="status"></div>' +
           '</section>'
         : '') +
+      (canArchive?'<section class="bc-inv-product-meta"><button type="button" class="cc-accion" data-bc-inv-archive data-product-id="'+esc(productId)+'">Archivar producto</button><p class="muted">Oculta el producto sin eliminar su historial. Requiere no tener existencias ni una jornada abierta vinculada.</p><p role="status" data-bc-inv-archive-status></p></section>':'')+
       '<section class="bc-inv-history" aria-label="Movimientos recientes">' +
         '<div class="bc-inv-history-heading"><strong>Movimientos recientes</strong><span>Últimos 5</span></div>' +
         (loadingExtra

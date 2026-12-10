@@ -7,9 +7,10 @@
   const STYLE_ID='bc-m42-reportes-css';
   let lastExecutive=null;
   let lastVentas=[];
+  let chartDaily=[];let chartMode='jornadas';
   window.addEventListener("bc:jornada-report",function(event){
     if(!Array.isArray(event.detail?.jornadas))return;
-    lastVentas=event.detail.jornadas;
+    lastVentas=event.detail.jornadas;chartDaily=Array.isArray(event.detail.dias)?event.detail.dias:[];
     renderAnalysis();
   });
   let renderExecutiveOriginal=null;
@@ -141,10 +142,11 @@
     if(!analysis){
       analysis=document.createElement('div');analysis.className='bc-m42-analysis';
       analysis.innerHTML=`<div class="bc-m42-grid">
-        <section class="bc-m42-panel"><h4>Resumen de ventas</h4><p class="bc-m42-panel-sub">Ventas inferidas de jornadas cerradas, agrupadas por fecha final.</p><div class="bc-m42-chart-wrap"><canvas id="bc-m42-sales-chart" aria-label="Evolución de ventas"></canvas></div></section>
-        <section class="bc-m42-panel"><h4>Top productos vendidos</h4><p class="bc-m42-panel-sub">Productos más vendidos en las jornadas cerradas con evidencia.</p><div id="bc-m42-top-products" class="bc-m42-top-list"></div><div class="bc-m42-footer-row"><span class="muted" id="bc-m42-top-note"></span><button type="button" class="cc-accion" id="bc-m42-open-details">Ver todos</button></div></section>
+        <section class="bc-m42-panel"><h4>Resumen de ventas</h4><p class="bc-m42-panel-sub" id="bc-m42-chart-description">Ventas y resultados de jornadas cerradas.</p><label for="bc-m42-chart-mode" class="muted">Vista</label><select id="bc-m42-chart-mode"><option value="jornadas">Por jornadas</option><option value="dias">Por días</option></select><div id="bc-m42-chart-legend" class="muted" style="display:flex;gap:10px;flex-wrap:wrap;font-size:.75rem;margin:6px 0"></div><div class="bc-m42-chart-wrap"><canvas id="bc-m42-sales-chart" aria-label="Evolución de ventas"></canvas></div></section>
+        <section class="bc-m42-panel"><h4>Ranking de productos</h4><p class="bc-m42-panel-sub">Compara unidades, ingresos y ganancias.</p><div id="bc-m42-top-products" class="bc-m42-top-list"></div><div class="bc-m42-footer-row"><span class="muted" id="bc-m42-top-note"></span><button type="button" class="cc-accion" id="bc-m42-open-details">Ver todos</button></div></section>
       </div>`;
       metrics.after(analysis);
+      analysis.querySelector('#bc-m42-chart-mode').addEventListener('change',function(e){chartMode=e.target.value;drawSalesChart();});
     }
 
     let detail=tab.querySelector('.bc-m42-detail');
@@ -194,25 +196,34 @@
   }
 
   function drawSalesChart(){
-    const canvas=document.getElementById('bc-m42-sales-chart');
-    if(!canvas)return;
+    const canvas=document.getElementById('bc-m42-sales-chart');if(!canvas)return;
     const ctx=canvas.getContext('2d');if(!ctx)return;
-    const rows=(lastVentas||[]).slice().sort((a,b)=>new Date(a.fecha||0)-new Date(b.fecha||0));
-    const points=[];const byDay={};
-    rows.forEach(function(r){const d=r.fecha?String(r.fecha).slice(0,10):'Sin fecha';byDay[d]=(byDay[d]||0)+num(r.total)});
-    Object.keys(byDay).sort().forEach(function(d){points.push({label:d,total:byDay[d]})});
-    const w=canvas.clientWidth||640,h=canvas.clientHeight||270;const ratio=window.devicePixelRatio||1;
-    canvas.width=Math.max(1,Math.round(w*ratio));canvas.height=Math.max(1,Math.round(h*ratio));ctx.setTransform(ratio,0,0,ratio,0,0);
-    ctx.clearRect(0,0,w,h);
-    if(!points.length){ctx.fillStyle='rgba(201,192,168,.8)';ctx.font='13px Inter, sans-serif';ctx.textAlign='center';ctx.fillText('No hay ventas para los filtros seleccionados.',w/2,h/2);return;}
-    const pad={l:46,r:14,t:18,b:34};const pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;const max=Math.max(...points.map(p=>p.total),1);const step=points.length===1?pw:pw/(points.length-1);
-    ctx.strokeStyle='rgba(255,255,255,.08)';ctx.lineWidth=1;ctx.font='10px Inter, sans-serif';ctx.fillStyle='rgba(201,192,168,.65)';ctx.textAlign='right';
-    for(let i=0;i<4;i++){const y=pad.t+ph*i/3;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();ctx.fillText('$'+money(max*(1-i/3)),pad.l-7,y+3)}
-    const coords=points.map(function(p,i){return {x:pad.l+step*i,y:pad.t+ph-(p.total/max)*ph}});
-    ctx.beginPath();coords.forEach(function(c,i){if(i===0)ctx.moveTo(c.x,c.y);else ctx.lineTo(c.x,c.y)});ctx.strokeStyle='#d4b05c';ctx.lineWidth=2;ctx.stroke();
-    ctx.fillStyle='#efd48a';coords.forEach(function(c){ctx.beginPath();ctx.arc(c.x,c.y,3,0,Math.PI*2);ctx.fill()});
-    ctx.fillStyle='rgba(201,192,168,.72)';ctx.textAlign='center';
-    const labelEvery=Math.max(1,Math.ceil(points.length/6));points.forEach(function(p,i){if(i%labelEvery!==0&&i!==points.length-1)return;const x=pad.l+step*i;ctx.fillText(p.label==='Sin fecha'?'—':p.label.slice(5),x,h-12)});
+    const daily=chartMode==='dias';
+    const finite=v=>v!=null&&Number.isFinite(Number(v))?Number(v):null;
+    const dates=v=>String(v||'').slice(5).replace('-','/');
+    const points=daily?chartDaily.map(r=>({label:dates(r.fecha),total:finite(r.efectivo_aprobado),bruta:null,bajas:null})):
+      (lastVentas||[]).slice().sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha))||String(a.id).localeCompare(String(b.id))).map(r=>{
+        const lines=r.lineas||[];
+        const sumKnown=k=>lines.length&&lines.every(x=>finite(x[k])!==null)?lines.reduce((a,x)=>a+Number(x[k]),0):null;
+        return {label:dates(r.fecha_inicio||r.fecha)+(r.fecha_inicio&&r.fecha_inicio!==r.fecha?'–'+dates(r.fecha):''),total:finite(r.total),bruta:sumKnown('ganancia'),bajas:sumKnown('perdida_costo_estimada'),limpia:finite(r.ganancia_limpia)};
+      });
+    const series=daily?[['total','Efectivo aprobado','#d4b05c']]:[['total','Ventas','#d4b05c'],['bruta','Ganancia bruta est.','#77c79a'],['bajas','Costo bajas/mermas est.','#ef8a91'],['limpia','Ganancia limpia','#79b9ef']];
+    const legend=document.getElementById('bc-m42-chart-legend');if(legend)legend.innerHTML=series.filter(([key])=>points.some(p=>p[key]!=null)).map(([,name,color])=>'<span style="color:'+color+'">● '+name+'</span>').join('');
+    const desc=document.getElementById('bc-m42-chart-description');if(desc)desc.textContent=daily?'Efectivo entregado y aprobado por día. Las ventas y ganancias diarias no se deducen del efectivo.':'Cada punto corresponde a una jornada completa. La ganancia limpia solo aparece si está certificada.';
+    const w=canvas.clientWidth||640,h=canvas.clientHeight||270,ratio=window.devicePixelRatio||1;
+    canvas.width=Math.max(1,Math.round(w*ratio));canvas.height=Math.max(1,Math.round(h*ratio));ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);
+    if(!points.length){ctx.fillStyle='rgba(201,192,168,.8)';ctx.font='12px Inter,sans-serif';ctx.textAlign='center';ctx.fillText('Sin datos para este período.',w/2,h/2);return;}
+    const compact=v=>Math.abs(v)>=1000?(v/1000).toLocaleString('es-ES',{maximumFractionDigits:1})+' mil':Math.round(v).toLocaleString('es-ES');
+    const vals=points.flatMap(p=>series.map(([k])=>p[k]).filter(v=>v!=null&&Number.isFinite(v)));
+    const lo=Math.min(0,...vals),hi=Math.max(1,...vals);
+    ctx.font='10px Inter,sans-serif';
+    const pad={l:Math.max(50,ctx.measureText?Math.ceil(Math.max(ctx.measureText(compact(lo)).width,ctx.measureText(compact(hi)).width))+12:56),r:12,t:16,b:46};
+    const pw=Math.max(1,w-pad.l-pad.r),ph=Math.max(1,h-pad.t-pad.b),x=i=>pad.l+(points.length===1?pw/2:pw*i/(points.length-1)),y=v=>pad.t+ph*(hi-v)/(hi-lo);
+    ctx.strokeStyle='rgba(255,255,255,.1)';ctx.lineWidth=1;ctx.fillStyle='rgba(201,192,168,.8)';ctx.textAlign='right';
+    for(let i=0;i<4;i++){const v=hi-(hi-lo)*i/3,Y=y(v);ctx.beginPath();ctx.moveTo(pad.l,Y);ctx.lineTo(w-pad.r,Y);ctx.stroke();ctx.fillText(compact(v),pad.l-6,Y+3);}
+    series.forEach(([key,,color])=>{ctx.beginPath();let open=false;points.forEach((p,i)=>{if(p[key]==null){open=false;return;}if(!open){ctx.moveTo(x(i),y(p[key]));open=true;}else ctx.lineTo(x(i),y(p[key]));});ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();ctx.fillStyle=color;points.forEach((p,i)=>{if(p[key]==null)return;ctx.beginPath();ctx.arc(x(i),y(p[key]),3,0,Math.PI*2);ctx.fill();});});
+    ctx.fillStyle='rgba(201,192,168,.8)';ctx.textAlign='center';
+    const every=Math.max(1,Math.ceil(points.length/(w<480?3:6)));points.forEach((p,i)=>{if(i%every!==0&&i!==points.length-1)return;const parts=p.label.split('–');ctx.fillText(parts[0],x(i),h-25);if(parts[1])ctx.fillText(parts[1],x(i),h-12);});
   }
 
   function renderTopProducts(){

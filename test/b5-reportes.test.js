@@ -41,7 +41,7 @@ function mockCliente({ perfil, permisos, resumen, ventas, jornadas, transferenci
       if (nombre === "permisos_usuario_actual") return { data: permisos || [], error: null };
       if (nombre === "usuario_esta_activo") return { data: perfil ? !!perfil[0].activo : null, error: null };
       if (nombre === "reporte_resumen_ejecutivo") return { data: resumen || null, error: null };
-      if (nombre === "bc_reportes_jornadas_cerradas") {
+      if (nombre === "bc_reportes_jornadas_v2") {
         const rows=(ventas||[]).concat((rentabilidad||[]).map(x=>({id:x.id,fecha:x.fecha,almacen:x.almacen,total:x.ingreso,lineas:[{ganancia:x.margen,perdida_costo_estimada:x.costo_disponible?0:null}]})));
         return {data:jornadas||{jornadas:rows,productos:[],jornadas_con_datos:rows.length,jornadas_sin_datos:0,ingresos:rows.reduce((sum,v)=>sum+v.total,0),unidades:null},error:null};
       }
@@ -377,9 +377,9 @@ test("B5.10: las siete pestañas de subreportes llaman al RPC correcto y renderi
   await esperarPermisoReportes(window);
   const detalle = document.getElementById("rep-detalle");
   const casos = [
-    ["ventas", "bc_reportes_jornadas_cerradas", "VENTA_FIXTURE"],
+    ["ventas", "bc_reportes_jornadas_v2", "VENTA_FIXTURE"],
     ["compras", "historial_compras", "COMPRA_FIXTURE"],
-    ["rentabilidad", "bc_reportes_jornadas_cerradas", "RENT_FIXTURE"],
+    ["rentabilidad", "bc_reportes_jornadas_v2", "RENT_FIXTURE"],
     ["transferencias", "reporte_transferencias", "TRF_ORIGEN_FIXTURE"],
     ["vales", "reporte_vales", "VALE_FIXTURE"],
     ["stock", "reporte_stock", "STOCK_FIXTURE"],

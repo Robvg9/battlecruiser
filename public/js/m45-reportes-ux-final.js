@@ -29,10 +29,12 @@
     const tabs=[...tab.querySelectorAll('.rep-tab-btn')];
     if(!tabs.length||tab.querySelector('.bc-m45-quick'))return;
     const block=document.createElement('section');block.className='bc-m45-quick';
-    block.innerHTML='<div class="bc-m45-quick-head"><strong>Acciones rápidas</strong><span>Reportes disponibles</span></div><div class="bc-m45-quick-grid"></div>';
+    block.innerHTML='<div class="bc-m45-quick-head"><strong>Explorar registros</strong><span>Consulta por tipo de operación</span></div><div class="bc-m45-quick-grid"></div>';
     const grid=block.querySelector('.bc-m45-quick-grid');
     tabs.forEach(function(btn){
       const b=document.createElement('button');b.type='button';b.className='bc-m45-quick-btn';b.textContent=btn.textContent.trim();b.dataset.rep=btn.dataset.rep||'';
+      const descriptions={ventas:'Ventas por jornada cerrada',compras:'Compras y costos de proveedores',rentabilidad:'Ingresos, costos y margen',stock:'Existencias y mínimos',transferencias:'Entradas y salidas entre almacenes',movimiento:'Historial de operaciones',vales:'Vales registrados'};
+      const hint=document.createElement('small');hint.style.cssText='display:block;line-height:1.25;opacity:.85;margin-top:3px';hint.textContent=descriptions[b.dataset.rep]||'';b.appendChild(hint);
       b.setAttribute('aria-label','Abrir reporte '+btn.textContent.trim());
       b.addEventListener('click',function(){btn.click();const d=tab.querySelector('.bc-m42-detail');if(d)d.open=true;syncActive()});
       grid.appendChild(b);

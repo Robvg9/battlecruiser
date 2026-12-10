@@ -8,6 +8,9 @@
   var rankingKey = '';
   var rankingBusy = '';
   var rankingSequence = 0;
+  var topOrder='unidades_desc';
+  var rankingOptions=[['unidades_desc','Más unidades vendidas'],['unidades_asc','Menos unidades vendidas'],['ingresos_desc','Mayor facturación'],['ingresos_asc','Menor facturación'],['bruta_desc','Mayor ganancia bruta'],['bruta_asc','Menor ganancia bruta'],['bajas_desc','Más bajas'],['perdida_desc','Mayor costo de bajas y mermas'],['ganancia_desc','Mayor margen tras bajas'],['ganancia_asc','Menor margen tras bajas']];
+  function optionsHtml(){return rankingOptions.map(function(x){return '<option value="'+x[0]+'">'+x[1]+'</option>';}).join('');}
   var reportBodyObserver = null;
   var topProductsObserver = null;
 
@@ -112,12 +115,16 @@
       '.bc-m73-ranking-controls select{width:100%;box-sizing:border-box}',
       '.bc-m73-ranking-note{margin:4px 0 12px;padding:10px 12px;border-radius:9px;background:rgba(212,176,92,.06);border:1px solid rgba(212,176,92,.14);font-size:.73rem;line-height:1.45;color:var(--mist,#aaa)}',
       '.bc-m73-ranking-list{display:flex;flex-direction:column;gap:7px}',
-      '.bc-m73-ranking-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px;border:1px solid rgba(255,255,255,.06);border-radius:10px;background:rgba(255,255,255,.018)}',
+      '.bc-m73-ranking-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,auto);gap:8px;align-items:center;padding:9px;border:1px solid rgba(255,255,255,.06);border-radius:9px;background:rgba(255,255,255,.018);min-width:0}',
       '.bc-m73-ranking-row .rank-meta{font-size:.71rem;color:var(--mist,#aaa);margin-top:3px;line-height:1.35}',
-      '.bc-m73-ranking-row .rank-amount{text-align:right;font-size:.8rem;font-weight:700;white-space:nowrap}',
+      '.bc-m73-ranking-row .rank-amount{text-align:right;font-size:.8rem;font-weight:700;white-space:normal;max-width:115px;overflow-wrap:anywhere}',
+      '.bc-m73-ranking-row .rank-amount small{display:block;font-size:.65rem;font-weight:400;color:var(--mist,#aaa);margin-top:2px}',
+      '.bc-m73-ranking-row .rank-main{min-width:0;overflow-wrap:anywhere}.bc-m73-ranking-row .rank-main strong{display:block;font-size:.86rem;line-height:1.2}.bc-m73-ranking-row .rank-meta{font-size:.70rem;line-height:1.25}',
+      '#bc-m42-top-note:empty{display:none!important}#bc-m42-top-sort{width:100%;margin:0 0 8px;min-height:36px}',
+      '@media(max-width:420px){.bc-m73-ranking-row{grid-template-columns:22px minmax(0,1fr) minmax(72px,32%);gap:6px;padding:7px}.bc-m73-ranking-row .rank-amount{max-width:none}}',
       '.bc-m73-empty{padding:24px 10px;text-align:center;color:var(--mist,#aaa);font-size:.78rem}',
       '#tab-reportes .bc-m42-detail-launch{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}',
-      '@media(max-width:640px){.bc-m73-modal{padding:4px}.bc-m73-modal-card{width:100%;max-height:96vh;max-height:96dvh;border-radius:10px}.bc-m73-modal-head{padding:10px 12px}.bc-m73-modal-body{padding:8px}#bc-m73-report-modal .bc-m42-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.bc-m73-ranking-row{grid-template-columns:24px minmax(0,1fr) auto;padding:9px}.bc-m73-ranking-row .rank-amount{font-size:.72rem}}'
+      '@media(max-width:640px){.bc-m73-modal{padding:4px}.bc-m73-modal-card{width:100%;max-height:96vh;max-height:96dvh;border-radius:10px}.bc-m73-modal-head{padding:10px 12px}.bc-m73-modal-body{padding:8px}#bc-m73-report-modal .bc-m42-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.bc-m73-ranking-row{grid-template-columns:22px minmax(0,1fr) minmax(72px,32%);padding:7px}.bc-m73-ranking-row .rank-amount{font-size:.72rem}}'
     ].join('\n');
     document.head.appendChild(style);
   }
@@ -225,6 +232,10 @@
       reportBodyObserver.observe(reportList, { childList: true, subtree: true });
     }
     var topList = tab.querySelector('#bc-m42-top-products');
+    if(topList&&!tab.querySelector('#bc-m42-top-sort')){
+      var sort=document.createElement('select');sort.id='bc-m42-top-sort';sort.setAttribute('aria-label','Ordenar ranking de productos');sort.innerHTML=optionsHtml();sort.value=topOrder;topList.before(sort);
+      sort.addEventListener('change',function(){topOrder=sort.value;refreshTopProducts(true);});
+    }
     if (!topProductsObserver && topList && typeof MutationObserver !== 'undefined') {
       topProductsObserver = new MutationObserver(function () {
         // M42 can rerender its legacy first-page ranking after its delayed boot.
@@ -311,14 +322,7 @@
     return Promise.resolve();
   }
   function rankingLabel(order) {
-    return ({
-      unidades_desc: 'Más unidades vendidas',
-      unidades_asc: 'Menos unidades vendidas',
-      ingresos_desc: 'Mayor facturación',
-      ingresos_asc: 'Menor facturación',
-      ganancia_desc: 'Mayor margen estimado tras bajas',
-      ganancia_asc: 'Menor margen estimado tras bajas'
-    })[order] || 'Más unidades vendidas';
+    return (rankingOptions.find(function(x){return x[0]===order;})||rankingOptions[0])[1];
   }
   async function fetchRanking(order, limit, target, note) {
     if (!authReady()) { if (target) target.innerHTML = '<div class="bc-m73-empty">Inicia sesión para consultar los reportes.</div>'; return; }
@@ -337,7 +341,7 @@
       if (target.dataset.queryKey !== thisKey) return;
       if (response.error) throw response.error;
       var rows = Array.isArray(response.data?.productos) ? response.data.productos.slice() : [];
-      var sortKey=order.startsWith('ganancia')?'margen_tras_bajas_estimado':order.startsWith('ingresos')?'ingresos':order.startsWith('bajas')?'bajas':'unidades';
+      var sortKey=order.startsWith('bruta')?'ganancia_bruta':order.startsWith('perdida')?'costo_bajas_estimado':order.startsWith('ganancia')?'margen_tras_bajas_estimado':order.startsWith('ingresos')?'ingresos':order.startsWith('bajas')?'bajas':'unidades';
       var asc=order.endsWith('_asc');
       rows.sort(function(a,b){
         if(a[sortKey]==null)return b[sortKey]==null?0:1;
@@ -345,11 +349,13 @@
         return (Number(a[sortKey])-Number(b[sortKey]))*(asc?1:-1);
       });
       target.innerHTML=rows.slice(0,limit).map(function(row,index){
-        var margin=row.margen_tras_bajas_estimado;
-        var loss=row.costo_bajas_estimado;
-        return '<article class="bc-m73-ranking-row"><span class="bc-m42-rank">'+(index+1)+'</span><div><strong>'+esc(row.producto||'Producto')+'</strong><div class="rank-meta">'+money(row.unidades)+' vendidas · '+money(row.bajas)+' bajas · '+money(row.mermas)+' mermas · '+row.jornadas+' jornadas</div><div class="rank-meta">Costo estimado de bajas y mermas: '+(loss==null?'Sin evidencia':money(loss)+' CUP')+'</div></div><div class="rank-amount">'+(margin==null?'—':money(margin)+' CUP')+'<small>Margen estimado tras bajas</small></div></article>';
-      }).join('')||'<div class="bc-m73-empty">No hay productos con evidencia en jornadas cerradas.</div>';
-      if(note)note.textContent='Fuente: liquidaciones históricas de '+response.data.jornadas_con_datos+' jornadas cerradas; '+response.data.jornadas_sin_datos+' sin evidencia. El margen usa costos unitarios estimados congelados, no es ganancia neta ni costo FIFO certificado.';
+        var amount=row[sortKey],currency=!['unidades','bajas'].includes(sortKey);
+        var label=({unidades:'Vendidas',bajas:'Bajas',ingresos:'Facturación',ganancia_bruta:'Ganancia bruta est.',costo_bajas_estimado:'Costo bajas/mermas est.',margen_tras_bajas_estimado:'Margen tras bajas est.'})[sortKey];
+        var qty=Number(row.unidades||0).toLocaleString('es-ES',{maximumFractionDigits:2});
+        var losses=Number(row.bajas||0)+Number(row.mermas||0);
+        return '<article class="bc-m73-ranking-row"><span class="bc-m42-rank">'+(index+1)+'</span><div class="rank-main"><strong>'+esc(row.producto||'Producto')+'</strong><div class="rank-meta">'+esc(qty)+' vendidas'+(losses?' · '+esc(String(losses))+' bajas/mermas':'')+'</div></div><div class="rank-amount">'+(amount==null?'—':currency?money(amount)+' CUP':esc(Number(amount).toLocaleString('es-ES',{maximumFractionDigits:2})))+'<small>'+label+'</small></div></article>';
+      }).join('')||'<div class="bc-m73-empty">No hay productos con datos para este período.</div>';
+      if(note)note.textContent=response.data.jornadas_sin_datos?'Datos parciales: '+response.data.jornadas_sin_datos+' jornadas sin liquidación verificable.':'';
     } catch (error) {
       if (target.dataset.queryKey !== thisKey) return;
       target.innerHTML = '<div class="bc-m73-empty">No se pudo cargar el ranking. Comprueba la conexión y los permisos del informe.</div>';
@@ -361,8 +367,9 @@
     ensureReportModalLayout();
     var modal = getRankingModal();
     var body = modal.querySelector('.bc-m73-modal-body');
-    body.innerHTML = '<div class="bc-m73-ranking-controls"><div><label for="bc-m73-ranking-sort">Ordenar productos por</label><select id="bc-m73-ranking-sort"><option value="unidades_desc">Más unidades vendidas</option><option value="unidades_asc">Menos unidades vendidas</option><option value="ingresos_desc">Mayor facturación</option><option value="ingresos_asc">Menor facturación</option><option value="bajas_desc">Más bajas</option><option value="ganancia_desc">Mayor margen estimado tras bajas</option><option value="ganancia_asc">Menor margen estimado tras bajas</option></select></div></div><p class="bc-m73-ranking-note">Ranking de jornadas cerradas; se distingue el margen estimado de los costos sin evidencia histórica.</p><div class="bc-m73-ranking-list" id="bc-m73-ranking-list"></div>';
+    body.innerHTML = '<div class="bc-m73-ranking-controls"><label for="bc-m73-ranking-sort">Ordenar productos por</label><select id="bc-m73-ranking-sort">'+optionsHtml()+'</select></div><p class="bc-m73-ranking-note" hidden></p><div class="bc-m73-ranking-list" id="bc-m73-ranking-list"></div>';
     var select = body.querySelector('#bc-m73-ranking-sort');
+    select.value=topOrder;
     var list = body.querySelector('#bc-m73-ranking-list');
     var note = body.querySelector('.bc-m73-ranking-note');
     select.addEventListener('change', function () { fetchRanking(select.value, 500, list, note); });
@@ -379,7 +386,8 @@
       if (target && !target.classList.contains('active')) target.click();
     }
     var modal = getReportModal();
-    showModal(modal, 'Información detallada');
+    var labels={ventas:'Ventas de jornadas',compras:'Compras a proveedores',rentabilidad:'Rentabilidad',stock:'Existencias y mínimos',transferencias:'Transferencias entre almacenes',movimiento:'Historial de movimientos',vales:'Vales registrados'};
+    showModal(modal, labels[reporte]||'Información detallada');
     ensurePeriodControls();
   }
   function refreshTopProducts(force) {
@@ -390,12 +398,12 @@
     if (!list) return Promise.resolve();
     ensurePeriodControls();
     var filters = currentReportFilters();
-    var key = JSON.stringify([filters.desde, filters.hasta, filters.almacen]);
+    var key = JSON.stringify([filters.desde, filters.hasta, filters.almacen,topOrder]);
     if (!force && (list.dataset.bcM73Key === key || rankingBusy === key)) return Promise.resolve();
     rankingBusy = key;
     var request = ++rankingSequence;
     list.innerHTML = '<div class="bc-m73-empty">Calculando los 5 productos más vendidos…</div>';
-    var promise = fetchRanking('unidades_desc', 5, list, note).then(function () {
+    var promise = fetchRanking(topOrder, 5, list, note).then(function () {
       if (request !== rankingSequence) return;
       list.dataset.bcM73Key = key;
       list.dataset.bcM73Loaded = '1';
