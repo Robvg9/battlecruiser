@@ -127,12 +127,12 @@
     var rows=Array.isArray(cache.categorias)?cache.categorias:[];
     var current = select.value;
     var signature = rows.map(function (row) { return String(row.id) + ':' + String(row.nombre || row.name || ''); }).join('|');
-    if (select.dataset.signature === signature) return;
+    if (select.dataset.signature === signature && select.querySelector('option[value=""]')) return;
     select.dataset.signature = signature;
     select.innerHTML = '';
     var all = document.createElement('option');
     all.value = '';
-    all.textContent = 'Todas las categorías';
+    all.textContent = 'Todos los productos';
     select.appendChild(all);
     rows.forEach(function (row) {
       var option = document.createElement('option');
@@ -179,6 +179,14 @@
       select.addEventListener('change', applyCategoryFilter);
     }
     refreshCategoryOptions(filterWrap.querySelector('select'));
+    if (!filterWrap.querySelector('#bc-productos-clear-category')) {
+      var clear = document.createElement('button');
+      clear.id = 'bc-productos-clear-category';clear.type='button';clear.textContent='Todos';
+      clear.setAttribute('aria-label','Quitar filtro de categoría y mostrar todos los productos');
+      clear.style.cssText='flex:0 0 auto;min-height:36px;padding:4px 9px;margin-left:5px;font-size:11px';
+      clear.addEventListener('click',function(){var select=filterWrap.querySelector('select');select.value='';applyCategoryFilter();});
+      filterWrap.appendChild(clear);
+    }
     // Keep the single M44 selector (Filas/Cuadros) but remove M26's legacy
     // sort/view containers; M75 owns the compact toolbar layout.
     var viewTools = controls.querySelector('.bc-m44-view-tools');
