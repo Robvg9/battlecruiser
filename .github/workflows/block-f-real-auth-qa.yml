@@ -110,6 +110,9 @@ jobs:
           const prefix=side==='bc'?'10000000':'20000000';
           let fixture=file('test/block-f-dual-'+side+'.sql').split('\n').filter(line=>!/^INSERT INTO (auth\.users|auth\.sessions|storage\.objects)\b/.test(line)).join('\n');
           fixture=fixture.replaceAll(prefix+'-0000-4000-8000-000000000001',owner.id).replaceAll(prefix+'-0000-4000-8000-000000000002',worker.id).replace('CREATE SCHEMA extensions;','CREATE SCHEMA IF NOT EXISTS extensions;').replace('CREATE EXTENSION pgcrypto WITH SCHEMA extensions;','CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;');
+          // This suite covers the unlinked account session boundary; the paired
+          // archive protocol and linked-account guard are exercised in the dual suite.
+          if(side==='bc')fixture=fixture.split('\n').filter(line=>!line.startsWith('INSERT INTO public.bc_cuevacoin_vinculos')).join('\n');
           sql(fixture);
           check(await admin.storage.createBucket('block-f-qa',{public:false}),'private local bucket');
           sql("CREATE POLICY block_f_qa_storage_owner ON storage.objects FOR ALL TO authenticated USING (bucket_id='block-f-qa' AND split_part(name,'/',1)=auth.uid()::text) WITH CHECK (bucket_id='block-f-qa' AND split_part(name,'/',1)=auth.uid()::text);");
@@ -143,10 +146,10 @@ jobs:
           const oldWatch=await watch(worker.c);const positiveBefore=await waitFor(oldWatch.seen,'qa-active-before');
           console.log('Realtime initial positive control: '+positiveBefore);
           const updateState=(bc,cc)=>sql('UPDATE public.'+table+' SET '+(side==='bc'?bc:cc)+" WHERE id='"+worker.id+"';");
-          updateState('archivado=true,activo=false',"estado='archivado'");
+          if(side==='bc')check(await owner.c.rpc('archivar_usuario',{p_usuario_id:worker.id,p_motivo:'isolated session fence QA'}),'owner archive RPC');else updateState('archivado=true,activo=false',"estado='archivado'");
           await blocked(worker.c,'archived');marker('qa-archived');
-          updateState('archivado=false,activo=false',"estado='inactivo'");await blocked(worker.c,'restored inactive');
-          updateState('archivado=false,activo=true',"estado='activo'");await blocked(worker.c,'reactivated old token');marker('qa-old-after-reactivation');
+          if(side==='bc')check(await owner.c.rpc('restaurar_usuario',{p_usuario_id:worker.id}),'owner restore RPC');else updateState('archivado=false,activo=false',"estado='inactivo'");await blocked(worker.c,'restored inactive');
+          if(side==='bc')assert.deepEqual(check(await owner.c.from(table).update({activo:true}).eq('id',worker.id).select('id'),'owner explicit activation'),[{id:worker.id}]);else updateState('archivado=false,activo=true',"estado='activo'");await blocked(worker.c,'reactivated old token');marker('qa-old-after-reactivation');
           const refreshed=await worker.c.auth.refreshSession();
           if(!refreshed.error)await blocked(worker.c,'reactivated refreshed old session');
           const fresh=client(anon);check(await fresh.auth.signInWithPassword({email:worker.email,password:worker.password}),'fresh Auth sign-in');
