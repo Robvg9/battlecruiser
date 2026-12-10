@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d2d3da44e07f5c0c162cc318071896c07a621eed
+          ref: efd27f5bd6db14692e2bfc41caa4a761cd80cbfc
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -31,8 +31,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'd2d3da44e07f5c0c162cc318071896c07a621eed'
+          test "$(git rev-parse HEAD)" = 'efd27f5bd6db14692e2bfc41caa4a761cd80cbfc'
           node android/prepare-assets.mjs
+          # This is a QA-only working copy; keep earlier installed debug APKs intact.
+          python3 -c "from pathlib import Path; p=Path('android/app/build.gradle'); s=p.read_text(); assert \"'.physicalqa'\" in s; p.write_text(s.replace(\"'.physicalqa'\",\"'.fqa20261210'\"))"
           mkdir -p android/app/src/debug
           cat > android/app/src/debug/AndroidManifest.xml <<'XML'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
@@ -68,7 +70,7 @@ jobs:
               }
               @Test public void revocationPersistsWithoutDeletingPendingWork()throws Exception{
                   Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
-                  assertEquals("dev.robvg9.battlecruiser.physicalqa",c.getPackageName());
+                  assertEquals("dev.robvg9.battlecruiser.fqa20261210",c.getPackageName());
                   assertEquals("No network permission on this synthetic QA variant",PackageManager.PERMISSION_DENIED,c.checkSelfPermission("android.permission.INTERNET"));
                   try(ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)){
                       s.onActivity(a->a.webForTest().setNetworkAvailable(false));
@@ -94,8 +96,8 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk physical-qa/BattleCruiser-physical-QA.apk
           cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk physical-qa/BattleCruiser-physical-QA-test.apk
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
-          "$AAPT" dump badging physical-qa/BattleCruiser-physical-QA.apk | grep "package: name='dev.robvg9.battlecruiser.physicalqa'"
-          "$AAPT" dump badging physical-qa/BattleCruiser-physical-QA-test.apk | grep "package: name='dev.robvg9.battlecruiser.physicalqa.test'"
+          "$AAPT" dump badging physical-qa/BattleCruiser-physical-QA.apk | grep "package: name='dev.robvg9.battlecruiser.fqa20261210'"
+          "$AAPT" dump badging physical-qa/BattleCruiser-physical-QA-test.apk | grep "package: name='dev.robvg9.battlecruiser.fqa20261210.test'"
           if "$AAPT" dump permissions physical-qa/BattleCruiser-physical-QA.apk | grep -q 'android.permission.INTERNET'; then exit 1; fi
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose physical-qa/BattleCruiser-physical-QA.apk
           (cd physical-qa && sha256sum *.apk > SHA256SUMS && git rev-parse HEAD > SOURCE_SHA)
