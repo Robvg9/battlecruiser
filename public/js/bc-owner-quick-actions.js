@@ -136,9 +136,8 @@
     }
     if (key === 'jornada') {
       if (!can('turnos', 'ver')) throw new Error('No tienes permiso para consultar jornadas.');
-      if (!navigate('jornada')) throw new Error('No se encontró la sección Jornada.');
-      await wait(30);
-      if (!document.getElementById('tab-jornada')) throw new Error('La sección Jornada no está disponible.');
+      const api=window.__BC7_JORNADA__;
+      if (!api || typeof api.openCurrentQuick !== 'function' || await api.openCurrentQuick() === false) throw new Error('No se pudo abrir la jornada actual.');
       return true;
     }
     if (key === 'pending') {

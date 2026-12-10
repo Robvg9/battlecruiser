@@ -636,7 +636,7 @@
     try{const parts=new Intl.DateTimeFormat('es-ES',{timeZone:zone,timeZoneName:'long'}).formatToParts(new Date());const name=parts.find(x=>x.type==='timeZoneName')?.value;return name?'Hora local: '+name:'Hora local configurada';}catch(_){return 'Hora local configurada';}
   }
   function setTimezoneLabel(value){const label=$('bc7-timezone-label');if(label)label.textContent=friendlyTimezone(value);}
-  function setStatus(msg,kind){const el=$('bc7-status');if(!el)return;el.textContent=msg||'';el.className='bc7-status '+(kind||'');}
+  function setStatus(msg,kind){const el=$('bc7-status');if(el){el.textContent=msg||'';el.className='bc7-status '+(kind||'');}const quick=quickPortal?.root?.querySelector('[data-bc7-quick-status]');if(quick){quick.textContent=msg||'';quick.className='bc7-msg '+(kind||'');}}
   function msg(el,text,kind){if(!el)return;el.textContent=text||'';el.className='bc7-msg '+(kind||'');}
   function can(section,action){try{return typeof tienePermiso==='function'&&tienePermiso(section,action)}catch(e){return false}}
   function authenticatedContextReady(){
@@ -1054,6 +1054,54 @@
   }
   // Mount the existing audited form, never a cloned form or a separate write path.
   let visualMount=null;
+  let quickPortal=null;
+  function startQuickPortal(kind){
+    if(quickPortal||!authenticatedContextReady())return null;
+    ensureStyles();ensureDayRowsStyles();
+    const root=document.createElement('div');root.id='bc7-quick-portal';
+    const shell=$('app-shell'),previousInert=!!shell?.inert,focus=document.activeElement;
+    const style=document.createElement('style');
+    style.textContent=Array.from(document.querySelectorAll('style[id^="bc7-"]')).map(node=>node.textContent.replaceAll('#tab-jornada ','#bc7-quick-portal ')).join('\n')+
+      '\n#bc7-quick-portal .bc7-checklist-modal{z-index:101600}';
+    root.appendChild(style);document.body.appendChild(root);
+    if(shell)shell.inert=true;
+    quickPortal={kind,root,shell,previousInert,focus,viewer:String(currentUser()?.id||''),modalAnchor:null};
+    return quickPortal;
+  }
+  function finishQuickPortal(){
+    if(!quickPortal)return;
+    const context=quickPortal;quickPortal=null;
+    if(context.modalAnchor?.parentNode){
+      const modal=$('bc7-visual-calendar-modal');
+      if(modal)context.modalAnchor.parentNode.replaceChild(modal,context.modalAnchor);
+    }
+    context.root.remove();
+    if(context.shell)context.shell.inert=context.previousInert;
+    if(context.focus?.isConnected)context.focus.focus();
+  }
+  function finishWorkerQuick(message){
+    if(quickPortal?.kind!=='worker')return;
+    closeChecklistModal({restore:true});
+    finishQuickPortal();setPageMode(false);renderWorkerDashboard();
+    document.querySelector('#tab-mi-jornada [data-bc7-worker-shortcut]')?.focus();
+    if(message){const host=$('bc-worker-dashboard');if(host){const status=document.createElement('p');status.setAttribute('role','status');status.textContent=message;host.prepend(status);}}
+  }
+  async function openCurrentQuick(){
+    if(!can('turnos','ver'))return false;
+    const modal=$('bc7-visual-calendar-modal');
+    if(!modal||visualBoardOpen()||quickPortal)return false;
+    const context=startQuickPortal('owner');if(!context)return false;
+    context.modalAnchor=document.createComment('bc7-quick-calendar');modal.parentNode.insertBefore(context.modalAnchor,modal);context.root.appendChild(modal);
+    try{
+      const month=$('bc7-calendar-month');if(month)month.value=dateHavana().slice(0,7);
+      state.calendarSelectedDate=dateHavana();
+      await openVisualCalendar();
+      if(quickPortal!==context)return false;
+      const candidates=Array.from(new Map((state.rows||[]).filter(row=>row.sesion_id&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(row.sesion_estado||row.estado||'').toUpperCase())&&String(row.turno_estado_maestro||row.turno_estado||'').toUpperCase()!=='CERRADO').map(row=>[String(row.sesion_id),row])).values());
+      if(candidates.length===1){const opened=await openWorkspace(candidates[0].sesion_id);if(!opened)return false;}
+      return true;
+    }catch(error){closeVisualCalendar();throw error;}
+  }
   function visualBoardOpen(){
     const modal=$('bc7-visual-calendar-modal');
     return !!modal&&!modal.hidden;
@@ -3236,8 +3284,9 @@
         setStatus(result&&result.idempotente?'El conteo final ya estaba guardado; no se duplicó.':'Inventario final registrado por la responsable y confirmado por el servidor.','ok');
       }else{
         await rpc('bc7_guardar_inventario_jornada',{p_turno_sesion_id:sessionId,p_tipo:type,p_lineas:lines.map(x=>({producto_id:x.producto_id,cantidad:Number(x.cantidad)})),p_observacion:note});
-        await openWorkspace(sessionId);setStatus('Conteo confirmado y actualizado desde el servidor.','ok');
+        const loaded=await openWorkspace(sessionId);if(!loaded||!state.detail?.cortes?.[type])throw new Error('No se confirmó la lectura del conteo.');setStatus('Conteo confirmado y actualizado desde el servidor.','ok');
       }
+      if(type==='FINAL')finishWorkerQuick('Inventario final confirmado por el servidor.');
     }catch(e){
       msg(form.querySelector('[data-bc7-count-msg]'),(sealedAdmin?'No se confirmó el inventario final histórico. ':(sealedResponsible?'No se confirmó tu inventario final. ':'No se confirmó el conteo. '))+friendlyError(e,'inventory')+(sealedAdmin?' Conserva el mismo CSV y vuelve a consultar el estado; no uses otra clave manual.':(sealedResponsible?' Conserva las cantidades y la misma clave; actualiza el estado antes de repetir.':'')),'error');
     }finally{busy(btn,false);}
@@ -3658,15 +3707,17 @@
       setStatus('Este acceso rápido no corresponde a una sección disponible.','error');
       return false;
     }
-    // Worker shortcuts originate in #tab-mi-jornada. The workspace and its
-    // checklist dialog live in #tab-jornada, so activate that tab before
-    // opening the session; otherwise the dialog is mounted inside a hidden tab.
-    navTo('jornada');
-    if(!await openWorkspace(sessionId))return false;
+    if(quickPortal||visualBoardOpen())return false;
+    const context=startQuickPortal('worker');if(!context)return false;
+    const loading=document.createElement('div');loading.className='bc7-checklist-modal';loading.innerHTML='<div class="bc7-checklist-modal-panel"><p class="bc7-note" role="status">Cargando formulario de la jornada…</p></div>';context.root.appendChild(loading);
+    const stillCurrent=()=>quickPortal===context&&context.viewer===String(currentUser()?.id||'');
+    if(!await openWorkspace(sessionId)||!stillCurrent()||!await ensureWorkspaceOperationData(state.detail)||!stillCurrent()){
+      if(stillCurrent())finishWorkerQuick('No se pudo consultar la jornada. Vuelve a intentarlo.');return false;
+    }
     const completed=state.detail?.checklist?.[section]?.completado===true;
     if(editableSections.includes(section)&&completed){
       if(!navigator.onLine){
-        setStatus('Sin conexión: no se puede reabrir el bloque hasta verificarlo con el servidor.','error');
+        finishWorkerQuick('Sin conexión: no se puede reabrir el bloque hasta verificarlo con el servidor.');
         return false;
       }
       try{
@@ -3675,14 +3726,17 @@
           p_bloque:section,
           p_completado:false
         });
-        if(!await openWorkspace(sessionId))return false;
+        if(!await openWorkspace(sessionId)||!stillCurrent()||!await ensureWorkspaceOperationData(state.detail)||!stillCurrent()){if(stillCurrent())finishWorkerQuick('No se pudo consultar el bloque reabierto.');return false;}
         setStatus('Bloque reabierto. Ya puedes registrar los movimientos que faltan; al enviar la evidencia volverá a quedar cerrado.','ok');
       }catch(error){
-        setStatus('No se pudo reabrir el bloque. '+friendlyError(error,'create'),'error');
+        if(stillCurrent())finishWorkerQuick('No se pudo reabrir el bloque. '+friendlyError(error,'create'));
         return false;
       }
     }
+    if(!stillCurrent())return false;
+    loading.remove();
     openChecklistSection(section);
+    if(!checklistModalContext){finishWorkerQuick('El formulario no está disponible en esta jornada.');return false;}
     return true;
   }
   function openChecklistSection(key){
@@ -3728,8 +3782,9 @@
       '<div class="bc7-checklist-modal-body" data-bc7-checklist-modal-body></div>'+
       '<footer class="bc7-checklist-modal-foot"><span class="bc7-muted" data-bc7-checklist-modal-state>'+(completed?'Este apartado ya está confirmado.':'Los cambios se guardan en el servidor al enviarlos.')+'</span><button type="button" class="bc7-btn primary" data-bc7-checklist-modal-action '+(completed?'disabled':'')+'>'+actionLabel+'</button></footer>'+
     '</div>';
-    const host=visualOverlayHost()||document.getElementById('tab-jornada')||document.body;
+    const host=quickPortal?.kind==='worker'?quickPortal.root:(visualOverlayHost()||document.getElementById('tab-jornada')||document.body);
     host.appendChild(root);
+    if(quickPortal?.kind==='worker'){const status=document.createElement('p');status.setAttribute('data-bc7-quick-status','');status.setAttribute('role','status');root.querySelector('.bc7-checklist-modal-foot').prepend(status);}
     const body=root.querySelector('[data-bc7-checklist-modal-body]');
     const entries=[];
     targets.forEach(node=>{
@@ -3741,8 +3796,9 @@
     });
     checklistModalContext={root,key,entries,previousBodyOverflow:document.body.style.overflow};
     document.body.style.overflow='hidden';
-    root.querySelector('[data-bc7-checklist-modal-close]').addEventListener('click',()=>closeChecklistModal({restore:true}));
-    root.addEventListener('click',e=>{if(e.target===root)closeChecklistModal({restore:true});});
+    const closeFromUser=()=>{if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});};
+    root.querySelector('[data-bc7-checklist-modal-close]').addEventListener('click',closeFromUser);
+    root.addEventListener('click',e=>{if(e.target===root)closeFromUser();});
     root.querySelector('[data-bc7-checklist-modal-action]').addEventListener('click',async()=>{
       const button=root.querySelector('[data-bc7-checklist-modal-action]');
       if(!checklistModalContext||!navigator.onLine){setStatus('La subsección requiere conexión para enviar evidencia.','error');return;}
@@ -3753,6 +3809,7 @@
         const saved=await saveCashDaysWorkspace(cashForm,{requireComplete:true,skipConfirm:true,verifyOnly:true,button});
         if(!saved)return;
         setStatus('Paso 1 confirmado: las entregas diarias están registradas para todas las fechas.','ok');
+        finishWorkerQuick('Paso 1 confirmado por el servidor.');
         return;
       }
       if(key==='bajas'){
@@ -3788,7 +3845,7 @@
         });
         closeChecklistModal({restore:false});
         const ok=await openWorkspace(state.selected);
-        if(ok)setStatus('Evidencia enviada y bloque cerrado. No se admitirán nuevas altas hasta reabrirlo explícitamente.','ok');
+        if(ok){setStatus('Evidencia enviada y bloque cerrado. No se admitirán nuevas altas hasta reabrirlo explícitamente.','ok');finishWorkerQuick('Evidencia enviada y bloque confirmado.');}
       }catch(error){
         button.disabled=false;
         setStatus('No se pudo enviar la evidencia. '+friendlyError(error,'create'),'error');
@@ -3797,7 +3854,7 @@
     root.querySelector('[data-bc7-checklist-modal-close]').focus();
   }
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&checklistModalContext)closeChecklistModal({restore:true});
+    if(e.key==='Escape'&&checklistModalContext){if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});e.preventDefault();}
   });
   async function toggleChecklistBlock(button){
     const sessionId=state.selected;
@@ -4277,6 +4334,7 @@
   }
   window.__BC7_JORNADA__ = {
     openWorkspace: openWorkspace,
+    openCurrentQuick: openCurrentQuick,
     responsibleName: userName,
     refreshResponsibleStaff: async function(){try{return await ensureResponsibleCatalog(true);}catch(_){return []; }},
     openForSession: async function(sessionId) {
@@ -4392,7 +4450,8 @@
     window.__BC7_VISUAL_CLOSE_TOOLS__?.();
     modal.hidden=true;document.body.classList.remove('bc7-visual-calendar-open');
     const trigger=document.querySelector('[data-bc7-open-visual-calendar]');
-    if(trigger){trigger.setAttribute('aria-expanded','false');trigger.focus();}
+    if(trigger)trigger.setAttribute('aria-expanded','false');
+    if(quickPortal?.kind==='owner')finishQuickPortal();else trigger?.focus();
   }
   document.addEventListener('keydown',function(e){
     if(e.key!=='Escape'||!visualBoardOpen())return;
@@ -4746,6 +4805,7 @@
     if(typeof client!=='undefined'&&client&&client.auth&&typeof client.auth.onAuthStateChange==='function'){
       client.auth.onAuthStateChange(function(event,session){
         if(event==='SIGNED_OUT'){
+          if(quickPortal){closeChecklistModal({restore:true});if(quickPortal.kind==='owner')closeVisualCalendar();finishQuickPortal();state.workspaceRequestVersion++;}
           stopCalendarRealtimeSubscription();
           state.calendarCache.clear();state.calendarPromises.clear();state.calendarRevision=(state.calendarRevision||0)+1;
           state.personalRequestVersion+=1;state.personalRows=[];state.personalLoaded=false;state.personalLoading=false;state.personalLoadError='';state.personalPromise=null;
