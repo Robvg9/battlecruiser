@@ -1,0 +1,11 @@
+CREATE SCHEMA fortuna_private;
+CREATE TABLE public.perfiles(id uuid PRIMARY KEY,es_admin boolean,es_dependiente boolean,estado text,saldo numeric,nombre text,usuario text);
+CREATE TABLE public.solicitudes_retiro(usuario_id uuid,estado text);
+CREATE TABLE public.auditoria(usuario_id uuid,usuario_nombre text,accion text);
+ALTER TABLE public.perfiles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY qa_read ON public.perfiles FOR SELECT TO authenticated USING(id=auth.uid() OR auth.uid()='20000000-0000-4000-8000-000000000001');
+CREATE POLICY qa_update ON public.perfiles FOR UPDATE TO authenticated USING(auth.uid()='20000000-0000-4000-8000-000000000001') WITH CHECK(auth.uid()='20000000-0000-4000-8000-000000000001');
+GRANT SELECT,UPDATE ON public.perfiles TO authenticated,service_role;
+INSERT INTO public.perfiles VALUES('20000000-0000-4000-8000-000000000001',true,false,'activo',0,'QA owner','qaowner'),('20000000-0000-4000-8000-000000000002',false,true,'activo',0,'QA employee','qaworker');
+INSERT INTO auth.sessions(id,user_id) VALUES('40000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001'),('40000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002');
+INSERT INTO storage.objects VALUES(gen_random_uuid(),'20000000-0000-4000-8000-000000000002');
