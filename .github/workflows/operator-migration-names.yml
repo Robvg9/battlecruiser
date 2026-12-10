@@ -1,0 +1,27 @@
+name: Generate forward migration names locally
+on:
+  push:
+    branches: [fix/operator-nine-requests-20261210]
+    paths: ['.github/workflows/operator-migration-names.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+      - name: Use pinned Supabase CLI in a disposable local directory
+        run: |
+          mkdir -p /tmp/bc-new-migrations
+          cd /tmp/bc-new-migrations
+          npx --yes supabase@3.2.0 --version
+          npx --yes supabase@3.2.0 migration new --help
+          for name in operator_extend_jornada operator_purchase_packages operator_jornada_reports operator_menu_visibility; do
+            npx --yes supabase@3.2.0 migration new "$name"
+            sleep 1
+          done
+          ls -1 supabase/migrations/
