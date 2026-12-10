@@ -124,8 +124,8 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(app.includes('["bajas-multiple.js","1.8"]'), 'Bajas list payload must be refreshed');
   assert.ok(sw.includes('./js/bajas-multiple.js?v=1.8'), 'the updated Bajas list module must be precached');
   assert.ok(sw.includes("./js/inventario-detalle.js?v=73"), 'the offline shell must precache the mixed minimum editor');
-  assert.ok(app.includes('["bc-owner-quick-actions.js","1.2"]'), 'the Control Center shortcuts must load');
-  assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.2"), 'the Control Center shortcuts must be available offline');
+  assert.ok(app.includes('["bc-owner-quick-actions.js","1.3"]'), 'the Control Center shortcuts must load');
+  assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.3"), 'the Control Center shortcuts must be available offline');
   assert.ok(index.includes('js/productos.js?v=20261207.1'), 'the product editor must refresh saved mixed-family state');
   assert.ok(index.includes('js/almacenes.js?v=20261126.2'), 'the warehouse view must refresh its tab subscriber');
   assert.ok(sw.includes("./js/productos.js?v=20261207.1"), 'the product view must refresh offline');
@@ -133,11 +133,11 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(m68.includes("bc:data-changed"), "the sales POS must subscribe to stock, product and category changes");
   assert.ok(m68.includes("__BC_M68_DATA_CHANGE_BOUND__"), "the sales POS listener must initialize only once");
   assert.ok(almacenes.includes("bc:data-changed"), "the warehouse screen must subscribe to data changes");
-  assert.ok(app.includes('["compra-multiple.js","27.18"]'), "the purchase module must load its reactive catalog listener");
+  assert.ok(app.includes('["compra-multiple.js","27.19"]'), "the purchase module must load its reactive catalog listener");
   assert.ok(compra.includes("__BC_COMPRA_DATA_EVENTS__"), "the active purchase modal must refresh its dependent catalog after changes");
   assert.ok(compra.includes("bcNotificarCambioDatos('compra', false)"), "atomic multi-purchases must publish a stock change");
   assert.ok(productos.includes("bcNotificarCambioDatos(estabaEditando ?"), "direct catalog saves must publish product changes");
-  assert.ok(sw.includes("./js/compra-multiple.js?v=27.18"), "the purchase module's reactive listener must be available offline");
+  assert.ok(sw.includes("./js/compra-multiple.js?v=27.19"), "the purchase module's reactive listener must be available offline");
   assert.ok(transferencias.includes("bc:data-changed"), "transfer and voucher history must refresh after relevant operations");
   assert.ok(index.includes('js/transferencias.js?v=20261109.1'), "transfer history must load its reactive subscriber");
   assert.ok(sw.includes('./js/transferencias.js?v=20261109.1'), "transfer history must be cached with its reactive subscriber");
@@ -145,10 +145,10 @@ test('movement operations load multi-product transfer before the compact modal',
 
 // PWA 9.5.88 uses warehouse-specific movement summary windows and aligns release cache keys.
 test('fixed LIVE scripts use refreshed cache keys and release version', () => {
-  assert.ok(app.includes('["permisos-navegacion.js","67.10"]'));
-  assert.ok(sw.includes("./js/permisos-navegacion.js?v=67.10"));
-  assert.ok(app.includes('const VERSION="9.5.225"'));
-  assert.ok(sw.includes('BC_SW_VERSION = "9.5.225"'));
+  assert.ok(app.includes('["permisos-navegacion.js","67.11"]'));
+  assert.ok(sw.includes("./js/permisos-navegacion.js?v=67.11"));
+  assert.ok(app.includes('const VERSION="9.5.226"'));
+  assert.ok(sw.includes('BC_SW_VERSION = "9.5.226"'));
   assert.ok(app.includes('["m27-7-almacenes-modal.js","27.7f"]'),
     "warehouse modal loader must use the corrected RPC-contract build");
   assert.ok(sw.includes("./js/m27-7-almacenes-modal.js?v=27.7f"),
@@ -164,7 +164,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(adminVisibilityNormalizer, /function normalizeLabel\(\)/);
   assert.match(adminVisibilityNormalizer, /data-bc-permiso/);
   assert.doesNotMatch(adminVisibilityNormalizer, /MutationObserver|\.style\.display\s*=|removeAttribute\(/, "the legacy helper must not override permission visibility");
-  assert.ok(sw.includes('BC_SW_VERSION = "9.5.225"'));
+  assert.ok(sw.includes('BC_SW_VERSION = "9.5.226"'));
   assert.match(sw, /\.\/js\/hotfix-pulido-20260903\.js\?v=20261105\.5/);
   assert.match(sw, /\.\/js\/hotfix-pulido-20260903b\.js\?v=20261105\.2/);
   assert.match(sw, /\.\/js\/section-scope-fix\.js\?v=20261030\.1/);
@@ -179,9 +179,9 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(sw.includes("./js/bc-modal-manager.js?v=1.1"), "the modal back handler must be available offline");
   assert.match(index, /<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/);
   assert.ok(index.indexOf("js/bc-modal-manager.js?v=1.1") < index.indexOf("js/mi-cuenta.js?v=1.3"));
-  assert.match(app, /\["bc7-jornada-ui\.js","7.90"\]/, "the Step 7 jornada UI must be loaded dynamically");
-  assert.match(app, /\["bc7-visual-intelligent-planner\.js","1.12"\]/, "the planner must load its refreshed responsive/touch implementation");
-  assert.match(sw, /\.\/js\/bc7-visual-intelligent-planner\.js\?v=1.12/, "the offline shell must precache the refreshed planner");
+  assert.match(app, /\["bc7-jornada-ui\.js","7.91"\]/, "the Step 7 jornada UI must be loaded dynamically");
+  assert.match(app, /\["bc7-visual-intelligent-planner\.js","1.13"\]/, "the planner must load its refreshed responsive/touch implementation");
+  assert.match(sw, /\.\/js\/bc7-visual-intelligent-planner\.js\?v=1.13/, "the offline shell must precache the refreshed planner");
   assert.match(app, /\["m26-ui-integridad\.js","26\.41"\]/);
   assert.match(app, /\["hotfix-17-2-productos-save-20260903\.js","17\.4"\]/, "the legacy compatibility module must refresh without duplicating product save");
   assert.match(sw, /\.\/js\/hotfix-17-2-productos-save-20260903\.js\?v=17\.4/, "the single-owner compatibility module must be cached for offline use");
@@ -191,15 +191,15 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(app.includes('["m27-6-ventas-presentaciones.js","27.6g"]'));
   assert.ok(sw.includes("./js/m27-5-ventas-precio-politica.js?v=27.5b7"));
   assert.ok(sw.includes("./js/m27-6-ventas-presentaciones.js?v=27.6g"));
-  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.14"]'));
+  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.15"]'));
   assert.ok(app.includes('["m76-movimientos-operaciones.js","76.5"]'), "M76 must group the movement history by operation");
   assert.ok(sw.includes("./js/m76-movimientos-operaciones.js?v=76.5"), "M76 must be precached for offline use");
-  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.14"));
+  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.15"));
   assert.match(m26, /function fijarNomenclaturaSoloProductos\(\) \{ return false; \}/, "M26 must leave the single presentations panel in Administration");
   assert.match(index, /<script src="js\/productos\.js\?v=20261207.1"><\/script>/);
   assert.match(sw, /\.\/js\/productos\.js\?v=20261207.1/, "the offline shell must precache the updated product module version");
   assert.match(index, /<script src="js\/ventas\.js\?v=20261105\.2"><\/script>/);
-  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.225-auth-remember-access"><\/script>/);
+  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.226-auth-remember-access"><\/script>/);
   assert.match(index, /<script src="js\/catalogos\.js\?v=20261106\.1"><\/script>/);
   assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>/);
@@ -208,27 +208,27 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/network-core\.js\?v=20261208\.1"><\/script>/);
   assert.match(sw, /\.\/js\/network-core\.js\?v=20261208\.1/);
   assert.match(sw, /\.\/js\/offline\.js/, "offline queue coordinator must be precached for fast resume recovery");
-  assert.ok(app.includes("// v9.5.225"));
-  assert.ok(index.includes('<script src="app.js?v=9.5.225"></script>'));
+  assert.ok(app.includes("// v9.5.226"));
+  assert.ok(index.includes('<script src="app.js?v=9.5.226"></script>'));
   for (const asset of [
-    'style.css?v=9.5.225',
-    'js/centro-control.js?v=9.5.225-economics',
+    'style.css?v=9.5.226',
+    'js/centro-control.js?v=9.5.226-economics',
     'js/navegacion.js?v=9.5.66',
     'js/mando.js?v=9.5.139',
     'js/operacion-humana.js?v=9.5.65',
-    'js/comunicacion.js?v=9.5.225-alerts',
+    'js/comunicacion.js?v=9.5.226-alerts',
   ]) assert.ok(index.includes(asset), 'index must load versioned preview asset ' + asset);
   for (const asset of [
-    './js/centro-control.js?v=9.5.225-economics',
+    './js/centro-control.js?v=9.5.226-economics',
     './js/navegacion.js?v=9.5.66',
     './js/mando.js?v=9.5.139',
     './js/operacion-humana.js?v=9.5.65',
-    './js/comunicacion.js?v=9.5.225-alerts',
+    './js/comunicacion.js?v=9.5.226-alerts',
   ]) assert.ok(sw.includes(asset), 'Service Worker must precache versioned preview asset ' + asset);
-  assert.match(index, /<script src="js\/reportes\.js\?v=20261208\.1"><\/script>/, "Reportes renderer must use a fresh cache key");
+  assert.match(index, /<script src="js\/reportes\.js\?v=20261210\.1"><\/script>/, "Reportes renderer must use a fresh cache key");
   assert.match(sw, /\.\/js\/bc-modal-manager\.js\?v=1\.1/);
   assert.match(sw, /\.\/js\/mi-cuenta\.js\?v=1\.3/);
-  assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=7.90/, "the Step 7 workflow is available in the offline static cache");
+  assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=7.91/, "the Step 7 workflow is available in the offline static cache");
   assert.match(sw, /\.\/js\/hotfix-configuracion-20260902\.js\?v=20261020\.4/);
 
   const networkCore = fs.readFileSync('public/js/network-core.js', 'utf8');
@@ -242,7 +242,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(config, /cfg-backend-probe-note/);
   assert.match(config, /await sondearBackend\(\)/);
   assert.match(config, /no incluye credenciales ni tokens/);
-  assert.ok(m68.includes("const VER = String(window.__BC_VERSION__ || '9.5.225');"));
+  assert.ok(m68.includes("const VER = String(window.__BC_VERSION__ || '9.5.226');"));
 });
 
 
@@ -252,7 +252,7 @@ test("Jornada POS payments, exact session provenance and offline queue are versi
   assert.ok(sw.includes("./js/venta-turno-ui.js?v=9.4.46"));
   assert.ok(sw.includes("./js/m27-6b-venta-payload-pres.js?v=27.6b2"));
   assert.ok(sw.includes("./js/ventas.js?v=20261105.2"));
-  assert.ok(sw.includes("./js/m68-ventas-pos-definitivo.js?v=9.5.225"));
+  assert.ok(sw.includes("./js/m68-ventas-pos-definitivo.js?v=9.5.226"));
   assert.ok(index.includes('id="venta-metodo-pago"'));
   assert.ok(index.includes('id="venta-jornada-payment-wrap"'));
 });
@@ -294,16 +294,16 @@ test('Step 4 modal and Turnos layout invalidate their production cache keys', ()
   assert.match(app, /\["hotfix-16-5-movimientos-operaciones-flotantes-20260902\.js","16\.13"\]/);
   assert.match(sw, /hotfix-16-5-movimientos-operaciones-flotantes-20260902\.js\?v=16\.13/);
   assert.match(app, /\["m49-turnos-layout-definitivo\.js","49\.6"\]/);
-  assert.ok(app.includes('const VERSION="9.5.225"'));
-  assert.ok(sw.includes('BC_SW_VERSION = "9.5.225"'));
+  assert.ok(app.includes('const VERSION="9.5.226"'));
+  assert.ok(sw.includes('BC_SW_VERSION = "9.5.226"'));
 });
 
 
 test('Conectividad compacta: estilos y recursos críticos comparten caché renovada', () => {
-  assert.ok(index.includes('style.css?v=9.5.225'));
-  assert.ok(index.includes('app.js?v=9.5.225'));
-  assert.ok(sw.includes('./style.css?v=9.5.225'));
-  assert.ok(sw.includes('./app.js?v=9.5.225'));
+  assert.ok(index.includes('style.css?v=9.5.226'));
+  assert.ok(index.includes('app.js?v=9.5.226'));
+  assert.ok(sw.includes('./style.css?v=9.5.226'));
+  assert.ok(sw.includes('./app.js?v=9.5.226'));
   assert.ok(sw.includes('./js/configuracion.js?v=20261209.1'));
   assert.ok(app.includes('["configuracion.js","20261209.1"]'));
 });
@@ -312,9 +312,9 @@ test('Conectividad compacta: estilos y recursos críticos comparten caché renov
 test('Administration UI modules refresh their cache keys', () => {
   assert.match(app, /\["m26-ui-integridad\.js","26\.41"\]/);
   assert.match(app, /\["roles-en-usuarios\.js","33\.7"\]/);
-  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.14"]'));
+  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.15"]'));
   assert.match(sw, /m26-ui-integridad\.js\?v=26\.41/);
-  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.14"));
+  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.15"));
   assert.match(sw, /catalogos\.js\?v=20261106\.1/);
 });
 
@@ -322,10 +322,10 @@ test('Administration UI modules refresh their cache keys', () => {
 test('Light theme cache is pinned and low-glare styles do not use white surfaces', () => {
   assert.match(index, /<script src="js\/m27-5-theme-dark-reset\.js\?v=27\.5a3"><\/script>/);
   assert.ok(sw.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(index.includes('js/core.js?v=9.5.225'));
-  assert.ok(index.includes('js/auth.js?v=9.5.225-auth-remember-access'));
-  assert.ok(sw.includes('./js/core.js?v=9.5.225'));
-  assert.ok(sw.includes('./js/auth.js?v=9.5.225-auth-remember-access'));
+  assert.ok(index.includes('js/core.js?v=9.5.226'));
+  assert.ok(index.includes('js/auth.js?v=9.5.226-auth-remember-access'));
+  assert.ok(sw.includes('./js/core.js?v=9.5.226'));
+  assert.ok(sw.includes('./js/auth.js?v=9.5.226-auth-remember-access'));
   assert.ok(theme.includes('--stone:#efede5;'));
   assert.ok(theme.includes('--stone-2:#e2ded3;'));
   assert.ok(theme.includes('--text:#202722;'));
@@ -339,6 +339,6 @@ test("M75 keeps the account/logout SVG buttons intact while applying accessible 
   assert.ok(!m75.includes("account.textContent = 'Mi cuenta'"));
   assert.match(m75, /logout\.setAttribute\('aria-label', 'Cerrar sesión'\)/);
   assert.match(m75, /account\.setAttribute\('aria-label', 'Mi cuenta'\)/);
-  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.14"]'));
-  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.14"));
+  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.15"]'));
+  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.15"));
 });
