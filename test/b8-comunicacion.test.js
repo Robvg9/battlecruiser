@@ -524,17 +524,17 @@ test("B8.5.1: el estado operativo aparece una sola vez en el Dashboard", async (
   assert.strictEqual(document.querySelector("#tab-mando #mando-estado"), null, "Auditoría no duplica el estado");
 });
 
-test("B8.5.2: el Dashboard conserva la alerta crítica de usuario inactivo", async () => {
+test("B8.5.2: la cuenta inactiva recibe aviso en login sin acceso al Dashboard", async () => {
   const { window, document } = montarEntorno({
     perfil: [{ id: "u-test", nombre: "Inactivo", activo: false, role_id: "r2", rol: "Dependiente" }],
     permisos: [{ seccion: "comunicacion", accion: "ver" }, { seccion: "comunicacion", accion: "crear" }],
   });
   marcarOnline(window);
   await esperar(120);
-  window.renderAvisosOperativosControl([]);
-  const feed = document.getElementById("cc-avisos-operativos");
-  assert.ok(feed.textContent.includes("Usuario inactivo"), "el aviso aparece en el Dashboard único");
-  assert.strictEqual(feed.querySelectorAll(".cc-aviso").length, 1, "no se duplica en otra vista");
+  assert.ok(await esperarHasta(()=>!document.getElementById("app-shell").classList.contains("visible")), "el shell protegido se oculta");
+  assert.ok(/revocada|inactiva/i.test(document.getElementById("login-error").textContent), "aviso de rechazo en login");
+  assert.strictEqual(window._usuarioActual(), null);
+  assert.strictEqual(window.tienePermiso("comunicacion","ver"),false);
   assert.strictEqual(document.querySelector("#tab-mando #mando-alertas"), null);
 });
 
