@@ -1,7 +1,7 @@
 BEGIN;
 DO $test$
 DECLARE v_owner uuid:='20000000-0000-0000-0000-000000000001';
- v_worker uuid:=gen_random_uuid();v_cc uuid:=gen_random_uuid();v_job uuid;v_report jsonb;v_denied boolean;v_proof text;v_restore_proof text;v_key bytea:=decode(repeat('42',32),'hex');v_old_session uuid:=gen_random_uuid();v_new_session uuid:=gen_random_uuid();
+ v_worker uuid:=gen_random_uuid();v_cc uuid:=gen_random_uuid();v_job uuid;v_report jsonb;v_denied boolean;v_proof text;v_restore_proof text;v_release_proof text;v_key bytea:=decode(repeat('42',32),'hex');v_old_session uuid:=gen_random_uuid();v_new_session uuid:=gen_random_uuid();
  v_role uuid:='30000000-0000-0000-0000-000000000002';
  v_turn uuid:=gen_random_uuid();v_prog uuid:=gen_random_uuid();v_wh uuid:=gen_random_uuid();d date:=current_date+300;
 BEGIN
@@ -54,6 +54,13 @@ BEGIN
  v_denied:=false;BEGIN PERFORM public.bc_block_f_archive_receipt(v_worker,v_cc,v_job,'FINALIZAR_RESTAURACION',v_proof);EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;END;
  IF NOT v_denied THEN RAISE EXCEPTION 'F-02 archive receipt accepted for restore';END IF;
  PERFORM public.bc_block_f_archive_receipt(v_worker,v_cc,v_job,'FINALIZAR_RESTAURACION',v_restore_proof);
+ v_denied:=false;BEGIN UPDATE public.usuarios SET activo=true WHERE id=v_worker;EXCEPTION WHEN check_violation THEN v_denied:=true;END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'F-03 activation bypassed CC acknowledgement';END IF;
+ v_release_proof:=encode(extensions.hmac(convert_to('bc-cc-archive-v1|LIBERAR_RESTAURACION|'||v_worker::text||'|'||v_cc::text||'|'||v_job::text,'UTF8'),v_key,'sha256'),'hex');
+ v_denied:=false;BEGIN PERFORM public.bc_block_f_archive_receipt(v_worker,v_cc,v_job,'LIBERAR_RESTAURACION',v_restore_proof);EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'F-03 incorrect release proof accepted';END IF;
+ PERFORM public.bc_block_f_archive_receipt(v_worker,v_cc,v_job,'LIBERAR_RESTAURACION',v_release_proof);
+ PERFORM public.bc_block_f_archive_receipt(v_worker,v_cc,v_job,'LIBERAR_RESTAURACION',v_release_proof);
  RAISE NOTICE 'F02_SERVER_RECEIPT_PASS';
  IF (SELECT count(*) FROM private.bc533_test_audit WHERE tipo='usuario_restauracion' AND actor=v_owner AND entidad=v_worker::text)<>1 THEN RAISE EXCEPTION 'Restoration audit missing or duplicated';END IF;
  IF EXISTS(SELECT 1 FROM public.usuarios WHERE id=v_worker AND (activo OR archivado)) THEN RAISE EXCEPTION 'Restored account not inactive';END IF;

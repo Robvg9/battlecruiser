@@ -5,3 +5,5 @@ Paired change in CuevaCoin's bc-payroll-bridge. The signed receipt covers a fixe
 ## F-03 scope
 
 The archive/session fence reuses existing REST/RLS guards and requires fresh Auth session after reactivation. It rejects a removed session for a fenced account. No Auth session rows are removed by the migration. Service-role Edge endpoints must enforce the same user-session guard before privileged work; review and verify the recovery flow, Storage/Realtime, stale tokens on actual APIs and offline clients before certifying. Cached data on disconnected devices cannot be erased remotely.
+
+The third receipt `LIBERAR_RESTAURACION` is issued only after CC has recorded the BC restore acknowledgement. Until then BC activation is blocked; CC activation is blocked until BC has accepted the restore receipt. Retrying the restored state resends acknowledgements without changing historical data.
