@@ -42,5 +42,6 @@ test("Reportes labels and all row renderers use explicit Cuba timezone", () => {
   assert.match(reportsUi, /function fechaHoraReporte\(fecha\)/);
   assert.match(reportsUi, /timeZone:\s*"America\/Havana"/);
   assert.doesNotMatch(reportsUi, /\bfechaHora\(/);
-  assert.ok((reportsUi.match(/\bfechaHoraReporte\(/g) || []).length >= 7);
+  assert.ok((reportsUi.match(/\bfechaHoraReporte\(/g) || []).length >= 6);
+  assert.match(reportsUi,/v\.fecha_inicio\s*\?/); // business dates are already dates, not UTC instants
 });

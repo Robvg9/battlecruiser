@@ -25,7 +25,7 @@ async function esperarHasta(condicion, timeoutMs = 2000, intervaloMs = 10) {
   return Boolean(condicion());
 }
 
-function mockCliente({ perfil, permisos, resumen, ventas, transferencias, vales, stock, movimiento, rentabilidad, compras } = {}) {
+function mockCliente({ perfil, permisos, resumen, ventas, jornadas, transferencias, vales, stock, movimiento, rentabilidad, compras } = {}) {
   const rpcCalls = [];
   const client = {
     auth: {
@@ -41,12 +41,16 @@ function mockCliente({ perfil, permisos, resumen, ventas, transferencias, vales,
       if (nombre === "permisos_usuario_actual") return { data: permisos || [], error: null };
       if (nombre === "usuario_esta_activo") return { data: perfil ? !!perfil[0].activo : null, error: null };
       if (nombre === "reporte_resumen_ejecutivo") return { data: resumen || null, error: null };
-      if (nombre === "reporte_ventas") return { data: ventas || [], error: null };
+      if (nombre === "bc_reportes_jornadas_cerradas") {
+        const rows=(ventas||[]).concat((rentabilidad||[]).map(x=>({id:x.id,fecha:x.fecha,almacen:x.almacen,total:x.ingreso,lineas:[{ganancia:x.margen,perdida_costo_estimada:x.costo_disponible?0:null}]})));
+        return {data:jornadas||{jornadas:rows,productos:[],jornadas_con_datos:rows.length,jornadas_sin_datos:0,ingresos:rows.reduce((sum,v)=>sum+v.total,0),unidades:null},error:null};
+      }
+      if (nombre === "reporte_ventas") throw new Error("El informe de jornadas no debe consultar ventas POS");
       if (nombre === "reporte_transferencias") return { data: transferencias || [], error: null };
       if (nombre === "reporte_vales") return { data: vales || [], error: null };
       if (nombre === "reporte_stock") return { data: stock || [], error: null };
       if (nombre === "reporte_movimiento_inventario") return { data: movimiento || [], error: null };
-      if (nombre === "rentabilidad_ventas") return { data: rentabilidad || [], error: null };
+      if (nombre === "rentabilidad_ventas") throw new Error("No consultar rentabilidad POS");
       if (nombre === "historial_compras") return { data: compras || [], error: null };
       return { data: null, error: { message: "Could not find the function" } };
     },
@@ -154,8 +158,9 @@ test("B5.5: el resumen ejecutivo se carga con datos reales del RPC", async () =>
   const { window, document } = montarEntorno({
     perfil: [{ id: "u-test", nombre: "Roberto", activo: true, role_id: "r1", rol: "Dueño" }],
     permisos: [{ seccion: "reportes", accion: "ver" }],
+    jornadas: {jornadas:[],productos:[],jornadas_con_datos:15,jornadas_sin_datos:2,ingresos:50000,unidades:80},
     resumen: {
-      ventas: { cantidad: 15, ingresos: 50000, unidades: 80, ticket_promedio: 3333.33 },
+      ventas: { cantidad: 999, ingresos: 999999, unidades: 999, ticket_promedio: 3333.33 },
       transferencias: { cantidad: 3, unidades: 20 },
       vales: { cantidad: 2, unidades: 5 },
       inventario: { productos: 40, unidades: 500, stock_bajo: 4, stock_agotado: 1 },
@@ -181,7 +186,7 @@ test("B5.5: el resumen ejecutivo se carga con datos reales del RPC", async () =>
   );
   assert.ok(resumen.innerHTML.includes("50\u202f000.00"), "debe mostrar ingresos");
   assert.ok(resumen.innerHTML.includes("No existe tabla histórica"), "debe mostrar nota de compras no disponible");
-  assert.ok(resumen.innerHTML.includes("No existe costo histórico"), "debe mostrar nota de margen no disponible");
+  assert.ok(resumen.innerHTML.includes("no se mezcla con costos POS"), "debe mostrar nota de margen no disponible");
 });
 
 test("B5.6: reporte de ventas muestra líneas reales con precio histórico", async () => {
@@ -226,7 +231,7 @@ test("B5.6: estado vacío cuando no hay datos", async () => {
   pestañaVentas.click();
   const detalle = document.getElementById("rep-detalle");
   assert.ok(
-    await esperarHasta(() => /Sin ventas/.test(detalle.innerHTML), 5000, 10),
+    await esperarHasta(() => /Sin liquidaciones de jornadas cerradas/.test(detalle.innerHTML), 5000, 10),
     "debe mostrar estado vacío dentro de 5 s"
   );
 });
@@ -372,9 +377,9 @@ test("B5.10: las siete pestañas de subreportes llaman al RPC correcto y renderi
   await esperarPermisoReportes(window);
   const detalle = document.getElementById("rep-detalle");
   const casos = [
-    ["ventas", "reporte_ventas", "VENTA_FIXTURE"],
+    ["ventas", "bc_reportes_jornadas_cerradas", "VENTA_FIXTURE"],
     ["compras", "historial_compras", "COMPRA_FIXTURE"],
-    ["rentabilidad", "rentabilidad_ventas", "RENT_FIXTURE"],
+    ["rentabilidad", "bc_reportes_jornadas_cerradas", "RENT_FIXTURE"],
     ["transferencias", "reporte_transferencias", "TRF_ORIGEN_FIXTURE"],
     ["vales", "reporte_vales", "VALE_FIXTURE"],
     ["stock", "reporte_stock", "STOCK_FIXTURE"],
@@ -437,7 +442,7 @@ test("B5.3 R1: venta SIN costo (cmv null) no muestra CMV 0 ni margen 100%", asyn
   const detalle = document.getElementById("rep-detalle");
   assert.ok(detalle.innerHTML.includes("Caja 2"), "muestra el almacén");
   assert.ok(detalle.innerHTML.includes("500.00"), "muestra ingresos");
-  assert.ok(/falta el costo real; no se calcula ganancia/i.test(detalle.innerHTML), "explica que el costo real falta y por eso no calcula ganancia");
+  assert.ok(/falta evidencia de costo; no se calcula ganancia/i.test(detalle.innerHTML), "explica que el costo real falta y por eso no calcula ganancia");
   // CRÍTICO: nunca mostrar margen 100% ni CMV $0 cuando no hay costo.
   assert.ok(!/CMV \$0\.00/.test(detalle.innerHTML), "no muestra CMV $0.00 falso");
   assert.ok(!/100\.00%/.test(detalle.innerHTML), "no muestra margen 100% falso");
@@ -461,7 +466,7 @@ test("B5.3 R1: totales al pie respetan costo no disponible cuando ninguna venta 
   const detalle = document.getElementById("rep-detalle");
   // El total de ingresos sí se muestra (500), pero el total de CMV/ganancia no se inventa.
   assert.ok(/totales del período/i.test(detalle.innerHTML), "muestra el total del período");
-  assert.ok(/falta el costo real; no se calcula ganancia/i.test(detalle.innerHTML), "explica por qué no hay ganancia total");
+  assert.ok(/falta evidencia de costo; no se calcula ganancia/i.test(detalle.innerHTML), "explica por qué no hay ganancia total");
   assert.ok(!/CMV \$0\.00/.test(detalle.innerHTML), "totales no muestran CMV $0.00");
   assert.ok(!/100\.00%/.test(detalle.innerHTML), "totales no muestran margen 100%");
 });
@@ -486,12 +491,12 @@ test("B5.3 R1: mixto — ventas con y sin costo; totales solo suman las que tien
   assert.ok(detalle.innerHTML.includes("$600.00"), "venta con costo muestra CMV real");
   // La venta sin costo marca no disponible.
   const tarjetaSinCosto = [...detalle.querySelectorAll(".bc-report-card:not(.bc-report-total)")].find(card => card.textContent.includes("Caja 2"));
-  assert.ok(tarjetaSinCosto && /falta el costo real; no se calcula ganancia/i.test(tarjetaSinCosto.innerHTML), "la tarjeta sin costo explica la limitación");
+  assert.ok(tarjetaSinCosto && /falta evidencia de costo; no se calcula ganancia/i.test(tarjetaSinCosto.innerHTML), "la tarjeta sin costo explica la limitación");
   // Totales: ingresos suman ambas (1500), pero CMV solo la que tiene costo (600).
   assert.ok(detalle.innerHTML.includes("1\u202f500.00"), "total ingresos suma ambas ventas");
   assert.ok(/totales del período[\s\S]*\$600\.00/i.test(detalle.innerHTML), "total muestra el costo conocido");
   const total = detalle.querySelector(".bc-report-total");
-  assert.ok(/1 venta sin costo FIFO; el costo conocido se muestra, pero ganancia y margen totales no están disponibles/i.test(total.innerHTML), "no presenta una ganancia total incompleta como definitiva");
+  assert.ok(/1 jornada sin costo histórico; el costo conocido se muestra, pero ganancia y margen totales no están disponibles/i.test(total.innerHTML), "no presenta una ganancia total incompleta como definitiva");
   assert.ok(!/900\.00|60\.00%/.test(total.innerHTML), "no inventa ganancia ni margen con el costo desconocido");
   assert.ok(!/100\.00%/.test(detalle.innerHTML), "ningún margen 100% falso");
 });

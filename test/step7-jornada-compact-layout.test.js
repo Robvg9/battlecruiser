@@ -12,11 +12,11 @@ test("Step 7 uses a compact help modal and places the active Jornada before plan
  assert.match(ui,/¿Para qué sirve esta sección\?/);
  assert.match(ui,/id="bc7-current-session-card"/);
  assert.match(ui,/id="bc7-calendar-section"/);
- assert.match(mobileCss,/#tab-jornada \.bc7-wrap\{display:flex;flex-direction:column;gap:12px\}/);
- assert.match(mobileCss,/#tab-jornada #bc7-current-session-card\{order:1\}/);
- assert.match(mobileCss,/#tab-jornada #bc7-calendar-section\{order:2\}/);
- assert.match(mobileCss,/#tab-jornada #bc7-admin-details\{order:3\}/);
- assert.match(mobileCss,/#tab-jornada #bc7-workspace\{order:4\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) \.bc7-wrap\{display:flex;flex-direction:column;gap:12px\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-current-session-card\{order:1\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-calendar-section\{order:2\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-admin-details\{order:3\}/);
+ assert.match(mobileCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-workspace\{order:4\}/);
  assert.match(ui,/<details id=\\?"bc7-admin-details\\?" class=\\?"bc7-admin-details\\?" hidden>/);
  assert.match(ui,/id="bc7-calendar-section"/);
  assert.match(ui,/function setPageMode\(workspace\)/);
@@ -39,7 +39,7 @@ test("opening one jornada exposes the three task tabs and unifies cash/finance i
 test("compact Step 7 v7.80 updates app loader and offline cache",()=>{
  assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
  assertModuleCacheAligned(assert,{app,serviceWorker:sw,moduleName:"bc7-jornada-ui.js"});
- assert.match(ui,/^\/\/ v7.90/m);
+ assert.match(ui,/^\/\/ v7.91/m);
 });
 
 test("Step 7 keeps the work checkbox compact on Android mobile",()=>{

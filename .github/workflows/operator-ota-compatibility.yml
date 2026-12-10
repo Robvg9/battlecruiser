@@ -1,0 +1,37 @@
+name: Operator Android 9.5.220 LIVE compatibility
+on:
+  push:
+    branches: [fix/operator-nine-requests-20261210]
+    paths: ['android/diagnose-live-ota.mjs','.github/workflows/operator-ota-compatibility.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+      - name: Download the historical signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: BattleCruiser-signed-release
+          run-id: 48311315576
+          github-token: ${{ github.token }}
+          path: /tmp/bc-220
+      - name: Download the currently published signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: BattleCruiser-signed-release
+          run-id: 48429845571
+          github-token: ${{ github.token }}
+          path: /tmp/bc-225
+      - name: Verify the exact historical trust key accepts the stable LIVE OTA
+        run: |
+          OLD="$(find /tmp/bc-220 -name BattleCruiser-release.apk -print -quit)"
+          NEW="$(find /tmp/bc-225 -name BattleCruiser-release.apk -print -quit)"
+          test -f "$OLD" && test -f "$NEW"
+          node android/diagnose-live-ota.mjs "$OLD" "$NEW"

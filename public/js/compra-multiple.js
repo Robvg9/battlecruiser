@@ -14,6 +14,12 @@
     var rows = (typeof _cache !== 'undefined' && Array.isArray(_cache.productos)) ? _cache.productos : [];
     return typeof productosOperativos === 'function' ? productosOperativos(rows) : rows.filter(function(p){ return !p.inventario_mixto || !!p.producto_padre_id; });
   }
+  function productosCompra(){
+    var rows = (typeof _cache !== 'undefined' && Array.isArray(_cache.productos)) ? _cache.productos : [];
+    var active = productos();
+    var archived = rows.filter(function(p){ return p.archivado_at && !p.inventario_mixto && !p.producto_padre_id; });
+    return active.concat(archived.filter(function(p){ return !active.some(function(a){return String(a.id) === String(p.id);}); }));
+  }
   function almacenes(){
     return (typeof _cache !== 'undefined' && Array.isArray(_cache.almacenes)) ? _cache.almacenes : [];
   }
@@ -267,11 +273,11 @@
     function renderProductPicker(){
       if (!picker) return;
       var query = String(searchProducts && searchProducts.value || '').trim().toLocaleLowerCase();
-      var rows = productos().filter(function(item){ return item.activo !== false && (!query || String(item.nombre || '').toLocaleLowerCase().includes(query)); });
+      var rows = productosCompra().filter(function(item){ return (item.activo !== false || item.archivado_at) && (!query || String(item.nombre || '').toLocaleLowerCase().includes(query)); });
       picker.innerHTML = rows.map(function(item){
         var id = String(item.id);
         return '<label class="compra-product-choice"><input type="checkbox" data-compra-select="' + esc(id) + '"' +
-          (selectedProducts[id] ? ' checked' : '') + '><span><strong>' + esc(item.nombre) + '</strong><small>' + esc(item.unidad || 'Unidad base') + '</small></span></label>';
+          (selectedProducts[id] ? ' checked' : '') + '><span><strong>' + esc(item.nombre) + '</strong><small>' + esc(item.unidad || 'Unidad base') + (item.archivado_at ? ' · Archivado: se restaurará al registrar la compra' : '') + '</small></span></label>';
       }).join('') || '<p class="lista-estado">No hay productos que coincidan con la búsqueda.</p>';
       var count = Object.keys(selectedProducts).filter(function(id){ return selectedProducts[id]; }).length;
       if (nextProducts) { nextProducts.disabled = count === 0; nextProducts.textContent = 'Siguiente · ' + count; }
@@ -283,7 +289,9 @@
         productDrafts[id] = {
           presentation: row.querySelector('[data-compra-presentation]')?.value || '',
           quantity: row.querySelector('[data-compra-quantity]')?.value || '',
-          cost: row.querySelector('[data-compra-cost]')?.value || ''
+          cost: row.querySelector('[data-compra-cost]')?.value || '',
+          factor: row.querySelector('[data-compra-factor]')?.value || '',
+          packageName: row.querySelector('[data-compra-package]')?.value || ''
         };
       });
     }
@@ -298,7 +306,7 @@
     }
 
     async function renderPurchaseDetails(){
-      var chosen = productos().filter(function(item){ return !!selectedProducts[String(item.id)]; });
+      var chosen = productosCompra().filter(function(item){ return !!selectedProducts[String(item.id)]; });
       var datasets = await Promise.all(chosen.map(async function(item){
         var id = String(item.id);
         var associations = await presentacionesDeProducto(item.id);
@@ -307,7 +315,7 @@
       }));
       lista.innerHTML = datasets.map(function(data){
         var item = data.product, id = String(item.id), draft = data.draft, associations = data.associations;
-        var options = '<option value="">Unidad base</option>' + associations.map(function(item){
+        var options = '<option value="">Unidad base</option><option value="custom-package"' + (draft.presentation === 'custom-package' ? ' selected' : '') + '>Embalaje personalizado (caja, paquete…)</option>' + associations.map(function(item){
           return '<option value="' + esc(item.presentacion_id) + '"' + (String(draft.presentation || '') === String(item.presentacion_id) ? ' selected' : '') + '>' +
             esc(item.presentaciones && item.presentaciones.nombre || 'Presentación') + ' · ×' + Number(item.factor) + '</option>';
         }).join('');
@@ -319,7 +327,10 @@
             '<label>Presentación<select data-compra-presentation>' + options + '</select></label>' +
             '<label>Cantidad<input type="number" min="0.0001" step="any" inputmode="decimal" data-compra-quantity value="' + esc(draft.quantity || '') + '" placeholder="Cantidad"></label>' +
             '<label>Costo por unidad/presentación<input type="number" min="0" step="0.01" inputmode="decimal" data-compra-cost value="' + esc(draft.cost || '') + '" placeholder="Costo"></label>' +
-          '</div><small class="compra-detail-help" data-compra-detail-help>' +
+          '</div><div class="compra-detail-fields" data-compra-custom' + (draft.presentation === 'custom-package' ? '' : ' hidden style="display:none"') + '>' +
+            '<label>Nombre del embalaje<input maxlength="80" data-compra-package value="' + esc(draft.packageName || 'Caja') + '"></label>' +
+            '<label>Unidades por embalaje<input type="number" min="1" max="100000" step="1" data-compra-factor value="' + esc(draft.factor || '') + '"></label>' +
+          '</div><small data-compra-conversion aria-live="polite"></small><small class="compra-detail-help" data-compra-detail-help>' +
             (selectedPresentation ? esc(unitName) + ' = ' + Number(selectedPresentation.factor) + ' unidades base. El costo se registra por ' + esc(unitName) + '.' : 'Sin presentación: cantidad y costo en unidades base.') +
           '</small></article>';
       }).join('') || '<p class="lista-estado">Vuelve al paso anterior y selecciona al menos un producto.</p>';
@@ -331,8 +342,12 @@
       var amount = 0, valid = 0;
       lista.querySelectorAll('[data-compra-detail]').forEach(function(row){
         var quantity = Number(row.querySelector('[data-compra-quantity]')?.value);
+        var custom = row.querySelector('[data-compra-presentation]')?.value === 'custom-package';
+        var factor = Number(row.querySelector('[data-compra-factor]')?.value);
+        var conversion = row.querySelector('[data-compra-conversion]');
         var costValue = row.querySelector('[data-compra-cost]')?.value;
         var costNumber = Number(costValue);
+        if (conversion) conversion.textContent = custom && Number.isInteger(factor) && factor > 0 && quantity > 0 && costValue !== '' && Number.isFinite(costNumber) && costNumber >= 0 ? fmtNumCompra(quantity * factor) + ' unidades · ' + (costNumber/factor).toFixed(4) + ' CUP por unidad' : '';
         if (Number.isFinite(quantity) && quantity > 0 && costValue !== '' && Number.isFinite(costNumber) && costNumber >= 0) {
           amount += quantity * costNumber; valid += 1;
         }
@@ -358,7 +373,7 @@
       var rows = Array.from(lista.querySelectorAll('[data-compra-detail]'));
       for (var i = 0; i < rows.length; i += 1) {
         var row = rows[i], id = row.dataset.compraDetail;
-        var item = productos().find(function(product){ return String(product.id) === id; });
+        var item = productosCompra().find(function(product){ return String(product.id) === id; });
         var quantityInput = row.querySelector('[data-compra-quantity]');
         var costInput = row.querySelector('[data-compra-cost]');
         var presentationSelect = row.querySelector('[data-compra-presentation]');
@@ -371,6 +386,12 @@
           return null;
         }
         if (association && !(Number(association.factor) > 0)) { msg('Una presentación no tiene factor válido. Corrige la selección.', false); return null; }
+        var custom = presentationSelect && presentationSelect.value === 'custom-package';
+        var factor = Number(row.querySelector('[data-compra-factor]')?.value);
+        var packageName = String(row.querySelector('[data-compra-package]')?.value || '').trim();
+        if (custom && (!Number.isInteger(q) || !Number.isInteger(factor) || factor < 1 || factor > 100000 || !packageName || packageName.length > 80)) {
+          msg('Indica un nombre y un número entero válido de embalajes y unidades por embalaje.', false); return null;
+        }
         var presentationName = association && association.presentaciones ? association.presentaciones.nombre : null;
         nextLines.push({
           key: id + '::' + (association ? association.presentacion_id : 'base'),
@@ -381,7 +402,8 @@
           presentacion_id: association ? association.presentacion_id : null,
           presentacion_nombre: presentationName,
           factor: association ? Number(association.factor) : 1,
-          costo: c
+          costo: c, archived: !!item.archivado_at,
+          customPackage: custom ? {factor_compra:factor,nombre_embalaje:packageName} : null
         });
       }
       if (!nextLines.length) { msg('Selecciona al menos un producto.', false); return null; }
@@ -446,16 +468,17 @@
 
     function mapLineasPayload(){
       return lineas.map(function(l){
-        return {
+        return Object.assign({
           producto_id: l.producto_id,
           cantidad: l.cantidad,
           costo_unitario: l.costo,
           presentacion_id: l.presentacion_id,
           cantidad_presentacion: l.cantidad_presentacion
-        };
+        }, l.customPackage || {});
       });
     }
 
+    var packageAttempt = null;
     async function confirmarCompra(){
       if (!almacen.value) { msg('Selecciona el almacén de destino.', false); return; }
       if (productStep !== 2) { msg('Completa primero la selección de productos.', false); return; }
@@ -469,6 +492,7 @@
       confirmar.disabled = true;
       msg('Registrando compra…', true);
 
+      if (!fecha.value) { confirmar.disabled = false; msg('Selecciona la fecha de compra para permitir reintentos seguros.', false); return; }
       var payloadMultiple = {
         p_almacen_id: almacen.value,
         p_proveedor: (proveedor.value || '').trim() || null,
@@ -498,6 +522,19 @@
       }
 
       try {
+        // Never send the new fields to an older RPC: an old server would ignore them.
+        if (lineas.some(function(l){ return l.customPackage || l.archived; })) {
+          if (!navigator.onLine) throw new Error('Las compras con embalajes personalizados o productos archivados requieren conexión.');
+          var signature = JSON.stringify(payloadMultiple);
+          if (!packageAttempt || packageAttempt.signature !== signature) packageAttempt = {signature:signature,key:crypto.randomUUID()};
+          var packageResult = await client.rpc('bc_registrar_compra_embalajes', Object.assign({},payloadMultiple,{p_idempotency_key:packageAttempt.key}));
+          if (packageResult.error) throw packageResult.error;
+          packageAttempt = null;
+          resetPurchaseSelection();
+          if (typeof window.bcNotificarCambioDatos === 'function') window.bcNotificarCambioDatos('compra', false);
+          await actualizarYMostrarResultado();
+          return;
+        }
         // Preferir cola offline unificada si está mapeada compra_multiple
         if (typeof ejecutarOperacion === 'function' && typeof RPC_POR_TIPO !== 'undefined' && RPC_POR_TIPO.compra_multiple) {
           var r = await ejecutarOperacion('compra_multiple', payloadMultiple);
@@ -564,15 +601,18 @@
     if (nextProducts) nextProducts.addEventListener('click', function(){ showPurchaseStep(2); });
     if (backProducts) backProducts.addEventListener('click', function(){ showPurchaseStep(1); });
     lista.addEventListener('input', function(event){
-      if (event.target.matches('[data-compra-quantity],[data-compra-cost]')) updatePurchaseTotal();
+      if (event.target.matches('[data-compra-quantity],[data-compra-cost],[data-compra-factor]')) updatePurchaseTotal();
     });
     lista.addEventListener('change', function(event){
       if (!event.target.matches('[data-compra-presentation]')) return;
       var row = event.target.closest('[data-compra-detail]');
       if (!row) return;
       var association = (associationsByProduct[row.dataset.compraDetail] || []).find(function(item){ return String(item.presentacion_id) === String(event.target.value); });
+      var custom = event.target.value === 'custom-package';
+      var customFields = row.querySelector('[data-compra-custom]');
+      if (customFields) { customFields.hidden = !custom; customFields.style.display = custom ? '' : 'none'; }
       var hint = row.querySelector('[data-compra-detail-help]');
-      if (hint) hint.textContent = association
+      if (hint) hint.textContent = custom ? 'Cantidad de embalajes y costo por embalaje.' : association
         ? ((association.presentaciones && association.presentaciones.nombre || 'Presentación') + ' = ' + Number(association.factor) + ' unidades base. El costo se registra por esa presentación.')
         : 'Sin presentación: cantidad y costo en unidades base.';
       updatePurchaseTotal();

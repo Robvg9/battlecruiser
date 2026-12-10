@@ -1,0 +1,29 @@
+name: Operator quality diagnostics
+on:
+  push:
+    branches: [fix/operator-nine-requests-20261210]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 48585845583
+          name: battlecruiser-live-offline-e2e-48585845583
+          github-token: ${{ github.token }}
+          path: diagnostics
+      - name: Identify actual failed tests
+        run: |
+          find diagnostics -type f
+          python - <<'PY'
+          from pathlib import Path
+          for p in Path('diagnostics').rglob('quality-suite.log'):
+              lines=p.read_text(encoding='utf-8',errors='replace').splitlines()
+              for i,line in enumerate(lines):
+                  if any(s in line for s in ('✖','not ok','AssertionError','failureType','# fail','ℹ fail','FAIL')):
+                      print(f'{i+1}: {line[:600]}')
+          PY

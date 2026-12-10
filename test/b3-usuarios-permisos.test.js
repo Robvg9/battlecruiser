@@ -57,7 +57,7 @@ async function esperarContextoYPermisos(window, timeoutMs = 5000) {
 }
 
 // Construye un mock de cliente Supabase configurable.
-function mockCliente({ perfil, permisos, usuarios, roles } = {}) {
+function mockCliente({ perfil, permisos, usuarios, roles, ventasVisible = false } = {}) {
   const rpcCalls = [];
   const authListeners = [];
   const emitAuthState = (event, session) => authListeners.slice().forEach((callback) => callback(event, session));
@@ -85,6 +85,7 @@ function mockCliente({ perfil, permisos, usuarios, roles } = {}) {
     },
     rpc: async (nombre, params) => {
       rpcCalls.push({ nombre, params });
+      if (nombre === "bc_get_ventas_visible") return { data: ventasVisible, error: null };
       if (nombre === "perfil_usuario_actual") return { data: perfil || null, error: null };
       if (nombre === "permisos_usuario_actual") return { data: permisos || [], error: null };
       if (nombre === "listar_usuarios_admin") return { data: usuarios || [], error: null };
@@ -217,13 +218,14 @@ test("B3.7: sin permiso 'ver', la sección se oculta del sidebar", async () => {
   const { window, document } = montarEntorno({
     perfil: [{ id: "u-test", nombre: "Dep", activo: true, role_id: "r2", rol: "Dependiente" }],
     permisos: [{ seccion: "ventas", accion: "ver" }], // solo ventas, no productos
+    ventasVisible: true,
   });
   marcarOnline(window);
   await esperarContextoYPermisos(window);
   const btnProductos = document.querySelector('.tab-btn[data-tab="productos"]');
   const btnVentas = document.querySelector('.tab-btn[data-tab="ventas"]');
   assert.ok(btnProductos.style.display === "none" || btnProductos.classList.contains("hidden"), "productos oculto sin permiso ver");
-  assert.ok(btnVentas.style.display !== "none" && !btnVentas.classList.contains("hidden"), "ventas visible con permiso ver");
+  assert.ok(await esperarHasta(() => !btnVentas.hidden && !btnVentas.classList.contains("hidden")), "ventas visible con permiso ver y configuración habilitada");
 });
 
 test("B3.18/B3.19: cambio de usuario — no hay contaminación de permisos A -> B", async () => {

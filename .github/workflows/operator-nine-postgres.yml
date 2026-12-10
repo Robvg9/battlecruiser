@@ -1,0 +1,31 @@
+name: Operator changes isolated PostgreSQL
+on:
+  push:
+    branches: [fix/operator-nine-requests-20261210]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  operator:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: isolated-test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply disposable compatibility fixture and candidate SQL only
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f test/operator-nine-fixture.sql
+          for f in supabase/migrations/202612101622*_operator_*.sql; do psql -X -v ON_ERROR_STOP=1 -f "$f"; done
+          psql -X -v ON_ERROR_STOP=1 -f test/operator-nine-contract.sql

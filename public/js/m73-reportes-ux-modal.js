@@ -316,8 +316,8 @@
       unidades_asc: 'Menos unidades vendidas',
       ingresos_desc: 'Mayor facturación',
       ingresos_asc: 'Menor facturación',
-      ganancia_desc: 'Mayor ganancia conocida por ventas (FIFO)',
-      ganancia_asc: 'Menor ganancia conocida por ventas (FIFO)'
+      ganancia_desc: 'Mayor margen estimado tras bajas',
+      ganancia_asc: 'Menor margen estimado tras bajas'
     })[order] || 'Más unidades vendidas';
   }
   async function fetchRanking(order, limit, target, note) {
@@ -331,43 +331,25 @@
       try { if (typeof client !== 'undefined' && client) rpcClient = client; } catch (_) {}
       if (!rpcClient && window.client) rpcClient = window.client;
       if (!rpcClient || typeof rpcClient.rpc !== 'function') throw new Error('Conexión de datos no disponible');
-      var response = await rpcClient.rpc('reporte_productos_ventas', {
-        p_desde: filters.desde || null,
-        p_hasta: filters.hasta || null,
-        p_almacen_id: filters.almacen || null,
-        p_orden: order,
-        p_limite: limit
+      var response = await rpcClient.rpc('bc_reportes_jornadas_cerradas', {
+        p_desde: filters.desde || null,p_hasta: filters.hasta || null,p_almacen_id: filters.almacen || null
       });
       if (target.dataset.queryKey !== thisKey) return;
       if (response.error) throw response.error;
-      var rows = Array.isArray(response.data) ? response.data : [];
-      var gainSort = order === 'ganancia_desc' || order === 'ganancia_asc';
-      var knownLines = rows.reduce(function (sum, row) { return sum + Number(row.lineas_con_costo || 0); }, 0);
-      var unknownLines = rows.reduce(function (sum, row) { return sum + Number(row.lineas_sin_costo || 0); }, 0);
-      if (!rows.length) {
-        target.innerHTML = '<div class="bc-m73-empty">No hay productos vendidos en el período seleccionado.</div>';
-      } else {
-        target.innerHTML = rows.map(function (row, index) {
-          var hasGain = row.ganancia_conocida !== null && row.ganancia_conocida !== undefined;
-          var amount = gainSort ? (hasGain ? '$' + money(row.ganancia_conocida) : '—') : '$' + money(row.ingresos || 0);
-          var amountLabel = gainSort ? (hasGain ? 'Ganancia de ventas FIFO (antes de bajas)' : 'Sin costo FIFO') : 'Facturación';
-          var coverage = '';
-          if (gainSort) {
-            coverage = ' · ' + Number(row.lineas_con_costo || 0) + ' línea(s) con costo';
-            if (Number(row.lineas_sin_costo || 0) > 0) coverage += ' · ' + Number(row.lineas_sin_costo || 0) + ' sin costo';
-          }
-          return '<article class="bc-m73-ranking-row"><span class="bc-m42-rank">' + (index + 1) +
-            '</span><div><strong>' + esc(row.producto || 'Producto sin nombre') +
-            '</strong><div class="rank-meta">' + money(row.unidades || 0) + ' unidades · ' +
-            money(row.ventas || 0) + ' ventas' + esc(coverage) + '</div></div><div class="rank-amount">' +
-            amount + '<small>' + amountLabel + '</small></div></article>';
-        }).join('');
-      }
-      if (note) {
-        note.textContent = gainSort
-          ? 'Ganancia conocida de ventas = ingresos menos costo FIFO sólo en líneas con costo registrado (' + knownLines + ' con costo; ' + unknownLines + ' sin costo entre los productos mostrados). No resta bajas ni mermas: su costo FIFO histórico no está guardado. Las líneas sin costo no se cuentan como ganancia cero. Orden: ' + rankingLabel(order) + '.'
-          : 'Los importes son facturación histórica, no ganancia; no descuentan bajas ni mermas. Ranking de ventas del período. Orden: ' + rankingLabel(order) + '.';
-      }
+      var rows = Array.isArray(response.data?.productos) ? response.data.productos.slice() : [];
+      var sortKey=order.startsWith('ganancia')?'margen_tras_bajas_estimado':order.startsWith('ingresos')?'ingresos':order.startsWith('bajas')?'bajas':'unidades';
+      var asc=order.endsWith('_asc');
+      rows.sort(function(a,b){
+        if(a[sortKey]==null)return b[sortKey]==null?0:1;
+        if(b[sortKey]==null)return -1;
+        return (Number(a[sortKey])-Number(b[sortKey]))*(asc?1:-1);
+      });
+      target.innerHTML=rows.slice(0,limit).map(function(row,index){
+        var margin=row.margen_tras_bajas_estimado;
+        var loss=row.costo_bajas_estimado;
+        return '<article class="bc-m73-ranking-row"><span class="bc-m42-rank">'+(index+1)+'</span><div><strong>'+esc(row.producto||'Producto')+'</strong><div class="rank-meta">'+money(row.unidades)+' vendidas · '+money(row.bajas)+' bajas · '+money(row.mermas)+' mermas · '+row.jornadas+' jornadas</div><div class="rank-meta">Costo estimado de bajas y mermas: '+(loss==null?'Sin evidencia':money(loss)+' CUP')+'</div></div><div class="rank-amount">'+(margin==null?'—':money(margin)+' CUP')+'<small>Margen estimado tras bajas</small></div></article>';
+      }).join('')||'<div class="bc-m73-empty">No hay productos con evidencia en jornadas cerradas.</div>';
+      if(note)note.textContent='Fuente: liquidaciones históricas de '+response.data.jornadas_con_datos+' jornadas cerradas; '+response.data.jornadas_sin_datos+' sin evidencia. El margen usa costos unitarios estimados congelados, no es ganancia neta ni costo FIFO certificado.';
     } catch (error) {
       if (target.dataset.queryKey !== thisKey) return;
       target.innerHTML = '<div class="bc-m73-empty">No se pudo cargar el ranking. Comprueba la conexión y los permisos del informe.</div>';
@@ -379,7 +361,7 @@
     ensureReportModalLayout();
     var modal = getRankingModal();
     var body = modal.querySelector('.bc-m73-modal-body');
-    body.innerHTML = '<div class="bc-m73-ranking-controls"><div><label for="bc-m73-ranking-sort">Ordenar productos por</label><select id="bc-m73-ranking-sort"><option value="unidades_desc">Más unidades vendidas</option><option value="unidades_asc">Menos unidades vendidas</option><option value="ingresos_desc">Mayor facturación</option><option value="ingresos_asc">Menor facturación</option><option value="ganancia_desc">Mayor ganancia conocida por ventas (FIFO)</option><option value="ganancia_asc">Menor ganancia conocida por ventas (FIFO)</option></select></div></div><p class="bc-m73-ranking-note">Ganancia conocida de ventas = ingreso menos costo FIFO con costo registrado. No resta bajas ni mermas: su costo FIFO histórico no está guardado y no se puede calcular una ganancia neta completa.</p><div class="bc-m73-ranking-list" id="bc-m73-ranking-list"></div>';
+    body.innerHTML = '<div class="bc-m73-ranking-controls"><div><label for="bc-m73-ranking-sort">Ordenar productos por</label><select id="bc-m73-ranking-sort"><option value="unidades_desc">Más unidades vendidas</option><option value="unidades_asc">Menos unidades vendidas</option><option value="ingresos_desc">Mayor facturación</option><option value="ingresos_asc">Menor facturación</option><option value="bajas_desc">Más bajas</option><option value="ganancia_desc">Mayor margen estimado tras bajas</option><option value="ganancia_asc">Menor margen estimado tras bajas</option></select></div></div><p class="bc-m73-ranking-note">Ranking de jornadas cerradas; se distingue el margen estimado de los costos sin evidencia histórica.</p><div class="bc-m73-ranking-list" id="bc-m73-ranking-list"></div>';
     var select = body.querySelector('#bc-m73-ranking-sort');
     var list = body.querySelector('#bc-m73-ranking-list');
     var note = body.querySelector('.bc-m73-ranking-note');

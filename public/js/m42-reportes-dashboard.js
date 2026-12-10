@@ -7,6 +7,11 @@
   const STYLE_ID='bc-m42-reportes-css';
   let lastExecutive=null;
   let lastVentas=[];
+  window.addEventListener("bc:jornada-report",function(event){
+    if(!Array.isArray(event.detail?.jornadas))return;
+    lastVentas=event.detail.jornadas;
+    renderAnalysis();
+  });
   let renderExecutiveOriginal=null;
   let renderVentasOriginal=null;
 
@@ -136,8 +141,8 @@
     if(!analysis){
       analysis=document.createElement('div');analysis.className='bc-m42-analysis';
       analysis.innerHTML=`<div class="bc-m42-grid">
-        <section class="bc-m42-panel"><h4>Resumen de ventas</h4><p class="bc-m42-panel-sub">Evolución de ventas en el período seleccionado.</p><div class="bc-m42-chart-wrap"><canvas id="bc-m42-sales-chart" aria-label="Evolución de ventas"></canvas></div></section>
-        <section class="bc-m42-panel"><h4>Top productos vendidos</h4><p class="bc-m42-panel-sub">Los productos con mayor peso dentro de las ventas cargadas.</p><div id="bc-m42-top-products" class="bc-m42-top-list"></div><div class="bc-m42-footer-row"><span class="muted" id="bc-m42-top-note"></span><button type="button" class="cc-accion" id="bc-m42-open-details">Ver todos</button></div></section>
+        <section class="bc-m42-panel"><h4>Resumen de ventas</h4><p class="bc-m42-panel-sub">Ventas inferidas de jornadas cerradas, agrupadas por fecha final.</p><div class="bc-m42-chart-wrap"><canvas id="bc-m42-sales-chart" aria-label="Evolución de ventas"></canvas></div></section>
+        <section class="bc-m42-panel"><h4>Top productos vendidos</h4><p class="bc-m42-panel-sub">Productos más vendidos en las jornadas cerradas con evidencia.</p><div id="bc-m42-top-products" class="bc-m42-top-list"></div><div class="bc-m42-footer-row"><span class="muted" id="bc-m42-top-note"></span><button type="button" class="cc-accion" id="bc-m42-open-details">Ver todos</button></div></section>
       </div>`;
       metrics.after(analysis);
     }
@@ -178,8 +183,8 @@
     if(!metrics||!lastExecutive)return;
     const v=lastExecutive.ventas||{},inv=lastExecutive.inventario||{},comp=lastExecutive.compras||{},mar=lastExecutive.margen||{},t=lastExecutive.transferencias||{};
     metrics.innerHTML=
-      metric('↗','Ingresos totales','$'+money(v.ingresos||0),fmtNumM42(v.cantidad||0)+' ventas')+
-      metric('▣','Ventas',fmtNumM42(v.cantidad||0),fmtNumM42(v.unidades||0)+' unidades')+
+      metric('↗','Ingresos de jornadas',v.ingresos==null?'—':'$'+money(v.ingresos),fmtNumM42(v.cantidad||0)+' con datos · '+fmtNumM42(v.sin_datos||0)+' sin evidencia')+
+      metric('▣','Jornadas con datos',fmtNumM42(v.cantidad||0),v.unidades==null?'Unidades sin evidencia':fmtNumM42(v.unidades)+' unidades')+
       metric('◌','Gastos / compras',comp.disponible===false?'—':'$'+money(comp.valor_compras||0),comp.disponible===false?(comp.nota||'No disponible'):fmtNumM42(comp.lotes||0)+' lote(s)')+
       metric('◇','Margen',mar.disponible===false?'—':(mar.margen_pct_conocido!=null?money(mar.margen_pct_conocido)+'%':'—'),mar.disponible===false?(mar.nota||'No disponible'):'Margen con costo conocido')+
       metric('□','Stock',fmtNumM42(inv.productos||0),fmtNumM42(inv.stock_bajo||0)+' bajo · '+fmtNumM42(inv.stock_agotado||0)+' agotado');
@@ -214,10 +219,10 @@
     const el=document.getElementById('bc-m42-top-products');const note=document.getElementById('bc-m42-top-note');if(!el)return;
     const totals={};
     (lastVentas||[]).forEach(function(v){if(!Array.isArray(v.lineas))return;v.lineas.forEach(function(l){const name=l.producto||'—';if(!totals[name])totals[name]={units:0,total:0};totals[name].units+=num(l.cantidad);totals[name].total+=num(l.subtotal)})});
-    const list=Object.entries(totals).sort(function(a,b){return b[1].total-a[1].total}).slice(0,5);
+    const list=Object.entries(totals).sort(function(a,b){return b[1].units-a[1].units}).slice(0,5);
     if(!list.length){el.innerHTML='<div class="bc-m42-empty">No hay líneas de productos disponibles en las ventas cargadas.</div>';if(note)note.textContent='';return;}
     el.innerHTML=list.map(function(entry,i){const name=entry[0],v=entry[1];return `<div class="bc-m42-top-item"><span class="bc-m42-rank">${i+1}</span><div><div class="bc-m42-top-name">${esc(name)}</div><div class="bc-m42-top-meta">${money(v.units)} u.</div></div><div class="bc-m42-top-total">$${money(v.total)}</div></div>`}).join('');
-    if(note)note.textContent=list.length<5?'Mostrando todos los disponibles.':'Top 5 por importe.';
+    if(note)note.textContent=list.length<5?'Mostrando todos los disponibles.':'Top 5 por unidades.';
   }
 
   function renderAnalysis(){ensureShell();renderTopProducts();drawSalesChart()}

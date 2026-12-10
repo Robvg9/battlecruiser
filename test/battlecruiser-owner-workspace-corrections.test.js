@@ -81,9 +81,11 @@ test("Control Center shortcuts use verified modal openers and visible destinatio
   assert.match(quickActions, /async function openMovementModal/);
   assert.match(quickActions, /modal && modal\.dataset\.type === kind/);
   assert.match(quickActions, /async function openLowStock/);
-  assert.match(quickActions, /navigate\('jornada'\)/);
+  assert.match(quickActions, /openCurrentQuick\(/);
+  assert.doesNotMatch(quickActions, /navigate\('jornada'\)/);
   assert.match(quickActions, /navigate\('pendientes'\)/);
-  assert.match(jornadaUi, /navTo\('jornada'\);[\s\S]*openWorkspace\(sessionId\)/);
+  assert.match(jornadaUi, /startQuickPortal\('worker'\)/);
+  assert.match(jornadaUi, /startQuickPortal\('owner'\)/);
 });
 
 test("Operations dialogs open on the first tap while catalogs load in the visible modal", () => {
@@ -132,13 +134,13 @@ test("Empty dashboard queues disappear, but live approval, cash and communicatio
   assert.match(humanOperations, /function construirAlertasB7\(\)/);
 });
 
-test("All revised modules use matching online/offline cache keys in release 9.5.225", () => {
-  assert.equal(assertPwaReleaseAligned(assert, { app, serviceWorker, index }).appVersion, "9.5.225");
+test("All revised modules use matching online/offline cache keys in release 9.5.226", () => {
+  assert.equal(assertPwaReleaseAligned(assert, { app, serviceWorker, index }).appVersion, "9.5.226");
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "ui-operaciones-hub.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "bc-owner-quick-actions.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "jornada-price-changes.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "aprobaciones-admin.js" });
-  assert.match(index, /centro-control\.js\?v=9\.5\.225-economics/);
-  assert.match(serviceWorker, /comunicacion\.js\?v=9\.5\.225-alerts/);
+  assert.match(index, /centro-control\.js\?v=9\.5\.226-economics/);
+  assert.match(serviceWorker, /comunicacion\.js\?v=9\.5\.226-alerts/);
   assert.match(index, /operacion-humana\.js\?v=9\.5\.65/);
 });

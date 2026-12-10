@@ -45,6 +45,7 @@ function createDashboardDom() {
     if (button) button.classList.add("active");
     if (panel) panel.classList.add("visible");
   };
+  window.irATab('resumen');
   window.__openedMovement = null;
   window.__BC165_open = (kind) => {
     const old = window.document.getElementById("bc165-overlay");
@@ -58,6 +59,8 @@ function createDashboardDom() {
   window.__BC_openStockBajo = () => {
     window.document.getElementById("bc-stock-bajo-modal").classList.add("open");
   };
+  window.__openedJornada = 0;
+  window.__BC7_JORNADA__ = {openCurrentQuick: async()=>{window.__openedJornada++;return true;}};
   window.__openedPriceChanges = 0;
   window.__BC_JORNADA_PRICE_CHANGES_API__ = {
     canOpenOwnerModal: () => true,
@@ -88,23 +91,28 @@ test("Owner dashboard quick actions open their actual destination or show a work
     await delay(window);
     assert.equal(button.disabled, false, "the shortcut must not remain disabled after opening");
     assert.equal(rootEl.querySelector("[data-bc-owner-status]").textContent, "", "successful actions clear the error/status line");
+    if (['purchase','transfer','low-stock','jornada'].includes(key)) {
+      assert.equal(window.document.querySelector('.tab-btn.active').dataset.tab, 'resumen', 'modal shortcut must not leave dashboard');
+      assert.equal(window.document.getElementById('tab-resumen').classList.contains('visible'), true);
+    }
     if (key === "purchase") assert.equal(window.__openedMovement, "compras");
     if (key === "transfer") assert.equal(window.__openedMovement, "transferencias");
     if (key === "low-stock") assert.equal(window.document.getElementById("bc-stock-bajo-modal").classList.contains("open"), true);
-    if (key === "jornada") assert.equal(window.document.getElementById("tab-jornada").classList.contains("visible"), true);
+    if (key === "jornada") assert.equal(window.__openedJornada, 1);
     if (key === "pending") assert.equal(window.document.getElementById("tab-pendientes").classList.contains("visible"), true);
     if (key === "price-changes") assert.equal(window.__openedPriceChanges, 1);
   }
   assert.equal(window.__BC_OWNER_QUICK_ACTIONS_VERIFY__().bound, true);
 });
 
-test("Dependienta Jornada shortcuts activate the visible Jornada tab before opening its workspace", () => {
+test("Dependienta Jornada shortcuts mount their forms outside the hidden Jornada tab", () => {
   const shortcutStart = jornada.indexOf("async function openWorkerShortcut(sessionId,section)");
   assert.ok(shortcutStart >= 0, "worker shortcut handler must exist");
-  const shortcut = jornada.slice(shortcutStart, shortcutStart + 900);
-  assert.ok(shortcut.indexOf("navTo('jornada')") >= 0, "worker shortcut must navigate to Jornada");
-  assert.ok(shortcut.indexOf("navTo('jornada')") < shortcut.indexOf("openWorkspace(sessionId)"),
-    "Jornada must become visible before its workspace/dialog is mounted");
+  const shortcut = jornada.slice(shortcutStart, jornada.indexOf("function openChecklistSection", shortcutStart));
+  assert.doesNotMatch(shortcut, /navTo\('jornada'\)/);
+  assert.match(shortcut, /startQuickPortal\('worker'\)/);
+  assert.match(shortcut, /await ensureWorkspaceOperationData/);
+  assert.match(jornada, /quickPortal\?\.kind===\x27worker\x27\?quickPortal\.root/);
 
   const historyStart = jornada.indexOf("if(t.hasAttribute('data-bc7-open'))");
   assert.ok(historyStart >= 0, "worker history open action must exist");
@@ -152,4 +160,14 @@ test("Nómina is a separate Administration option and its panel is not mounted i
   assert.match(modal.textContent, /Configuración actual: Manual/);
   assert.equal(window.document.querySelector("#tab-config").contains(modal), false,
     "the management modal is mounted at the document level, not nested in the approvals area");
+});
+
+
+test("Worker quick submissions return without silently marking the checklist complete", () => {
+  const start=jornada.indexOf("async function submitFinance("), end=jornada.indexOf("function cutHtml",start);
+  assert.match(jornada.slice(start,end),/finishWorkerQuick\(type==='gasto'/);
+  assert.match(jornada,/if\(quickPortal\?\.kind==='worker'\)\{finishWorkerQuick\(successMessage/);
+  assert.match(jornada,/if\(!options\.requireComplete\)finishWorkerQuick/);
+  assert.match(jornada,/if\(!confirm\('Esta sección ya fue confirmada/);
+  assert.match(jornada,/finishWorkerQuick\('Guardado localmente; pendiente de sincronización/);
 });

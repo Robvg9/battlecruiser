@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.90 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.91 — multi-day personal Jornada grouping and paid-status calendar.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -636,7 +636,7 @@
     try{const parts=new Intl.DateTimeFormat('es-ES',{timeZone:zone,timeZoneName:'long'}).formatToParts(new Date());const name=parts.find(x=>x.type==='timeZoneName')?.value;return name?'Hora local: '+name:'Hora local configurada';}catch(_){return 'Hora local configurada';}
   }
   function setTimezoneLabel(value){const label=$('bc7-timezone-label');if(label)label.textContent=friendlyTimezone(value);}
-  function setStatus(msg,kind){const el=$('bc7-status');if(!el)return;el.textContent=msg||'';el.className='bc7-status '+(kind||'');}
+  function setStatus(msg,kind){const el=$('bc7-status');if(el){el.textContent=msg||'';el.className='bc7-status '+(kind||'');}const quick=quickPortal?.root?.querySelector('[data-bc7-quick-status]');if(quick){quick.textContent=msg||'';quick.className='bc7-msg '+(kind||'');}}
   function msg(el,text,kind){if(!el)return;el.textContent=text||'';el.className='bc7-msg '+(kind||'');}
   function can(section,action){try{return typeof tienePermiso==='function'&&tienePermiso(section,action)}catch(e){return false}}
   function authenticatedContextReady(){
@@ -1054,6 +1054,54 @@
   }
   // Mount the existing audited form, never a cloned form or a separate write path.
   let visualMount=null;
+  let quickPortal=null;
+  function startQuickPortal(kind){
+    if(quickPortal||!authenticatedContextReady())return null;
+    ensureStyles();ensureDayRowsStyles();
+    const root=document.createElement('div');root.id='bc7-quick-portal';
+    const shell=$('app-shell'),previousInert=!!shell?.inert,focus=document.activeElement;
+    const style=document.createElement('style');
+    style.textContent=Array.from(document.querySelectorAll('style[id^="bc7-"]')).map(node=>node.textContent.replaceAll('#tab-jornada ','#bc7-quick-portal ')).join('\n')+
+      '\n#bc7-quick-portal .bc7-checklist-modal{z-index:101600}';
+    root.appendChild(style);document.body.appendChild(root);
+    if(shell)shell.inert=true;
+    quickPortal={kind,root,shell,previousInert,focus,viewer:String(currentUser()?.id||''),modalAnchor:null};
+    return quickPortal;
+  }
+  function finishQuickPortal(){
+    if(!quickPortal)return;
+    const context=quickPortal;quickPortal=null;
+    if(context.modalAnchor?.parentNode){
+      const modal=$('bc7-visual-calendar-modal');
+      if(modal)context.modalAnchor.parentNode.replaceChild(modal,context.modalAnchor);
+    }
+    context.root.remove();
+    if(context.shell)context.shell.inert=context.previousInert;
+    if(context.focus?.isConnected)context.focus.focus();
+  }
+  function finishWorkerQuick(message){
+    if(quickPortal?.kind!=='worker')return;
+    closeChecklistModal({restore:true});
+    finishQuickPortal();setPageMode(false);renderWorkerDashboard();
+    document.querySelector('#tab-mi-jornada [data-bc7-worker-shortcut]')?.focus();
+    if(message){const host=$('bc-worker-dashboard');if(host){const status=document.createElement('p');status.setAttribute('role','status');status.textContent=message;host.prepend(status);}}
+  }
+  async function openCurrentQuick(){
+    if(!can('turnos','ver'))return false;
+    const modal=$('bc7-visual-calendar-modal');
+    if(!modal||visualBoardOpen()||quickPortal)return false;
+    const context=startQuickPortal('owner');if(!context)return false;
+    context.modalAnchor=document.createComment('bc7-quick-calendar');modal.parentNode.insertBefore(context.modalAnchor,modal);context.root.appendChild(modal);
+    try{
+      const month=$('bc7-calendar-month');if(month)month.value=dateHavana().slice(0,7);
+      state.calendarSelectedDate=dateHavana();
+      await openVisualCalendar();
+      if(quickPortal!==context)return false;
+      const candidates=Array.from(new Map((state.rows||[]).filter(row=>row.sesion_id&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(row.sesion_estado||row.estado||'').toUpperCase())&&String(row.turno_estado_maestro||row.turno_estado||'').toUpperCase()!=='CERRADO').map(row=>[String(row.sesion_id),row])).values());
+      if(candidates.length===1){const opened=await openWorkspace(candidates[0].sesion_id);if(!opened){closeVisualCalendar();return false;}}
+      return true;
+    }catch(error){closeVisualCalendar();throw error;}
+  }
   function visualBoardOpen(){
     const modal=$('bc7-visual-calendar-modal');
     return !!modal&&!modal.hidden;
@@ -1076,6 +1124,7 @@
     const modal=visualOverlayHost();
     if(!modal||!node)return false;
     if(visualMount?.node===node)return true;
+    window.__BC7_VISUAL_CLOSE_TOOLS__?.();
     restoreVisualPanel();
     const dialog=modal.querySelector('.bc7-visual-calendar-dialog');
     if(!dialog||!node.parentNode)return false;
@@ -1943,6 +1992,7 @@
         msg($('bc7-cash-days-msg')||message,'Entregas diarias guardadas y confirmadas por el servidor.','ok');
         setStatus('Entregas diarias del período actualizadas.','ok');
       }
+      if(!options.requireComplete)finishWorkerQuick('Entrega diaria confirmada por el servidor; pendiente de revisión administrativa.');
       return true;
     }catch(e){
       msg($('bc7-cash-days-msg')||message,friendlyError(e,'create')+' '+String(e&&e.message||'')+' Las claves de idempotencia se conservaron para evitar duplicados.','error');
@@ -2238,6 +2288,7 @@
         form.reset();keyField.value='';
         msg(message,'Guardado en este dispositivo para esta Jornada. Queda pendiente de sincronización; todavía no se ha aplicado al stock ni a caja. Referencia local: '+(createdId.queueId||'pendiente'),'ok');
         setStatus('Gasto/reinversión pendiente de sincronización. No se confirmó ningún efecto real.','ok');
+        finishWorkerQuick('Guardado localmente; pendiente de sincronización. Sin efecto real confirmado.');
         return;
       }
       const canReadThisType=state.admin||can('turnos','ver');
@@ -2246,6 +2297,7 @@
         msg(message,'El servidor guardó la operación. No aparece en el historial de esta cuenta porque tu usuario no tiene permiso para consultarlo; los gastos siguen el proceso habitual de aprobación.','ok');
         await loadCalendar();
         setStatus('Operación aceptada por el servidor. El historial requiere el permiso de lectura de la sección.','ok');
+        finishWorkerQuick('Operación aceptada por el servidor; el historial requiere permiso de lectura.');
         return;
       }
       const verified=await loadFinances(state.detail);
@@ -2258,6 +2310,7 @@
       msg(message,type==='gasto'?'Gasto enviado y visible en la jornada; queda pendiente de aprobación.':'Reinversión aplicada: stock, lote FIFO y salida de caja actualizados. No requiere aprobación administrativa.','ok');
       await loadCalendar();
       setStatus('Operación financiera registrada y leída desde el servidor.','ok');
+      finishWorkerQuick(type==='gasto'?'Gasto enviado; pendiente de aprobación. La sección sigue abierta.':'Reinversión confirmada por el servidor. La sección sigue abierta.');
     }catch(e){
       msg(message,friendlyError(e,'create')+' La operación no quedó confirmada; no repitas el envío con otra clave.','error');
       const rawDetails=String(e&&(e.details||e.hint)||'');
@@ -3063,8 +3116,10 @@
     const calculation=calculationPhaseHtml(detail);
     const op='<div class="bc7-panel-stack">'+checks+actionArea+'<div class="bc7-checklist-section-source" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation+'</div>';
     const mov='<div class="bc7-panel-stack"><div class="bc7-muted">Solo movimientos vinculados a esta sesión. El resto sigue en Movimientos → Historial.</div><div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-mov-refresh>Actualizar</button><button class="bc7-btn" type="button" data-bc7-open-movements>Abrir historial general</button></div><div id="bc7-movements"><div class="bc7-empty">Abre esta pestaña para consultar los movimientos.</div></div></div>';
+    const extendPeriodHtml=state.admin&&!final&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(status)
+      ?'<details class="bc7-detail"><summary>Ampliar fecha final de la jornada</summary><div class="bc7-detail-body"><p>Conserva el inicio, inventario y operaciones. Solo se admite una ampliación antes del cierre definitivo; el servidor valida conflictos y evidencias.</p><label class="bc7-field">Nueva fecha final<input id="bc7-extend-end" type="date" min="'+esc(s.fecha_fin||s.fecha)+'" value="'+esc(s.fecha_fin||s.fecha)+'"></label><label class="bc7-field">Motivo<input id="bc7-extend-reason" maxlength="1000"></label><button type="button" class="bc7-btn primary" data-bc7-extend-period="'+esc(s.id)+'">Confirmar ampliación</button><p id="bc7-extend-msg" role="status"></p></div></details>':'';
     $('bc7-workspace-title').textContent=fmtDateHuman(s.fecha)+(s.fecha_fin&&s.fecha_fin!==s.fecha?' – '+fmtDateHuman(s.fecha_fin):'')+' · '+warehouseName(s.almacen_id);
-    $('bc7-workspace-body').innerHTML='<div class="bc7-actions"><button type="button" class="bc7-btn primary" data-bc7-preview-jornada>Previsualizar cuadro completo</button></div>'+continuityNotice+'<div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Estado</small><b>'+esc(humanStatus(status))+'</b></div><div class="bc7-overview-item"><small>Responsable</small><b>'+esc(userName(s.responsable_id))+'</b></div><div class="bc7-overview-item"><small>Horario</small><b>'+esc(String(s.hora_inicio_prevista||'').slice(0,5))+'–'+esc(String(s.hora_fin_prevista||'').slice(0,5))+'</b></div></div><div class="bc7-workspace-tabs" role="tablist" aria-label="Secciones de la jornada"><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="inventario" aria-selected="true">Inventario</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="operacion" aria-selected="false">Operación y liquidación</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="movimientos" aria-selected="false">Movimientos</button></div><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="inventario">'+inv+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="operacion" hidden>'+op+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="movimientos" hidden>'+mov+'</section>';
+    $('bc7-workspace-body').innerHTML='<div class="bc7-actions"><button type="button" class="bc7-btn primary" data-bc7-preview-jornada>Previsualizar cuadro completo</button></div>'+extendPeriodHtml+continuityNotice+'<div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Estado</small><b>'+esc(humanStatus(status))+'</b></div><div class="bc7-overview-item"><small>Responsable</small><b>'+esc(userName(s.responsable_id))+'</b></div><div class="bc7-overview-item"><small>Horario</small><b>'+esc(String(s.hora_inicio_prevista||'').slice(0,5))+'–'+esc(String(s.hora_fin_prevista||'').slice(0,5))+'</b></div></div><div class="bc7-workspace-tabs" role="tablist" aria-label="Secciones de la jornada"><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="inventario" aria-selected="true">Inventario</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="operacion" aria-selected="false">Operación y liquidación</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="movimientos" aria-selected="false">Movimientos</button></div><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="inventario">'+inv+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="operacion" hidden>'+op+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="movimientos" hidden>'+mov+'</section>';
     $('bc7-workspace').hidden=false;setPageMode(true);$('bc7-workspace').scrollIntoView({behavior:'smooth',block:'start'});
     activateWorkspaceTab(state.workspaceTab);
   }
@@ -3233,8 +3288,9 @@
         setStatus(result&&result.idempotente?'El conteo final ya estaba guardado; no se duplicó.':'Inventario final registrado por la responsable y confirmado por el servidor.','ok');
       }else{
         await rpc('bc7_guardar_inventario_jornada',{p_turno_sesion_id:sessionId,p_tipo:type,p_lineas:lines.map(x=>({producto_id:x.producto_id,cantidad:Number(x.cantidad)})),p_observacion:note});
-        await openWorkspace(sessionId);setStatus('Conteo confirmado y actualizado desde el servidor.','ok');
+        const loaded=await openWorkspace(sessionId);if(!loaded||!state.detail?.cortes?.[type])throw new Error('No se confirmó la lectura del conteo.');setStatus('Conteo confirmado y actualizado desde el servidor.','ok');
       }
+      if(type==='FINAL')finishWorkerQuick('Inventario final confirmado por el servidor.');
     }catch(e){
       msg(form.querySelector('[data-bc7-count-msg]'),(sealedAdmin?'No se confirmó el inventario final histórico. ':(sealedResponsible?'No se confirmó tu inventario final. ':'No se confirmó el conteo. '))+friendlyError(e,'inventory')+(sealedAdmin?' Conserva el mismo CSV y vuelve a consultar el estado; no uses otra clave manual.':(sealedResponsible?' Conserva las cantidades y la misma clave; actualiza el estado antes de repetir.':'')),'error');
     }finally{busy(btn,false);}
@@ -3655,15 +3711,18 @@
       setStatus('Este acceso rápido no corresponde a una sección disponible.','error');
       return false;
     }
-    // Worker shortcuts originate in #tab-mi-jornada. The workspace and its
-    // checklist dialog live in #tab-jornada, so activate that tab before
-    // opening the session; otherwise the dialog is mounted inside a hidden tab.
-    navTo('jornada');
-    if(!await openWorkspace(sessionId))return false;
+    if(quickPortal||visualBoardOpen())return false;
+    const context=startQuickPortal('worker');if(!context)return false;
+    const loading=document.createElement('div');loading.className='bc7-checklist-modal';loading.innerHTML='<div class="bc7-checklist-modal-panel"><p class="bc7-note" role="status">Cargando formulario de la jornada…</p></div>';context.root.appendChild(loading);
+    const stillCurrent=()=>quickPortal===context&&context.viewer===String(currentUser()?.id||'');
+    if(!await openWorkspace(sessionId)||!stillCurrent()||!await ensureWorkspaceOperationData(state.detail)||!stillCurrent()){
+      if(stillCurrent())finishWorkerQuick('No se pudo consultar la jornada. Vuelve a intentarlo.');return false;
+    }
     const completed=state.detail?.checklist?.[section]?.completado===true;
     if(editableSections.includes(section)&&completed){
+      if(!confirm('Esta sección ya fue confirmada. ¿Quieres reabrirla para registrar movimientos adicionales?')){finishWorkerQuick();return false;}
       if(!navigator.onLine){
-        setStatus('Sin conexión: no se puede reabrir el bloque hasta verificarlo con el servidor.','error');
+        finishWorkerQuick('Sin conexión: no se puede reabrir el bloque hasta verificarlo con el servidor.');
         return false;
       }
       try{
@@ -3672,14 +3731,17 @@
           p_bloque:section,
           p_completado:false
         });
-        if(!await openWorkspace(sessionId))return false;
+        if(!await openWorkspace(sessionId)||!stillCurrent()||!await ensureWorkspaceOperationData(state.detail)||!stillCurrent()){if(stillCurrent())finishWorkerQuick('No se pudo consultar el bloque reabierto.');return false;}
         setStatus('Bloque reabierto. Ya puedes registrar los movimientos que faltan; al enviar la evidencia volverá a quedar cerrado.','ok');
       }catch(error){
-        setStatus('No se pudo reabrir el bloque. '+friendlyError(error,'create'),'error');
+        if(stillCurrent())finishWorkerQuick('No se pudo reabrir el bloque. '+friendlyError(error,'create'));
         return false;
       }
     }
+    if(!stillCurrent())return false;
+    loading.remove();
     openChecklistSection(section);
+    if(!checklistModalContext){finishWorkerQuick('El formulario no está disponible en esta jornada.');return false;}
     return true;
   }
   function openChecklistSection(key){
@@ -3725,8 +3787,9 @@
       '<div class="bc7-checklist-modal-body" data-bc7-checklist-modal-body></div>'+
       '<footer class="bc7-checklist-modal-foot"><span class="bc7-muted" data-bc7-checklist-modal-state>'+(completed?'Este apartado ya está confirmado.':'Los cambios se guardan en el servidor al enviarlos.')+'</span><button type="button" class="bc7-btn primary" data-bc7-checklist-modal-action '+(completed?'disabled':'')+'>'+actionLabel+'</button></footer>'+
     '</div>';
-    const host=visualOverlayHost()||document.getElementById('tab-jornada')||document.body;
+    const host=quickPortal?.kind==='worker'?quickPortal.root:(visualOverlayHost()||document.getElementById('tab-jornada')||document.body);
     host.appendChild(root);
+    if(quickPortal?.kind==='worker'){const status=document.createElement('p');status.setAttribute('data-bc7-quick-status','');status.setAttribute('role','status');root.querySelector('.bc7-checklist-modal-foot').prepend(status);}
     const body=root.querySelector('[data-bc7-checklist-modal-body]');
     const entries=[];
     targets.forEach(node=>{
@@ -3738,8 +3801,9 @@
     });
     checklistModalContext={root,key,entries,previousBodyOverflow:document.body.style.overflow};
     document.body.style.overflow='hidden';
-    root.querySelector('[data-bc7-checklist-modal-close]').addEventListener('click',()=>closeChecklistModal({restore:true}));
-    root.addEventListener('click',e=>{if(e.target===root)closeChecklistModal({restore:true});});
+    const closeFromUser=()=>{if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});};
+    root.querySelector('[data-bc7-checklist-modal-close]').addEventListener('click',closeFromUser);
+    root.addEventListener('click',e=>{if(e.target===root)closeFromUser();});
     root.querySelector('[data-bc7-checklist-modal-action]').addEventListener('click',async()=>{
       const button=root.querySelector('[data-bc7-checklist-modal-action]');
       if(!checklistModalContext||!navigator.onLine){setStatus('La subsección requiere conexión para enviar evidencia.','error');return;}
@@ -3750,6 +3814,7 @@
         const saved=await saveCashDaysWorkspace(cashForm,{requireComplete:true,skipConfirm:true,verifyOnly:true,button});
         if(!saved)return;
         setStatus('Paso 1 confirmado: las entregas diarias están registradas para todas las fechas.','ok');
+        finishWorkerQuick('Paso 1 confirmado por el servidor.');
         return;
       }
       if(key==='bajas'){
@@ -3785,7 +3850,7 @@
         });
         closeChecklistModal({restore:false});
         const ok=await openWorkspace(state.selected);
-        if(ok)setStatus('Evidencia enviada y bloque cerrado. No se admitirán nuevas altas hasta reabrirlo explícitamente.','ok');
+        if(ok){setStatus('Evidencia enviada y bloque cerrado. No se admitirán nuevas altas hasta reabrirlo explícitamente.','ok');finishWorkerQuick('Evidencia enviada y bloque confirmado.');}
       }catch(error){
         button.disabled=false;
         setStatus('No se pudo enviar la evidencia. '+friendlyError(error,'create'),'error');
@@ -3794,7 +3859,7 @@
     root.querySelector('[data-bc7-checklist-modal-close]').focus();
   }
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape'&&checklistModalContext)closeChecklistModal({restore:true});
+    if(e.key==='Escape'&&checklistModalContext){if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});e.preventDefault();}
   });
   async function toggleChecklistBlock(button){
     const sessionId=state.selected;
@@ -3943,7 +4008,7 @@
       if(result&&result.__bcOfflineQueued){
         keyField.value='';form.reset();
         const queuedMessage='Solicitud guardada localmente para esta Jornada. Sigue pendiente de sincronización y revisión; el stock no se ha modificado. Referencia local: '+(result.queueId||'pendiente');
-        msg(msgEl,queuedMessage,'ok');setStatus(queuedMessage,'ok');return;
+        msg(msgEl,queuedMessage,'ok');setStatus(queuedMessage,'ok');finishWorkerQuick(queuedMessage);return;
       }
       const bajaState=String(result?.estado||'PENDIENTE').toUpperCase();
       const successMessage=storageType==='baja'
@@ -3959,6 +4024,7 @@
       // current Bajas modal mounted so the worker can immediately confirm Step 4.
       Array.from(form.querySelectorAll('[data-bc7-adjustment-row]')).slice(1).forEach(row=>row.remove());
       syncAdjustmentRows(form);
+      if(quickPortal?.kind==='worker'){finishWorkerQuick(successMessage+' La sección sigue abierta para registrar más bajas o confirmar que no faltan.');return;}
       if(keepBajasPanelOpen){
         msg(msgEl,successMessage,'ok');
         const modalState=checklistModalContext.root.querySelector('[data-bc7-checklist-modal-state]');
@@ -4274,6 +4340,7 @@
   }
   window.__BC7_JORNADA__ = {
     openWorkspace: openWorkspace,
+    openCurrentQuick: openCurrentQuick,
     responsibleName: userName,
     refreshResponsibleStaff: async function(){try{return await ensureResponsibleCatalog(true);}catch(_){return []; }},
     openForSession: async function(sessionId) {
@@ -4386,9 +4453,11 @@
       if(visualMount.node.id==='bc7-workspace')state.workspaceRequestVersion++;
       restoreVisualPanel();
     }
+    window.__BC7_VISUAL_CLOSE_TOOLS__?.();
     modal.hidden=true;document.body.classList.remove('bc7-visual-calendar-open');
     const trigger=document.querySelector('[data-bc7-open-visual-calendar]');
-    if(trigger){trigger.setAttribute('aria-expanded','false');trigger.focus();}
+    if(trigger)trigger.setAttribute('aria-expanded','false');
+    if(quickPortal?.kind==='owner')finishQuickPortal();else trigger?.focus();
   }
   document.addEventListener('keydown',function(e){
     if(e.key!=='Escape'||!visualBoardOpen())return;
@@ -4464,6 +4533,30 @@
       return;
     }
     const t=e.target&&e.target.closest?e.target.closest('button,[data-bc7-build]'):null;if(!t)return;
+    if(t.hasAttribute('data-bc7-extend-period')){
+      if(!state.admin||!navigator.onLine)return;
+      const s=state.detail?.sesion;
+      const previous=s?.fecha_fin||s?.fecha;
+      const next=$('bc7-extend-end')?.value;
+      const reason=($('bc7-extend-reason')?.value||'').trim();
+      if(!s||String(s.id)!==t.getAttribute('data-bc7-extend-period')||!next||next<=previous||reason.length<5){
+        msg($('bc7-extend-msg'),'Selecciona una fecha posterior y un motivo de al menos cinco caracteres.','error');return;
+      }
+      if(!window.confirm('Ampliar la jornada hasta '+next+'? El servidor puede reabrir un cierre automático si es seguro.'))return;
+      const payload={p_sesion_id:s.id,p_fin_anterior:previous,p_fin_nuevo:next,p_motivo:reason};
+      const signature=JSON.stringify(payload);
+      if(!state.extendAttempt||state.extendAttempt.signature!==signature)state.extendAttempt={signature,key:crypto.randomUUID()};
+      t.disabled=true;
+      try{
+        await rpc('bc7_admin_ampliar_jornada',{...payload,p_idempotency_key:state.extendAttempt.key});
+        state.extendAttempt=null;
+        await openWorkspace(s.id);
+        await loadCalendar();
+        setStatus('Jornada ampliada correctamente.','ok');
+      }catch(error){msg($('bc7-extend-msg'),error?.message||'No se pudo ampliar la jornada.','error');}
+      finally{t.disabled=false;}
+      return;
+    }
     if(t.hasAttribute('data-bc7-open-visual-calendar')){await openVisualCalendar();return;}
     if(t.hasAttribute('data-bc7-visual-back')){returnToVisualBoard();return;}
     if(t.hasAttribute('data-bc7-close-visual-calendar')){closeVisualCalendar();return;}
@@ -4718,6 +4811,7 @@
     if(typeof client!=='undefined'&&client&&client.auth&&typeof client.auth.onAuthStateChange==='function'){
       client.auth.onAuthStateChange(function(event,session){
         if(event==='SIGNED_OUT'){
+          if(quickPortal){closeChecklistModal({restore:true});if(quickPortal.kind==='owner')closeVisualCalendar();finishQuickPortal();state.workspaceRequestVersion++;}
           stopCalendarRealtimeSubscription();
           state.calendarCache.clear();state.calendarPromises.clear();state.calendarRevision=(state.calendarRevision||0)+1;
           state.personalRequestVersion+=1;state.personalRows=[];state.personalLoaded=false;state.personalLoading=false;state.personalLoadError='';state.personalPromise=null;
