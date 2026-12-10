@@ -73,7 +73,7 @@ function limpiarFiltrosReportes() {
 
 // Sales from completed Jornada snapshots, never from individual POS entries.
 async function cargarVentasJornadas(f){
-  const response=await client.rpc("bc_reportes_jornadas_cerradas",{
+  const response=await client.rpc("bc_reportes_jornadas_v2",{
     p_desde:f.desde||desplazarFechaISOReportes(fechaISOReportesActual(),-6),
     p_hasta:f.hasta||fechaISOReportesActual(),p_almacen_id:f.almacen||null
   });

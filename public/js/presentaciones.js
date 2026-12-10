@@ -456,3 +456,37 @@ function bootPresentacionesUnicas() {
 }
 bootPresentacionesUnicas();
 
+
+/* Purchase catalog: configured once by Administration, never inside a purchase. */
+(function(){
+  const can=()=>typeof tienePermiso==='function'&&tienePermiso('productos','editar')&&(tienePermiso('turnos','editar_any')||tienePermiso('ciclos','editar_any'));
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let seq=0;
+  function mount(){
+    const grid=document.querySelector('#tab-config .bc-admin-grid');if(!grid)return;
+    let card=document.getElementById('bc-purchase-catalog');if(!can()){if(card)card.hidden=true;return;}
+    if(card){card.hidden=false;return;}
+    card=document.createElement('section');card.id='bc-purchase-catalog';card.className='cc-bloque bc-admin-card';card.style.gridColumn='1/-1';
+    card.innerHTML='<h3>Presentaciones de compra</h3><p>Define una vez los formatos de cada producto. La unidad base siempre está disponible.</p><details><summary>Administrar presentaciones</summary><div style="display:grid;gap:8px;margin-top:8px"><label>Buscar producto<input id="bc-pc-search" type="search" placeholder="Buscar…"></label><label>Producto<select id="bc-pc-product"></select></label><div id="bc-pc-list"></div><form id="bc-pc-form" style="display:grid;gap:6px"><input id="bc-pc-id" type="hidden"><label>Nombre<input id="bc-pc-name" maxlength="80" required placeholder="Caja, blíster, gruesa…"></label><label>Unidades por presentación<input id="bc-pc-factor" type="number" min="1" max="100000" step="1" required></label><button type="submit">Guardar presentación</button><button type="button" id="bc-pc-cancel" hidden>Cancelar edición</button></form><p id="bc-pc-status" role="status"></p></div></details>';
+    grid.appendChild(card);
+    const el=id=>document.getElementById(id),select=el('bc-pc-product'),search=el('bc-pc-search'),form=el('bc-pc-form'),status=el('bc-pc-status'),list=el('bc-pc-list');
+    let catalog=[],rows=[];
+    function reset(){form.reset();el('bc-pc-id').value='';el('bc-pc-cancel').hidden=true;}
+    async function load(){
+      const id=select.value,token=++seq;reset();rows=[];list.innerHTML='';if(!id)return;
+      status.textContent='Cargando…';
+      try{const x=await client.rpc('bc_purchase_presentations_list',{p_producto_id:id});if(x.error)throw x.error;if(token!==seq||!can())return;rows=x.data||[];
+        list.innerHTML=rows.map(x=>'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0"><strong style="flex:1">'+esc(x.nombre)+' · ×'+esc(x.factor)+(x.activo?'':' (inactiva)')+'</strong><button type="button" data-pc-edit="'+esc(x.id)+'">Editar</button><button type="button" data-pc-toggle="'+esc(x.id)+'">'+(x.activo?'Desactivar':'Activar')+'</button></div>').join('')||'<p>Solo unidad base por ahora.</p>';status.textContent='';
+      }catch(e){if(token===seq)status.textContent=e.message||'No se pudo consultar.';}
+    }
+    function filter(){const id=select.value,q=search.value.toLowerCase().trim();select.innerHTML='<option value="">Seleccionar producto</option>'+catalog.filter(x=>x.nombre.toLowerCase().includes(q)).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.nombre)+'</option>').join('');if(Array.from(select.options).some(x=>x.value===id))select.value=id;else load();}
+    card.querySelector('details').addEventListener('toggle',async e=>{if(!e.target.open||!can())return;try{const x=await client.from('productos').select('id,nombre,inventario_mixto,producto_padre_id,activo,archivado_at').order('nombre');if(x.error)throw x.error;catalog=(x.data||[]).filter(x=>(x.activo||x.archivado_at)&&(!x.inventario_mixto||x.producto_padre_id));filter();}catch(e){status.textContent=e.message;}});
+    search.addEventListener('input',filter);select.addEventListener('change',load);el('bc-pc-cancel').onclick=reset;
+    async function save(row){if(!can()||!select.value||!navigator.onLine)return;const id=select.value;try{const x=await client.rpc('bc_purchase_presentations_save',{p_producto_id:id,p_nombre:row.nombre,p_factor:row.factor,p_activo:row.activo,p_id:row.id||null});if(x.error)throw x.error;if(select.value===id)await load();status.textContent='Guardado.';}catch(e){status.textContent=e.message||'No se pudo guardar.';}}
+    form.addEventListener('submit',async e=>{e.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{await save({id:el('bc-pc-id').value,nombre:el('bc-pc-name').value.trim(),factor:Number(el('bc-pc-factor').value),activo:true});}finally{btn.disabled=false;}});
+    list.addEventListener('click',async e=>{const btn=e.target.closest('button');if(!btn)return;const row=rows.find(x=>x.id===(btn.dataset.pcEdit||btn.dataset.pcToggle));if(!row)return;if(btn.dataset.pcEdit){el('bc-pc-id').value=row.id;el('bc-pc-name').value=row.nombre;el('bc-pc-factor').value=row.factor;el('bc-pc-cancel').hidden=false;el('bc-pc-name').focus();}else{btn.disabled=true;try{await save({...row,activo:!row.activo});}finally{btn.disabled=false;}}});
+  }
+  document.addEventListener('click',e=>{if(e.target.closest('[data-tab="config"]'))setTimeout(mount,0);});
+  window.addEventListener('bc:data-changed',mount);
+  [0,400,1200,3000].forEach(ms=>setTimeout(mount,ms));
+})();
