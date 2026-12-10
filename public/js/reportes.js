@@ -71,6 +71,16 @@ function limpiarFiltrosReportes() {
   _repPagina = 0;
 }
 
+// Sales from completed Jornada snapshots, never from individual POS entries.
+async function cargarVentasJornadas(f){
+  const response=await client.rpc("bc_reportes_jornadas_cerradas",{
+    p_desde:f.desde||desplazarFechaISOReportes(fechaISOReportesActual(),-6),
+    p_hasta:f.hasta||fechaISOReportesActual(),p_almacen_id:f.almacen||null
+  });
+  if(response.error)throw response.error;
+  if(!response.data||!Array.isArray(response.data.jornadas))throw new Error("Respuesta de jornadas inválida");
+  return response.data;
+}
 // ---- Resumen ejecutivo ----
 async function refrescarResumenEjecutivo() {
   const el = document.getElementById("rep-resumen");
@@ -98,7 +108,14 @@ async function refrescarResumenEjecutivo() {
       }
       return;
     }
+    const jornada=await cargarVentasJornadas(f);
+    const covered=Number(jornada.jornadas_con_datos)||0;
+    data.ventas={cantidad:covered,ingresos:jornada.ingresos,unidades:jornada.unidades,ticket_promedio:null,
+      origen_jornada:true,sin_datos:jornada.jornadas_sin_datos};
+    data.margen={disponible:false,nota:"Consulta el ranking por jornadas; no se mezcla con costos POS."};
     renderResumenEjecutivo(data);
+    // Feed the overview from the entire selected period, not the first report page.
+    window.dispatchEvent(new CustomEvent("bc:jornada-report",{detail:jornada}));
   } catch (e) {
     el.innerHTML = '<p class="lista-estado">Error al cargar el resumen.</p>';
     console.warn("[Battlecruiser] reporte_resumen_ejecutivo:", e);
@@ -123,7 +140,7 @@ function renderResumenEjecutivo(d) {
   }
   const v = d.ventas || {}, t = d.transferencias || {}, va = d.vales || {}, inv = d.inventario || {}, comp = d.compras || {}, mar = d.margen || {};
   el.innerHTML =
-    card("Ventas", fmtNumReporte(v.cantidad || 0), "$" + money(v.ingresos || 0) + " · ticket $" + money(v.ticket_promedio || 0)) +
+    card("Ventas de jornadas", v.ingresos==null?"Sin datos":"$"+money(v.ingresos), fmtNumReporte(v.cantidad || 0)+" jornadas con datos · "+fmtNumReporte(v.sin_datos||0)+" sin evidencia") +
     card("Unidades vendidas", fmtNumReporte(v.unidades || 0)) +
     card("Transferencias", fmtNumReporte(t.cantidad || 0), fmtNumReporte(t.unidades || 0) + " unidades") +
     card("Vales", fmtNumReporte(va.cantidad || 0), fmtNumReporte(va.unidades || 0) + " unidades") +
@@ -159,11 +176,11 @@ async function refrescarSubReporte() {
     let data = null;
     let error = null;
     if (_repSubreporte === "ventas") {
-      ({ data, error } = await client.rpc("reporte_ventas", {
-        p_desde: f.desde, p_hasta: f.hasta, p_almacen_id: f.almacen, p_producto_id: null,
-        p_limite: _REP_POR_PAG, p_offset: _repPagina * _REP_POR_PAG,
-      }));
-      if (!error) renderVentas(data);
+      const jornada=await cargarVentasJornadas(f);
+      data=jornada.jornadas.slice(_repPagina*_REP_POR_PAG,(_repPagina+1)*_REP_POR_PAG);
+      renderVentas(data);
+      window.dispatchEvent(new CustomEvent("bc:jornada-report",{detail:jornada}));
+      if(jornada.jornadas_sin_datos)el.insertAdjacentHTML("afterbegin",'<p class="lista-estado">'+escHtml(String(jornada.jornadas_sin_datos))+' jornadas cerradas sin liquidación histórica verificable; no se contabilizan como cero.</p>');
     } else if (_repSubreporte === "transferencias") {
       ({ data, error } = await client.rpc("reporte_transferencias", {
         p_desde: f.desde, p_hasta: f.hasta, p_origen_id: f.almacen, p_destino_id: null, p_estado: null,
@@ -220,15 +237,15 @@ function renderVentas(filas) {
   const el = document.getElementById("rep-detalle");
   if (!el) return;
   ensureReportCardStyles();
-  if (!filas || filas.length === 0) { el.innerHTML = '<p class="lista-estado">Sin ventas en el período.</p>'; return; }
+  if (!filas || filas.length === 0) { el.innerHTML = '<p class="lista-estado">Sin liquidaciones de jornadas cerradas verificables en el período.</p>'; return; }
   el.innerHTML = "";
   filas.forEach((v) => {
-    const fecha = v.fecha ? fechaHoraReporte(v.fecha) : "—";
+    const fecha = v.fecha ? escHtml((v.fecha_inicio ? v.fecha_inicio+" – " : "")+v.fecha) : "—";
     const lineas = Array.isArray(v.lineas) ? v.lineas : [];
     const detail = lineas.map((l) => '<li>' + escHtml(l.producto || "—") + ' · ' + fmtNumReporte(l.cantidad || 0) + ' u · $' + money(l.precio_unitario || 0) + ' c/u · $' + money(l.subtotal || 0) + '</li>').join("");
     const card = document.createElement("article");
     card.className = "bc-report-card";
-    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(v.almacen || "Venta") + '</span><strong class="bc-report-card-value">$' + money(v.total || 0) + '</strong></div><div class="bc-report-card-meta"><span>' + fecha + '</span><span>' + lineas.length + (lineas.length === 1 ? ' producto' : ' productos') + '</span></div>' + (lineas.length ? '<details><summary>Ver productos</summary><ul class="bc-report-lines">' + detail + '</ul></details>' : '');
+    card.innerHTML = '<div class="bc-report-card-head"><span class="bc-report-card-title">' + escHtml(v.almacen || "Jornada") + '</span><strong class="bc-report-card-value">$' + money(v.total || 0) + '</strong></div><div class="bc-report-card-meta"><span>' + fecha + '</span><span>' + lineas.length + (lineas.length === 1 ? ' producto' : ' productos') + '</span></div>' + (lineas.length ? '<details><summary>Ver productos</summary><ul class="bc-report-lines">' + detail + '</ul></details>' : '');
     el.appendChild(card);
   });
 }
