@@ -1,0 +1,106 @@
+name: Block F isolated physical Android QA APK
+on:
+  push:
+    branches: [qa/block-f-recovery-20261210]
+    paths: ['.github/workflows/block-f-physical-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  physical-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d2d3da44e07f5c0c162cc318071896c07a621eed
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Prepare exact candidate and restrict QA build to local-only network
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'd2d3da44e07f5c0c162cc318071896c07a621eed'
+          node android/prepare-assets.mjs
+          mkdir -p android/app/src/debug
+          cat > android/app/src/debug/AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+            <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+            <application android:label="BattleCruiser F QA" tools:replace="android:label" />
+          </manifest>
+          XML
+          cat > android/app/src/androidTest/java/dev/robvg9/battlecruiser/BlockFPhysicalRevocationTest.java <<'JAVA'
+          package dev.robvg9.battlecruiser;
+          import android.content.pm.PackageManager;
+          import android.content.Context;
+          import androidx.test.core.app.ActivityScenario;
+          import androidx.test.ext.junit.runners.AndroidJUnit4;
+          import androidx.test.platform.app.InstrumentationRegistry;
+          import org.junit.Test;
+          import org.junit.runner.RunWith;
+          import java.util.concurrent.CountDownLatch;
+          import java.util.concurrent.TimeUnit;
+          import java.util.concurrent.atomic.AtomicReference;
+          import static org.junit.Assert.*;
+          
+          @RunWith(AndroidJUnit4.class)
+          public class BlockFPhysicalRevocationTest {
+              private static String eval(ActivityScenario<MainActivity> s,String js)throws Exception{
+                  CountDownLatch l=new CountDownLatch(1);
+                  AtomicReference<String> out=new AtomicReference<>("");
+                  s.onActivity(a->a.webForTest().evaluateJavascript(js,v->{out.set(v);l.countDown();}));
+                  assertTrue("WebView callback",l.await(10,TimeUnit.SECONDS));return out.get();
+              }
+              private static void waitFor(ActivityScenario<MainActivity> s,String expression)throws Exception{
+                  for(int i=0;i<80;i++){if("true".equals(eval(s,expression)))return;Thread.sleep(250);}
+                  fail("QA condition not reached: "+expression);
+              }
+              @Test public void revocationPersistsWithoutDeletingPendingWork()throws Exception{
+                  Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();
+                  assertEquals("dev.robvg9.battlecruiser.physicalqa",c.getPackageName());
+                  assertEquals("No network permission on this synthetic QA variant",PackageManager.PERMISSION_DENIED,c.checkSelfPermission("android.permission.INTERNET"));
+                  try(ActivityScenario<MainActivity> s=ActivityScenario.launch(MainActivity.class)){
+                      s.onActivity(a->a.webForTest().setNetworkAvailable(false));
+                      waitFor(s,"Boolean(window.__BC_UI_READY_RESOLVED__ && window.bcOfflineSaveContext && window.bcOfflineInvalidateContext && window.bcOfflineLoadContext && window.indexedDB && window.crypto.subtle)");
+                      eval(s,"(async()=>{window.__fPhysicalResult='running';try{const u='90000000-0000-4000-8000-000000000001',snap={userId:u,usuario:{id:u,nombre:'Synthetic QA',activo:true,rol:'Dependienta'},efectivos:{ventas:{crear:true}},exitosa:true};const db=await idbAbrir();await new Promise((resolve,reject)=>{const t=db.transaction('operaciones_pendientes','readwrite');t.objectStore('operaciones_pendientes').put({id:'f-physical-qa-op',usuario_id:u,estado:'PENDIENTE',creado_en:new Date().toISOString(),idempotency_key:'90000000-0000-4000-8000-000000000002',tipo:'venta',payload:{fixture:true}});t.oncomplete=resolve;t.onerror=reject;});if(!await bcOfflineSaveContext(snap)||!await bcOfflineLoadContext(u))throw Error('positive cache');await bcOfflineRememberCredentials('qa-f-physical','synthetic-QA-only-1234',u);await bcOfflineInvalidateContext(u);if(await bcOfflineLoadContext(u))throw Error('revoked context read');if(await bcOfflineLogin('qa-f-physical','synthetic-QA-only-1234'))throw Error('revoked offline login');window.__fPhysicalResult='PASS';}catch(e){window.__fPhysicalResult='FAIL:'+String(e);}})()");
+                      waitFor(s,"Boolean(window.__fPhysicalResult && window.__fPhysicalResult!=='running')");
+                      assertEquals("\"PASS\"",eval(s,"window.__fPhysicalResult"));
+                      s.recreate();s.onActivity(a->a.webForTest().setNetworkAvailable(false));
+                      waitFor(s,"Boolean(window.__BC_UI_READY_RESOLVED__ && window.bcOfflineLoadContext && typeof idbAbrir==='function')");
+                      eval(s,"(async()=>{window.__fPhysicalResult='running';try{const u='90000000-0000-4000-8000-000000000001';if(await bcOfflineLoadContext(u))throw Error('revoked cache after recreate');const db=await idbAbrir();const op=await new Promise((resolve,reject)=>{const r=db.transaction('operaciones_pendientes','readonly').objectStore('operaciones_pendientes').get('f-physical-qa-op');r.onsuccess=()=>resolve(r.result);r.onerror=reject;});if(!op||op.estado!=='PENDIENTE'||op.usuario_id!==u||op.idempotency_key!=='90000000-0000-4000-8000-000000000002')throw Error('pending record changed');window.__fPhysicalResult='PASS';}catch(e){window.__fPhysicalResult='FAIL:'+String(e);}})()");
+                      waitFor(s,"Boolean(window.__fPhysicalResult && window.__fPhysicalResult!=='running')");
+                      assertEquals("\"PASS\"",eval(s,"window.__fPhysicalResult"));
+                  }
+              }
+          }
+          JAVA
+          gradle -p android --no-daemon -PbcPhysicalQa=true assembleDebug assembleDebugAndroidTest
+      - name: Verify isolated APK identity, certificate, absence of INTERNET permission
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p physical-qa
+          cp android/app/build/outputs/apk/debug/app-debug.apk physical-qa/BattleCruiser-physical-QA.apk
+          cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk physical-qa/BattleCruiser-physical-QA-test.apk
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          "$AAPT" dump badging physical-qa/BattleCruiser-physical-QA.apk | grep "package: name='dev.robvg9.battlecruiser.physicalqa'"
+          "$AAPT" dump badging physical-qa/BattleCruiser-physical-QA-test.apk | grep "package: name='dev.robvg9.battlecruiser.physicalqa.test'"
+          if "$AAPT" dump permissions physical-qa/BattleCruiser-physical-QA.apk | grep -q 'android.permission.INTERNET'; then exit 1; fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose physical-qa/BattleCruiser-physical-QA.apk
+          (cd physical-qa && sha256sum *.apk > SHA256SUMS && git rev-parse HEAD > SOURCE_SHA)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BattleCruiser-F-physical-QA
+          path: physical-qa/
+          if-no-files-found: error
