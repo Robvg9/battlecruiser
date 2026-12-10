@@ -1,0 +1,43 @@
+name: Operator followup isolated PostgreSQL
+on:
+  pull_request:
+    branches: [main]
+    paths: ['supabase/changes/operator_followup_catalog_candidate.sql','supabase/migrations/*operator_followup*.sql','test/operator-followup-contract.sql','.github/workflows/operator-followup-postgres.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: isolated-test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+      - name: Generate official migration filename in disposable directory
+        run: |
+          mkdir -p /tmp/bc-followup
+          cd /tmp/bc-followup
+          npx --yes supabase@3.2.0 migration new operator_followup
+          ls supabase/migrations/
+      - name: Execute candidate and verify actual SQL
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f test/operator-nine-fixture.sql
+          for f in supabase/migrations/202612101622*_operator_*.sql; do psql -X -v ON_ERROR_STOP=1 -f "$f"; done
+          psql -X -v ON_ERROR_STOP=1 -c "ALTER TABLE public.productos ADD COLUMN unidad text DEFAULT 'unidad'; ALTER TABLE public.productos_archivo_historial ADD COLUMN creado_en timestamptz DEFAULT now(); CREATE TABLE public.turno_jornada_entregas_diarias(turno_sesion_id uuid,almacen_id uuid,fecha date,monto_aprobado numeric,estado text);"
+          if test -f supabase/changes/operator_followup_catalog_candidate.sql; then psql -X -v ON_ERROR_STOP=1 -f supabase/changes/operator_followup_catalog_candidate.sql; else for f in supabase/migrations/*_operator_followup.sql; do psql -X -v ON_ERROR_STOP=1 -f "$f"; done; fi
+          psql -X -v ON_ERROR_STOP=1 -f test/operator-followup-contract.sql
