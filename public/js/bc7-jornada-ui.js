@@ -1076,6 +1076,7 @@
     const modal=visualOverlayHost();
     if(!modal||!node)return false;
     if(visualMount?.node===node)return true;
+    window.__BC7_VISUAL_CLOSE_TOOLS__?.();
     restoreVisualPanel();
     const dialog=modal.querySelector('.bc7-visual-calendar-dialog');
     if(!dialog||!node.parentNode)return false;
@@ -4386,6 +4387,7 @@
       if(visualMount.node.id==='bc7-workspace')state.workspaceRequestVersion++;
       restoreVisualPanel();
     }
+    window.__BC7_VISUAL_CLOSE_TOOLS__?.();
     modal.hidden=true;document.body.classList.remove('bc7-visual-calendar-open');
     const trigger=document.querySelector('[data-bc7-open-visual-calendar]');
     if(trigger){trigger.setAttribute('aria-expanded','false');trigger.focus();}

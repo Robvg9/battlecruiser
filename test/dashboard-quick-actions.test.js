@@ -45,6 +45,7 @@ function createDashboardDom() {
     if (button) button.classList.add("active");
     if (panel) panel.classList.add("visible");
   };
+  window.irATab('resumen');
   window.__openedMovement = null;
   window.__BC165_open = (kind) => {
     const old = window.document.getElementById("bc165-overlay");
@@ -88,6 +89,10 @@ test("Owner dashboard quick actions open their actual destination or show a work
     await delay(window);
     assert.equal(button.disabled, false, "the shortcut must not remain disabled after opening");
     assert.equal(rootEl.querySelector("[data-bc-owner-status]").textContent, "", "successful actions clear the error/status line");
+    if (['purchase','transfer','low-stock'].includes(key)) {
+      assert.equal(window.document.querySelector('.tab-btn.active').dataset.tab, 'resumen', 'modal shortcut must not leave dashboard');
+      assert.equal(window.document.getElementById('tab-resumen').classList.contains('visible'), true);
+    }
     if (key === "purchase") assert.equal(window.__openedMovement, "compras");
     if (key === "transfer") assert.equal(window.__openedMovement, "transferencias");
     if (key === "low-stock") assert.equal(window.document.getElementById("bc-stock-bajo-modal").classList.contains("open"), true);

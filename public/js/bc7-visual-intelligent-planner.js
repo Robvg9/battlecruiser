@@ -265,6 +265,10 @@
         '#tab-jornada .bc7-visual-calendar-main .bc7-month-nav [data-bc7-refresh]{grid-column:4;grid-row:3}',
         '#tab-jornada .bc7-visual-calendar-side{position:fixed!important;top:0!important;right:0!important;bottom:0!important;left:auto!important;z-index:101530!important;display:flex!important;flex-direction:column!important;gap:10px!important;width:min(90vw,370px)!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;padding:14px!important;padding-bottom:calc(18px + env(safe-area-inset-bottom))!important;border:1px solid rgba(115,139,194,.45)!important;border-radius:14px 0 0 14px!important;background:linear-gradient(155deg,#142038 0%,#0b1220 78%,#0c1724 100%)!important;box-shadow:-18px 0 48px rgba(0,0,0,.52)!important;transform:translateX(106%)!important;transition:transform .24s ease!important;pointer-events:none!important}',
         '#tab-jornada .bc7-visual-calendar-layout.is-tools-open .bc7-visual-calendar-side{transform:translateX(0)!important;pointer-events:auto!important}',
+        '#tab-jornada .bc7-visual-calendar-layout.is-tools-open{overflow:hidden!important}',
+        '#tab-jornada .bc7-visual-calendar-layout.is-tools-open .bc7-visual-calendar-main{pointer-events:none!important;touch-action:none!important}',
+        '#tab-jornada .bc7-visual-calendar-layout.is-tools-open .bc7-visual-calendar-side{touch-action:pan-y;overscroll-behavior:contain!important}',
+        '#tab-jornada .bc7-visual-tools-backdrop{touch-action:none!important}',
         '#tab-jornada .bc7-visual-tools-backdrop{position:fixed!important;inset:0!important;z-index:101520!important;display:none!important;width:100vw!important;height:100dvh!important;border:0!important;border-radius:0!important;background:rgba(2,7,18,.68)!important;backdrop-filter:blur(2px)!important}',
         '#tab-jornada .bc7-visual-calendar-layout.is-tools-open .bc7-visual-tools-backdrop:not([hidden]){display:block!important}',
         '#tab-jornada .bc7-visual-calendar-side-heading{position:relative!important;display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:8px!important;width:100%!important}',
@@ -344,13 +348,23 @@
     document.head.appendChild(style);
   }
 
+  function drawerOverlayMode(){
+    try{return !!window.matchMedia?.('(max-width:760px),(hover:none) and (pointer:coarse)').matches;}catch(_){return false;}
+  }
+  function drawerBlocksCalendar(){return drawerOverlayMode()&&!!document.querySelector('.bc7-visual-calendar-layout.is-tools-open');}
   function setToolsOpen(open){
     const layout=document.querySelector('.bc7-visual-calendar-layout');
     const toggle=$('bc7-vp-tools-toggle');
     const backdrop=layout&&layout.querySelector('[data-bc7-vp-tools-close]');
-    if(layout)layout.classList.toggle('is-tools-open',!!open);
+    if(layout){
+      layout.classList.toggle('is-tools-open',!!open);
+      const main=layout.querySelector('.bc7-visual-calendar-main');
+      if(main)main.inert=!!open&&drawerOverlayMode();
+    }
+    if(open){cancelDayPress();cancelDraftTouchGesture();}
     if(toggle)toggle.setAttribute('aria-expanded',open?'true':'false');
     if(backdrop)backdrop.hidden=!open;
+    if(!open&&drawerOverlayMode()&&layout?.querySelector('.bc7-visual-calendar-side')?.contains(document.activeElement))toggle?.focus();
     if(open&&!usesTouchPlacement()){
       const first=layout&&layout.querySelector('[data-bc7-vp-tool="new"]');
       if(first&&typeof first.focus==='function')setTimeout(()=>first.focus(),80);
@@ -1166,7 +1180,7 @@
     if(dayPress){clearTimeout(dayPress.timer);dayPress=null;}
   }
   function dayPointerDown(e){
-    if(e.isPrimary===false){cancelDayPress();return;}
+    if(drawerBlocksCalendar()||e.isPrimary===false){cancelDayPress();return;}
     dayClickBlock=0;
     if(e.button!==0||e.pointerType==='mouse')return;
     const cell=dayCell(e.target);if(!cell||state.placementMode||state.drag)return;
@@ -1186,10 +1200,14 @@
   function dayContextMenu(e){
     const cell=dayCell(e.target);if(!cell)return;
     e.preventDefault();cancelDayPress();
+    if(drawerBlocksCalendar())return;
     if(Date.now()<dayClickBlock||state.placementMode||state.drag)return;
     dayClickBlock=Date.now()+900;openDayContext(cell.dataset.date);
   }
   function daySuppressClick(e){
+    if(drawerBlocksCalendar()&&e.target?.closest?.('.bc7-visual-calendar-main')){
+      e.preventDefault();e.stopImmediatePropagation();return;
+    }
     if(Date.now()<dayClickBlock&&e.target?.closest?.('#bc7-month-board')){
       e.preventDefault();e.stopImmediatePropagation();dayClickBlock=0;
     }
@@ -1304,6 +1322,7 @@
     document.addEventListener('change',onChange);
     render();
   }
+  window.__BC7_VISUAL_CLOSE_TOOLS__=()=>setToolsOpen(false);
   window.__BC7_VISUAL_PLANNER_ATTACH__=attach;
   if(api())attach();
 })();

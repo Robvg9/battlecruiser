@@ -38,7 +38,6 @@
     return true;
   }
   async function openMovementModal(kind, label, root) {
-    navigate('movimientos');
     for (let attempt = 0; attempt < 7; attempt += 1) {
       if (typeof window.__BC165_open === 'function') {
         try { window.__BC165_open(kind); } catch (_) { /* the overlay may not be mounted yet */ }
@@ -50,10 +49,9 @@
         return true;
       }
     }
-    throw new Error('El formulario de ' + label + ' todavía no está preparado. Abre Movimientos y vuelve a intentarlo.');
+    throw new Error('El formulario de ' + label + ' todavía no está preparado. Vuelve a intentarlo.');
   }
   async function openLowStock(root) {
-    navigate('inventario');
     if (typeof window.__BC_openStockBajo === 'function') {
       try { window.__BC_openStockBajo(); } catch (_) { /* keep checking the mounted button fallback */ }
     }
@@ -71,7 +69,7 @@
         button.click();
       }
     }
-    throw new Error('No se pudo abrir Stock bajo. Entra en Inventario y vuelve a intentarlo.');
+    throw new Error('No se pudo abrir Stock bajo. Vuelve a intentarlo.');
   }
 
   async function ensure() {

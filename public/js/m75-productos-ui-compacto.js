@@ -44,7 +44,7 @@
       '#tab-productos #bc-productos-controles .bc-m44-view-tools{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:4px!important;flex:0 0 auto!important;margin:0!important;min-height:32px!important;padding:0!important}',
       '#tab-productos #bc-productos-controles .bc-m44-view-label{display:none!important}',
       '#tab-productos #bc-productos-controles .bc-m44-view-btn{min-height:32px!important;padding:6px 8px!important;font-size:10.5px!important;line-height:1!important}',
-      '#tab-productos .bc-category-hidden{display:none!important}',
+      '#tab-productos #lista-productos [data-ctx-tipo="producto"][data-ctx-id].bc-category-hidden{display:none!important}',
       '#tab-productos #productos-tools-nomenclatura{display:none!important}',
       '#bc-product-modal .bc-product-modal-head{display:flex!important;align-items:center!important;gap:8px!important;padding:9px 12px 5px!important}',
       '#bc-product-modal .bc-product-modal-head h3{font-size:1.1rem!important;line-height:1.15!important;flex:1 1 auto;min-width:0}',
