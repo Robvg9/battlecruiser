@@ -64,3 +64,8 @@ BEGIN
  RETURN v_id;
 END $f$;
 REVOKE ALL ON FUNCTION public.registrar_auditoria(text,text,text,text,uuid,jsonb) FROM PUBLIC,anon,authenticated;
+
+-- Isolated PostgreSQL only: mirror the production extension schema.
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+ALTER EXTENSION pgcrypto SET SCHEMA extensions;

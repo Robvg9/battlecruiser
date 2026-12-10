@@ -492,6 +492,7 @@ function applySql(file) {
     applySql("test/bc29-operational-actor-contract.sql");
     applySql("test/bc533-archive-fixture.sql");
     applySql("supabase/migrations/20261209220500_bc533_employee_archive.sql");
+    applySql("supabase/migrations/20261210104500_block_f_archive_server_receipts.sql");
     applySql("test/bc533-archive-contract.sql");
     // BC-29: a separate database with only synthetic identities tests the
     // actual recovery permission gate (not the permissive Step 7 auth fixture).
