@@ -183,7 +183,7 @@ test("los tres owners de conectividad conservan contratos distintos de intervalo
   assert.match(ONLINE_OFFLINE_GUARD, /UMBRAL_SONDEO_MS = 30000/);
   assert.match(ONLINE_OFFLINE_GUARD, /client\.auth\.getUser\(\)/,
     "online-offline-guard realiza la comprobación Auth /user separada");
-  assert.match(ONLINE_OFFLINE_GUARD, /await sincronizarCola\(\)/,
+  assert.match(ONLINE_OFFLINE_GUARD, /await window\.bcAutoSyncQueue\(reason==="open"\?"open":"reconnect"\)/,
     "online-offline-guard enlaza su verificación con una sincronización de cola");
 });
 
