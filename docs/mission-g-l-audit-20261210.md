@@ -43,6 +43,14 @@ Los estados CI pertenecen a los SHA indicados de los PR F. No certifican otros c
 | L Certificación integral | **En curso** | Esta matriz es una primera línea base, no el inventario integral. Los respaldos cifrados y su lectura íntegra pasaron, y el propietario verificó 11/11 hashes de archivos cifrados y recuperación local de la clave cifrada. La copia USB es temporal y comparte riesgo de reutilización; la copia permanente local comparte disco. La restauración integral compatible, configuración/secretos de plataforma, respaldo coordinado fresco y corte F-06 siguen pendientes. No se declara PASS LIVE. [Evidencia F-05](https://github.com/Robvg9/battlecruiser/pull/536#issuecomment-7607578548). |
 
 
+### G — lectura de esquema y RPC LIVE (solo lectura)
+
+- Las columnas monetarias revisadas en `bc_nomina_salarios` y asignaciones BC son `numeric(14,2)`; `transacciones.cantidad` en CuevaCoin es `numeric(12,2)`.
+- `admin_pagar_salarios_individuales` valida importes positivos con como máximo dos decimales, rechaza destinatarias/días duplicados, persiste una clave única por lote, exige que una repetición traiga el mismo payload y bloquea todas las cuentas antes de mutar saldos.
+- `admin_operar_nomina_integrado` es ejecutable únicamente por `service_role`; valida importe de dos decimales, referencia externa e idempotency key, y bloquea perfiles antes de cambiar saldos.
+- BC bloquea filas de nómina y conserva el vínculo de CuevaCoin a través de reintentos. La función LIVE `bc7_payroll_finish_credit` aún recibe UUID de transacción sin recibo HMAC; #536 añade esa frontera verificable, pero sus migraciones permanecen pendientes en LIVE. Por ello la lectura de código no certifica la conciliación entre servicios.
+- Esta inspección consultó definiciones, tipos y grants; no ejecutó RPC ni leyó filas de nómina, saldos o transacciones. Las pruebas de éxito/fracaso permanecen en fixture/CI sintética.
+
 ### Matriz de componentes de L (alcance inicial)
 
 | Componente | Estado permitido | Evidencia acotada / límite |
