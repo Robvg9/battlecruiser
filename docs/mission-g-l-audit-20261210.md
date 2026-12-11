@@ -64,6 +64,9 @@ Los estados CI pertenecen a los SHA indicados de los PR F. No certifican otros c
 ### H — lectura LIVE de RPC de conteo físico (solo metadatos y código)
 
 Se revisaron las seis RPC `inventario_auditoria_*` en `pg_proc` y sus ACL: son `SECURITY DEFINER`, las seis niegan EXECUTE a `anon` y sus cuerpos consultados contienen `auth.uid()`. En sus cuerpos directos no aparecen INSERT/UPDATE/DELETE sobre `public.stock`; esto coincide con el contrato de conteo que registra variaciones sin aplicarlas automáticamente al stock global. La consulta no inspeccionó filas ni llamó las RPC. La revisión de permisos por almacén/objeto y concurrencia sigue limitada a las pruebas sintéticas locales; no se certifica el control integral de RLS ni el comportamiento de otras rutas de movimientos.
+La revisión de compras comprobó que `bc_registrar_compra_embalajes` bloquea productos/familias alfabéticamente, valida variantes y archivado, y pasa por la RPC con permiso de restauración para reactivar la misma ficha y registrar historial. El catálogo de empaques está aislado en `private.bc_purchase_presentations`, con UI administrativa en `public/js/presentaciones.js`; la compra de empaques y productos archivados exige conexión y usa idempotencia.
+
+Se añadió al PR de caracterización [#543](https://github.com/Robvg9/battlecruiser/pull/543) una regresión PostgreSQL 17 sólo sintética: caja de 24 por 240 suma 24 unidades/costo base 10; tras archivar, actualizar el factor a 12 y comprar por 120, comprueba restauración de la misma ficha, historial ARCHIVADO/RESTAURADO, stock exacto, costo base e idempotencia. También rechaza el catálogo obsoleto y el de otro producto. Operator followup PostgreSQL [run 48747128871](https://github.com/Robvg9/battlecruiser/actions/runs/48747128871), Quality [48747129015](https://github.com/Robvg9/battlecruiser/actions/runs/48747129015), Step 7 PostgreSQL [48747128876](https://github.com/Robvg9/battlecruiser/actions/runs/48747128876) y Windows [48747128848](https://github.com/Robvg9/battlecruiser/actions/runs/48747128848) pasaron en HEAD `e52c79bd9e9a6787f711cace32e409d7bf9517e6`. No se compró ni modificó inventario LIVE.
 
 ### Matriz de componentes de L (25 categorías requeridas)
 
@@ -82,7 +85,7 @@ Se revisaron las seis RPC `inventario_auditoria_*` en `pg_proc` y sus ACL: son `
 | RPC | PASS QA | Contratos sintéticos y doble PostgREST aprobaron; no es cobertura de cada RPC LIVE. |
 | RLS | PASS QA | La integración aislada incluyó políticas y Storage RLS; queda pendiente la matriz exhaustiva de roles/objetos y el efecto de advisories LIVE. |
 | Nómina | PASS QA | Contrato sintético retenido, recibos HMAC duales y 18 pruebas locales; el primer ciclo comercial autorizado sigue pendiente. |
-| Inventario | PASS QA | 27 pruebas locales y CI exacta de #294–#296 aprobaron; suite mixta local incompleta por `jsdom`; no hubo cambios de stock LIVE. |
+| Inventario | PASS QA | 27 pruebas locales y CI exacta de #294–#296 aprobaron; el contrato sintético PostgreSQL de compra/restauración #543 también pasó (run 48747128871). Suite mixta local incompleta por `jsdom`; no hubo cambios de stock LIVE. |
 | Operaciones offline | PASS QA | Pruebas locales y E2E de navegador cubren cola, reintentos, revocación y recuperación; no certifica servicios comerciales LIVE. |
 | Sincronización | PASS QA | E2E de recuperación y pruebas de cola pasaron; contratos de conectividad/ownership pasaron en #543; no sustituye ciclo LIVE. |
 | Seguridad | PENDIENTE LIVE | Asesores LIVE conservan advertencias: BC 291 funciones SECURITY DEFINER ejecutables por authenticated y contraseña filtrada desactivada; CuevaCoin 12, más advertencias de políticas/índices. Sin cambios de permisos. |
