@@ -155,3 +155,24 @@ La búsqueda inicial quedó superada al consultar comentarios de los issues [#49
 4. Resolver disposición por referencia abierta de J/K mediante código y evidencia actuales; no cerrar issues desde QA solamente.
 5. Completar la matriz L con hashes/versiones de artefactos, flujo de rollback y recuperación, y estado LIVE únicamente tras lectura directa reproducible.
 6. Mantener F-05/F-06 y las puertas de despliegue como dependencias explícitas. No publicar OTA, APK comercial ni aplicar migraciones pendientes durante esta auditoría.
+
+
+## Seguimiento verificado — 2026-12-11
+
+### Disposición actual de referencias históricas
+
+Consulta de metadatos GitHub en esta fecha:
+
+- Inventario: #294, #295 y #296 están fusionados; #293 sigue abierto. La aceptación física de Android no se da por cerrada.
+- J/K: #481, #496 y #514 están fusionados. #334, #479 y #461 siguen abiertos. #474 y #476 continúan abiertos en borrador; sus contratos de regresión fueron portados/adaptados en #543, cuyo HEAD `e6814e1956e0310d134f6d4b49a4b8030c58e705` pasó Quality [48714132716](https://github.com/Robvg9/battlecruiser/actions/runs/48714132716), PostgreSQL 17 [48714132717](https://github.com/Robvg9/battlecruiser/actions/runs/48714132717) y Windows Smoke [48714132707](https://github.com/Robvg9/battlecruiser/actions/runs/48714132707). Esto comprueba las regresiones portadas en QA, pero no resuelve automáticamente cada PR histórico.
+- #527 está cerrado con una disposición documental que mantiene 257 correspondencias de procedencia sin resolver; #535 sigue abierto y requiere evidencia operativa autorizada. #467 sigue abierto como auditoría incremental de arquitectura.
+
+### CuevaCoin: candidato K de índices duplicados
+
+El PR draft [CuevaCoin #77](https://github.com/Robvg9/CuevaCoin/pull/77) propone retirar dos índices parciales duplicados, basándose en catálogo LIVE de solo lectura y pruebas sintéticas. HEAD `dfd5c0228373426aae246ac3dc3feb38393ece78` añade un bloqueo ACCESS EXCLUSIVE antes de validar ambos pares, para evitar cambios concurrentes de definición entre la validación y los DROP. Ledger: pendiente y `applied_to_live=false`. No hubo cambios LIVE.
+
+CI de ese HEAD al momento de esta nota: SQL safety run [48732901323](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901323) en progreso; PostgreSQL nativo 17.11 [48732901160](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901160) y verificación atómica UI [48732901186](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901186) en cola. El E2E Supabase de ese push fue cancelado por concurrencia antes de ejecutarse; se requiere un run completado para certificar el HEAD actualizado. El PR permanece borrador, sin permiso de migración o release.
+
+### Límites de certificación
+
+F-05 sigue parcial: falta restauración integral aislada, configuración/secretos de recuperación y redundancia física independiente. F-06 sigue pendiente de coordinación, evidencia de restauración y ventana comercial. Estos gates bloquean cualquier afirmación de preparación LIVE, no el QA sintético independiente.
