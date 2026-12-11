@@ -768,7 +768,7 @@
       refreshing=false;
       if (event && event.detail && event.detail.authenticated) {
         ensureOwnerButton();
-        window.setTimeout(function () { refreshPending(); ensureOwnerButton(); refreshMarkup(true); }, 300);
+        window.setTimeout(function () { refreshPending(); refreshMarkup(true); }, 300);
       } else {
         ownerActionRequestRevision++;
         ownerActionCheckPromise = null;

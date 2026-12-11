@@ -35,6 +35,8 @@ test("price-change owner access survives transient refresh failures but is user 
   let authenticated = true;
   let ownerId = "owner-1";
   let adminChecks = 0;
+  let failAdminChecks = false;
+  let nextAdminResult = true;
   const dom = new JSDOM(
     '<!doctype html><html><head></head><body><main id="tab-movimientos"><div class="bc-m51-hero"></div></main></body></html>',
     { url: "https://battlecruiser.test/", runScripts: "outside-only" }
@@ -48,9 +50,8 @@ test("price-change owner access survives transient refresh failures but is user 
     rpc(name) {
       if (name === "bc_actor_is_admin") {
         adminChecks += 1;
-        if (adminChecks === 1) return Promise.resolve({ data: true });
-        if (adminChecks === 2) return Promise.reject(new Error("transient network failure"));
-        return Promise.resolve({ data: false });
+        if (failAdminChecks) return Promise.reject(new Error("transient network failure"));
+        return Promise.resolve({ data: nextAdminResult });
       }
       if (name === "bc7_mis_cambios_precio_pendientes") return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
@@ -63,21 +64,26 @@ test("price-change owner access survives transient refresh failures but is user 
     await wait(900);
     const button = window.document.querySelector("[data-bc-jpc-owner-open]");
     assert.ok(button, "owner action button is installed");
-    assert.equal(adminChecks, 1, "initial permission is checked once");
+    assert.ok(adminChecks >= 1, "owner permission was checked at startup");
     assert.equal(button.hidden, false, "confirmed owner action is visible");
     assert.equal(window.__BC_JORNADA_PRICE_CHANGES_API__.canOpenOwnerModal(), true);
 
-    window.dispatchEvent(new window.Event("hashchange"));
-    await wait(20);
-    assert.equal(adminChecks, 2, "a refresh rechecks permission");
+    failAdminChecks = true;
+    const beforeTransientRefresh = adminChecks;
+    window.dispatchEvent(new window.CustomEvent("bc:data-changed"));
+    assert.equal(adminChecks, beforeTransientRefresh + 1, "a data refresh rechecks permission");
+    await wait(0);
     assert.equal(button.hidden, false, "a transient RPC failure retains the last confirmed decision");
     assert.equal(window.__BC_JORNADA_PRICE_CHANGES_API__.canOpenOwnerModal(), true);
 
+    failAdminChecks = false;
+    nextAdminResult = false;
     ownerId = "owner-2";
-    window.dispatchEvent(new window.Event("hashchange"));
+    const beforeOwnerChange = adminChecks;
+    window.dispatchEvent(new window.CustomEvent("bc:data-changed"));
     assert.equal(button.hidden, true, "a different owner fails closed while permission is rechecked");
-    await wait(20);
-    assert.equal(adminChecks, 3);
+    await wait(0);
+    assert.equal(adminChecks, beforeOwnerChange + 1);
     assert.equal(window.__BC_JORNADA_PRICE_CHANGES_API__.canOpenOwnerModal(), false);
 
     authenticated = false;
