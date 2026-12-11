@@ -1779,9 +1779,12 @@
       '</div><p class="bc7-msg" id="bc7-cash-days-msg"></p></section>';
   }
 
+  const cashPendingAttempts=new Map();
+  function cashActorId(){return String(currentUser()?.id||'');}
+  function cashAttemptKey(actor,sessionId,date){return JSON.stringify([actor,sessionId,date]);}
   function cashDraftsFromHost(host,sessionId){
     const drafts=new Map();
-    if(host.dataset.bc7CashDraftSession!==sessionId)return drafts;
+    if(host.dataset.bc7CashDraftSession!==sessionId||host.dataset.bc7CashDraftActor!==cashActorId())return drafts;
     host.querySelectorAll('[data-bc7-cash-day-row]').forEach(row=>{
       const amount=row.querySelector('[data-bc7-cash-day-amount]');
       if(amount)drafts.set(row.dataset.bc7CashDate,{
@@ -1792,13 +1795,16 @@
     return drafts;
   }
   function restoreCashDrafts(host,drafts,sessionId){
+    const actor=cashActorId();
     host.dataset.bc7CashDraftSession=sessionId;
+    host.dataset.bc7CashDraftActor=actor;
     host.querySelectorAll('[data-bc7-cash-day-row]').forEach(row=>{
-      const draft=drafts.get(row.dataset.bc7CashDate);
+      const pending=cashPendingAttempts.get(cashAttemptKey(actor,sessionId,row.dataset.bc7CashDate));
+      const draft=pending||drafts.get(row.dataset.bc7CashDate);
       const amount=row.querySelector('[data-bc7-cash-day-amount]');
       if(!draft||!amount)return;
-      amount.value=draft.amount;
-      row.querySelector('[data-bc7-cash-day-note]').value=draft.note;
+      amount.value=String(draft.amount);
+      row.querySelector('[data-bc7-cash-day-note]').value=draft.note||'';
       row.querySelector('[data-bc7-cash-day-key]').value=draft.key;
     });
   }
@@ -1872,17 +1878,19 @@
       host.innerHTML='<div class="bc7-empty">El servidor aún no ha confirmado tu asignación a esta jornada. No se mostraron importes.</div>';
       return;
     }
-    if(state.dailyCashSessionId===sessionId&&state.dailyCashData&&state.dailyCashStatus){
+    if(state.dailyCashSessionId===sessionId&&state.dailyCashData&&(!state.admin||state.dailyCashStatus)){
       renderCashDaysWorkspace(detail);
       return true;
     }
-    host.innerHTML='<div class="bc7-empty">Consultando las entregas diarias…</div>';
+    const actor=cashActorId();
+    const hasAuthorizedRead=state.dailyCashSessionId===sessionId&&!!state.dailyCashData;
+    if(!hasAuthorizedRead)host.innerHTML='<div class="bc7-empty">Consultando las entregas diarias…</div>';
     try{
       const results=await Promise.allSettled([
-        rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId}),
-        rpc('bc7_estado_conteo_efectivo_jornada',{p_turno_sesion_id:sessionId})
+        hasAuthorizedRead?Promise.resolve(state.dailyCashData):rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId}),
+        state.admin?rpc('bc7_estado_conteo_efectivo_jornada',{p_turno_sesion_id:sessionId}):Promise.resolve(null)
       ]);
-      if(!host.isConnected||String(state.detail?.sesion?.id||'')!==sessionId)return false;
+      if(!host.isConnected||cashActorId()!==actor||String(state.detail?.sesion?.id||'')!==sessionId)return false;
       if(results[0].status==='rejected')throw results[0].reason;
       state.dailyCashData=results[0].value||{};
       state.dailyCashStatus=results[1].status==='fulfilled'?(results[1].value||{}):null;
@@ -1945,7 +1953,9 @@
     if(String(detail.sesion?.id||'')!==sessionId||String(dayRoot.dataset.bc7CloseForm||sessionId)!==sessionId||state.dailyCashSessionId!==sessionId){
       msg(message,'Actualiza el detalle de esta jornada antes de registrar una entrega. No se envió ningún importe.','error');return false;
     }
-    if(cashSaveSessions.has(sessionId)){msg(message,'Ya se está confirmando una entrega.','error');return false;}
+    const actor=cashActorId(),saveScope=JSON.stringify([actor,sessionId]);
+    if(!actor||!authenticatedContextReady()){msg(message,'Valida tu sesión antes de enviar la entrega.','error');return false;}
+    if(cashSaveSessions.has(saveScope)){msg(message,'Ya se está confirmando una entrega.','error');return false;}
     const saveButton=options.button||dayRoot.querySelector('[data-bc7-save-cash-days]')||form.querySelector('[data-bc7-save-cash-days]');
     const entries=arr(state.dailyCashData?.entregas);
     const days=Array.from(dayRoot.querySelectorAll('[data-bc7-cash-day-row]'));
@@ -1995,26 +2005,45 @@
       :'Se enviarán únicamente las entregas de cada fecha del período. Quedarán pendientes de revisión administrativa. ¿Confirmas?';
     if(!options.skipConfirm&&!confirm(confirmation))return false;
     if(saveButton&&!busy(saveButton,true))return false;
-    cashSaveSessions.add(sessionId);
+    cashSaveSessions.add(saveScope);
 
     const dailySubmitted=[];
     try{
       for(const operation of operations){
-        let key=operation.keyField?.value.trim()||'';
-        if(!key){key=freshIdempotencyKey();if(operation.keyField)operation.keyField.value=key;}
+        if(cashActorId()!==actor||!authenticatedContextReady()||String(state.detail?.sesion?.id||'')!==sessionId)
+          throw new Error('Cambió la sesión o la jornada. Consulta el registro original.');
+        const attemptKey=cashAttemptKey(actor,sessionId,operation.date);
+        const previous=cashPendingAttempts.get(attemptKey);
+        if(previous&&(previous.amount!==operation.amount||previous.note!==operation.note))
+          throw new Error('Hay un envío anterior sin confirmar para '+fmtDateHuman(operation.date)+'. Conserva su importe y nota, o consulta primero el estado del servidor.');
+        let key=previous?.key||operation.keyField?.value.trim()||freshIdempotencyKey();
+        if(operation.keyField)operation.keyField.value=key;
+        cashPendingAttempts.set(attemptKey,{key,amount:operation.amount,note:operation.note});
         const postClosedAdmin=!!detail.is_admin&&String(detail.sesion.estado||'').toUpperCase()==='CERRADA_OPERATIVAMENTE';
         const rpcArgs={p_turno_sesion_id:sessionId,p_fecha:operation.date,p_monto:operation.amount,p_observacion:operation.note,p_idempotency_key:key};
-        const id=postClosedAdmin
-          ?await rpc('bc7_admin_registrar_entrega_diaria_jornada',rpcArgs)
-          :await rpc('bc7_registrar_entrega_diaria_jornada',rpcArgs);
-        dailySubmitted.push({date:operation.date,amount:operation.amount,id:id?String(id):''});
+        let id;
+        try{
+          id=postClosedAdmin
+            ?await rpc('bc7_admin_registrar_entrega_diaria_jornada',rpcArgs)
+            :await rpc('bc7_registrar_entrega_diaria_jornada',rpcArgs);
+        }catch(error){
+          // A definitive validation/permission rejection did not commit this write.
+          // A transport/duplicate/unknown outcome must retain the original key.
+          if(['22023','23514','42501'].includes(String(error?.code||''))){
+            cashPendingAttempts.delete(attemptKey);
+            if(operation.keyField)operation.keyField.value='';
+          }
+          throw error;
+        }
+        dailySubmitted.push({date:operation.date,amount:operation.amount,id:id?String(id):'',attemptKey});
       }
       if(dailySubmitted.length){
         const reread=await rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true})||{};
-        if(String(state.detail?.sesion?.id||'')!==sessionId)throw new Error('La jornada cambió durante la confirmación. Consulta el registro original antes de reenviar.');
+        if(cashActorId()!==actor||String(state.detail?.sesion?.id||'')!==sessionId)throw new Error('La jornada o la sesión cambió durante la confirmación. Consulta el registro original antes de reenviar.');
         const readRows=arr(reread.entregas);
         const missingRows=dailySubmitted.filter(sent=>!readRows.some(item=>String(item.fecha||'').slice(0,10)===sent.date&&Number(item.monto_declarado)===sent.amount&&(!sent.id||String(item.id)===sent.id)));
         if(missingRows.length)throw new Error('El servidor no confirmó la lectura de '+missingRows.map(x=>fmtDateHuman(x.date)).join(', ')+'. Conservé las claves para evitar duplicados.');
+        dailySubmitted.forEach(sent=>cashPendingAttempts.delete(sent.attemptKey));
         state.dailyCashData=reread;state.dailyCashSessionId=sessionId;state.dailyCashStatus=null;
         try{const latest=await rpc('bc7_estado_confirmaciones_jornada',{p_turno_sesion_id:sessionId});detail.checklist=latest;if(state.detail&&String(state.detail.sesion?.id||'')===sessionId)state.detail.checklist=latest;refreshCashChecklistStep(latest);}catch(_){/* Wait for authoritative checklist readback before changing the visible mark. */}
         try{state.dailyCashStatus=await rpc('bc7_estado_conteo_efectivo_jornada',{p_turno_sesion_id:sessionId});}catch(_){/* The daily-approval summary is refreshed independently from the delivered rows. */}
@@ -2042,7 +2071,7 @@
       msg($('bc7-cash-days-msg')||message,friendlyError(e,'create')+' '+String(e&&e.message||'')+' Las claves de idempotencia se conservaron para evitar duplicados.','error');
       setStatus('No se pudo confirmar el paso 1 completo.','error');
       return false;
-    }finally{cashSaveSessions.delete(sessionId);if(saveButton)busy(saveButton,false);}
+    }finally{cashSaveSessions.delete(saveScope);if(saveButton)busy(saveButton,false);}
   }
 
   async function saveAdminCashDeclaration(form){
@@ -4855,6 +4884,8 @@
     if(typeof client!=='undefined'&&client&&client.auth&&typeof client.auth.onAuthStateChange==='function'){
       client.auth.onAuthStateChange(function(event,session){
         if(event==='SIGNED_OUT'){
+          cashPendingAttempts.clear();
+          state.dailyCashData=null;state.dailyCashSessionId=null;state.dailyCashStatus=null;
           if(quickPortal){closeChecklistModal({restore:true});if(quickPortal.kind==='owner')closeVisualCalendar();finishQuickPortal();state.workspaceRequestVersion++;}
           stopCalendarRealtimeSubscription();
           state.calendarCache.clear();state.calendarPromises.clear();state.calendarRevision=(state.calendarRevision||0)+1;

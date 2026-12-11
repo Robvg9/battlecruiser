@@ -31,7 +31,8 @@
   }
   async function ensureOperationCatalogs(required, silent) {
     var owner = catalogOwner();
-    if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true || owner === '') return !required;
+    if (window.__BC_OFFLINE_AUTH__ === true || owner === '') return false;
+    if (!navigator.onLine) return !required;
     if (!catalogFlight || catalogFlightOwner !== owner) {
       var pending = refreshOperationCatalogs(owner);
       catalogFlightOwner = owner;
@@ -230,8 +231,8 @@
         '<p class="muted" style="margin:0;font-size:12px">No descuenta caja hasta ser aprobado.</p>',
       // El formulario aparece antes de consultar catálogos. El almacén es opcional.
       afterOpen: function (back) {
-        ensureOperationCatalogs(false).then(function () {
-          if (!back.isConnected) return;
+        ensureOperationCatalogs(false).then(function (ok) {
+          if (!ok || !back.isConnected) return;
           var select = back.querySelector('#op-g-alm');
           if (!select) return;
           var previous = select.value;

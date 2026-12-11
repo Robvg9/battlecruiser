@@ -29,7 +29,6 @@
     document.getElementById('form-reinversion').onsubmit=submit;
     addLine();
     ensureGasto();
-    refrescarFinanzas();
   }
 
   function ensureGasto(){
@@ -150,6 +149,7 @@
     window.__bcFinanzasLoading=true;
     try{
       const catalogs=await ensureCatalogs();
+      if(!operationsVisible())return;
       if(!catalogs.products.length||!catalogs.warehouses.length){
         const tab=document.getElementById('tab-operacion');
         if(tab){
