@@ -246,3 +246,8 @@ Se repitieron `get_project`, `list_migrations` y advisors de warnings en modo de
 - No se ejecutó SQL ni se cambiaron datos, Auth, configuración, grants o migraciones. Los resultados de advisor son findings para revisión, no prueba de explotación ni certificación.
 
 Este corte read-only confirma el estado anotado a las 09:01 UTC; F-05 sigue parcial, F-06 pendiente y el ledger no debe reconciliarse automáticamente.
+
+
+## Verificación LIVE read-only del manifest Android — 2026-12-11 09:31 UTC
+
+Un GET desde el equipo RobVG al manifest estable mantuvo versión `9.5.228`, source SHA `893499ac38e4dc34e0c1aa90339a8f983c1a73f8`, certificado SHA-256 `31934e74201065984ee4573428b00ce8a77372b848556603bdca54f33bf3d678`, APK 4,662,587 bytes / SHA-256 `fa8aeffcf1c76fa73466539d614c58d9460e1b429a415c05664e6586bbb7541b`, OTA 1,427,607 bytes / SHA-256 `aa94423e3cccb817bc320cf628f61fdc3ff9dfc2a566bc1bb9ba573c6d4bbbdb`; el manifest es 902 bytes / SHA-256 `0b1ee7022cd9ab253d6fd9cd0a80b3987b557cefeb947826d4830c434f03f100`. Esta lectura vuelve a verificar metadatos servidos; no instala APK, no solicita OTA y no prueba aceptación física de la APK comercial. #293 permanece abierto.
