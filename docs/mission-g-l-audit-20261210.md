@@ -371,3 +371,47 @@ Ninguno de estos estados convierte los PR en producción. F-05 permanece PARCIAL
 ### Nota de integridad del artefacto Android probado
 
 La inspección en el Samsung confirma package `dev.robvg9.battlecruiser.fqa20261210`, versionName `9.5.228-qa` y versionCode `9050228`; el paquete no declara permiso `INTERNET`. **No se obtuvo el SHA-256 del APK instalado.** El registro anterior del run 48655011606 describe cuatro pruebas físicas, mientras que el runner instalado durante esta repetición ejecutó cinco. Por ello, el resultado 5/5 acredita el paquete/version instalados en el Samsung, pero no se afirma que los bytes sean idénticos al artefacto de ese run ni se ata el resultado a un SHA de fuente. La prueba sigue clasificada PASS FÍSICO QA con esa limitación.
+
+
+## Corte autónomo F–L — 2026-12-11 2026-12-11 15:19:40 UTC
+
+Este corte agrega evidencia de ejecución y separa candidatos, QA, validación física comercial y producción. Los estados siguientes no sustituyen la aceptación del propietario.
+
+### F — seguridad de transiciones y recuperación
+
+- BattleCruiser [#536](https://github.com/Robvg9/battlecruiser/pull/536), HEAD `5d2c4b1fe509c4e6c4bca1f01f4ded11fefba977`: Quality [48796241177](https://github.com/Robvg9/battlecruiser/actions/runs/48796241177), Windows [48796241257](https://github.com/Robvg9/battlecruiser/actions/runs/48796241257), PostgreSQL 17 [48796241251](https://github.com/Robvg9/battlecruiser/actions/runs/48796241251): SUCCESS.
+- CuevaCoin [#75](https://github.com/Robvg9/CuevaCoin/pull/75), HEAD `bdb6e345e65dace086490d59c82fc15e3474a743`: E2E autenticado [48792451298](https://github.com/Robvg9/CuevaCoin/actions/runs/48792451298) y contrato de UI [48792451598](https://github.com/Robvg9/CuevaCoin/actions/runs/48792451598): SUCCESS.
+- **F sigue abierto.** F-05 permanece parcial porque faltan una restauración integral aislada, verificación de configuración/secrets en el entorno restaurado y redundancia física permanente bajo custodia independiente. F-06 no se ejecutó. Los ledgers actuales siguen en BC 408 entradas, última `20261210173249`, y CC 76, última `20261209232222`; las migraciones candidatas F no se aplicaron.
+- **Acción del propietario:** seguir el runbook F-05/F-06 de las líneas anteriores de este documento: autorizar custodia de la clave fuera del chat, restaurar ambos proyectos en destinos aislados, comprobar hashes/esquema/Storage/Auth/RLS, validar secretos sin imprimirlos, conservar copia física independiente, resolver los 257 mapeos de procedencia aún sin resolver registrados en #527 y acordar una ventana solo después de esos checks.
+
+### G — nómina y recibos
+
+- La comprobación dual sintética registró nómina `9,113.50`, retiro `5,960.00` y saldo `3,153.50`; no generó pago real. El recibo durable de CuevaCoin y el contrato de PostgreSQL del candidato pasan; el inicio de BattleCruiser sigue usando un stub de fixture, por lo que esto no certifica el primer ciclo de salario.
+- **G no está cerrado.** Falta un ciclo real aceptado por el propietario y la persona beneficiaria, con recibo de servidor de ambos lados e idempotencia verificada.
+- **Acción del propietario:** antes del próximo ciclo, conciliar destinatario e importe; cuando autorice el pago, confirmar el recibo generado por BattleCruiser, verificar en CuevaCoin el recibo HMAC y la referencia de nómina, comprobar que reintentar la misma clave no duplica el pago, y aceptar el resultado con la beneficiaria.
+
+### H e I — regresiones, UX y Android comercial
+
+- BattleCruiser #543, HEAD `7b6eced2ee1f6d2b4dd4605be660f7f180a630ce`: Quality [48790773888](https://github.com/Robvg9/battlecruiser/actions/runs/48790773888), PostgreSQL 17 [48790773786](https://github.com/Robvg9/battlecruiser/actions/runs/48790773786), Operator [48790773734](https://github.com/Robvg9/battlecruiser/actions/runs/48790773734) y Windows [48790773706](https://github.com/Robvg9/battlecruiser/actions/runs/48790773706): SUCCESS.
+- En #545, Quality [48809600003](https://github.com/Robvg9/battlecruiser/actions/runs/48809600003) pasó la suite completa, E2E offline en Preview aislado y benchmark 3x frío/3x tibio; Windows [48809600006](https://github.com/Robvg9/battlecruiser/actions/runs/48809600006), PostgreSQL 17 [48809599980](https://github.com/Robvg9/battlecruiser/actions/runs/48809599980), UI [48809599991](https://github.com/Robvg9/battlecruiser/actions/runs/48809599991), modal [48809600147](https://github.com/Robvg9/battlecruiser/actions/runs/48809600147) y catálogo [48809601055](https://github.com/Robvg9/battlecruiser/actions/runs/48809601055) pasaron sobre HEAD `7999467171cf3bd639da64e26e9bbd8d9fe90319`. La comprobación de procedencia de producción y A/B de Phase 3 fueron OMITIDAS; el PR quedó listo para revisión, no fusionado.
+- La versión LIVE verificada continúa siendo `9.5.228` sobre SHA `893499ac38e4dc34e0c1aa90339a8f983c1a73f8`. La instalación comercial Samsung que se había leído era `9.5.220`; el APK aislado `dev.robvg9.battlecruiser.fqa20261210` `9.5.228-qa` obtuvo 5/5 QA instrumental. No se usó ni alteró el dispositivo durante este corte.
+- **H/I siguen parcialmente abiertos** por falta de aceptación Android del paquete comercial y de los controles visuales de #293.
+- **Acción del propietario:** actualizar el Samsung solo desde el artefacto oficial verificado `9.5.228`, confirmar que el package es `dev.robvg9.battlecruiser` (sin sufijo QA), abrir Inventario y Bajas, probar búsqueda/teclado/foco del picker compartido, cerrar sin guardar ni crear una Baja/transferencia y adjuntar versión + capturas al #293.
+
+### J — estabilidad de main y referencias históricas
+
+- BattleCruiser [#545](https://github.com/Robvg9/battlecruiser/pull/545) está OPEN y listo para revisión en HEAD `7999467171cf3bd639da64e26e9bbd8d9fe90319`; los seis checks del SHA pasaron. El candidato retarda el indicador de sincronización hasta confirmar cola pendiente, conserva el permiso de dueño frente a fallos transitorios y acota el timeout de red a lecturas permitidas. No contiene cambios de BD, pagos, datos comerciales ni despliegue LIVE.
+- La disposición de las demás referencias J permanece como en las tablas anteriores: #334/#461 todavía tienen partes sin disposición completa; #479 está parcialmente sustituida; las demás caracterizaciones verdes no equivalen a merge en main.
+- **J de implementación está listo para review; el bloque histórico J permanece parcial** hasta resolver las diferencias abiertas, sin fusionar ni desplegar automáticamente.
+
+### K — exposición SQL, versiones y plan de Auth
+
+- Lectura actual de los ledgers: BC 408 / última `20261210173249`; CC 76 / última `20261209232222`. Ninguna migración fue aplicada.
+- Los avisos de seguridad Supabase muestran BC: 291 funciones SECURITY DEFINER ejecutables por authenticated y protección contra contraseñas filtradas desactivada; CC: 12 funciones y la misma protección desactivada. Son avisos agregados para revisión por RPC; no justifican revocar grants en masa sin revisar cada función.
+- BC [#544](https://github.com/Robvg9/battlecruiser/pull/544) mantiene Wrangler/lockfile de desarrollo sin cambio runtime, con Quality [48738231625](https://github.com/Robvg9/battlecruiser/actions/runs/48738231625) y Windows [48738231378](https://github.com/Robvg9/battlecruiser/actions/runs/48738231378) SUCCESS. CC [#77](https://github.com/Robvg9/CuevaCoin/pull/77) mantiene en borrador la validación del índice duplicado, con E2E [48735924237](https://github.com/Robvg9/CuevaCoin/actions/runs/48735924237) y UI [48735924257](https://github.com/Robvg9/CuevaCoin/actions/runs/48735924257) SUCCESS. No hubo DDL en LIVE.
+- **K permanece parcial.**
+- **Acción del propietario:** decidir explícitamente si asume el plan Supabase Pro+ para habilitar leaked-password protection; si no, registrar la excepción aceptada. Revisar funciones SECURITY DEFINER sensibles individualmente con su caller/grants y criterios de Auth/RLS. No aplicar migraciones con procedencia dudosa.
+
+### L — estado documental
+
+Este agregado sube la evidencia documental para la auditoría G–L; la cobertura de categorías registrada sigue siendo 21/25 (84%) y no mide readiness LIVE. La nueva versión del documento aún necesita su propio CI y revisión en #542. No se modificaron datos comerciales, migraciones, grants ni configuración de producción.
