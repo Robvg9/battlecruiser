@@ -35,8 +35,11 @@ test("incomplete, missing or duplicated daily evidence never produces a report",
 test("report reads only fresh authorized data and transfers follow exact line attribution",()=>{
   assert.match(ui,/rpc\('bc7_reporte_turno_jornada',\{p_turno_sesion_id:sessionId\},\{requireFresh:true\}\)/);
   assert.match(ui,/if\(String\(data\?\.sesion_id\|\|''\)!==sessionId\)/);
-  assert.match(ui,/link\.href='https:\/\/wa\.me\/\?text='\+encoded/);
-  assert.match(ui,/isAssigned&&shiftReportReady\(checks\)/);
+  assert.match(ui,/whatsapp:\/\/send\?text=/);
+  assert.match(ui,/https:\/\/wa\.me\/\?text=/);
+  assert.match(ui,/navigator\.share\(\{text:report\}\)/);
+  assert.match(ui,/data-bc7-report-checklist-slot/);
+  assert.match(ui,/shiftReportReady\(checks\)\?shiftReportButtonHtml/);
   assert.match(migration,/STABLE SECURITY DEFINER/);
   assert.match(migration,/v_p\.responsable_id IS DISTINCT FROM auth\.uid\(\)/);
   assert.match(migration,/a\.retirado_at IS NULL/);

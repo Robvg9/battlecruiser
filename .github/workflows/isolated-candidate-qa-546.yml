@@ -51,7 +51,17 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
       - run: node android/test-web-update.mjs
       - run: node android/prepare-assets.mjs
-      - run: gradle -p android --no-daemon assembleDebug assembleDebugAndroidTest
+      - name: Assemble APK and test APK (retry transient repository errors only)
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if gradle -p android --no-daemon assembleDebug assembleDebugAndroidTest 2>&1 | tee gradle-build.log; then exit 0; fi
+            if ! grep -Ei 'Received status code (429|50[234])|connection reset|read timed out|temporarily unavailable' gradle-build.log; then exit 1; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 15))
+          done
+          exit 1
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -80,3 +90,35 @@ jobs:
             instrumentation.log
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+  postgres-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: battlecruiser_report_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d battlecruiser_report_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: battlecruiser_report_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get install -y postgresql-client
+      - name: Run report against disposable PostgreSQL 17 fixture
+        run: |
+          psql -v ON_ERROR_STOP=1 -f test/jornada-shift-report-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211232000_jornada_shift_report.sql
+          psql -v ON_ERROR_STOP=1 -f test/jornada-shift-report-contract.sql

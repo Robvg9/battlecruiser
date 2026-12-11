@@ -1940,6 +1940,8 @@
       const c=state.detail.checklist;
       const total=['gastos','reinversiones','bajas'].filter(k=>c[k]?.completado===true).length+(c.inventario_final?.completado===true?1:0)+(done?1:0);
       counter.textContent=total+'/5';
+      const reportSlot=row.closest('.bc7-checklist')?.querySelector('[data-bc7-report-checklist-slot]');
+      if(reportSlot){const ready=shiftReportReady(c);reportSlot.innerHTML=ready?shiftReportButtonHtml(state.detail.sesion.id):'';reportSlot.hidden=!ready;}
     }
   }
   const cashSaveSessions=new Set();
@@ -2897,7 +2899,8 @@
       const link=root.querySelector('[data-bc7-report-whatsapp]');
       // The native WebView already allows gesture-initiated WhatsApp links.
       const encoded=encodeURIComponent(report);
-      link.href='https://wa.me/?text='+encoded;
+      const nativeApp=typeof window.BcNativeAutofill?.postMessage==='function';
+      link.href=(nativeApp?'whatsapp://send?text=':'https://wa.me/?text=')+encoded;
       link.addEventListener('click',event=>{
         if(!current()){event.preventDefault();closeShiftReport();}
       });
@@ -2915,11 +2918,18 @@
           status.textContent='Reporte seleccionado. Usa Copiar y pégalo completo en WhatsApp.';
         }
       });
-      if(encoded.length>16000){
+      if(encoded.length>(nativeApp?200000:16000)){
         link.removeAttribute('href');
-        link.setAttribute('aria-disabled','true');
-        link.addEventListener('click',event=>{event.preventDefault();if(current())status.textContent='El reporte es largo. Copia el texto completo y pégalo en WhatsApp para no perder ninguna línea.';});
-        status.textContent='Reporte completo y largo: copia el texto completo para compartirlo sin perder ninguna línea.';
+        link.setAttribute('role','button');link.tabIndex=0;
+        link.addEventListener('click',async event=>{
+          event.preventDefault();if(!current())return;
+          if(typeof navigator.share==='function'){
+            try{await navigator.share({text:report});return;}catch(error){if(error?.name==='AbortError')return;}
+          }
+          if(current())status.textContent='El reporte es largo. Usa Copiar reporte completo y pégalo en WhatsApp para no perder ninguna línea.';
+        });
+        link.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();link.click();}});
+        status.textContent='Reporte completo y largo: utiliza Compartir o Copiar reporte completo para conservar todas las líneas.';
       }
       root.querySelector('[data-bc7-report-actions]').hidden=false;
     }catch(error){
@@ -3000,7 +3010,7 @@
       '<div class="bc7-checklist-head"><div><h4>Checklist de la jornada · 5 pasos</h4><p>Registra y envía cada bloque desde esta cuenta. Al enviarlo, queda bloqueado para evitar altas posteriores. El Dueño aprueba los registros por separado.</p></div>'+
       '<span class="bc7-checklist-count">'+count+'/5</span></div>'+
       cashRow+rows+finalRow+
-      (isAssigned&&shiftReportReady(checks)?'<div class="bc7-actions">'+shiftReportButtonHtml(detail.sesion.id)+'</div>':'')+
+      (isAssigned?'<div class="bc7-actions" data-bc7-report-checklist-slot '+(shiftReportReady(checks)?'':'hidden')+'>'+(shiftReportReady(checks)?shiftReportButtonHtml(detail.sesion.id):'')+'</div>':'')+
       '<p class="bc7-muted">Las aprobaciones del Dueño no impiden que declares terminada tu captura. Si necesitas añadir algo después, reabre el bloque de forma explícita.</p>'+
     '</section>';
   }
@@ -3295,7 +3305,8 @@
     const fin=financeFormHtml(detail,isAssigned,status);
     const checks=checklistHtml(detail,isAssigned,status);
     const calculation=calculationPhaseHtml(detail);
-    const op='<div class="bc7-panel-stack">'+checks+(status==='COMPLETADA'&&s.es_minorista===true&&isAssigned&&shiftReportReady(detail.checklist)?'<div class="bc7-actions">'+shiftReportButtonHtml(s.id)+'</div>':'')+actionArea+'<div class="bc7-checklist-section-source" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation+'</div>';
+    if(status==='COMPLETADA'&&s.es_minorista===true&&isAssigned&&shiftReportReady(detail.checklist))actionArea+='<div class="bc7-actions">'+shiftReportButtonHtml(s.id)+'</div>';
+    const op='<div class="bc7-panel-stack">'+checks+actionArea+'<div class="bc7-checklist-section-source" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation+'</div>';
     const mov='<div class="bc7-panel-stack"><div class="bc7-muted">Solo movimientos vinculados a esta sesión. El resto sigue en Movimientos → Historial.</div><div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-mov-refresh>Actualizar</button><button class="bc7-btn" type="button" data-bc7-open-movements>Abrir historial general</button></div><div id="bc7-movements"><div class="bc7-empty">Abre esta pestaña para consultar los movimientos.</div></div></div>';
     const extendPeriodHtml=state.admin&&!final&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(status)
       ?'<details class="bc7-detail"><summary>Ampliar fecha final de la jornada</summary><div class="bc7-detail-body"><p>Conserva el inicio, inventario y operaciones. Solo se admite una ampliación antes del cierre definitivo; el servidor valida conflictos y evidencias.</p><label class="bc7-field">Nueva fecha final<input id="bc7-extend-end" type="date" min="'+esc(s.fecha_fin||s.fecha)+'" value="'+esc(s.fecha_fin||s.fecha)+'"></label><label class="bc7-field">Motivo<input id="bc7-extend-reason" maxlength="1000"></label><button type="button" class="bc7-btn primary" data-bc7-extend-period="'+esc(s.id)+'">Confirmar ampliación</button><p id="bc7-extend-msg" role="status"></p></div></details>':'';
