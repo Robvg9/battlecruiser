@@ -260,3 +260,8 @@ Un GET desde el equipo RobVG al manifest estable mantuvo versión `9.5.228`, sou
 - La comprobación local de Android `adb devices -l` a las 09:37 UTC devolvió cero dispositivos conectados. No se pudo repetir interacción física; la evidencia QA previa del Samsung corresponde a APK independiente, no aceptación comercial 9.5.228. #293 sigue bloqueado por aceptación física.
 
 La cobertura de nómina sigue clasificada como QA parcial: recibos unitarios sintéticos actuales y E2E financiero local no acreditan la conciliación real BC↔CC ni un ciclo autorizado.
+
+
+## Integración dual F-04 vinculada al runtime actual — 2026-12-11 09:40 UTC
+
+El test dual PostgreSQL/PostgREST [run 48654534138](https://github.com/Robvg9/battlecruiser/actions/runs/48654534138) pasó con BattleCruiser #536 HEAD `efd27f5bd6db14692e2bfc41caa4a761cd80cbfc` y CuevaCoin #75 SHA `d8d15ae80128476bdaeed4bbf0505f9c336f0373`. Verifiqué que el blob de `supabase/functions/bc-payroll-bridge/index.ts` en el HEAD actual CC #75 `417eb322c93d726bd50885045b2d73f28987c7a1` es idéntico al usado en el run dual (`32c76fbb207dbc949a93ddd36b031b58ebad5c87`). El test unitario sintético ampliado y E2E local se ejecutan ahora en el HEAD actual. Esta trazabilidad acredita la implementación/runtime dual cubierto por aquel run; los checks posteriores adicionales cubren tests/configuración y no son un nuevo run de todo el repositorio dual. No sustituye una conciliación LIVE o el primer ciclo autorizado.
