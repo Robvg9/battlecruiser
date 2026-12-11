@@ -51,6 +51,10 @@ Los estados CI pertenecen a los SHA indicados de los PR F. No certifican otros c
 - BC bloquea filas de nómina y conserva el vínculo de CuevaCoin a través de reintentos. La función LIVE `bc7_payroll_finish_credit` aún recibe UUID de transacción sin recibo HMAC; #536 añade esa frontera verificable, pero sus migraciones permanecen pendientes en LIVE. Por ello la lectura de código no certifica la conciliación entre servicios.
 - Se llamó por `SELECT` a la función pura `bc7_payroll_economic_plan` con cuatro juegos de argumentos sintéticos: compensación exacta y parcial (incluido `10.01 - 4.00 = 6.01`, neto `1.99`) quedaron `RESUELTO`; descuento superior al salario y ausencia de sobrante sucesor quedaron en `REVISION`. No escribió filas ni usó las cantidades históricas mencionadas en la misión. Esto es un smoke check aritmético del esquema LIVE, no una prueba de conciliación ni aceptación de nómina. La inspección no leyó filas de nómina, saldos o transacciones.
 
+### H — lectura LIVE de RPC de conteo físico (solo metadatos y código)
+
+Se revisaron las seis RPC `inventario_auditoria_*` en `pg_proc` y sus ACL: son `SECURITY DEFINER`, las seis niegan EXECUTE a `anon` y sus cuerpos consultados contienen `auth.uid()`. En sus cuerpos directos no aparecen INSERT/UPDATE/DELETE sobre `public.stock`; esto coincide con el contrato de conteo que registra variaciones sin aplicarlas automáticamente al stock global. La consulta no inspeccionó filas ni llamó las RPC. La revisión de permisos por almacén/objeto y concurrencia sigue limitada a las pruebas sintéticas locales; no se certifica el control integral de RLS ni el comportamiento de otras rutas de movimientos.
+
 ### Matriz de componentes de L (alcance inicial)
 
 | Componente | Estado permitido | Evidencia acotada / límite |
