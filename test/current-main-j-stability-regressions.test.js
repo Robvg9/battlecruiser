@@ -19,7 +19,9 @@ test("offline synchronization indicator stays quiet for an empty queue", () => {
   assert.ok(emptyQueueGuard > pendingRead, "the empty-queue guard follows the queue read");
   assert.ok(globalSyncStart > emptyQueueGuard, "the global syncing state starts only after the empty-queue guard");
   assert.ok(indicator > globalSyncStart, "the syncing indicator starts only after pending work exists");
-  const beforeQueueRead = source.slice(Math.max(0, pendingRead - 700), pendingRead);
+  const queueOwnerRead = source.lastIndexOf("const usuarioIdSincronizacion = usuarioIdParaCola();", pendingRead);
+  assert.ok(queueOwnerRead >= 0, "the assertion is scoped to the active synchronization pass");
+  const beforeQueueRead = source.slice(queueOwnerRead, pendingRead);
   assert.doesNotMatch(beforeQueueRead, /actualizarIndicadorConexion\("sincronizando"\)/);
 });
 
@@ -40,6 +42,7 @@ test("price-change owner access survives transient refresh failures but is user 
   const { window } = dom;
   window.__BC_AUTH_REQUEST_GUARD__ = { isAuthenticated: () => authenticated };
   window.bcCurrentRefreshOwnerId = () => ownerId;
+  Object.defineProperty(window.navigator, "onLine", { configurable: true, value: true });
   window.matchMedia = () => ({ matches: false, addListener() {}, removeListener() {} });
   window.client = {
     rpc(name) {
