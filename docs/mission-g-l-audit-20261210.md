@@ -196,6 +196,11 @@ El PR draft [CuevaCoin #77](https://github.com/Robvg9/CuevaCoin/pull/77) está e
 - CuevaCoin duplicate-index PR draft [#77](https://github.com/Robvg9/CuevaCoin/pull/77): el harness final `c0581737402ab854c1a3cfd05aebdeb01e1a90d4` pasó PostgreSQL 17.11 [48734999338](https://github.com/Robvg9/CuevaCoin/actions/runs/48734999338), incluida la prueba de concurrencia que confirma timeout antes de validar o modificar índices.
 - El estado de dependencias mejora, pero no cierra la categoría de seguridad: siguen pendientes los findings de permisos/RLS de Supabase y la revisión integral. No se fusionó ni desplegó ningún PR. El progreso de la matriz continúa en **21/25 categorías con estado PASS acotado (84%)**; cuatro siguen PENDIENTE LIVE o BLOQUEADO.
 
-## Edge dependency verification — 2026-12-11 (07:57 UTC)
+## Edge dependency verification — 2026-12-11 (08:08 UTC)
 
-CuevaCoin draft [#78](https://github.com/Robvg9/CuevaCoin/pull/78), latest HEAD `995c6f94c85130d0f7f796917efd5333440586c0`, pins all 11 Edge Function Supabase JS imports to v2.120.0 and adds a static check for the exact pin. The authenticated local Supabase E2E [48740044472](https://github.com/Robvg9/CuevaCoin/actions/runs/48740044472) passed with that guard, dispatcher contract, disposable migrations and two-owner integration; Owner UI contract [48740044452](https://github.com/Robvg9/CuevaCoin/actions/runs/48740044452) passed. The E2E path filter now covers changes under all `supabase/functions/**`. The PR remains draft and no LIVE edge invocation/deployment occurred.
+CuevaCoin draft [#78](https://github.com/Robvg9/CuevaCoin/pull/78), HEAD `bf870ad64199c10489d8da609ae62bf86ef561ed`, pins all 11 Edge Function imports and the browser jsDelivr script in `index.html` to Supabase JS v2.120.0. A static guard checks both surfaces, with CI path filters for Edge Functions and the browser shell. The guard passed in the E2E workflow.
+
+- Authenticated local Supabase E2E [run 48741513314, attempt 2](https://github.com/Robvg9/CuevaCoin/actions/runs/48741513314) — passed. Attempt 1 failed at the initial unauthenticated gateway request with HTTP 502; the failed job was rerun, and attempt 2 passed the full disposable Auth, Edge, PostgREST, and two-owner E2E.
+- FORTUNA owner UI contract [run 48741513312](https://github.com/Robvg9/CuevaCoin/actions/runs/48741513312) — passed.
+
+The PR remains draft. No LIVE Edge invocation, production deployment, secret mutation, schema change, or production data mutation occurred. This dependency work does not resolve the outstanding Supabase permissions/RLS findings; the scoped evidence coverage remains 21/25 categories (84%), not LIVE readiness.
