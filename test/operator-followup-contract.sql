@@ -26,6 +26,19 @@ BEGIN
  INSERT INTO productos_archivo_historial(producto_id,accion,motivo,actor_id) VALUES(beer,'ARCHIVADO','test archive',owner_id);
  j:=bc_inventory_archived_products();
  IF jsonb_array_length(j)<>1 OR (j->0->'ultima_compra'->>'costo_unitario')::numeric<>10 OR (j->0->'historial'->0->>'accion')<>'ARCHIVADO' THEN RAISE EXCEPTION 'Archive history failed';END IF;
+ -- A stale package must fail atomically without restoring the archived product or writing stock, lot, or purchase rows.
+ refused:=false;
+ BEGIN
+  PERFORM bc_registrar_compra_catalogo(warehouse,NULL,d::timestamptz,
+   jsonb_build_array(jsonb_build_object('producto_id',beer,'cantidad',1,'costo_unitario',120,'catalogo_id',box_id,'factor_esperado',11,'nombre_esperado','Caja')),
+   gen_random_uuid());
+ EXCEPTION WHEN OTHERS THEN refused:=true;
+ END;
+ IF NOT refused OR (SELECT activo FROM productos WHERE id=beer) IS DISTINCT FROM false
+   OR (SELECT archivado_at FROM productos WHERE id=beer) IS NULL
+   OR (SELECT count(*) FROM compras)<>1 OR (SELECT cantidad FROM stock WHERE producto_id=beer AND almacen_id=warehouse)<>24
+   OR (SELECT count(*) FROM productos_archivo_historial WHERE producto_id=beer AND accion='RESTAURADO')<>0
+ THEN RAISE EXCEPTION 'Failed stale package partially restored or changed inventory';END IF;
  -- A confirmed synthetic supplier purchase restores the same archived item, preserves its archive history, converts package units, and remains idempotent.
  restore_key:=gen_random_uuid();
  j:=jsonb_build_array(jsonb_build_object('producto_id',beer,'cantidad',1,'costo_unitario',120,'catalogo_id',box_id,'factor_esperado',12,'nombre_esperado','Caja'));
