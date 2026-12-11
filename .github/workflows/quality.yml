@@ -104,6 +104,10 @@ jobs:
         shell: cmd
         run: node -r ./test/node-global-compat.js --test --test-force-exit --test-timeout=120000 test/b3-usuarios-permisos.test.js
 
+      - name: Focused G/J regression contracts
+        shell: cmd
+        run: node -r ./test/node-global-compat.js --test --test-force-exit --test-timeout=120000 test/connectivity-scheduler-ownership.test.js test/pwa-transitive-loader-ownership.test.js
+
       - name: Full automated suite
         shell: cmd
         run: |
