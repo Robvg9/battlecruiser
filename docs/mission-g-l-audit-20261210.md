@@ -270,3 +270,8 @@ El test dual PostgreSQL/PostgREST [run 48654534138](https://github.com/Robvg9/ba
 ## Verificación de clave HMAC sintética — 2026-12-11 09:45 UTC
 
 CuevaCoin #75 HEAD `5e08b24139f1e202c96fb34d3bd1ef49a85f0e7e` añade y pasa casos de firma de depósito/retiro y validación de clave dedicada: clave ausente, no hexadecimal y longitud incorrecta se rechazan. Además cubre enlaces/valores en respuesta y fila durable, importes con subcentavos, ausencia y duplicados. La prueba local sobre copia aislada Node 24.19 pasó; el E2E [48756686634](https://github.com/Robvg9/CuevaCoin/actions/runs/48756686634) y Owner UI [48756686650](https://github.com/Robvg9/CuevaCoin/actions/runs/48756686650) concluyeron SUCCESS en el SHA actual. Solo usa HMAC y UUID sintéticos. Esto endurece QA de G/F-04, pero sigue sin sustituir el ciclo salarial de aceptación.
+
+
+## Corrección de trazabilidad del primer harness — 2026-12-11 09:50 UTC
+
+Aclaración de gobernanza para CuevaCoin #75: el primer run fallido [48751250442](https://github.com/Robvg9/CuevaCoin/actions/runs/48751250442) revisó el checkout de un harness cuya fixture fuente todavía incluía los importes históricos de referencia incluidos en la misión. El paso paró por `ReferenceError: tipo is not defined` antes de las assertions; se omitió el stack local y no se generó una transacción ni un resultado de pago. El log no muestra esos importes. Se reescribió la rama; el HEAD actual y su historial alcanzable contienen solo casos sintéticos. GitHub conserva el run inicial en el historial de Actions. No se reproducen aquí los valores históricos.
