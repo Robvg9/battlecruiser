@@ -2,6 +2,17 @@ name: Block F dual project archive contract
 on:
   push:
     branches: [fix/block-f-server-receipts-20261210]
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/block-f-dual-postgrest.yml'
+      - 'test/block-f-dual-common.sql'
+      - 'test/block-f-dual-bc.sql'
+      - 'test/block-f-dual-cc.sql'
+      - 'test/block-f-dual-postgrest.mjs'
+      - 'supabase/migrations/20261210104500_block_f_archive_server_receipts.sql'
+      - 'supabase/migrations/20261210105000_block_f_archive_session_fence.sql'
+      - 'supabase/migrations/20261210194657_payroll_server_receipts.sql'
   workflow_dispatch:
 permissions:
   contents: read
