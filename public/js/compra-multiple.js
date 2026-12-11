@@ -126,7 +126,7 @@
       '#tab-compras .compra-detail-fields label{display:grid;gap:4px;min-width:0;font-size:10px;color:var(--mist)}',
       '#tab-compras .compra-detail-fields input,#tab-compras .compra-detail-fields select{width:100%;min-width:0;height:38px;padding:7px 8px;font-size:12px;box-sizing:border-box}',
       '#tab-compras .compra-detail-help{font-size:10px;color:var(--mist)}',
-      '#tab-compras .compra-step[hidden]{display:none!important}',
+      '#tab-compras .compra-step[hidden],#tab-compras .compra-footer[hidden],#tab-compras .compra-resumen-box[hidden]{display:none!important}',
       '@media(max-width:560px){#tab-compras .compra-detail-fields{grid-template-columns:minmax(0,1fr)}#tab-compras .compra-detail-row{padding:9px}}',
       '@media(max-width:720px){#bc165-overlay .bc165-modal{width:100%;max-width:100%;padding:10px}#bc165-overlay .bc165-head{top:-10px}#tab-compras .compra-linea-editor{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:6px}#tab-compras .compra-linea-editor #compra-multiple-add{grid-column:1/-1}}',
       '@media(max-width:380px){#tab-compras .compra-cabecera{grid-template-columns:minmax(0,1fr)}#tab-compras .compra-cabecera>div:nth-child(1),#tab-compras .compra-cabecera>div:nth-child(2),#tab-compras .compra-cabecera>div:nth-child(3){grid-column:1;grid-row:auto}#tab-compras .compra-linea-editor{grid-template-columns:minmax(0,1fr)}#tab-compras .compra-linea-editor>*{grid-column:1!important}}'
@@ -150,6 +150,8 @@
     section.innerHTML =
       '<div class="seccion-cuerpo compra-multiple-panel">' +
         '<div class="seccion-principal">' +
+          '<section id="compra-step-context" class="compra-step">' +
+          '<p class="compra-step-label">PASO 1 DE 3 · Datos de la compra</p>' +
           '<div class="inline-form compra-cabecera">' +
             '<div><label class="muted" for="compra-multiple-almacen">Almacén destino</label>' +
             '<select id="compra-multiple-almacen" required><option value="" disabled selected hidden>Seleccionar almacén</option></select></div>' +
@@ -158,14 +160,15 @@
             '<div><label class="muted" for="compra-multiple-fecha">Fecha</label>' +
             '<input id="compra-multiple-fecha" type="datetime-local"></div>' +
           '</div>' +
-          '<section id="compra-step-products" class="compra-step">' +
-            '<p class="compra-step-label">PASO 1 DE 2 · Selecciona los productos</p>' +
+          '<div class="compra-step-actions"><button type="button" id="compra-context-next">Siguiente</button></div></section>' +
+          '<section id="compra-step-products" class="compra-step" hidden>' +
+            '<p class="compra-step-label">PASO 2 DE 3 · Selecciona los productos</p>' +
             '<label class="compra-product-search">Buscar producto<input id="compra-product-search" type="search" placeholder="Escribe el nombre del producto"></label>' +
             '<div id="compra-product-picker" class="compra-product-picker"></div>' +
-            '<div class="compra-step-actions"><button type="button" id="compra-product-clear" class="cc-accion">Limpiar selección</button><button type="button" id="compra-product-next" disabled>Siguiente · 0</button></div>' +
+            '<div class="compra-step-actions"><button type="button" id="compra-context-back" class="cc-accion">Atrás</button><button type="button" id="compra-product-clear" class="cc-accion">Limpiar selección</button><button type="button" id="compra-product-next" disabled>Siguiente · 0</button></div>' +
           '</section>' +
           '<section id="compra-step-details" class="compra-step" hidden>' +
-            '<p class="compra-step-label">PASO 2 DE 2 · Cantidades y costos</p>' +
+            '<p class="compra-step-label">PASO 3 DE 3 · Cantidades y costos</p>' +
             '<p class="muted">Solo aparecen los productos seleccionados. El costo corresponde a la presentación elegida.</p>' +
             '<button type="button" id="compra-product-back" class="cc-accion">← Volver a productos</button>' +
             '<div id="compra-multiple-lineas" class="compra-detail-list"></div>' +
@@ -179,10 +182,10 @@
             '<button type="button" id="compra-multiple-add">+ Añadir</button></div>' +
             '<p id="compra-multiple-pres-ayuda" class="muted">El costo corresponde a la unidad o presentación seleccionada.</p>' +
           '</div>' +
-          '<div class="compra-resumen-box" id="compra-multiple-resumen">' +
+          '<div class="compra-resumen-box" id="compra-multiple-resumen" hidden>' +
             '<div class="row"><span id="compra-multiple-n-lineas">0 líneas</span><strong>Total · <span id="compra-multiple-total">$0.00</span></strong></div>' +
           '</div>' +
-          '<div class="btn-row compra-footer">' +
+          '<div class="btn-row compra-footer" hidden>' +
             '<button type="button" id="compra-multiple-confirmar">Registrar compra</button>' +
             '<button type="button" id="compra-multiple-limpiar" class="cc-accion">Limpiar</button>' +
           '</div>' +
@@ -215,6 +218,9 @@
     var searchProducts = document.getElementById('compra-product-search');
     var nextProducts = document.getElementById('compra-product-next');
     var backProducts = document.getElementById('compra-product-back');
+    var stepContext = document.getElementById('compra-step-context');
+    var summary = document.getElementById('compra-multiple-resumen');
+    var footer = section.querySelector('.compra-footer');
     var stepProducts = document.getElementById('compra-step-products');
     var stepDetails = document.getElementById('compra-step-details');
 
@@ -290,12 +296,14 @@
     }
 
     async function showPurchaseStep(step){
-      if (productStep === 2 && step === 1) saveProductDrafts();
-      productStep = step === 2 ? 2 : 1;
-      if (stepProducts) stepProducts.hidden = productStep !== 1;
-      if (stepDetails) stepDetails.hidden = productStep !== 2;
-      if (stepProducts && productStep === 1) renderProductPicker();
-      if (productStep === 2) await renderPurchaseDetails();
+      if (productStep === 3 && step !== 3) saveProductDrafts();
+      productStep = step;
+      stepContext.hidden = step !== 1;
+      stepProducts.hidden = step !== 2;
+      stepDetails.hidden = step !== 3;
+      summary.hidden = footer.hidden = step !== 3;
+      if (step === 2) renderProductPicker();
+      if (step === 3) await renderPurchaseDetails();
     }
 
     async function renderPurchaseDetails(){
@@ -351,9 +359,7 @@
       lineas = [];
       selectedProducts = Object.create(null);
       productDrafts = Object.create(null);
-      productStep = 1;
-      if (stepProducts) stepProducts.hidden = false;
-      if (stepDetails) stepDetails.hidden = true;
+      showPurchaseStep(1);
       if (searchProducts) searchProducts.value = '';
       renderProductPicker();
       render();
@@ -469,7 +475,7 @@
     var packageAttempt = null;
     async function confirmarCompra(){
       if (!almacen.value) { msg('Selecciona el almacén de destino.', false); return; }
-      if (productStep !== 2) { msg('Completa primero la selección de productos.', false); return; }
+      if (productStep !== 3) { msg('Completa primero la selección de productos.', false); return; }
       var collected = collectPurchaseLines();
       if (!collected) return;
       lineas = collected;
@@ -585,9 +591,30 @@
       else { delete selectedProducts[id]; delete productDrafts[id]; }
       renderProductPicker();
     });
-    if (searchProducts) searchProducts.addEventListener('input', renderProductPicker);
-    if (nextProducts) nextProducts.addEventListener('click', function(){ showPurchaseStep(2); });
-    if (backProducts) backProducts.addEventListener('click', function(){ showPurchaseStep(1); });
+    searchProducts.addEventListener('input', renderProductPicker);
+    var viewport = window.visualViewport;
+    function fitProductSearch(){
+      if (document.activeElement !== searchProducts || !viewport) return;
+      var available = viewport.offsetTop + viewport.height - searchProducts.getBoundingClientRect().bottom;
+      if (available < 120) searchProducts.scrollIntoView({block:'start'});
+      available = viewport.offsetTop + viewport.height - picker.getBoundingClientRect().top;
+      picker.style.maxHeight = Math.max(88, available - 12) + 'px';
+    }
+    searchProducts.addEventListener('focus', fitProductSearch);
+    searchProducts.addEventListener('blur', function(){ picker.style.removeProperty('max-height'); });
+    viewport?.addEventListener('resize', fitProductSearch);
+    document.getElementById('compra-context-next').addEventListener('click', function(){
+      if (!almacen.value || !fecha.value) {
+        msg('Selecciona el almacén y la fecha de la compra.', false);
+        (almacen.value ? fecha : almacen).focus();
+        return;
+      }
+      msg('', true);
+      showPurchaseStep(2);
+    });
+    document.getElementById('compra-context-back').addEventListener('click', function(){ showPurchaseStep(1); });
+    nextProducts.addEventListener('click', function(){ showPurchaseStep(3); });
+    backProducts.addEventListener('click', function(){ showPurchaseStep(2); });
     lista.addEventListener('input', function(event){
       if (event.target.matches('[data-compra-quantity],[data-compra-cost]')) updatePurchaseTotal();
     });
