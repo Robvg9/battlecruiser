@@ -198,7 +198,7 @@ El PR draft [CuevaCoin #77](https://github.com/Robvg9/CuevaCoin/pull/77) está e
 
 ## Edge dependency verification — 2026-12-11 (08:25 UTC)
 
-CuevaCoin draft [#78](https://github.com/Robvg9/CuevaCoin/pull/78), HEAD `8073166cc0fa1f59cf953630b5955d72d9d7ec6d`, pins all 11 Edge Function imports, the browser CDN script in `index.html`, and the PWA service-worker pre-cache URL to Supabase JS v2.120.0. The static guard covers all three client/server surfaces. PR/push path filters include both browser files and all Edge functions.
+CuevaCoin draft [#78](https://github.com/Robvg9/CuevaCoin/pull/78), HEAD `8073166cc0fa1f59cf953630b5955d72d9d7ec6d`, pins all 11 Edge Function imports, the browser CDN script in `index.html`, and the PWA service-worker pre-cache URL to Supabase JS v2.120.0. The static guard covers all three client/server surfaces. PR/push path filters include both browser files and all Edge functions. A read-only scan of 99 browser/runtime JS and TS files at this HEAD found no additional Supabase JS CDN reference.
 
 - Authenticated local Supabase E2E [run 48744186195](https://github.com/Robvg9/CuevaCoin/actions/runs/48744186195), attempt 1 — passed; includes static pin guard, dispatcher contract, disposable migrations, and authenticated two-owner integration. A prior run at the earlier HEAD initially got HTTP 502 at the local gateway; rerun [48741513314, attempt 2](https://github.com/Robvg9/CuevaCoin/actions/runs/48741513314) passed.
 - FORTUNA owner UI contract [run 48744186276](https://github.com/Robvg9/CuevaCoin/actions/runs/48744186276) — passed.
