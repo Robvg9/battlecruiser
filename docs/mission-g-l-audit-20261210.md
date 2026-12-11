@@ -336,7 +336,7 @@ El prototipo de índice de scripts del loader sí está incorporado en `main`: l
 
 ## Repetición física Android QA — 2026-12-11 10:58 UTC
 
-En el Samsung SM-A165M conectado por ADB TCP/IP se verificó de solo lectura que está instalada la app aislada `dev.robvg9.battlecruiser.fqa20261210`, versión `9.5.228-qa` / versionCode `9050228`, proveniente de la APK QA del run [48655011606](https://github.com/Robvg9/battlecruiser/actions/runs/48655011606). El paquete no declara permiso `INTERNET`; tiene un runner AndroidJUnit propio. No se abrió ni modificó el paquete comercial `dev.robvg9.battlecruiser`.
+En el Samsung SM-A165M conectado por ADB TCP/IP se verificó de solo lectura que está instalada la app aislada `dev.robvg9.battlecruiser.fqa20261210`, versión `9.5.228-qa` / versionCode `9050228`, con el mismo identificador y versión de paquete documentados previamente para QA; la evidencia histórica enlaza el run [48655011606](https://github.com/Robvg9/battlecruiser/actions/runs/48655011606), pero no se recogió el hash de la APK instalada en esta repetición. El paquete no declara permiso `INTERNET`; tiene un runner AndroidJUnit propio. No se abrió ni modificó el paquete comercial `dev.robvg9.battlecruiser`.
 
 - La primera corrida del runner informó 4/5: revocation/recreate falló porque la actividad quedó `STOPPED` cuando la bandeja de notificaciones estaba cubriendo la pantalla; los otros cuatro casos pasaron.
 - Tras cerrar la bandeja y confirmar que la pantalla estaba despierta, el caso aislado `revocationPersistsWithoutDeletingPendingWork` pasó.
@@ -366,3 +366,8 @@ Los siguientes permanecen **OPEN/DRAFT/unmerged**, con cabezas exactos y CI ya v
 - La Quality del corte documental anterior [48770118726](https://github.com/Robvg9/battlecruiser/actions/runs/48770118726) pasó sobre el SHA exacto `3c0524a2745df1dce48671638f1f6e4cdc90fc2f`; la presente adición documental requiere CI en su nuevo SHA.
 
 Ninguno de estos estados convierte los PR en producción. F-05 permanece PARCIAL; F-06, G LIVE, H aceptación física de los controles de inventario de #293, y la certificación comercial del APK continúan pendientes.
+
+
+### Nota de integridad del artefacto Android probado
+
+La inspección en el Samsung confirma package `dev.robvg9.battlecruiser.fqa20261210`, versionName `9.5.228-qa` y versionCode `9050228`; el paquete no declara permiso `INTERNET`. **No se obtuvo el SHA-256 del APK instalado.** El registro anterior del run 48655011606 describe cuatro pruebas físicas, mientras que el runner instalado durante esta repetición ejecutó cinco. Por ello, el resultado 5/5 acredita el paquete/version instalados en el Samsung, pero no se afirma que los bytes sean idénticos al artefacto de ese run ni se ata el resultado a un SHA de fuente. La prueba sigue clasificada PASS FÍSICO QA con esa limitación.
