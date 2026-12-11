@@ -59,7 +59,7 @@ Se revisaron las seis RPC `inventario_auditoria_*` en `pg_proc` y sus ACL: son `
 
 | Componente | Estado permitido | Evidencia acotada / límite |
 |---|---|---|
-| BattleCruiser web | PENDIENTE LIVE | `main` en `893499ac38e4dc34e0c1a73f8`; el merge #541 indica 9.5.228, sin lectura verificable de LIVE. |
+| BattleCruiser web | PENDIENTE LIVE | `main` en `893499ac38e4dc34e0c1aa90339a8f983c1a73f8`; el merge #541 indica 9.5.228, sin lectura verificable de LIVE. |
 | BattleCruiser PWA / Service Worker | PASS QA | 34 pruebas locales de shell, cola, reintento de Auth y locks en BC `1b8ce0df`; algunas comprobaciones de permisos no arrancan sin `jsdom`. |
 | BattleCruiser APK | PASS FÍSICO | APK de QA independiente y sin INTERNET; 4/4 en Samsung SM-A165M, BC `efd27f5`. No equivale a la APK comercial. |
 | OTA | PENDIENTE LIVE | Manifest LIVE inaccesible por timeout; no se atribuye hash ni versión servida. |
@@ -80,6 +80,20 @@ Se revisaron las seis RPC `inventario_auditoria_*` en `pg_proc` y sus ACL: son `
 | Documentación técnica | PASS QA | La presente línea base se somete en PR borrador #542 y se actualizará con evidencia posterior. |
 | Compatibilidad BC/CuevaCoin | PASS INTEGRACIÓN | Contrato dual con dos PostgREST independientes pasó en la revisión exacta F; no autoriza despliegues por separado. |
 
+## Disposición ampliada de referencias J y publicación observada
+
+Revisión de PRs y comentarios disponible al 2026-12-10:
+
+| Referencia | Estado actual y evidencia | Disposición en esta auditoría |
+|---|---|---|
+| #334 (loader PWA) | Abierto. #481 integró manualmente el índice/carga diferida y guards de sesión descritos por la fase integrada. Hay evidencia Android/PWA histórica en comentarios de #334/#481, sobre 9.5.191; no equivale a prueba de la versión actual. | Parcialmente incorporado por #481. Mantener abierto hasta contrastar el diff completo con main vigente y sus criterios restantes. |
+| #479 (M76) | Abierto. #481 integró el comportamiento útil que su descripción atribuye a M76. La revisión de #481 registra mediciones frías más lentas que #334 y advierte que las condiciones de red no fueron emparejadas; no permite atribuir la diferencia al código ni afirmar mejora. | Comportamiento integrado parcialmente; rendimiento no certificado como mejora causal. |
+| #481 | Fusionado como `a53b9da4047ebca80c67e95d0f5c9bc1e077df9e`. El workflow “Deploy BattleCruiser PWA” sobre `main` SHA `893499ac38e4dc34e0c1aa90339a8f983c1a73f8` concluyó SUCCESS en [run 48625719068](https://github.com/Robvg9/battlecruiser/actions/runs/48625719068). | Integración y ejecución del workflow confirmadas. El éxito del job no establece el manifest/version/hash que responde hoy el endpoint LIVE. |
+| #476 y #474 | Abiertos, borradores de caracterización y cobertura de ownership; sus objetivos declarados no modifican lógica runtime. | No son correcciones funcionales pendientes por sí solas. Falta verificar si los contratos de prueba se incorporaron o quedaron sustituidos en main actual antes de cerrar. |
+| #461 | Abierto. #496 consolidó el watchdog legacy; #514 incorporó comportamiento de conectividad/Jornada y reportó un A/B sintético sin escrituras, pero esto no prueba que cada cambio de #461 esté íntegramente sustituido. | Solapamiento parcial comprobado por historial; disposición final por cada hunk aún pendiente de comparación con el código actual. |
+| #496 y #514 | Fusionados. #514 reportó A/B sintético con mejora en llamadas duplicadas y refreshes; su comentario indica que, al momento del reporte, faltaba completar Quality del nuevo workflow. | Comportamiento integrado en main; no se reutiliza ese resultado como certificación LIVE ni se presume CI completo del HEAD actual. |
+
+La matriz de componentes de L contiene 20 filas. 15 tienen al menos una evidencia de QA, integración o prueba física dentro del alcance acotado de su fila; 5 continúan pendientes o bloqueadas. **Cobertura de componentes con evidencia: 15/20 = 75%.** Esta cifra mide presencia de evidencia por componente, no porcentaje de criterios de aceptación satisfechos ni preparación para LIVE. Ninguno de los bloques G–L queda cerrado integralmente por este corte.
 ### Pruebas locales realizadas
 
 En el checkout local BC `1b8ce0df` pasaron 113 pruebas enfocadas (18 de nómina, 27 de inventario, 34 de offline y 34 de conectividad/PWA):
