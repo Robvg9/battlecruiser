@@ -137,7 +137,7 @@ test("final Jornada handover form reads the exact daily rows entered in Step 5",
   const start=ui.indexOf("async function saveCashDaysWorkspace(form,options){");
   const end=ui.indexOf("async function saveAdminCashDeclaration",start);
   const save=ui.slice(start,end);
-  assert.match(save,/const dayRoot=document\.querySelector\('#bc7-cash-days-manager \[data-bc7-close-form\]'\)\|\|form/);
+  assert.match(save,/const dayRoot=options\.date\?form:\(document\.querySelector\('#bc7-cash-days-manager \[data-bc7-close-form\]'\)\|\|form\)/);
   assert.match(save,/dayRoot\.querySelectorAll\('\[data-bc7-cash-day-row\]'\)/);
   assert.match(save,/if\(options\.date&&date!==String\(options\.date\)\)continue/);
   assert.match(ui,/data-bc7-save-cash-day/);

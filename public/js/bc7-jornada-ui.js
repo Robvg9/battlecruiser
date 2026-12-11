@@ -1684,7 +1684,7 @@
     let header='';
     if(sessionId){
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO DE TRABAJO</span><h3>Mi jornada</h3><p>'+esc(fmtDateHuman(primaryRow?.fecha||current?.fecha||dateHavana()))+(primaryRow?.fecha_fin&&primaryRow.fecha_fin!==primaryRow.fecha?' – '+esc(fmtDateHuman(primaryRow.fecha_fin)):'')+' · '+esc(calendarStatus(primaryRow||{sesion_estado:'EN_CURSO'}).short)+' · '+esc(warehouseName(primaryRow?.almacen_id||current?.almacen_id))+'</p></div><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div>'+
-        '<div class="bc-worker-shortcuts">'+shortcuts.map(item=>'<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'"><span aria-hidden="true">'+item[1]+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>').join('')+'</div>';
+        '<div class="bc-worker-shortcuts">'+shortcuts.map(item=>'<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'"><span aria-hidden="true">'+item[1]+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>').join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
     }else{
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO PERSONAL</span><h3>Mis jornadas</h3><p>'+esc(personalIntro)+'</p></div><div class="bc-worker-jornada-actions"><button type="button" class="bc7-btn" data-bc7-worker-open-jornada>Ver calendario</button><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div></div>';
     }
@@ -1701,6 +1701,7 @@
       ?'<details class="bc-worker-jornada-archive"><summary>Jornadas anteriores · '+previous.length+'</summary><div class="bc-worker-jornada-list">'+previous.map(workerJornadaCardHtml).join('')+'</div></details>'
       :'';
     host.innerHTML=header+loadNotice+calendarNotice+pendingHtml+previousHtml;
+    if(sessionId)refreshWorkerReportButton(sessionId);
   }
   function renderWorkerDashboardState(title,detail,retryAction){
     const host=$('bc-worker-dashboard');if(!host)return;
@@ -2819,6 +2820,112 @@
       }catch(error){button.disabled=false;alert(friendlyError(error,'transfer')+' No se modificaron las líneas.');}
     };
   }
+  const shiftReportSteps=['declaracion_dinero','gastos','reinversiones','bajas','inventario_final'];
+  function shiftReportReady(checks){return shiftReportSteps.every(key=>checks?.[key]?.completado===true);}
+  function shiftReportText(data){
+    if(!data?.sesion_id||!shiftReportReady(data.checklist)||!Array.isArray(data.efectivo)||!Array.isArray(data.entradas)||!Array.isArray(data.reinversiones)||!Array.isArray(data.gastos)||!Array.isArray(data.bajas)||!Array.isArray(data.inventario_final))throw new Error('El servidor no confirmó un reporte completo de los cinco pasos.');
+    const clean=value=>String(value??'—').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g,' ').trim()||'—';
+    const amount=value=>{if(value==null||value===''||!Number.isFinite(Number(value)))throw new Error('El reporte contiene un importe sin confirmar.');return money(Number(value))+' CUP';};
+    const quantity=value=>{if(value==null||value===''||!Number.isFinite(Number(value)))throw new Error('El reporte contiene una cantidad sin confirmar.');return qty(Number(value));};
+    const total=(rows,field)=>rows.reduce((sum,row)=>{const value=row[field];if(value==null||value===''||!Number.isFinite(Number(value)))throw new Error('El reporte contiene un importe sin confirmar.');return sum+Math.round(Number(value)*100);},0)/100;
+    const activeCash=data.efectivo.filter(x=>String(x.estado||'').toUpperCase()!=='RECHAZADA');
+    const expected=Number(data.checklist.declaracion_dinero.entregas_diarias_esperadas);
+    if(!Number.isInteger(expected)||expected<1||new Set(activeCash.map(x=>x.fecha)).size!==expected||activeCash.length!==expected)throw new Error('Las entregas diarias todavía no están completas.');
+    const lines=['*REPORTE DEL TURNO*','Dependienta: '+clean(data.responsable),'Almacén: '+clean(data.almacen),'Período: '+fmtDateHuman(data.fecha_inicio)+' – '+fmtDateHuman(data.fecha_fin),'Captura de la dependienta · las aprobaciones del Dueño se indican por separado.'];
+    const section=(title,rows)=>lines.push('', '*'+title+'*',...(rows.length?rows:['Sin registros.']));
+    const stateLabel=row=>row.estado?' · '+clean(humanStatus(row.estado)):'';
+    section('1. DINERO RECOGIDO',data.efectivo.map(x=>fmtDateHuman(x.fecha)+': '+amount(x.monto_declarado)+stateLabel(x)+(x.monto_aprobado!=null&&Number(x.monto_aprobado)!==Number(x.monto_declarado)?' · Aprobado: '+amount(x.monto_aprobado):'')+(x.observacion?' · '+clean(x.observacion):'')).concat(['Total declarado (sin rechazadas): '+amount(total(activeCash,'monto_declarado'))]));
+    section('2. ENTRADAS',data.entradas.map(x=>fmtDateTimeHavana(x.fecha)+' · '+clean(x.origen)+' → '+clean(x.destino)+' · '+clean(x.producto)+' × '+quantity(x.cantidad)+(x.creado_nombre?' · Entregó: '+clean(x.creado_nombre):'')));
+    section('3. REINVERSIONES',data.reinversiones.flatMap(x=>[
+      (x.fecha?fmtDateHuman(x.fecha)+' · ':'')+clean(x.proveedor||'Reinversión')+' · Total: '+amount(x.total??x.monto)+stateLabel(x),
+      ...arr(x.lineas).map(line=>'  - '+clean(line.producto)+' × '+quantity(line.cantidad_base)+' · Costo unitario: '+amount(line.costo_unitario)+' · Total: '+amount(line.costo_total))
+    ]));
+    section('4. GASTOS',data.gastos.map(x=>clean(x.concepto||x.descripcion)+' · '+amount(x.monto)+stateLabel(x)+(x.descripcion&&x.descripcion!==x.concepto?' · '+clean(x.descripcion):'')).concat(['Total registrado (sin rechazados): '+amount(total(data.gastos.filter(x=>!/^RECHAZAD/i.test(String(x.estado||''))),'monto'))]));
+    section('5. BAJAS',data.bajas.map(x=>clean(x.producto)+' × '+quantity(x.cantidad)+' · Motivo: '+clean(x.motivo)+stateLabel(x)+(x.tipo==='merma'?' · Merma':'')));
+    section('6. INVENTARIO FINAL',data.inventario_final.map(x=>clean(x.producto)+': '+quantity(x.cantidad)+(x.cantidad_corregida!=null&&Number(x.cantidad_corregida)!==Number(x.cantidad)?' · Corrección auditada: '+quantity(x.cantidad_corregida):'')));
+    return lines.join('\n');
+  }
+  function shiftReportButtonHtml(sessionId){
+    return '<button type="button" class="bc7-btn primary" data-bc7-shift-report="'+esc(sessionId)+'">Generar reporte del turno</button>';
+  }
+  let workerReportLookup=null,shiftReportModal=null;
+  function refreshWorkerReportButton(sessionId){
+    const slot=$('bc-worker-dashboard')?.querySelector('[data-bc7-report-slot]');
+    if(!slot||!sessionId||!authenticatedContextReady())return;
+    const actor=cashActorId(),key=JSON.stringify([actor,String(sessionId)]);
+    if(!workerReportLookup||workerReportLookup.key!==key){
+      const promise=rpc('bc7_estado_confirmaciones_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true}).catch(()=>null);
+      const request={key,promise};workerReportLookup=request;
+      promise.finally(()=>{if(workerReportLookup===request)workerReportLookup=null;});
+    }
+    workerReportLookup.promise.then(checks=>{
+      if(!slot.isConnected||!authenticatedContextReady()||cashActorId()!==actor)return;
+      slot.innerHTML=shiftReportReady(checks)?shiftReportButtonHtml(sessionId):'';
+      slot.hidden=!shiftReportReady(checks);
+    });
+  }
+  function closeShiftReport(){
+    const active=shiftReportModal;shiftReportModal=null;
+    if(!active)return;
+    active.root.remove();
+    if(active.portal&&quickPortal===active.portal)finishQuickPortal();
+    if(active.button?.isConnected)active.button.focus();
+  }
+  async function openShiftReport(button){
+    const sessionId=String(button?.dataset.bc7ShiftReport||''),actor=cashActorId();
+    if(!sessionId||!actor||!authenticatedContextReady()||shiftReportModal)return;
+    const inDashboard=!!button.closest('#bc-worker-dashboard');
+    const portal=inDashboard?startQuickPortal('worker'):null;
+    if(inDashboard&&!portal)return;
+    const root=document.createElement('div');root.className='bc7-checklist-modal';
+    root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Reporte del turno');
+    root.innerHTML='<div class="bc7-checklist-modal-panel"><header class="bc7-checklist-modal-head"><div><h3>Reporte del turno</h3><small>Consulta de solo lectura. Revisa el contenido antes de compartirlo.</small></div><button type="button" class="bc7-btn" data-bc7-report-close>Cerrar ✕</button></header><div class="bc7-checklist-modal-body"><p role="status" data-bc7-report-status>Consultando los cinco pasos y todas las entradas del servidor…</p><pre data-bc7-report-text style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text"></pre><div class="bc7-actions" data-bc7-report-actions hidden><a class="bc7-btn primary" data-bc7-report-whatsapp>Compartir por WhatsApp</a><button type="button" class="bc7-btn" data-bc7-report-copy>Copiar reporte completo</button></div></div></div>';
+    (portal?.root||visualOverlayHost()||$('tab-jornada')||document.body).appendChild(root);
+    const context={root,portal,button,actor,sessionId};shiftReportModal=context;
+    const current=()=>shiftReportModal===context&&root.isConnected&&authenticatedContextReady()&&cashActorId()===actor;
+    const status=root.querySelector('[data-bc7-report-status]');
+    root.querySelector('[data-bc7-report-close]').addEventListener('click',closeShiftReport);
+    root.addEventListener('click',event=>{if(event.target===root)closeShiftReport();});
+    root.querySelector('[data-bc7-report-close]').focus();
+    try{
+      const data=await rpc('bc7_reporte_turno_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true});
+      if(!current()){if(shiftReportModal===context)closeShiftReport();return;}
+      if(String(data?.sesion_id||'')!==sessionId)throw new Error('El reporte no corresponde a esta jornada.');
+      const report=shiftReportText(data);
+      root.querySelector('[data-bc7-report-text]').textContent=report;
+      status.textContent='Reporte completo. WhatsApp te permitirá elegir el destinatario; no se envía automáticamente.';
+      const link=root.querySelector('[data-bc7-report-whatsapp]');
+      // The native WebView already allows gesture-initiated WhatsApp links.
+      const encoded=encodeURIComponent(report);
+      link.href='https://wa.me/?text='+encoded;
+      link.addEventListener('click',event=>{
+        if(!current()){event.preventDefault();closeShiftReport();}
+      });
+      const copy=root.querySelector('[data-bc7-report-copy]');
+      copy.addEventListener('click',async()=>{
+        if(!current()){closeShiftReport();return;}
+        try{
+          if(!navigator.clipboard?.writeText)throw new Error('clipboard unavailable');
+          await navigator.clipboard.writeText(report);
+          if(current())status.textContent='Reporte copiado. Puedes pegarlo completo en WhatsApp.';
+        }catch(_){
+          if(!current())return;
+          const range=document.createRange();range.selectNodeContents(root.querySelector('[data-bc7-report-text]'));
+          const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+          status.textContent='Reporte seleccionado. Usa Copiar y pégalo completo en WhatsApp.';
+        }
+      });
+      if(encoded.length>16000){
+        link.removeAttribute('href');
+        link.setAttribute('aria-disabled','true');
+        link.addEventListener('click',event=>{event.preventDefault();if(current())status.textContent='El reporte es largo. Copia el texto completo y pégalo en WhatsApp para no perder ninguna línea.';});
+        status.textContent='Reporte completo y largo: copia el texto completo para compartirlo sin perder ninguna línea.';
+      }
+      root.querySelector('[data-bc7-report-actions]').hidden=false;
+    }catch(error){
+      if(current())status.textContent='No se pudo generar el reporte completo. '+friendlyError(error,'calendar')+' Cierra y vuelve a intentarlo. No se modificó ningún registro.';
+    }
+  }
   function checklistHtml(detail,isAssigned,status){
     if(!['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(status||'').toUpperCase())||detail.sesion?.es_minorista!==true)return '';
     const checks=detail.checklist||{};
@@ -2893,6 +3000,7 @@
       '<div class="bc7-checklist-head"><div><h4>Checklist de la jornada · 5 pasos</h4><p>Registra y envía cada bloque desde esta cuenta. Al enviarlo, queda bloqueado para evitar altas posteriores. El Dueño aprueba los registros por separado.</p></div>'+
       '<span class="bc7-checklist-count">'+count+'/5</span></div>'+
       cashRow+rows+finalRow+
+      (isAssigned&&shiftReportReady(checks)?'<div class="bc7-actions">'+shiftReportButtonHtml(detail.sesion.id)+'</div>':'')+
       '<p class="bc7-muted">Las aprobaciones del Dueño no impiden que declares terminada tu captura. Si necesitas añadir algo después, reabre el bloque de forma explícita.</p>'+
     '</section>';
   }
@@ -3187,7 +3295,7 @@
     const fin=financeFormHtml(detail,isAssigned,status);
     const checks=checklistHtml(detail,isAssigned,status);
     const calculation=calculationPhaseHtml(detail);
-    const op='<div class="bc7-panel-stack">'+checks+actionArea+'<div class="bc7-checklist-section-source" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation+'</div>';
+    const op='<div class="bc7-panel-stack">'+checks+(status==='COMPLETADA'&&s.es_minorista===true&&isAssigned&&shiftReportReady(detail.checklist)?'<div class="bc7-actions">'+shiftReportButtonHtml(s.id)+'</div>':'')+actionArea+'<div class="bc7-checklist-section-source" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation+'</div>';
     const mov='<div class="bc7-panel-stack"><div class="bc7-muted">Solo movimientos vinculados a esta sesión. El resto sigue en Movimientos → Historial.</div><div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-mov-refresh>Actualizar</button><button class="bc7-btn" type="button" data-bc7-open-movements>Abrir historial general</button></div><div id="bc7-movements"><div class="bc7-empty">Abre esta pestaña para consultar los movimientos.</div></div></div>';
     const extendPeriodHtml=state.admin&&!final&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(status)
       ?'<details class="bc7-detail"><summary>Ampliar fecha final de la jornada</summary><div class="bc7-detail-body"><p>Conserva el inicio, inventario y operaciones. Solo se admite una ampliación antes del cierre definitivo; el servidor valida conflictos y evidencias.</p><label class="bc7-field">Nueva fecha final<input id="bc7-extend-end" type="date" min="'+esc(s.fecha_fin||s.fecha)+'" value="'+esc(s.fecha_fin||s.fecha)+'"></label><label class="bc7-field">Motivo<input id="bc7-extend-reason" maxlength="1000"></label><button type="button" class="bc7-btn primary" data-bc7-extend-period="'+esc(s.id)+'">Confirmar ampliación</button><p id="bc7-extend-msg" role="status"></p></div></details>':'';
@@ -3932,6 +4040,7 @@
     root.querySelector('[data-bc7-checklist-modal-close]').focus();
   }
   document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&shiftReportModal){closeShiftReport();e.preventDefault();return;}
     if(e.key==='Escape'&&checklistModalContext){if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});e.preventDefault();}
   });
   async function toggleChecklistBlock(button){
@@ -4360,6 +4469,8 @@
     if(checklistCash){
       e.preventDefault();openChecklistSection('declaracion_dinero');return;
     }
+    const report=e.target&&e.target.closest?e.target.closest('[data-bc7-shift-report]'):null;
+    if(report){e.preventDefault();openShiftReport(report);return;}
     const preview=e.target&&e.target.closest?e.target.closest('[data-bc7-preview-jornada]'):null;
     if(preview){e.preventDefault();openJornadaPreview(preview);return;}
     const tab=e.target&&e.target.closest?e.target.closest('[data-bc7-workspace-tab]'):null;
@@ -4884,6 +4995,7 @@
     if(typeof client!=='undefined'&&client&&client.auth&&typeof client.auth.onAuthStateChange==='function'){
       client.auth.onAuthStateChange(function(event,session){
         if(event==='SIGNED_OUT'){
+          closeShiftReport();workerReportLookup=null;
           cashPendingAttempts.clear();
           state.dailyCashData=null;state.dailyCashSessionId=null;state.dailyCashStatus=null;
           if(quickPortal){closeChecklistModal({restore:true});if(quickPortal.kind==='owner')closeVisualCalendar();finishQuickPortal();state.workspaceRequestVersion++;}
@@ -4894,6 +5006,7 @@
           authWaitTimer=null;bootStarted=false;
           return;
         }
+        if(shiftReportModal&&session?.user?.id&&String(session.user.id)!==shiftReportModal.actor)closeShiftReport();
         if(session)window.setTimeout(scheduleAuthenticatedBoot,0);
       });
     }

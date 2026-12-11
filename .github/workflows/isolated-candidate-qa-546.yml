@@ -22,7 +22,7 @@ jobs:
         shell: cmd
         run: |
           if not exist test-results mkdir test-results
-          npm test > test-results\quality-suite.log 2>&1
+          call npm test > test-results\quality-suite.log 2>&1
           set "SUITE_EXIT=%ERRORLEVEL%"
           type test-results\quality-suite.log
           exit /b %SUITE_EXIT%
