@@ -213,7 +213,18 @@ test("PWA readiness: real app.js resolves background readiness while all transit
     { url: "https://battlecruiser.test/", runScripts: "outside-only" }
   );
   const { window } = dom;
-  t.after(() => window.close());
+  const mutationObservers = [];
+  const NativeMutationObserver = window.MutationObserver;
+  window.MutationObserver = class TrackedMutationObserver extends NativeMutationObserver {
+    constructor(callback) {
+      super(callback);
+      mutationObservers.push(this);
+    }
+  };
+  t.after(() => {
+    for (const observer of mutationObservers) observer.disconnect();
+    window.close();
+  });
 
   const appendedScripts = [];
   const append = window.document.body.appendChild.bind(window.document.body);
