@@ -21,6 +21,16 @@ No se escribieron datos en los proyectos LIVE, no se ejecutaron RPC comerciales,
 | CuevaCoin Supabase | Activo, PostgreSQL 17; 76 migraciones enumeradas | El ledger `20261209232222` aparece aplicado. No aparecen las dos migraciones pendientes de F: `20261210103500`, `20261210105500`. |
 | Release Android/PWA LIVE | BC main `893499ac38e4dc34e0c1aa90339a8f983c1a73f8` | El workflow Deploy BattleCruiser PWA run [48625719068](https://github.com/Robvg9/battlecruiser/actions/runs/48625719068) terminó SUCCESS. El smoke LIVE verificó SHA exacto, 217 assets con SHA-256, app/SW 9.5.228 y OTA de 1,427,607 bytes en el Worker exacto y endpoint estable. |
 
+### Evidencia CI adicional sobre CuevaCoin main
+
+En el SHA exacto de CuevaCoin main `9770fc611d9045c62f3c3073bd69c31b1a6fd1b1` concluyeron SUCCESS:
+
+- [CuevaCoin Step 10 SQL safety checks, run 48429737386](https://github.com/Robvg9/CuevaCoin/actions/runs/48429737386)
+- [FORTUNA authenticated local Supabase E2E, run 48429737267](https://github.com/Robvg9/CuevaCoin/actions/runs/48429737267)
+- [FORTUNA native PostgreSQL concurrency tests, run 48429737507](https://github.com/Robvg9/CuevaCoin/actions/runs/48429737507)
+- [CuevaCoin Step 10 atomic UI verification, run 48429737161](https://github.com/Robvg9/CuevaCoin/actions/runs/48429737161)
+
+Estas ejecuciones son QA/CI en el SHA indicado; no son transacciones ni certificación LIVE.
 ### Evidencia CI de los HEAD de los PR F
 
 - [BattleCruiser Quality, run 48654549769](https://github.com/Robvg9/battlecruiser/actions/runs/48654549769)
