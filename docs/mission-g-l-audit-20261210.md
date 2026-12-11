@@ -333,3 +333,14 @@ BattleCruiser #543 incluye los paths adaptados de #474 y #476, además de contra
 ### Verificación adicional de #334 — subalcance del índice del loader
 
 El prototipo de índice de scripts del loader sí está incorporado en `main`: los fragmentos delimitados desde `moduleScriptPath` hasta `findModuleScript` y el cuerpo de `findModuleScript` tienen contenido idéntico al HEAD de #334. `test/app-module-script-index.test.js` también tiene el mismo blob `aa19ea64952b9d20dce73581ec5a69dbd2a5a105` en main y en esa rama. La versión de app en main es 9.5.228; la versión en #334 es 9.5.189. Otros archivos/versiones de release, M68, SW y pruebas del PR divergen. Por tanto: **loader index incorporado y probado; PR #334 completo parcialmente sustituido, sigue abierto/no mergeable sin disposición final del resto**. No se afirma que las mediciones históricas de #334 correspondan al release actual.
+
+## Repetición física Android QA — 2026-12-11 10:58 UTC
+
+En el Samsung SM-A165M conectado por ADB TCP/IP se verificó de solo lectura que está instalada la app aislada `dev.robvg9.battlecruiser.fqa20261210`, versión `9.5.228-qa` / versionCode `9050228`, proveniente de la APK QA del run [48655011606](https://github.com/Robvg9/battlecruiser/actions/runs/48655011606). El paquete no declara permiso `INTERNET`; tiene un runner AndroidJUnit propio. No se abrió ni modificó el paquete comercial `dev.robvg9.battlecruiser`.
+
+- La primera corrida del runner informó 4/5: revocation/recreate falló porque la actividad quedó `STOPPED` cuando la bandeja de notificaciones estaba cubriendo la pantalla; los otros cuatro casos pasaron.
+- Tras cerrar la bandeja y confirmar que la pantalla estaba despierta, el caso aislado `revocationPersistsWithoutDeletingPendingWork` pasó.
+- Repetición completa posterior: **5/5 PASS**, `OK (5 tests)`, proceso de instrumentación completado. Incluyó persistencia de revocación sin borrar trabajo pendiente, arranque offline del shell, actualización sintética firmada con rollback offline, protección contra escape de rutas y validación/rechazo de metadata manipulada.
+- No hubo reinstalación, no se introdujeron operaciones comerciales, pagos, nómina ni ajustes de inventario. El teléfono quedó en Home y se liberó al propietario.
+
+Esto añade una repetición física instrumentada a la evidencia anterior de 4/4 del mismo APK/HEAD. Clasificación: **PASS FÍSICO QA de APK independiente**, no instalación/aceptación de la APK comercial ni PASS LIVE. El issue #293 debe conservar explícitamente su alcance comercial pendiente.
