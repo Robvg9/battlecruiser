@@ -2,7 +2,7 @@
 DO $test$
 DECLARE owner_id uuid:=gen_random_uuid(); worker uuid:=gen_random_uuid(); warehouse uuid:=gen_random_uuid();
  beer uuid:=gen_random_uuid(); malt uuid:=gen_random_uuid(); smoke uuid:=gen_random_uuid(); box_id uuid; blister uuid; bulk uuid;
- key uuid:=gen_random_uuid(); buy uuid; retry uuid; restore_key uuid; restored_purchase uuid; restored_retry uuid; d date:=current_date; session_id uuid:=gen_random_uuid(); turn_id uuid:=gen_random_uuid(); program_id uuid:=gen_random_uuid(); j jsonb; refused boolean;
+ key uuid:=gen_random_uuid(); buy uuid; retry uuid; restore_key uuid; restored_purchase uuid; restored_retry uuid; family_id uuid:=gen_random_uuid(); variant_id uuid:=gen_random_uuid(); variant_package uuid; d date:=current_date; session_id uuid:=gen_random_uuid(); turn_id uuid:=gen_random_uuid(); program_id uuid:=gen_random_uuid(); j jsonb; refused boolean;
 BEGIN
  PERFORM set_config('test.uid',owner_id::text,false);PERFORM set_config('test.admin','yes',false);
  INSERT INTO usuarios VALUES(owner_id,'Owner'),(worker,'Worker');
@@ -50,6 +50,24 @@ BEGIN
  IF (SELECT cantidad FROM stock WHERE producto_id=beer AND almacen_id=warehouse)<>36 THEN RAISE EXCEPTION 'Restored package purchase did not add exactly twelve base units';END IF;
  IF (SELECT total FROM compras WHERE id=restored_purchase)<>120 OR NOT EXISTS(SELECT 1 FROM lotes_compra WHERE producto_id=beer AND compra_id=restored_purchase AND cantidad_inicial=12 AND compra_factor=12 AND costo_unitario=10) THEN RAISE EXCEPTION 'Restored purchase package evidence or base cost is wrong';END IF;
  IF jsonb_array_length(bc_inventory_archived_products())<>0 THEN RAISE EXCEPTION 'Restored product still appears in the archived view';END IF;
+ -- A variant purchase remains blocked when its parent family is archived.
+ INSERT INTO productos(id,nombre,activo,inventario_mixto,producto_padre_id)
+ VALUES(family_id,'Familia sintética',true,true,NULL),(variant_id,'Variante sintética',true,false,family_id);
+ variant_package:=bc_purchase_presentations_save(variant_id,'Paquete',4,true);
+ PERFORM bc_producto_archivar(family_id,'synthetic family archive');
+ refused:=false;
+ BEGIN
+  PERFORM bc_registrar_compra_catalogo(warehouse,NULL,d::timestamptz,
+   jsonb_build_array(jsonb_build_object('producto_id',variant_id,'cantidad',1,'costo_unitario',40,'catalogo_id',variant_package,'factor_esperado',4,'nombre_esperado','Paquete')),
+   gen_random_uuid());
+ EXCEPTION WHEN OTHERS THEN refused:=true;
+ END;
+ IF NOT refused OR (SELECT activo FROM productos WHERE id=family_id) IS DISTINCT FROM false
+   OR (SELECT archivado_at FROM productos WHERE id=family_id) IS NULL
+   OR EXISTS(SELECT 1 FROM stock WHERE producto_id=variant_id)
+   OR EXISTS(SELECT 1 FROM lotes_compra WHERE producto_id=variant_id)
+   OR (SELECT count(*) FROM compras)<>2
+ THEN RAISE EXCEPTION 'Purchase bypassed an archived product-family gate';END IF;
  INSERT INTO turnos VALUES(turn_id,'CERRADO','CERRADO',d-2,now(),3,now());
  INSERT INTO turno_jornada_programacion VALUES(program_id,turn_id,warehouse,1,d-2,d,true,worker,time '23:00','America/Havana','PROGRAMADA',now(),owner_id);
  INSERT INTO turno_sesiones(id,turno_id,almacen_id,numero_dia,bloque,fecha,estado,jornada_programacion_id) VALUES(session_id,turn_id,warehouse,1,'JORNADA',d-2,'COMPLETADA',program_id);
