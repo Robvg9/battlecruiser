@@ -49,18 +49,25 @@ async function payroll(action,extra){const r=await handler(new Request('https://
 async function success(action){const r=await call(action);assert.equal(r.body.ok,true,JSON.stringify(r))}
 async function fail(action,t=owner){const r=await call(action,t);assert.equal(r.body.ok,false,JSON.stringify(r))}
 // Exercise the real CC server RPC and its durable idempotency row through the
-// actual Edge bridge, then the exact receipt-verified BC finish RPCs.
-sql('bc',"insert into public.bc_nomina_salarios(id,usuario_id,estado,cuevacoin_perfil_id,salario_neto,idempotency_key) values('"+salary+"','"+bc+"','LISTO_PARA_PAGO','"+cc+"',25.50,'"+salaryKey+"')");
-sql('bc',"insert into public.gastos(id,beneficiario_usuario_id,categoria_nomina,estado,cuevacoin_perfil_id,monto,idempotency_key,cuevacoin_pago_estado) values('"+expense+"','"+bc+"','SALARIOS','PENDIENTE','"+cc+"',25.50,'"+expenseKey+"','PENDIENTE')");
+// actual Edge bridge, then the exact receipt-verified BC finish RPCs. The
+// historical 9,113.50 salary and 5,960.00 withdrawal are synthetic references:
+// this fixture inserts new disposable rows and never reads or changes LIVE pay.
+sql('bc',"insert into public.bc_nomina_salarios(id,usuario_id,estado,cuevacoin_perfil_id,salario_neto,idempotency_key) values('"+salary+"','"+bc+"','LISTO_PARA_PAGO','"+cc+"',9113.50,'"+salaryKey+"')");
+sql('bc',"insert into public.gastos(id,beneficiario_usuario_id,categoria_nomina,estado,cuevacoin_perfil_id,monto,idempotency_key,cuevacoin_pago_estado) values('"+expense+"','"+bc+"','SALARIOS','PENDIENTE','"+cc+"',5960.00,'"+expenseKey+"','PENDIENTE')");
 await ok(rpc('bc','bc7_payroll_begin_credit',owner,{p_salary_id:salary}));
 await denied(rpc('bc','bc7_payroll_finish_credit',owner,{p_salary_id:salary,p_cc_transaccion_id:randomUUID(),p_receipt:'0'.repeat(64)}));
 let payrollResult=await payroll('credit_salary',{salary_id:salary});assert.equal(payrollResult.body.ok,true,JSON.stringify(payrollResult));
 assert.equal(sql('bc',"select estado from public.bc_nomina_salarios where id='"+salary+"'"),'PAGADO');
 payrollResult=await payroll('credit_salary',{salary_id:salary});assert.equal(payrollResult.body.ok,true,JSON.stringify(payrollResult));
 assert.equal(sql('cc',"select count(*) from public.transacciones where usuario_id='"+cc+"' and tipo='deposito_admin'"),'1');
+assert.equal(Number(sql('cc',"select cantidad from public.transacciones where usuario_id='"+cc+"' and tipo='deposito_admin'")),9113.5);
+assert.equal(Number(sql('cc',"select saldo_despues from public.transacciones where usuario_id='"+cc+"' and tipo='deposito_admin'")),9113.5);
 payrollResult=await payroll('withdraw_salary',{expense_id:expense});assert.equal(payrollResult.body.ok,true,JSON.stringify(payrollResult));
 assert.equal(sql('bc',"select cuevacoin_pago_estado from public.gastos where id='"+expense+"'"),'APLICADO');
-assert.equal(Number(sql('cc',"select saldo from public.perfiles where id='"+cc+"'")),0);
+assert.equal(Number(sql('cc',"select cantidad from public.transacciones where usuario_id='"+cc+"' and tipo='retiro_admin'")),-5960);
+assert.equal(Number(sql('cc',"select saldo_antes from public.transacciones where usuario_id='"+cc+"' and tipo='retiro_admin'")),9113.5);
+assert.equal(Number(sql('cc',"select saldo_despues from public.transacciones where usuario_id='"+cc+"' and tipo='retiro_admin'")),3153.5);
+assert.equal(Number(sql('cc',"select saldo from public.perfiles where id='"+cc+"'")),3153.5);
 assert.equal(sql('cc',"select count(*) from public.transacciones where usuario_id='"+cc+"'"),'2');
 const ctx=()=>ok(rpc('bc','bc7_employee_archive_context',owner,{p_usuario_id:bc}));
 const ccArgs=(act,id)=>({p_admin_id:co,p_perfil_id:cc,p_bc_usuario_id:bc,p_accion:act,p_archivo_id:id});
@@ -109,8 +116,9 @@ await success('restore_employee');
 await denied(rpc('cc','cc_bc_employee_archive',service,ccArgs('ARCHIVAR',job1)));
 await denied(rpc('cc','cc_block_f_confirm_bc_restore',ccOwner,{p_perfil_id:cc,p_bc_usuario_id:bc,p_archivo_id:job2}));
 assert.equal(sql('cc',"select count(*) from fortuna_private.bc_employee_archive_operation_ids where perfil_id='"+cc+"'"),'2');
-assert.equal(Number(sql('cc',"select saldo from perfiles where id='"+cc+"'")),0);
+assert.equal(Number(sql('cc',"select saldo from perfiles where id='"+cc+"'")),3153.5);
 assert.equal(sql('cc',"select count(*) from auditoria where accion like 'Archivó mediante BattleCruiser:%'"),'2');
 assert.equal(sql('bc',"select count(*) from private.qa_audit where tipo='usuario_archivo'"),'2');
 assert.equal(sql('cc',"select count(*) from perfiles"),'2');
-console.log('BLOCK_F_DUAL_POSTGREST_PASS: actual SQL, bridge, distinct JWT APIs, multi-cycle replay, lost responses, reciprocal activation, old and revoked sessions, Storage RLS and unchanged balance');
+console.log('G_HISTORICAL_AMOUNTS_SYNTHETIC_PASS: 9113.50 salary, 5960.00 withdrawal, 3153.50 ending balance; no LIVE operation');
+console.log('BLOCK_F_DUAL_POSTGREST_PASS: actual SQL, bridge, distinct JWT APIs, multi-cycle replay, lost responses, reciprocal activation, old and revoked sessions, Storage RLS and unchanged payroll balance');
