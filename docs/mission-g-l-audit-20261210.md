@@ -344,3 +344,25 @@ En el Samsung SM-A165M conectado por ADB TCP/IP se verificó de solo lectura que
 - No hubo reinstalación, no se introdujeron operaciones comerciales, pagos, nómina ni ajustes de inventario. El teléfono quedó en Home y se liberó al propietario.
 
 Esto añade una repetición física instrumentada a la evidencia anterior de 4/4 del mismo APK/HEAD. Clasificación: **PASS FÍSICO QA de APK independiente**, no instalación/aceptación de la APK comercial ni PASS LIVE. El issue #293 debe conservar explícitamente su alcance comercial pendiente.
+
+## Corte de estado read-only — 2026-12-11 11:11 UTC
+
+Se actualizaron estado de proyectos, migraciones y advisors de Supabase, además del estado de los PR de misión. No se ejecutó SQL, se aplicaron migraciones ni se modificaron Auth, Storage, configuración, grants o datos.
+
+| Proyecto | Estado y versión | Ledger | Versiones F ausentes |
+|---|---|---|---|
+| BattleCruiser | `ACTIVE_HEALTHY`, PostgreSQL 17.6.1.155 | 408 entradas; última `20261210173249 operator_followup` | `20261210104500`, `20261210105000`, `20261210194657` |
+| CuevaCoin | `ACTIVE_HEALTHY`, PostgreSQL 17.11.0.003 | 76 entradas; última `20261209232222 bc533_employee_archive_bridge` | `20261210103500`, `20261210105500` |
+
+Los advisors continúan devolviendo los mismos hallazgos registrados antes: BC — 291 SECURITY DEFINER accesibles a `authenticated`, protección de contraseñas filtradas desactivada y una advertencia RLS de init plan; CC — 12 SECURITY DEFINER accesibles a `authenticated`, protección desactivada, 29 advertencias RLS init-plan, 26 grupos de políticas permisivas múltiples y 2 grupos de índices duplicados. Los hallazgos necesitan revisión por función y permiso; no se revocaron grants ni se cambió Auth.
+
+### Estado de candidatos al corte
+
+Los siguientes permanecen **OPEN/DRAFT/unmerged**, con cabezas exactos y CI ya verificado salvo la Quality documental del propio corte que vuelve a correr sobre el commit que incorpora esta sección:
+
+- BC [#536](https://github.com/Robvg9/battlecruiser/pull/536) `efd27f5bd6db14692e2bfc41caa4a761cd80cbfc`; CC [#75](https://github.com/Robvg9/CuevaCoin/pull/75) `5e08b24139f1e202c96fb34d3bd1ef49a85f0e7e`.
+- BC [#543](https://github.com/Robvg9/battlecruiser/pull/543) `0cba68b5f0f17a2f5f5e7f7e3d55fbccc5632615`, Quality [48749596207](https://github.com/Robvg9/battlecruiser/actions/runs/48749596207), PostgreSQL [48749596286](https://github.com/Robvg9/battlecruiser/actions/runs/48749596286), Operator followup [48749596204](https://github.com/Robvg9/battlecruiser/actions/runs/48749596204), Windows [48749596230](https://github.com/Robvg9/battlecruiser/actions/runs/48749596230): SUCCESS.
+- BC [#544](https://github.com/Robvg9/battlecruiser/pull/544) `6ea4fa42a556faa22ed5df263c166147a2f6e27a`; CC [#77](https://github.com/Robvg9/CuevaCoin/pull/77) `685ea9d78c8c4cab3b896d40e4abcbf05a2dca2a`; CC [#78](https://github.com/Robvg9/CuevaCoin/pull/78) `8073166cc0fa1f59cf953630b5955d72d9d7ec6d`.
+- La Quality del corte documental anterior [48770118726](https://github.com/Robvg9/battlecruiser/actions/runs/48770118726) pasó sobre el SHA exacto `3c0524a2745df1dce48671638f1f6e4cdc90fc2f`; la presente adición documental requiere CI en su nuevo SHA.
+
+Ninguno de estos estados convierte los PR en producción. F-05 permanece PARCIAL; F-06, G LIVE, H aceptación física de los controles de inventario de #293, y la certificación comercial del APK continúan pendientes.
