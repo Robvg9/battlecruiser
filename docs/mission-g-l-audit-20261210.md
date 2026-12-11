@@ -307,6 +307,6 @@ F-05/F-06 siguen siendo gates. Esta secuencia define el handoff técnico; no aut
 Este runbook no es un procedimiento de recuperación probado; su primera ejecución restaurada debe seguir siendo aislada y aprobada como parte de F-05. La publicación F-06 queda bloqueada hasta completar los criterios y coordinar explícitamente ambos servicios.
 
 
-## CI de la documentación y pruebas no mutantes — 2026-12-11 10:02 UTC
+## CI de la documentación y pruebas no mutantes — 2026-12-11
 
 En la documentación HEAD `3c11f67ebdfcf4a38c21bccdfe07384fc1d6fbd4`, BattleCruiser Quality [run 48757742803](https://github.com/Robvg9/battlecruiser/actions/runs/48757742803) concluyó SUCCESS. Pasaron typechecks Edge, integrity/syntax, suites enfocadas, suite automatizada completa, deploy de Preview aislado, E2E de recuperación offline en navegador real y benchmark repetible 3x frío/3x tibio. Los pasos de deploy/lectura de producción y el A/B fueron OMITIDOS por ser un evento PR; no se ejecutó publicación LIVE. La ejecución confirma que el runbook/registro documental sigue acompañando un checkout que pasa Quality; no certifica preparación operacional de F-05/F-06.
