@@ -209,3 +209,17 @@ CuevaCoin draft [#78](https://github.com/Robvg9/CuevaCoin/pull/78), HEAD `807316
 - CuevaCoin duplicate-index draft [#77](https://github.com/Robvg9/CuevaCoin/pull/77), HEAD `685ea9d78c8c4cab3b896d40e4abcbf05a2dca2a`: authenticated local Supabase E2E [48735924237](https://github.com/Robvg9/CuevaCoin/actions/runs/48735924237) and Owner UI [48735924257](https://github.com/Robvg9/CuevaCoin/actions/runs/48735924257) passed; PostgreSQL 17.11 lock-timeout harness [48734999338](https://github.com/Robvg9/CuevaCoin/actions/runs/48734999338) passed.
 
 Both CuevaCoin PRs remain drafts. Cloudflare generated commit/branch previews automatically; no LIVE invocation, production release, secret mutation, schema change, or production data mutation occurred. Security/RLS findings remain open; evidence coverage remains 21/25 categories (84%), not LIVE readiness.
+
+
+## Corte de Supabase en lectura — 2026-12-11 09:01:07 UTC
+
+Lectura de metadatos, ledger de migraciones y advisories mediante la conexión existente. Ambos proyectos están `ACTIVE_HEALTHY`; no se ejecutó SQL de escritura ni se aplicaron migraciones.
+
+- BattleCruiser `papxnkkjtkxsitcsvcme`: PostgreSQL 17.6.1.155; 408 versiones en el ledger, última `20261210173249 operator_followup`.
+- CuevaCoin `zqgmjwfvluboiporytcq`: PostgreSQL 17.11.0.003; 76 versiones, última `20261209232222 bc533_employee_archive_bridge`.
+- Los candidatos F anotados por la misión siguen ausentes del ledger LIVE: BC `20261210104500`, `20261210105000`, `20261210194657`; CC `20261210103500`, `20261210105500`. No se reaplicó ninguna versión. La diferencia de nombres/versión mantiene la reconciliación de ledger en BLOQUEADO hasta verificación explícita; no se dedujo equivalencia.
+- El análisis de seguridad reporta en ambos proyectos protección de contraseñas filtradas deshabilitada y SECURITY DEFINER ejecutables por authenticated: 291 funciones afectadas en BC y 12 en CC. Esos conteos de advisor requieren revisar función, grants y autorización; por sí solos no demuestran explotación. BC y CC mantienen esa decisión pendiente, sin cambiar configuración de Auth ni grants LIVE.
+- CuevaCoin también reporta 2 grupos de índices duplicados (los pares de `solicitudes_retiro` cubiertos por [#77](https://github.com/Robvg9/CuevaCoin/pull/77)), 29 hallazgos de init plan RLS y 26 de políticas permisivas múltiples. El candidato de índices sigue sin aplicar; las señales de advisor no sustituyen la revisión de comportamiento.
+- Seguridad, performance y health advisory checks devolvieron estado `complete`; eso sólo describe disponibilidad de las comprobaciones y sus findings actuales, no certifica seguridad ni preparación LIVE.
+
+F-05 continúa PARCIAL y F-06 PENDIENTE. Esta lectura no modificó configuración, datos, ledger, sesiones, Auth, Storage ni Edge Functions.
