@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.228 — Pre-release dashboard and UX updates.
+// v9.5.229 — Jornada network and owner-action stability.
 (function hotfixV9475(){
-  const VERSION="9.5.228";
+  const VERSION="9.5.229";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){
@@ -154,7 +154,7 @@
 (function cargarModulosDinamicos(){
   // index.html owns synchronous boot scripts; this registry owns each remaining module exactly once.
   const modules=[
-    ["turno-api.js","9.4.8"],["turno-runtime-contract-fix.js","9.4.1"],["turnos-maestro.js","9.4.9"],["payroll-bridge.js","1.6"],["payroll-economic.js","1.3"],["bc7-jornada-ui.js","7.91"],["bc7-visual-intelligent-planner.js","1.13"],["bc7-periodo-apertura-ui.js","1.11"],
+    ["turno-api.js","9.4.8"],["turno-runtime-contract-fix.js","9.4.1"],["turnos-maestro.js","9.4.9"],["payroll-bridge.js","1.6"],["payroll-economic.js","1.3"],["bc7-jornada-ui.js","7.92"],["bc7-visual-intelligent-planner.js","1.13"],["bc7-periodo-apertura-ui.js","1.11"],
     ["cache-update-fix.js","1.2"],["usuarios-permisos-rest.js","60.5"],["permisos-navegacion.js","67.11"],["fix-permisos-rol.js","60.2"],["m12-fe5-hide-vales.js","60.1"],
     ["configuracion.js","20261209.1"],["sync-race-fix.js","1.0"],["online-offline-guard.js","1.2"],["operaciones-financieras.js","20261206.1"],["aprobaciones-admin.js","20261207.1"],["jornada-owner-review.js","1.26"],
     ["m26-ui-integridad.js","26.41"],["sesiones-operativas-ui.js","31.1"],["ui-visual-salon.js","54.4"],["roles-en-usuarios.js","33.7"],
@@ -180,7 +180,7 @@
     ["hotfix-14-regresiones-20260902.js","14.2"],["bc14-ventas-stock.js","2.1"],
     ["hotfix-17-1-productos-import-flow-20260903.js","17.1.1"],["hotfix-17-2-productos-save-20260903.js","17.4"],["hotfix-17-3-product-edit-modal-20260903.js","17.3"],["hotfix-17-4-turnos-tarde-visible-20260903.js","17.5"],["hotfix-17-5-compra-modal-controls-20260903.js","17.7"],["hotfix-17-6-presentaciones-visible-20260903.js","17.7"],["hotfix-17-final-loader-20260903.js","20261030.2"],
     ["hotfix-pulido-20260903.js","20261105.5"],["hotfix-pulido-20260903b.js","20261105.2"],["hotfix-pulido-20260903c.js","20260903.4"],["hotfix-pulido-20260903d.js","20261103.1"],
-    ["hotfix-secciones-visibles-20260903.js","20261030.1"],["section-scope-fix.js","20261030.1"],["m73-reportes-ux-modal.js","73.7"],["m74-pos-archive-retail.js","74.6"],["m75-productos-ui-compacto.js","75.17"],["m76-movimientos-operaciones.js","76.5"],["product-select-search.js","2.6"],["bajas-multiple.js","1.8"],["password-recovery-admin.js","1.0"],["bc-product-card-edit.js","1.1"],["bc-owner-quick-actions.js","1.3"],["jornada-price-changes.js","1.0.13"]
+    ["hotfix-secciones-visibles-20260903.js","20261030.1"],["section-scope-fix.js","20261030.1"],["m73-reportes-ux-modal.js","73.7"],["m74-pos-archive-retail.js","74.6"],["m75-productos-ui-compacto.js","75.17"],["m76-movimientos-operaciones.js","76.5"],["product-select-search.js","2.6"],["bajas-multiple.js","1.8"],["password-recovery-admin.js","1.0"],["bc-product-card-edit.js","1.1"],["bc-owner-quick-actions.js","1.3"],["jornada-price-changes.js","1.0.14"]
   ];
   let resolveUIReady;
   window.__BC_UI_READY__=new Promise(resolve=>{resolveUIReady=resolve;});
