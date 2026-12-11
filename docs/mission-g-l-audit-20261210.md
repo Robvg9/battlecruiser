@@ -157,22 +157,33 @@ La búsqueda inicial quedó superada al consultar comentarios de los issues [#49
 6. Mantener F-05/F-06 y las puertas de despliegue como dependencias explícitas. No publicar OTA, APK comercial ni aplicar migraciones pendientes durante esta auditoría.
 
 
-## Seguimiento verificado — 2026-12-11
+## Seguimiento verificado — 2026-12-11 (07:12 UTC)
 
 ### Disposición actual de referencias históricas
 
-Consulta de metadatos GitHub en esta fecha:
+Consulta de metadatos GitHub:
 
-- Inventario: #294, #295 y #296 están fusionados; #293 sigue abierto. La aceptación física de Android no se da por cerrada.
-- J/K: #481, #496 y #514 están fusionados. #334, #479 y #461 siguen abiertos. #474 y #476 continúan abiertos en borrador; sus contratos de regresión fueron portados/adaptados en #543, cuyo HEAD `e6814e1956e0310d134f6d4b49a4b8030c58e705` pasó Quality [48714132716](https://github.com/Robvg9/battlecruiser/actions/runs/48714132716), PostgreSQL 17 [48714132717](https://github.com/Robvg9/battlecruiser/actions/runs/48714132717) y Windows Smoke [48714132707](https://github.com/Robvg9/battlecruiser/actions/runs/48714132707). Esto comprueba las regresiones portadas en QA, pero no resuelve automáticamente cada PR histórico.
-- #527 está cerrado con una disposición documental que mantiene 257 correspondencias de procedencia sin resolver; #535 sigue abierto y requiere evidencia operativa autorizada. #467 sigue abierto como auditoría incremental de arquitectura.
+- Inventario: #294, #295 y #296 están fusionados; #293 sigue abierto. La aceptación física Android sigue pendiente.
+- J/K: #481, #496 y #514 están fusionados; #334, #479 y #461 siguen abiertos. #474 y #476 continúan abiertos en borrador; sus contratos portados/adaptados en #543 pasaron Quality [48714132716](https://github.com/Robvg9/battlecruiser/actions/runs/48714132716), PostgreSQL 17 [48714132717](https://github.com/Robvg9/battlecruiser/actions/runs/48714132717) y Windows Smoke [48714132707](https://github.com/Robvg9/battlecruiser/actions/runs/48714132707) en el SHA exacto `e6814e1956e0310d134f6d4b49a4b8030c58e705`. Esto prueba esos contratos portados; no cierra los PR históricos.
+- #527 está cerrado manteniendo 257 correspondencias de procedencia sin resolver; #535 sigue abierto. #467 sigue abierto como auditoría incremental de arquitectura.
+
+### Manifest LIVE de BattleCruiser
+
+En una nueva lectura HTTP de solo lectura desde RobVG, el endpoint `/android-release/latest.json` devolvió la versión `9.5.228`, `source_sha=893499ac38e4dc34e0c1aa90339a8f983c1a73f8`, aplicación `dev.robvg9.battlecruiser` y certificado SHA-256 `31934e74201065984ee4573428b00ce8a77372b848556603bdca54f33bf3d678`.
+
+- APK: `BattleCruiser-9.5.228-893499ac38e4dc34e0c1aa90339a8f983c1a73f8.apk`, 4,662,587 bytes, SHA-256 `fa8aeffcf1c76fa73466539d614c58d9460e1b429a415c05664e6586bbb7541b`.
+- OTA: 1,427,607 bytes, SHA-256 `aa94423e3cccb817bc320cf628f61fdc3ff9dfc2a566bc1bb9ba573c6d4bbbdb`.
+- Manifest: 902 bytes, SHA-256 `0b1ee7022cd9ab253d6fd9cd0a80b3987b557cefeb947826d4830c434f03f100`.
+
+Se comprobó el manifest y sus metadatos; no se instaló la APK comercial ni se publicó una OTA.
 
 ### CuevaCoin: candidato K de índices duplicados
 
-El PR draft [CuevaCoin #77](https://github.com/Robvg9/CuevaCoin/pull/77) propone retirar dos índices parciales duplicados, basándose en catálogo LIVE de solo lectura y pruebas sintéticas. HEAD `dfd5c0228373426aae246ac3dc3feb38393ece78` añade un bloqueo ACCESS EXCLUSIVE antes de validar ambos pares, para evitar cambios concurrentes de definición entre la validación y los DROP. Ledger: pendiente y `applied_to_live=false`. No hubo cambios LIVE.
+El PR draft [CuevaCoin #77](https://github.com/Robvg9/CuevaCoin/pull/77) está en HEAD de harness `3abe7fd6c7e0ccd138ab396c988e0211103555a3`. La migración y el fixture sin cambios desde `dfd5c0228373426aae246ac3dc3feb38393ece78` tienen:
+- Step 10 SQL safety [48732901323](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901323), PostgreSQL nativo 17.11 [48732901160](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901160), Step 10 atomic UI [48732901186](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901186), E2E Supabase aislado [48732906256](https://github.com/Robvg9/CuevaCoin/actions/runs/48732906256) y contrato FORTUNA owner UI [48732906268](https://github.com/Robvg9/CuevaCoin/actions/runs/48732906268): SUCCESS.
+- El HEAD actual añade una prueba sintética que mantiene un bloqueo RowExclusive y exige que la migración falle por el `lock_timeout` antes de validar índices. Su workflow nativo 17.11 [48733943583](https://github.com/Robvg9/CuevaCoin/actions/runs/48733943583) está en curso.
+- La migración continúa `applied_to_live=false` y `pending_review_not_applied`. No hubo cambios LIVE. El preview de Cloudflare es de rama/commit; el PR no solicitó ni ejecutó release comercial.
 
-CI de ese HEAD al momento de esta nota: SQL safety run [48732901323](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901323) en progreso; PostgreSQL nativo 17.11 [48732901160](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901160) y verificación atómica UI [48732901186](https://github.com/Robvg9/CuevaCoin/actions/runs/48732901186) en cola. El E2E Supabase de ese push fue cancelado por concurrencia antes de ejecutarse; se requiere un run completado para certificar el HEAD actualizado. El PR permanece borrador, sin permiso de migración o release.
+### Progreso medido por la matriz L
 
-### Límites de certificación
-
-F-05 sigue parcial: falta restauración integral aislada, configuración/secretos de recuperación y redundancia física independiente. F-06 sigue pendiente de coordinación, evidencia de restauración y ventana comercial. Estos gates bloquean cualquier afirmación de preparación LIVE, no el QA sintético independiente.
+**21 de 25 categorías (84%) tienen al menos una evidencia verificada de QA, integración, estado físico o LIVE acotado.** Este es un indicador de cobertura de evidencia por categorías con igual peso; no significa aceptación integral ni preparación LIVE. Las cuatro categorías restantes son seguridad (PENDIENTE LIVE), ledger/migraciones (BLOQUEADO por procedencia), auditoría integral (PENDIENTE LIVE) y recuperación (BLOQUEADO por restauración F-05). G y H siguen en QA parcial. F-05 sigue parcial y F-06 sigue pendiente; no se autoriza fusión ni despliegue LIVE.
