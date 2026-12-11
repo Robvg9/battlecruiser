@@ -16,6 +16,7 @@
   let ownerActionAvailable = false;
   let workerBusy = false;
   let ownerStep = 1;
+  let ownerViewportListener;
   let ownerSelectedIds = Object.create(null);
   let ownerDraftValues = Object.create(null);
   let priorBodyOverflow = '';
@@ -115,6 +116,13 @@
       '.bc-jpc-body{padding:14px 16px;overflow:auto;min-height:0}',
       '.bc-jpc-dialog{width:min(760px,100%);max-height:min(88dvh,820px);display:flex;flex-direction:column}',
       '.bc-jpc-step-label{font-size:10px;font-weight:750;letter-spacing:.06em;color:var(--gold,#d2ad68);margin:12px 0 7px}',
+      '#bc-jpc-owner-modal.bc-jpc-keyboard{inset:var(--bc-jpc-viewport-top,0px) 0 auto;height:var(--bc-jpc-viewport-height);box-sizing:border-box;padding:4px}',
+      '.bc-jpc-keyboard .bc-jpc-dialog{max-height:100%;padding:8px}',
+      '.bc-jpc-keyboard .bc-jpc-body{display:flex;flex-direction:column;padding:3px 4px}',
+      '.bc-jpc-keyboard .bc-jpc-body > :is(label,.bc-jpc-step-label){flex-shrink:0}',
+      '.bc-jpc-keyboard .bc-jpc-summary,.bc-jpc-keyboard .bc165-head p{display:none}',
+      '.bc-jpc-keyboard .bc-jpc-select-list{min-height:0;max-height:none}',
+      '.bc-jpc-keyboard .bc-jpc-actions{padding:4px;flex-shrink:0}',
       '.bc-jpc-select-list{display:grid;gap:5px;max-height:min(48vh,430px);overflow:auto;overscroll-behavior:contain}',
       '.bc-jpc-select-row{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 11px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:8px;background:rgba(255,255,255,.025);cursor:pointer}',
       '.bc-jpc-select-row input{width:18px;height:18px;flex:0 0 18px;accent-color:var(--gold,#bd9a5c)}',
@@ -389,6 +397,29 @@
       '</section></div>';
   }
 
+  function closeOwnerModal() {
+    ownerViewportListener?.abort();
+    document.getElementById(MODAL_ID)?.remove();
+  }
+
+  function fitOwnerSearch(search) {
+    const viewport = window.visualViewport;
+    const modal = search?.closest('#' + MODAL_ID);
+    if (!viewport || !modal) return;
+    ownerViewportListener = new AbortController();
+    const options = {signal: ownerViewportListener.signal};
+    function resize() {
+      const keyboard = document.activeElement === search && window.innerHeight - viewport.height > 90;
+      modal.classList.toggle('bc-jpc-keyboard', keyboard);
+      modal.style.setProperty('--bc-jpc-viewport-height', viewport.height + 'px');
+      modal.style.setProperty('--bc-jpc-viewport-top', viewport.offsetTop + 'px');
+    }
+    viewport.addEventListener('resize', resize, options);
+    viewport.addEventListener('scroll', resize, options);
+    search.addEventListener('focus', resize, options);
+    search.addEventListener('blur', resize, options);
+  }
+
   async function openOwnerModal() {
     if (!ownerActionAvailable) {
       window.alert('Este acceso está reservado al administrador.');
@@ -438,10 +469,11 @@
       ownerSelectedIds = Object.create(null);
       ownerDraftValues = Object.create(null);
       injectStyles();
-      document.getElementById(MODAL_ID)?.remove();
+      closeOwnerModal();
       document.body.insertAdjacentHTML('beforeend', ownerModalHtml());
       const select = document.getElementById('bc-jpc-session');
       const search = document.getElementById('bc-jpc-search');
+      fitOwnerSearch(search);
       if (select) select.addEventListener('change', function() {
         ownerSelectedIds = Object.create(null);
         ownerDraftValues = Object.create(null);
@@ -455,7 +487,7 @@
       document.getElementById('bc-jpc-back')?.addEventListener('click', function() { setOwnerStep(1); });
       document.getElementById('bc-jpc-submit')?.addEventListener('click', submitOwnerChange);
       document.querySelectorAll('#' + MODAL_ID + ' [data-bc-jpc-close]').forEach(function(button) {
-        button.addEventListener('click', function() { document.getElementById(MODAL_ID)?.remove(); });
+        button.addEventListener('click', closeOwnerModal);
       });
       renderOwnerProducts(selectedContext(), '');
       document.getElementById('bc-jpc-search')?.focus();
@@ -514,7 +546,7 @@
       });
       if (status) { status.textContent = 'Solicitud creada para ' + Number(result && result.productos_pendientes_de_conteo || changes.length) + ' producto(s). La dependienta recibirá la ventana obligatoria de conteo.'; status.className = 'bc-jpc-status success'; }
       window.dispatchEvent(new CustomEvent('bc:data-changed', { detail: { domains: ['stock', 'products', 'movements'] } }));
-      document.getElementById(MODAL_ID)?.remove();
+      closeOwnerModal();
       showShareMessage(message);
     } catch (error) {
       if (status) { status.textContent = 'No se pudo crear la solicitud: ' + (error && error.message || String(error)); status.className = 'bc-jpc-status error'; }
