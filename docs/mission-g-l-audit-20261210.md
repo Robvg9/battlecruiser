@@ -13,7 +13,7 @@ No se escribieron datos en los proyectos LIVE, no se ejecutaron RPC comerciales,
 
 | Componente | HEAD/estado observado | Resultado |
 |---|---|---|
-| BattleCruiser `main` | `893499ac38e4dc34e0b2fc41caa4a761cd80cbfc` | Incluye merge de PR #541; el título de ese merge indica 9.5.228, pero no prueba que LIVE sirva esa versión. |
+| BattleCruiser `main` | `893499ac38e4dc34c0e1aa90339a8f983c1a73f8` | Incluye merge de PR #541; el título de ese merge indica 9.5.228, pero no prueba que LIVE sirva esa versión. |
 | CuevaCoin `main` | `9770fc611d9045c62f3c3073bd69c31b1a6fd1b1` | Incluye el merge coordinado #74. |
 | BattleCruiser PR #536 | Abierto, borrador, HEAD `efd27f5bd6db14692e2bfc41caa4a761cd80cbfc` | Sin fusionar. Quality, Windows Smoke y PostgreSQL 17 de Jornada pasaron en los runs enlazados abajo. |
 | CuevaCoin PR #75 | Abierto, borrador, HEAD `d8d15ae80128476bdaeed4bbf0505f9c336f0373` | Sin fusionar. FORTUNA owner UI y authenticated local Supabase E2E pasaron en los runs enlazados abajo. |
