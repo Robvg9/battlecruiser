@@ -76,8 +76,8 @@ test("PWA loader: all 120 app registry entries map to exactly one exact-version 
 
 test("PWA loader: core.js owns the two dynamic JS helpers outside HTML and app.js", () => {
   const owners = [
-    { name: "compra-vale-style.js", version: "60", dataset: "battlecruiserCompraValeStyle" },
-    { name: "runtime-guards.js", version: "61", dataset: "battlecruiserRuntimeGuards" },
+    { name: "compra-vale-style.js", version: "61", dataset: "battlecruiserCompraValeStyle", precacheVersion: "61" },
+    { name: "runtime-guards.js", version: "62", dataset: "battlecruiserRuntimeGuards", precacheVersion: null },
   ];
 
   for (const owner of owners) {
@@ -90,8 +90,11 @@ test("PWA loader: core.js owns the two dynamic JS helpers outside HTML and app.j
       owner.name + " is actually owned by core.js, not the app.js registry");
     assert.equal(hasStaticScript(owner.name), false,
       owner.name + " must not be included again as a static HTML script");
-    assert.equal(getPrecached(owner.name).length, 0,
-      owner.name + " is dynamically cached after its successful online request, not installed as shell precache");
+    const expectedPrecache = owner.precacheVersion === null ? [] : [
+      { path: "js/" + owner.name, version: owner.precacheVersion }
+    ];
+    assert.deepEqual(getPrecached(owner.name), expectedPrecache,
+      owner.name + " precache ownership must match the exact current Service Worker entry");
   }
 });
 
