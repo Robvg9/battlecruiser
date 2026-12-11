@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.91 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.92 — multi-day personal Jornada grouping, paid status and bounded reads.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
