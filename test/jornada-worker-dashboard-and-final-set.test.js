@@ -99,10 +99,10 @@ test("price-change eligibility remains unchanged in this mission",()=>{
 });
 
 test("PWA asset versions are aligned",()=>{
-  assert.match(APP,/9\.5\.228/);
-  assert.match(SW,/9\.5\.228/);
-  assert.match(APP,/bc7-jornada-ui\.js","7.91"/);
-  assert.match(SW,/bc7-jornada-ui\.js\?v=7.91/);
+  assert.match(APP,/9\.5\.229/);
+  assert.match(SW,/9\.5\.229/);
+  assert.match(APP,/bc7-jornada-ui\.js","7.92"/);
+  assert.match(SW,/bc7-jornada-ui\.js\?v=7.92/);
   assert.match(INDEX,/bc7-jornada-inventory-mobile\.css\?v=20261210\.1/);
   assert.match(SW,/bc7-jornada-inventory-mobile\.css\?v=20261210\.1/);
 });
