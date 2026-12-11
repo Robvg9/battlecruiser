@@ -251,3 +251,12 @@ Este corte read-only confirma el estado anotado a las 09:01 UTC; F-05 sigue parc
 ## Verificación LIVE read-only del manifest Android — 2026-12-11 09:31 UTC
 
 Un GET desde el equipo RobVG al manifest estable mantuvo versión `9.5.228`, source SHA `893499ac38e4dc34e0c1aa90339a8f983c1a73f8`, certificado SHA-256 `31934e74201065984ee4573428b00ce8a77372b848556603bdca54f33bf3d678`, APK 4,662,587 bytes / SHA-256 `fa8aeffcf1c76fa73466539d614c58d9460e1b429a415c05664e6586bbb7541b`, OTA 1,427,607 bytes / SHA-256 `aa94423e3cccb817bc320cf628f61fdc3ff9dfc2a566bc1bb9ba573c6d4bbbdb`; el manifest es 902 bytes / SHA-256 `0b1ee7022cd9ab253d6fd9cd0a80b3987b557cefeb947826d4830c434f03f100`. Esta lectura vuelve a verificar metadatos servidos; no instala APK, no solicita OTA y no prueba aceptación física de la APK comercial. #293 permanece abierto.
+
+
+## Recibos sintéticos ampliados y disponibilidad física — 2026-12-11 09:37 UTC
+
+- CuevaCoin #75, HEAD `417eb322c93d726bd50885045b2d73f28987c7a1`: el test ahora cubre firma HMAC canónica para depósito y retiro; resultados falsos y campos de resultado alterados; cuenta, importe, referencia, tipo y transacción; rechazo de subcentavos; y campos de vinculación durable, además de registro ausente/duplicado. Copia aislada exacta del script y función pasó con Node 24.19; E2E [48755489543](https://github.com/Robvg9/CuevaCoin/actions/runs/48755489543) reportó recibos sintéticos PASS y completó la suite autenticada local; Owner UI [48755489552](https://github.com/Robvg9/CuevaCoin/actions/runs/48755489552) pasó.
+- Durante la ampliación hubo dos fallos previos de harness en los HEAD anteriores: el primero esperaba un mensaje equivocado cuando la transacción no coincidía con la fila durable; el siguiente usó una UUID sintética idéntica al valor esperado. Se corrigieron matcher e identificadores, y el HEAD actual pasó local/CI. El inicial #48751250442 por ReferenceError fue antes de assertions. No se ejecutó ningún pago ni se registraron datos comerciales en esos tests.
+- La comprobación local de Android `adb devices -l` a las 09:37 UTC devolvió cero dispositivos conectados. No se pudo repetir interacción física; la evidencia QA previa del Samsung corresponde a APK independiente, no aceptación comercial 9.5.228. #293 sigue bloqueado por aceptación física.
+
+La cobertura de nómina sigue clasificada como QA parcial: recibos unitarios sintéticos actuales y E2E financiero local no acreditan la conciliación real BC↔CC ni un ciclo autorizado.
