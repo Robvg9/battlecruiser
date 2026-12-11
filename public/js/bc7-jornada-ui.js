@@ -752,6 +752,12 @@
       '#tab-jornada .bc7-card h3{font-size:17px;margin:0 0 8px;color:var(--text)}',
       '#tab-jornada .bc7-card h4{font-size:14px;margin:14px 0 8px}',
       '#tab-jornada .bc7-muted{color:var(--mist);font-size:12px;line-height:1.45}',
+      '#tab-jornada .bc7-cash-day-editable{padding:8px 10px}',
+      '#tab-jornada .bc7-cash-day-editable .bc7-jornada-top{gap:6px;align-items:center}',
+      '#tab-jornada .bc7-cash-day-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:6px;margin-top:5px}',
+      '#tab-jornada .bc7-cash-day-fields .bc7-field{min-width:0;margin:0;font-size:11px}',
+      '#tab-jornada .bc7-cash-day-fields input{min-width:0;width:100%;box-sizing:border-box}',
+      '#tab-jornada .bc7-cash-day-actions{display:flex;justify-content:flex-end;margin-top:5px}',
       '#tab-jornada .bc7-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}',
       '#tab-jornada .bc7-field{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;color:var(--mist);margin:7px 0}',
       '#tab-jornada .bc7-field input,#tab-jornada .bc7-field select,#tab-jornada .bc7-field textarea,#tab-jornada .bc7-inline input,#tab-jornada .bc7-inline select{box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid var(--gold-dim);border-radius:6px;background:var(--void);color:var(--text);font:inherit}',
@@ -1804,10 +1810,10 @@
           (row.comentario_revision?'<p class="bc7-muted">Revisión: '+esc(row.comentario_revision)+'</p>':'')+
           '</article>';
       }else if(editable&&date<=today){
-        html+='<article class="bc7-jornada" data-bc7-cash-day-row data-bc7-cash-date="'+esc(date)+'"><div class="bc7-jornada-top"><strong>Día '+(index+1)+' · '+esc(fmtDateHuman(date))+'</strong><span class="bc7-pill warn">'+(rejected?'Rechazada · corregir':'Pendiente')+'</span></div>'+
-          '<div class="bc7-grid"><label class="bc7-field">Dinero recogido este día (CUP)<input data-bc7-cash-day-amount type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="'+(rejected?esc(row.monto_declarado):'')+'"></label>'+
-          '<label class="bc7-field">Observación (opcional)<input data-bc7-cash-day-note maxlength="500" value="'+(rejected?esc(row.observacion||''):'')+'" placeholder="Aclaración de la entrega"></label><input type="hidden" data-bc7-cash-day-key value=""></div>'+
-          '<div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-save-cash-day>Enviar este día a Administración</button></div></article>';
+        html+='<article class="bc7-jornada bc7-cash-day-editable" data-bc7-cash-day-row data-bc7-cash-date="'+esc(date)+'"><div class="bc7-jornada-top"><strong>Día '+(index+1)+' · '+esc(fmtDateHuman(date))+'</strong><span class="bc7-pill warn">'+(rejected?'Rechazada · corregir':'Pendiente')+'</span></div>'+
+          '<div class="bc7-cash-day-fields"><label class="bc7-field">Importe (CUP)<input data-bc7-cash-day-amount type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="'+(rejected?esc(row.monto_declarado):'')+'"></label>'+
+          '<label class="bc7-field">Nota opcional<input data-bc7-cash-day-note maxlength="500" value="'+(rejected?esc(row.observacion||''):'')+'" placeholder="Nota"></label><input type="hidden" data-bc7-cash-day-key value=""></div>'+
+          '<div class="bc7-cash-day-actions"><button class="bc7-btn primary" type="button" data-bc7-save-cash-day>Enviar a revisión</button></div></article>';
       }else{
         html+='<article class="bc7-jornada" data-bc7-cash-day-row data-bc7-cash-date="'+esc(date)+'"><div class="bc7-jornada-top"><strong>Día '+(index+1)+' · '+esc(fmtDateHuman(date))+'</strong><span class="bc7-pill">No registrado</span></div><p class="bc7-muted">'+(date>today?'Este día todavía no se puede declarar.':'No hay importe registrado para esta fecha.')+'</p></article>';
       }
