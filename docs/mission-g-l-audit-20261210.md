@@ -265,3 +265,8 @@ La cobertura de nómina sigue clasificada como QA parcial: recibos unitarios sin
 ## Integración dual F-04 vinculada al runtime actual — 2026-12-11 09:40 UTC
 
 El test dual PostgreSQL/PostgREST [run 48654534138](https://github.com/Robvg9/battlecruiser/actions/runs/48654534138) pasó con BattleCruiser #536 HEAD `efd27f5bd6db14692e2bfc41caa4a761cd80cbfc` y CuevaCoin #75 SHA `d8d15ae80128476bdaeed4bbf0505f9c336f0373`. Verifiqué que el blob de `supabase/functions/bc-payroll-bridge/index.ts` en el HEAD actual CC #75 `417eb322c93d726bd50885045b2d73f28987c7a1` es idéntico al usado en el run dual (`32c76fbb207dbc949a93ddd36b031b58ebad5c87`). El test unitario sintético ampliado y E2E local se ejecutan ahora en el HEAD actual. Esta trazabilidad acredita la implementación/runtime dual cubierto por aquel run; los checks posteriores adicionales cubren tests/configuración y no son un nuevo run de todo el repositorio dual. No sustituye una conciliación LIVE o el primer ciclo autorizado.
+
+
+## Verificación de clave HMAC sintética — 2026-12-11 09:45 UTC
+
+CuevaCoin #75 HEAD `5e08b24139f1e202c96fb34d3bd1ef49a85f0e7e` añade y pasa casos de firma de depósito/retiro y validación de clave dedicada: clave ausente, no hexadecimal y longitud incorrecta se rechazan. Además cubre enlaces/valores en respuesta y fila durable, importes con subcentavos, ausencia y duplicados. La prueba local sobre copia aislada Node 24.19 pasó; el E2E [48756686634](https://github.com/Robvg9/CuevaCoin/actions/runs/48756686634) y Owner UI [48756686650](https://github.com/Robvg9/CuevaCoin/actions/runs/48756686650) concluyeron SUCCESS en el SHA actual. Solo usa HMAC y UUID sintéticos. Esto endurece QA de G/F-04, pero sigue sin sustituir el ciclo salarial de aceptación.
