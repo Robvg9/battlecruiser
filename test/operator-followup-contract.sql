@@ -54,7 +54,9 @@ BEGIN
  INSERT INTO productos(id,nombre,activo,inventario_mixto,producto_padre_id)
  VALUES(family_id,'Familia sintética',true,true,NULL),(variant_id,'Variante sintética',true,false,family_id);
  variant_package:=bc_purchase_presentations_save(variant_id,'Paquete',4,true);
- PERFORM bc_producto_archivar(family_id,'synthetic family archive');
+ -- Set the canonical archived-family state directly in the isolated fixture; this contract targets purchase gating, not the archive RPC's jornada preconditions.
+ UPDATE productos SET activo=false,archivado_at=now(),motivo_archivo='synthetic family archive' WHERE id=family_id;
+ INSERT INTO productos_archivo_historial(producto_id,accion,motivo,actor_id) VALUES(family_id,'ARCHIVADO','synthetic family archive',owner_id);
  refused:=false;
  BEGIN
   PERFORM bc_registrar_compra_catalogo(warehouse,NULL,d::timestamptz,
