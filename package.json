@@ -11,6 +11,6 @@
   "devDependencies": {
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^25.0.0",
-    "wrangler": "4.151.0"
+    "wrangler": "4.173.1"
   }
 }
