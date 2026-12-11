@@ -2,7 +2,7 @@
 DO $test$
 DECLARE owner_id uuid:=gen_random_uuid(); worker uuid:=gen_random_uuid(); warehouse uuid:=gen_random_uuid();
  beer uuid:=gen_random_uuid(); malt uuid:=gen_random_uuid(); smoke uuid:=gen_random_uuid(); box_id uuid; blister uuid; bulk uuid;
- key uuid:=gen_random_uuid(); buy uuid; retry uuid; d date:=current_date; session_id uuid:=gen_random_uuid(); turn_id uuid:=gen_random_uuid(); program_id uuid:=gen_random_uuid(); j jsonb; refused boolean;
+ key uuid:=gen_random_uuid(); buy uuid; retry uuid; restore_key uuid; restored_purchase uuid; restored_retry uuid; d date:=current_date; session_id uuid:=gen_random_uuid(); turn_id uuid:=gen_random_uuid(); program_id uuid:=gen_random_uuid(); j jsonb; refused boolean;
 BEGIN
  PERFORM set_config('test.uid',owner_id::text,false);PERFORM set_config('test.admin','yes',false);
  INSERT INTO usuarios VALUES(owner_id,'Owner'),(worker,'Worker');
@@ -26,6 +26,17 @@ BEGIN
  INSERT INTO productos_archivo_historial(producto_id,accion,motivo,actor_id) VALUES(beer,'ARCHIVADO','test archive',owner_id);
  j:=bc_inventory_archived_products();
  IF jsonb_array_length(j)<>1 OR (j->0->'ultima_compra'->>'costo_unitario')::numeric<>10 OR (j->0->'historial'->0->>'accion')<>'ARCHIVADO' THEN RAISE EXCEPTION 'Archive history failed';END IF;
+ -- A confirmed synthetic supplier purchase restores the same archived item, preserves its archive history, converts package units, and remains idempotent.
+ restore_key:=gen_random_uuid();
+ j:=jsonb_build_array(jsonb_build_object('producto_id',beer,'cantidad',1,'costo_unitario',120,'catalogo_id',box_id,'factor_esperado',12,'nombre_esperado','Caja'));
+ restored_purchase:=bc_registrar_compra_catalogo(warehouse,NULL,d::timestamptz,j,restore_key);
+ restored_retry:=bc_registrar_compra_catalogo(warehouse,NULL,d::timestamptz,j,restore_key);
+ IF restored_purchase IS DISTINCT FROM restored_retry OR (SELECT count(*) FROM compras)<>2 THEN RAISE EXCEPTION 'Restored purchase retry duplicated or returned a different document';END IF;
+ IF (SELECT count(*) FROM productos WHERE id=beer)<>1 OR (SELECT activo FROM productos WHERE id=beer) IS DISTINCT FROM true OR (SELECT archivado_at FROM productos WHERE id=beer) IS NOT NULL THEN RAISE EXCEPTION 'Purchase did not restore the original product';END IF;
+ IF (SELECT count(*) FROM productos_archivo_historial WHERE producto_id=beer AND accion='ARCHIVADO')<>1 OR (SELECT count(*) FROM productos_archivo_historial WHERE producto_id=beer AND accion='RESTAURADO')<>1 THEN RAISE EXCEPTION 'Purchase did not preserve one archive and one restore history entry';END IF;
+ IF (SELECT cantidad FROM stock WHERE producto_id=beer AND almacen_id=warehouse)<>36 THEN RAISE EXCEPTION 'Restored package purchase did not add exactly twelve base units';END IF;
+ IF (SELECT total FROM compras WHERE id=restored_purchase)<>120 OR NOT EXISTS(SELECT 1 FROM lotes_compra WHERE producto_id=beer AND compra_id=restored_purchase AND cantidad_inicial=12 AND compra_factor=12 AND costo_unitario=10) THEN RAISE EXCEPTION 'Restored purchase package evidence or base cost is wrong';END IF;
+ IF jsonb_array_length(bc_inventory_archived_products())<>0 THEN RAISE EXCEPTION 'Restored product still appears in the archived view';END IF;
  INSERT INTO turnos VALUES(turn_id,'CERRADO','CERRADO',d-2,now(),3,now());
  INSERT INTO turno_jornada_programacion VALUES(program_id,turn_id,warehouse,1,d-2,d,true,worker,time '23:00','America/Havana','PROGRAMADA',now(),owner_id);
  INSERT INTO turno_sesiones(id,turno_id,almacen_id,numero_dia,bloque,fecha,estado,jornada_programacion_id) VALUES(session_id,turn_id,warehouse,1,'JORNADA',d-2,'COMPLETADA',program_id);
