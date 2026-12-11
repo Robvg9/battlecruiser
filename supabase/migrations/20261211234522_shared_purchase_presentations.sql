@@ -1,0 +1,75 @@
+-- Preserve per-product IDs for existing clients and transactions. The shared
+-- catalog uses one active entry per normalized name and pack size.
+ALTER TABLE private.bc_purchase_presentations ALTER COLUMN producto_id DROP NOT NULL;
+CREATE UNIQUE INDEX bc_purchase_presentations_shared_name_factor
+ ON private.bc_purchase_presentations (lower(btrim(nombre)), factor)
+ WHERE producto_id IS NULL;
+
+INSERT INTO private.bc_purchase_presentations (producto_id,nombre,factor,activo,actualizado_por)
+SELECT DISTINCT ON (lower(btrim(nombre)),factor) NULL,nombre,factor,true,actualizado_por
+FROM private.bc_purchase_presentations
+WHERE producto_id IS NOT NULL AND activo
+ORDER BY lower(btrim(nombre)),factor,actualizado_en DESC,id;
+
+CREATE OR REPLACE FUNCTION public.bc_purchase_presentations_list(p_producto_id uuid)
+RETURNS TABLE(id uuid,nombre text,factor numeric,activo boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+BEGIN
+ IF auth.uid() IS NULL OR NOT (public.tiene_permiso('productos','crear') OR public.tiene_permiso('productos','editar')) THEN RAISE EXCEPTION 'Sin permiso' USING ERRCODE='42501'; END IF;
+ RETURN QUERY SELECT p.id,p.nombre,p.factor,p.activo FROM private.bc_purchase_presentations p
+ WHERE (p.producto_id IS NULL OR (p.producto_id=p_producto_id AND NOT EXISTS (
+   SELECT 1 FROM private.bc_purchase_presentations g WHERE g.producto_id IS NULL
+   AND lower(btrim(g.nombre))=lower(btrim(p.nombre)) AND g.factor=p.factor
+  ))) AND (p.activo OR (public.bc_actor_is_admin() AND public.tiene_permiso('productos','editar')))
+  ORDER BY p.nombre,p.factor,p.id;
+END;$$;
+CREATE OR REPLACE FUNCTION public.bc_purchase_presentations_save(p_producto_id uuid,p_nombre text,p_factor numeric,p_activo boolean,p_id uuid DEFAULT NULL)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE v_id uuid;
+BEGIN
+ IF auth.uid() IS NULL OR NOT public.bc_actor_is_admin() OR NOT public.tiene_permiso('productos','editar') THEN RAISE EXCEPTION 'Solo Administración puede configurar presentaciones' USING ERRCODE='42501'; END IF;
+ IF p_nombre IS NULL OR length(btrim(p_nombre)) NOT BETWEEN 1 AND 80 OR p_factor IS NULL OR p_factor NOT BETWEEN 1 AND 100000 OR p_factor<>trunc(p_factor) OR p_activo IS NULL THEN RAISE EXCEPTION 'Nombre, factor entero positivo y estado requeridos'; END IF;
+ IF p_producto_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.productos p WHERE p.id=p_producto_id AND (NOT p.inventario_mixto OR p.producto_padre_id IS NOT NULL)) THEN RAISE EXCEPTION 'Selecciona un producto o variante operativa'; END IF;
+ IF p_id IS NULL AND p_producto_id IS NULL THEN
+ INSERT INTO private.bc_purchase_presentations(producto_id,nombre,factor,activo,actualizado_por)
+ VALUES(NULL,btrim(p_nombre),p_factor,p_activo,auth.uid())
+ ON CONFLICT (lower(btrim(nombre)), factor) WHERE producto_id IS NULL DO UPDATE
+ SET activo=excluded.activo,actualizado_por=excluded.actualizado_por,actualizado_en=now()
+ RETURNING id INTO v_id;
+ ELSIF p_id IS NULL THEN
+ INSERT INTO private.bc_purchase_presentations(producto_id,nombre,factor,activo,actualizado_por) VALUES(p_producto_id,btrim(p_nombre),p_factor,p_activo,auth.uid())
+ ON CONFLICT(producto_id,lower(btrim(nombre))) DO UPDATE SET factor=excluded.factor,activo=excluded.activo,actualizado_por=excluded.actualizado_por,actualizado_en=now()
+ RETURNING id INTO v_id;
+ ELSE
+ UPDATE private.bc_purchase_presentations SET nombre=btrim(p_nombre),factor=p_factor,activo=p_activo,actualizado_por=auth.uid(),actualizado_en=now()
+ WHERE id=p_id AND producto_id IS NOT DISTINCT FROM p_producto_id RETURNING id INTO v_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Presentación no encontrada'; END IF;
+ END IF;
+ RETURN v_id;
+END;$$;
+CREATE OR REPLACE FUNCTION public.bc_registrar_compra_catalogo(p_almacen_id uuid,p_proveedor text,p_fecha timestamptz,p_lineas jsonb,p_idempotency_key uuid)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE v_line jsonb;v_row private.bc_purchase_presentations;v_lines jsonb:='[]';v_id uuid;v_key uuid;v_prior uuid;
+BEGIN
+ IF auth.uid() IS NULL OR NOT public.tiene_permiso('productos','crear') THEN RAISE EXCEPTION 'Sin permiso para comprar' USING ERRCODE='42501'; END IF;
+ IF p_idempotency_key IS NULL OR jsonb_typeof(p_lineas) IS DISTINCT FROM 'array' OR jsonb_array_length(p_lineas)=0 THEN RAISE EXCEPTION 'Compra inválida'; END IF;
+ -- Serialize retries before reading a potentially changed catalog. Separate idempotency
+ -- namespace for the original requested IDs and expected values.
+ v_prior:=private.reclamar_idempotencia(p_idempotency_key,auth.uid(),'bc_registrar_compra_catalogo',jsonb_build_object('almacen',p_almacen_id,'proveedor',p_proveedor,'fecha',p_fecha,'lineas',p_lineas));
+ IF v_prior IS NOT NULL THEN RETURN v_prior; END IF;
+ -- Derive a stable separate UUID for the underlying legacy operation.
+ v_key:=md5('bc-purchase-catalog-v1:'||p_idempotency_key::text)::uuid;
+ FOR v_line IN SELECT value FROM jsonb_array_elements(p_lineas) LOOP
+  IF v_line ? 'factor_compra' OR v_line ? 'nombre_embalaje' THEN RAISE EXCEPTION 'Utiliza una presentación predefinida'; END IF;
+  IF nullif(v_line->>'catalogo_id','') IS NOT NULL THEN
+   SELECT * INTO v_row FROM private.bc_purchase_presentations WHERE id=(v_line->>'catalogo_id')::uuid AND (producto_id IS NULL OR producto_id=(v_line->>'producto_id')::uuid) AND activo FOR SHARE;
+   IF NOT FOUND OR v_row.factor IS DISTINCT FROM (v_line->>'factor_esperado')::numeric OR v_row.nombre IS DISTINCT FROM v_line->>'nombre_esperado' THEN RAISE EXCEPTION 'La presentación cambió; vuelve a abrir la compra'; END IF;
+   IF nullif(v_line->>'presentacion_id','') IS NOT NULL OR nullif(v_line->>'cantidad_presentacion','') IS NOT NULL THEN RAISE EXCEPTION 'Presentaciones incompatibles'; END IF;
+   v_line:= (v_line - ARRAY['catalogo_id','factor_esperado','nombre_esperado']) || jsonb_build_object('factor_compra',v_row.factor,'nombre_embalaje',v_row.nombre);
+  ELSE v_line:=v_line - ARRAY['catalogo_id','factor_esperado','nombre_esperado']; END IF;
+  v_lines:=v_lines||jsonb_build_array(v_line);
+ END LOOP;
+ v_id:=public.bc_registrar_compra_embalajes(p_almacen_id,p_proveedor,p_fecha,v_lines,v_key);
+ UPDATE private.operaciones_idempotencia SET resultado_id=v_id WHERE idempotency_key=p_idempotency_key;
+ RETURN v_id;
+END;$$;

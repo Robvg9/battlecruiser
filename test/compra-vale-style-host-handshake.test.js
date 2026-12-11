@@ -143,10 +143,10 @@ test("host-ready and cache-busted core URLs stay aligned across the HTML, owner 
   assert.match(PURCHASE, /window\.dispatchEvent\(new window\.Event\(['"]bc:compra-multiple-host-ready['"]\)\)/);
   assert.match(CORE, /compra-vale-style\.js\?v=61/);
   assert.doesNotMatch(CORE, /compra-vale-style\.js\?v=60/);
-  assert.match(INDEX, /<script src=["']js\/core\.js\?v=9\.5\.228["']><\/script>/);
-  assert.match(SERVICE_WORKER, /\.\/js\/core\.js\?v=9\.5\.228/);
+  assert.match(INDEX, /<script src=["']js\/core\.js\?v=9\.5\.229["']><\/script>/);
+  assert.match(SERVICE_WORKER, /\.\/js\/core\.js\?v=9\.5\.229/);
   assert.match(SERVICE_WORKER, /compra-vale-style\.js\?v=61/);
   assert.doesNotMatch(SERVICE_WORKER, /\.\/js\/core\.js\?v=9\.5\.118/);
-  assert.match(SERVICE_WORKER, /BC_SW_VERSION = ["']9\.5\.228["']/,
-    "the candidate release stays 9.5.228");
+  assert.match(SERVICE_WORKER, /BC_SW_VERSION = ["']9\.5\.229["']/,
+    "the candidate release stays 9.5.229");
 });

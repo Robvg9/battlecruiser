@@ -196,6 +196,11 @@
     if (extra && typeof extra.attemptedServices === "string") probe.attemptedServices = extra.attemptedServices;
     window.__BC_BACKEND_PROBE__ = probe;
     if (status !== "online") window.__BC_BACKEND_RECOVERY_PENDING__ = true;
+    // A transient probe still permits queued work to recover, but must not
+    // trigger a full interactive workspace reload after every lost packet.
+    if (status === "offline" || (status === "degraded" && probe.consecutiveFailures >= 3)) {
+      window.__BC_BACKEND_FULL_RECOVERY_PENDING__ = true;
+    }
   }
 
   function emitirRecuperacionBackendSiPendiente() {

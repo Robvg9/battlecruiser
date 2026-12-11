@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.91 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.92 — multi-day personal Jornada grouping and paid-status calendar.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -672,8 +672,9 @@
     const snapshot=await window.bcOfflineReadRpcSnapshot(name,params||{});
     return snapshot&&snapshot.found?snapshot:null;
   }
-  async function rpc(name,params){
+  async function rpc(name,params,options){
     const args=params||{};
+    const requireFresh=options?.requireFresh===true;
     if(!authenticatedContextReady()){
       const error=new Error('La sesión todavía está validando el usuario y sus permisos. No se consultaron ni modificaron datos.');
       error.code='BC_AUTH_CONTEXT_NOT_READY';error.rpc=name;throw error;
@@ -691,7 +692,9 @@
       if(queued.offline)return {__bcOfflineQueued:true,queueId:queued.operacion&&queued.operacion.id||null,operationType:queuedType};
       return queued.data;
     }
-    if(offlineReadAvailable()){
+    if(requireFresh&&(!navigator.onLine||window.__BC_OFFLINE_AUTH__===true))
+      throw new Error('Se necesita una respuesta actual del servidor para confirmar la entrega.');
+    if(!requireFresh&&offlineReadAvailable()){
       const snapshot=await readJornadaSnapshot(name,args);
       if(snapshot)return snapshot.data;
       if(!navigator.onLine||window.__BC_OFFLINE_AUTH__===true)
@@ -699,13 +702,15 @@
     }
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente Supabase no disponible.');
     try{
-      const r=await client.rpc(name,args);
+      const r=requireFresh&&typeof window.withNetworkTimeout==='function'
+        ?await window.withNetworkTimeout(()=>client.rpc(name,args),window.BC_NETWORK_TIMEOUT_MS,'jornada:'+name)
+        :await client.rpc(name,args);
       if(r&&r.error){
         const e=new Error(r.error.message||r.error.details||'La operación fue rechazada.');
         e.code=r.error.code;e.rpc=name;
         e.details=r.error.details||null;e.hint=r.error.hint||null;e.status=r.status||null;
         const networkError=typeof esErrorDeRed==='function'&&esErrorDeRed(r.error);
-        if(networkError){
+        if(networkError&&!requireFresh){
           const snapshot=await readJornadaSnapshot(name,args);
           if(snapshot)return snapshot.data;
         }
@@ -716,7 +721,7 @@
       return r?r.data:null;
     }catch(error){
       const networkError=typeof esErrorDeRed==='function'&&esErrorDeRed(error);
-      if(networkError){
+      if(networkError&&!requireFresh){
         const snapshot=await readJornadaSnapshot(name,args);
         if(snapshot)return snapshot.data;
       }
@@ -752,6 +757,12 @@
       '#tab-jornada .bc7-card h3{font-size:17px;margin:0 0 8px;color:var(--text)}',
       '#tab-jornada .bc7-card h4{font-size:14px;margin:14px 0 8px}',
       '#tab-jornada .bc7-muted{color:var(--mist);font-size:12px;line-height:1.45}',
+      '#tab-jornada .bc7-cash-day-editable{padding:8px 10px}',
+      '#tab-jornada .bc7-cash-day-editable .bc7-jornada-top{gap:6px;align-items:center}',
+      '#tab-jornada .bc7-cash-day-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:6px;margin-top:5px}',
+      '#tab-jornada .bc7-cash-day-fields .bc7-field{min-width:0;margin:0;font-size:11px}',
+      '#tab-jornada .bc7-cash-day-fields input{min-width:0;width:100%;box-sizing:border-box}',
+      '#tab-jornada .bc7-cash-day-actions{display:flex;justify-content:flex-end;margin-top:5px}',
       '#tab-jornada .bc7-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}',
       '#tab-jornada .bc7-field{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;color:var(--mist);margin:7px 0}',
       '#tab-jornada .bc7-field input,#tab-jornada .bc7-field select,#tab-jornada .bc7-field textarea,#tab-jornada .bc7-inline input,#tab-jornada .bc7-inline select{box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid var(--gold-dim);border-radius:6px;background:var(--void);color:var(--text);font:inherit}',
@@ -1673,7 +1684,7 @@
     let header='';
     if(sessionId){
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO DE TRABAJO</span><h3>Mi jornada</h3><p>'+esc(fmtDateHuman(primaryRow?.fecha||current?.fecha||dateHavana()))+(primaryRow?.fecha_fin&&primaryRow.fecha_fin!==primaryRow.fecha?' – '+esc(fmtDateHuman(primaryRow.fecha_fin)):'')+' · '+esc(calendarStatus(primaryRow||{sesion_estado:'EN_CURSO'}).short)+' · '+esc(warehouseName(primaryRow?.almacen_id||current?.almacen_id))+'</p></div><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div>'+
-        '<div class="bc-worker-shortcuts">'+shortcuts.map(item=>'<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'"><span aria-hidden="true">'+item[1]+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>').join('')+'</div>';
+        '<div class="bc-worker-shortcuts">'+shortcuts.map(item=>'<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'"><span aria-hidden="true">'+item[1]+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>').join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
     }else{
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO PERSONAL</span><h3>Mis jornadas</h3><p>'+esc(personalIntro)+'</p></div><div class="bc-worker-jornada-actions"><button type="button" class="bc7-btn" data-bc7-worker-open-jornada>Ver calendario</button><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div></div>';
     }
@@ -1690,6 +1701,7 @@
       ?'<details class="bc-worker-jornada-archive"><summary>Jornadas anteriores · '+previous.length+'</summary><div class="bc-worker-jornada-list">'+previous.map(workerJornadaCardHtml).join('')+'</div></details>'
       :'';
     host.innerHTML=header+loadNotice+calendarNotice+pendingHtml+previousHtml;
+    if(sessionId)refreshWorkerReportButton(sessionId);
   }
   function renderWorkerDashboardState(title,detail,retryAction){
     const host=$('bc-worker-dashboard');if(!host)return;
@@ -1768,6 +1780,35 @@
       '</div><p class="bc7-msg" id="bc7-cash-days-msg"></p></section>';
   }
 
+  const cashPendingAttempts=new Map();
+  function cashActorId(){return String(currentUser()?.id||'');}
+  function cashAttemptKey(actor,sessionId,date){return JSON.stringify([actor,sessionId,date]);}
+  function cashDraftsFromHost(host,sessionId){
+    const drafts=new Map();
+    if(host.dataset.bc7CashDraftSession!==sessionId||host.dataset.bc7CashDraftActor!==cashActorId())return drafts;
+    host.querySelectorAll('[data-bc7-cash-day-row]').forEach(row=>{
+      const amount=row.querySelector('[data-bc7-cash-day-amount]');
+      if(amount)drafts.set(row.dataset.bc7CashDate,{
+        amount:amount.value,note:row.querySelector('[data-bc7-cash-day-note]')?.value||'',
+        key:row.querySelector('[data-bc7-cash-day-key]')?.value||''
+      });
+    });
+    return drafts;
+  }
+  function restoreCashDrafts(host,drafts,sessionId){
+    const actor=cashActorId();
+    host.dataset.bc7CashDraftSession=sessionId;
+    host.dataset.bc7CashDraftActor=actor;
+    host.querySelectorAll('[data-bc7-cash-day-row]').forEach(row=>{
+      const pending=cashPendingAttempts.get(cashAttemptKey(actor,sessionId,row.dataset.bc7CashDate));
+      const draft=pending||drafts.get(row.dataset.bc7CashDate);
+      const amount=row.querySelector('[data-bc7-cash-day-amount]');
+      if(!draft||!amount)return;
+      amount.value=String(draft.amount);
+      row.querySelector('[data-bc7-cash-day-note]').value=draft.note||'';
+      row.querySelector('[data-bc7-cash-day-key]').value=draft.key;
+    });
+  }
   function renderCashDaysWorkspace(detail){
     const host=$('bc7-cash-days-list');
     if(!host||!detail||detail.sesion?.es_minorista!==true)return;
@@ -1804,10 +1845,10 @@
           (row.comentario_revision?'<p class="bc7-muted">Revisión: '+esc(row.comentario_revision)+'</p>':'')+
           '</article>';
       }else if(editable&&date<=today){
-        html+='<article class="bc7-jornada" data-bc7-cash-day-row data-bc7-cash-date="'+esc(date)+'"><div class="bc7-jornada-top"><strong>Día '+(index+1)+' · '+esc(fmtDateHuman(date))+'</strong><span class="bc7-pill warn">'+(rejected?'Rechazada · corregir':'Pendiente')+'</span></div>'+
-          '<div class="bc7-grid"><label class="bc7-field">Dinero recogido este día (CUP)<input data-bc7-cash-day-amount type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="'+(rejected?esc(row.monto_declarado):'')+'"></label>'+
-          '<label class="bc7-field">Observación (opcional)<input data-bc7-cash-day-note maxlength="500" value="'+(rejected?esc(row.observacion||''):'')+'" placeholder="Aclaración de la entrega"></label><input type="hidden" data-bc7-cash-day-key value=""></div>'+
-          '<div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-save-cash-day>Enviar este día a Administración</button></div></article>';
+        html+='<article class="bc7-jornada bc7-cash-day-editable" data-bc7-cash-day-row data-bc7-cash-date="'+esc(date)+'"><div class="bc7-jornada-top"><strong>Día '+(index+1)+' · '+esc(fmtDateHuman(date))+'</strong><span class="bc7-pill warn">'+(rejected?'Rechazada · corregir':'Pendiente')+'</span></div>'+
+          '<div class="bc7-cash-day-fields"><label class="bc7-field">Importe (CUP)<input data-bc7-cash-day-amount type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="'+(rejected?esc(row.monto_declarado):'')+'"></label>'+
+          '<label class="bc7-field">Nota opcional<input data-bc7-cash-day-note maxlength="500" value="'+(rejected?esc(row.observacion||''):'')+'" placeholder="Nota"></label><input type="hidden" data-bc7-cash-day-key value=""></div>'+
+          '<div class="bc7-cash-day-actions"><button class="bc7-btn primary" type="button" data-bc7-save-cash-day>Enviar a revisión</button></div></article>';
       }else{
         html+='<article class="bc7-jornada" data-bc7-cash-day-row data-bc7-cash-date="'+esc(date)+'"><div class="bc7-jornada-top"><strong>Día '+(index+1)+' · '+esc(fmtDateHuman(date))+'</strong><span class="bc7-pill">No registrado</span></div><p class="bc7-muted">'+(date>today?'Este día todavía no se puede declarar.':'No hay importe registrado para esta fecha.')+'</p></article>';
       }
@@ -1823,7 +1864,9 @@
         '<div class="bc7-overview-item"><small>Total de efectivo aceptado</small><b>'+esc(money(totalApproved))+' CUP</b></div></div>'+
         '<p class="bc7-muted">Cada aprobación diaria del Dueño verifica el importe de esa fecha. La suma de esos importes es el efectivo reconocido para la liquidación; no hace falta un segundo conteo ni otro formulario.</p></article>';
     }
+    const drafts=cashDraftsFromHost(host,sessionId);
     host.innerHTML=html;
+    restoreCashDrafts(host,drafts,sessionId);
   }
 
   async function loadCashDaysWorkspace(detail){
@@ -1836,16 +1879,19 @@
       host.innerHTML='<div class="bc7-empty">El servidor aún no ha confirmado tu asignación a esta jornada. No se mostraron importes.</div>';
       return;
     }
-    if(state.dailyCashSessionId===sessionId&&state.dailyCashData&&state.dailyCashStatus){
+    if(state.dailyCashSessionId===sessionId&&state.dailyCashData&&(!state.admin||state.dailyCashStatus)){
       renderCashDaysWorkspace(detail);
       return true;
     }
-    host.innerHTML='<div class="bc7-empty">Consultando las entregas diarias…</div>';
+    const actor=cashActorId();
+    const hasAuthorizedRead=state.dailyCashSessionId===sessionId&&!!state.dailyCashData;
+    if(!hasAuthorizedRead)host.innerHTML='<div class="bc7-empty">Consultando las entregas diarias…</div>';
     try{
       const results=await Promise.allSettled([
-        rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId}),
-        rpc('bc7_estado_conteo_efectivo_jornada',{p_turno_sesion_id:sessionId})
+        hasAuthorizedRead?Promise.resolve(state.dailyCashData):rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId}),
+        state.admin?rpc('bc7_estado_conteo_efectivo_jornada',{p_turno_sesion_id:sessionId}):Promise.resolve(null)
       ]);
+      if(!host.isConnected||cashActorId()!==actor||String(state.detail?.sesion?.id||'')!==sessionId)return false;
       if(results[0].status==='rejected')throw results[0].reason;
       state.dailyCashData=results[0].value||{};
       state.dailyCashStatus=results[1].status==='fulfilled'?(results[1].value||{}):null;
@@ -1894,16 +1940,25 @@
       const c=state.detail.checklist;
       const total=['gastos','reinversiones','bajas'].filter(k=>c[k]?.completado===true).length+(c.inventario_final?.completado===true?1:0)+(done?1:0);
       counter.textContent=total+'/5';
+      const reportSlot=row.closest('.bc7-checklist')?.querySelector('[data-bc7-report-checklist-slot]');
+      if(reportSlot){const ready=shiftReportReady(c);reportSlot.innerHTML=ready?shiftReportButtonHtml(state.detail.sesion.id):'';reportSlot.hidden=!ready;}
     }
   }
+  const cashSaveSessions=new Set();
   async function saveCashDaysWorkspace(form,options){
     options=options||{};
     if(!form||!state.detail)return false;
     const detail=state.detail,sessionId=String(form.dataset.bc7CloseForm||detail.sesion?.id||'');
     // Step 1 rows are mounted in the cash workspace; the final handover button
     // lives in a separate form. Both entry points must read the same daily rows.
-    const dayRoot=document.querySelector('#bc7-cash-days-manager [data-bc7-close-form]')||form;
+    const dayRoot=options.date?form:(document.querySelector('#bc7-cash-days-manager [data-bc7-close-form]')||form);
     const message=dayRoot.querySelector('#bc7-cash-days-msg')||$('bc7-cash-days-msg')||form.querySelector('[data-bc7-close-msg]');
+    if(String(detail.sesion?.id||'')!==sessionId||String(dayRoot.dataset.bc7CloseForm||sessionId)!==sessionId||state.dailyCashSessionId!==sessionId){
+      msg(message,'Actualiza el detalle de esta jornada antes de registrar una entrega. No se envió ningún importe.','error');return false;
+    }
+    const actor=cashActorId(),saveScope=JSON.stringify([actor,sessionId]);
+    if(!actor||!authenticatedContextReady()){msg(message,'Valida tu sesión antes de enviar la entrega.','error');return false;}
+    if(cashSaveSessions.has(saveScope)){msg(message,'Ya se está confirmando una entrega.','error');return false;}
     const saveButton=options.button||dayRoot.querySelector('[data-bc7-save-cash-days]')||form.querySelector('[data-bc7-save-cash-days]');
     const entries=arr(state.dailyCashData?.entregas);
     const days=Array.from(dayRoot.querySelectorAll('[data-bc7-cash-day-row]'));
@@ -1953,24 +2008,45 @@
       :'Se enviarán únicamente las entregas de cada fecha del período. Quedarán pendientes de revisión administrativa. ¿Confirmas?';
     if(!options.skipConfirm&&!confirm(confirmation))return false;
     if(saveButton&&!busy(saveButton,true))return false;
+    cashSaveSessions.add(saveScope);
 
     const dailySubmitted=[];
     try{
       for(const operation of operations){
-        let key=operation.keyField?.value.trim()||'';
-        if(!key){key=freshIdempotencyKey();if(operation.keyField)operation.keyField.value=key;}
+        if(cashActorId()!==actor||!authenticatedContextReady()||String(state.detail?.sesion?.id||'')!==sessionId)
+          throw new Error('Cambió la sesión o la jornada. Consulta el registro original.');
+        const attemptKey=cashAttemptKey(actor,sessionId,operation.date);
+        const previous=cashPendingAttempts.get(attemptKey);
+        if(previous&&(previous.amount!==operation.amount||previous.note!==operation.note))
+          throw new Error('Hay un envío anterior sin confirmar para '+fmtDateHuman(operation.date)+'. Conserva su importe y nota, o consulta primero el estado del servidor.');
+        let key=previous?.key||operation.keyField?.value.trim()||freshIdempotencyKey();
+        if(operation.keyField)operation.keyField.value=key;
+        cashPendingAttempts.set(attemptKey,{key,amount:operation.amount,note:operation.note});
         const postClosedAdmin=!!detail.is_admin&&String(detail.sesion.estado||'').toUpperCase()==='CERRADA_OPERATIVAMENTE';
         const rpcArgs={p_turno_sesion_id:sessionId,p_fecha:operation.date,p_monto:operation.amount,p_observacion:operation.note,p_idempotency_key:key};
-        const id=postClosedAdmin
-          ?await rpc('bc7_admin_registrar_entrega_diaria_jornada',rpcArgs)
-          :await rpc('bc7_registrar_entrega_diaria_jornada',rpcArgs);
-        dailySubmitted.push({date:operation.date,amount:operation.amount,id:id?String(id):''});
+        let id;
+        try{
+          id=postClosedAdmin
+            ?await rpc('bc7_admin_registrar_entrega_diaria_jornada',rpcArgs)
+            :await rpc('bc7_registrar_entrega_diaria_jornada',rpcArgs);
+        }catch(error){
+          // A definitive validation/permission rejection did not commit this write.
+          // A transport/duplicate/unknown outcome must retain the original key.
+          if(['22023','23514','42501'].includes(String(error?.code||''))){
+            cashPendingAttempts.delete(attemptKey);
+            if(operation.keyField)operation.keyField.value='';
+          }
+          throw error;
+        }
+        dailySubmitted.push({date:operation.date,amount:operation.amount,id:id?String(id):'',attemptKey});
       }
       if(dailySubmitted.length){
-        const reread=await rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId})||{};
+        const reread=await rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true})||{};
+        if(cashActorId()!==actor||String(state.detail?.sesion?.id||'')!==sessionId)throw new Error('La jornada o la sesión cambió durante la confirmación. Consulta el registro original antes de reenviar.');
         const readRows=arr(reread.entregas);
         const missingRows=dailySubmitted.filter(sent=>!readRows.some(item=>String(item.fecha||'').slice(0,10)===sent.date&&Number(item.monto_declarado)===sent.amount&&(!sent.id||String(item.id)===sent.id)));
         if(missingRows.length)throw new Error('El servidor no confirmó la lectura de '+missingRows.map(x=>fmtDateHuman(x.date)).join(', ')+'. Conservé las claves para evitar duplicados.');
+        dailySubmitted.forEach(sent=>cashPendingAttempts.delete(sent.attemptKey));
         state.dailyCashData=reread;state.dailyCashSessionId=sessionId;state.dailyCashStatus=null;
         try{const latest=await rpc('bc7_estado_confirmaciones_jornada',{p_turno_sesion_id:sessionId});detail.checklist=latest;if(state.detail&&String(state.detail.sesion?.id||'')===sessionId)state.detail.checklist=latest;refreshCashChecklistStep(latest);}catch(_){/* Wait for authoritative checklist readback before changing the visible mark. */}
         try{state.dailyCashStatus=await rpc('bc7_estado_conteo_efectivo_jornada',{p_turno_sesion_id:sessionId});}catch(_){/* The daily-approval summary is refreshed independently from the delivered rows. */}
@@ -1998,7 +2074,7 @@
       msg($('bc7-cash-days-msg')||message,friendlyError(e,'create')+' '+String(e&&e.message||'')+' Las claves de idempotencia se conservaron para evitar duplicados.','error');
       setStatus('No se pudo confirmar el paso 1 completo.','error');
       return false;
-    }finally{if(saveButton)busy(saveButton,false);}
+    }finally{cashSaveSessions.delete(saveScope);if(saveButton)busy(saveButton,false);}
   }
 
   async function saveAdminCashDeclaration(form){
@@ -2746,6 +2822,120 @@
       }catch(error){button.disabled=false;alert(friendlyError(error,'transfer')+' No se modificaron las líneas.');}
     };
   }
+  const shiftReportSteps=['declaracion_dinero','gastos','reinversiones','bajas','inventario_final'];
+  function shiftReportReady(checks){return shiftReportSteps.every(key=>checks?.[key]?.completado===true);}
+  function shiftReportText(data){
+    if(!data?.sesion_id||!shiftReportReady(data.checklist)||!Array.isArray(data.efectivo)||!Array.isArray(data.entradas)||!Array.isArray(data.reinversiones)||!Array.isArray(data.gastos)||!Array.isArray(data.bajas)||!Array.isArray(data.inventario_final))throw new Error('El servidor no confirmó un reporte completo de los cinco pasos.');
+    const clean=value=>String(value??'—').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g,' ').trim()||'—';
+    const amount=value=>{if(value==null||value===''||!Number.isFinite(Number(value)))throw new Error('El reporte contiene un importe sin confirmar.');return money(Number(value))+' CUP';};
+    const quantity=value=>{if(value==null||value===''||!Number.isFinite(Number(value)))throw new Error('El reporte contiene una cantidad sin confirmar.');return qty(Number(value));};
+    const total=(rows,field)=>rows.reduce((sum,row)=>{const value=row[field];if(value==null||value===''||!Number.isFinite(Number(value)))throw new Error('El reporte contiene un importe sin confirmar.');return sum+Math.round(Number(value)*100);},0)/100;
+    const activeCash=data.efectivo.filter(x=>String(x.estado||'').toUpperCase()!=='RECHAZADA');
+    const expected=Number(data.checklist.declaracion_dinero.entregas_diarias_esperadas);
+    if(!Number.isInteger(expected)||expected<1||new Set(activeCash.map(x=>x.fecha)).size!==expected||activeCash.length!==expected)throw new Error('Las entregas diarias todavía no están completas.');
+    const lines=['*REPORTE DEL TURNO*','Dependienta: '+clean(data.responsable),'Almacén: '+clean(data.almacen),'Período: '+fmtDateHuman(data.fecha_inicio)+' – '+fmtDateHuman(data.fecha_fin),'Captura de la dependienta · las aprobaciones del Dueño se indican por separado.'];
+    const section=(title,rows)=>lines.push('', '*'+title+'*',...(rows.length?rows:['Sin registros.']));
+    const stateLabel=row=>row.estado?' · '+clean(humanStatus(row.estado)):'';
+    section('1. DINERO RECOGIDO',data.efectivo.map(x=>fmtDateHuman(x.fecha)+': '+amount(x.monto_declarado)+stateLabel(x)+(x.monto_aprobado!=null&&Number(x.monto_aprobado)!==Number(x.monto_declarado)?' · Aprobado: '+amount(x.monto_aprobado):'')+(x.observacion?' · '+clean(x.observacion):'')).concat(['Total declarado (sin rechazadas): '+amount(total(activeCash,'monto_declarado'))]));
+    section('2. ENTRADAS',data.entradas.map(x=>fmtDateTimeHavana(x.fecha)+' · '+clean(x.origen)+' → '+clean(x.destino)+' · '+clean(x.producto)+' × '+quantity(x.cantidad)+(x.creado_nombre?' · Entregó: '+clean(x.creado_nombre):'')));
+    section('3. REINVERSIONES',data.reinversiones.flatMap(x=>[
+      (x.fecha?fmtDateHuman(x.fecha)+' · ':'')+clean(x.proveedor||'Reinversión')+' · Total: '+amount(x.total??x.monto)+stateLabel(x),
+      ...arr(x.lineas).map(line=>'  - '+clean(line.producto)+' × '+quantity(line.cantidad_base)+' · Costo unitario: '+amount(line.costo_unitario)+' · Total: '+amount(line.costo_total))
+    ]));
+    section('4. GASTOS',data.gastos.map(x=>clean(x.concepto||x.descripcion)+' · '+amount(x.monto)+stateLabel(x)+(x.descripcion&&x.descripcion!==x.concepto?' · '+clean(x.descripcion):'')).concat(['Total registrado (sin rechazados): '+amount(total(data.gastos.filter(x=>!/^RECHAZAD/i.test(String(x.estado||''))),'monto'))]));
+    section('5. BAJAS',data.bajas.map(x=>clean(x.producto)+' × '+quantity(x.cantidad)+' · Motivo: '+clean(x.motivo)+stateLabel(x)+(x.tipo==='merma'?' · Merma':'')));
+    section('6. INVENTARIO FINAL',data.inventario_final.map(x=>clean(x.producto)+': '+quantity(x.cantidad)+(x.cantidad_corregida!=null&&Number(x.cantidad_corregida)!==Number(x.cantidad)?' · Corrección auditada: '+quantity(x.cantidad_corregida):'')));
+    return lines.join('\n');
+  }
+  function shiftReportButtonHtml(sessionId){
+    return '<button type="button" class="bc7-btn primary" data-bc7-shift-report="'+esc(sessionId)+'">Generar reporte del turno</button>';
+  }
+  let workerReportLookup=null,shiftReportModal=null;
+  function refreshWorkerReportButton(sessionId){
+    const slot=$('bc-worker-dashboard')?.querySelector('[data-bc7-report-slot]');
+    if(!slot||!sessionId||!authenticatedContextReady())return;
+    const actor=cashActorId(),key=JSON.stringify([actor,String(sessionId)]);
+    if(!workerReportLookup||workerReportLookup.key!==key){
+      const promise=rpc('bc7_estado_confirmaciones_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true}).catch(()=>null);
+      const request={key,promise};workerReportLookup=request;
+      promise.finally(()=>{if(workerReportLookup===request)workerReportLookup=null;});
+    }
+    workerReportLookup.promise.then(checks=>{
+      if(!slot.isConnected||!authenticatedContextReady()||cashActorId()!==actor)return;
+      slot.innerHTML=shiftReportReady(checks)?shiftReportButtonHtml(sessionId):'';
+      slot.hidden=!shiftReportReady(checks);
+    });
+  }
+  function closeShiftReport(){
+    const active=shiftReportModal;shiftReportModal=null;
+    if(!active)return;
+    active.root.remove();
+    if(active.portal&&quickPortal===active.portal)finishQuickPortal();
+    if(active.button?.isConnected)active.button.focus();
+  }
+  async function openShiftReport(button){
+    const sessionId=String(button?.dataset.bc7ShiftReport||''),actor=cashActorId();
+    if(!sessionId||!actor||!authenticatedContextReady()||shiftReportModal)return;
+    const inDashboard=!!button.closest('#bc-worker-dashboard');
+    const portal=inDashboard?startQuickPortal('worker'):null;
+    if(inDashboard&&!portal)return;
+    const root=document.createElement('div');root.className='bc7-checklist-modal';
+    root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label','Reporte del turno');
+    root.innerHTML='<div class="bc7-checklist-modal-panel"><header class="bc7-checklist-modal-head"><div><h3>Reporte del turno</h3><small>Consulta de solo lectura. Revisa el contenido antes de compartirlo.</small></div><button type="button" class="bc7-btn" data-bc7-report-close>Cerrar ✕</button></header><div class="bc7-checklist-modal-body"><p role="status" data-bc7-report-status>Consultando los cinco pasos y todas las entradas del servidor…</p><pre data-bc7-report-text style="white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text"></pre><div class="bc7-actions" data-bc7-report-actions hidden><a class="bc7-btn primary" data-bc7-report-whatsapp>Compartir por WhatsApp</a><button type="button" class="bc7-btn" data-bc7-report-copy>Copiar reporte completo</button></div></div></div>';
+    (portal?.root||visualOverlayHost()||$('tab-jornada')||document.body).appendChild(root);
+    const context={root,portal,button,actor,sessionId};shiftReportModal=context;
+    const current=()=>shiftReportModal===context&&root.isConnected&&authenticatedContextReady()&&cashActorId()===actor;
+    const status=root.querySelector('[data-bc7-report-status]');
+    root.querySelector('[data-bc7-report-close]').addEventListener('click',closeShiftReport);
+    root.addEventListener('click',event=>{if(event.target===root)closeShiftReport();});
+    root.querySelector('[data-bc7-report-close]').focus();
+    try{
+      const data=await rpc('bc7_reporte_turno_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true});
+      if(!current()){if(shiftReportModal===context)closeShiftReport();return;}
+      if(String(data?.sesion_id||'')!==sessionId)throw new Error('El reporte no corresponde a esta jornada.');
+      const report=shiftReportText(data);
+      root.querySelector('[data-bc7-report-text]').textContent=report;
+      status.textContent='Reporte completo. WhatsApp te permitirá elegir el destinatario; no se envía automáticamente.';
+      const link=root.querySelector('[data-bc7-report-whatsapp]');
+      // The native WebView already allows gesture-initiated WhatsApp links.
+      const encoded=encodeURIComponent(report);
+      const nativeApp=typeof window.BcNativeAutofill?.postMessage==='function';
+      link.href=(nativeApp?'whatsapp://send?text=':'https://wa.me/?text=')+encoded;
+      link.addEventListener('click',event=>{
+        if(!current()){event.preventDefault();closeShiftReport();}
+      });
+      const copy=root.querySelector('[data-bc7-report-copy]');
+      copy.addEventListener('click',async()=>{
+        if(!current()){closeShiftReport();return;}
+        try{
+          if(!navigator.clipboard?.writeText)throw new Error('clipboard unavailable');
+          await navigator.clipboard.writeText(report);
+          if(current())status.textContent='Reporte copiado. Puedes pegarlo completo en WhatsApp.';
+        }catch(_){
+          if(!current())return;
+          const range=document.createRange();range.selectNodeContents(root.querySelector('[data-bc7-report-text]'));
+          const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+          status.textContent='Reporte seleccionado. Usa Copiar y pégalo completo en WhatsApp.';
+        }
+      });
+      if(encoded.length>(nativeApp?200000:16000)){
+        link.removeAttribute('href');
+        link.setAttribute('role','button');link.tabIndex=0;
+        link.addEventListener('click',async event=>{
+          event.preventDefault();if(!current())return;
+          if(typeof navigator.share==='function'){
+            try{await navigator.share({text:report});return;}catch(error){if(error?.name==='AbortError')return;}
+          }
+          if(current())status.textContent='El reporte es largo. Usa Copiar reporte completo y pégalo en WhatsApp para no perder ninguna línea.';
+        });
+        link.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();link.click();}});
+        status.textContent='Reporte completo y largo: utiliza Compartir o Copiar reporte completo para conservar todas las líneas.';
+      }
+      root.querySelector('[data-bc7-report-actions]').hidden=false;
+    }catch(error){
+      if(current())status.textContent='No se pudo generar el reporte completo. '+friendlyError(error,'calendar')+' Cierra y vuelve a intentarlo. No se modificó ningún registro.';
+    }
+  }
   function checklistHtml(detail,isAssigned,status){
     if(!['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(status||'').toUpperCase())||detail.sesion?.es_minorista!==true)return '';
     const checks=detail.checklist||{};
@@ -2820,6 +3010,7 @@
       '<div class="bc7-checklist-head"><div><h4>Checklist de la jornada · 5 pasos</h4><p>Registra y envía cada bloque desde esta cuenta. Al enviarlo, queda bloqueado para evitar altas posteriores. El Dueño aprueba los registros por separado.</p></div>'+
       '<span class="bc7-checklist-count">'+count+'/5</span></div>'+
       cashRow+rows+finalRow+
+      (isAssigned?'<div class="bc7-actions" data-bc7-report-checklist-slot '+(shiftReportReady(checks)?'':'hidden')+'>'+(shiftReportReady(checks)?shiftReportButtonHtml(detail.sesion.id):'')+'</div>':'')+
       '<p class="bc7-muted">Las aprobaciones del Dueño no impiden que declares terminada tu captura. Si necesitas añadir algo después, reabre el bloque de forma explícita.</p>'+
     '</section>';
   }
@@ -3114,6 +3305,7 @@
     const fin=financeFormHtml(detail,isAssigned,status);
     const checks=checklistHtml(detail,isAssigned,status);
     const calculation=calculationPhaseHtml(detail);
+    if(status==='COMPLETADA'&&s.es_minorista===true&&isAssigned&&shiftReportReady(detail.checklist))actionArea+='<div class="bc7-actions">'+shiftReportButtonHtml(s.id)+'</div>';
     const op='<div class="bc7-panel-stack">'+checks+actionArea+'<div class="bc7-checklist-section-source" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation+'</div>';
     const mov='<div class="bc7-panel-stack"><div class="bc7-muted">Solo movimientos vinculados a esta sesión. El resto sigue en Movimientos → Historial.</div><div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-mov-refresh>Actualizar</button><button class="bc7-btn" type="button" data-bc7-open-movements>Abrir historial general</button></div><div id="bc7-movements"><div class="bc7-empty">Abre esta pestaña para consultar los movimientos.</div></div></div>';
     const extendPeriodHtml=state.admin&&!final&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(status)
@@ -3859,6 +4051,7 @@
     root.querySelector('[data-bc7-checklist-modal-close]').focus();
   }
   document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&shiftReportModal){closeShiftReport();e.preventDefault();return;}
     if(e.key==='Escape'&&checklistModalContext){if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});e.preventDefault();}
   });
   async function toggleChecklistBlock(button){
@@ -4287,6 +4480,8 @@
     if(checklistCash){
       e.preventDefault();openChecklistSection('declaracion_dinero');return;
     }
+    const report=e.target&&e.target.closest?e.target.closest('[data-bc7-shift-report]'):null;
+    if(report){e.preventDefault();openShiftReport(report);return;}
     const preview=e.target&&e.target.closest?e.target.closest('[data-bc7-preview-jornada]'):null;
     if(preview){e.preventDefault();openJornadaPreview(preview);return;}
     const tab=e.target&&e.target.closest?e.target.closest('[data-bc7-workspace-tab]'):null;
@@ -4811,6 +5006,9 @@
     if(typeof client!=='undefined'&&client&&client.auth&&typeof client.auth.onAuthStateChange==='function'){
       client.auth.onAuthStateChange(function(event,session){
         if(event==='SIGNED_OUT'){
+          closeShiftReport();workerReportLookup=null;
+          cashPendingAttempts.clear();
+          state.dailyCashData=null;state.dailyCashSessionId=null;state.dailyCashStatus=null;
           if(quickPortal){closeChecklistModal({restore:true});if(quickPortal.kind==='owner')closeVisualCalendar();finishQuickPortal();state.workspaceRequestVersion++;}
           stopCalendarRealtimeSubscription();
           state.calendarCache.clear();state.calendarPromises.clear();state.calendarRevision=(state.calendarRevision||0)+1;
@@ -4819,6 +5017,7 @@
           authWaitTimer=null;bootStarted=false;
           return;
         }
+        if(shiftReportModal&&session?.user?.id&&String(session.user.id)!==shiftReportModal.actor)closeShiftReport();
         if(session)window.setTimeout(scheduleAuthenticatedBoot,0);
       });
     }
