@@ -37,10 +37,36 @@ Los estados CI pertenecen a los SHA indicados de los PR F. No certifican otros c
 |---|---|---|
 | G Nómina | **QA parcial** | Pasaron 18 comprobaciones existentes de integración UI/configuración/mapeo en el checkout local (7 + 3 + 1 + 7). La prueba UI económica no pudo arrancar porque falta `jsdom` en el checkout. No se recuperó el escenario original de 9113.50; 5960 solo aparece como dato de presentación en un fixture de UI, no como escenario de aceptación reproducible. Falta SQL PostgreSQL 17 aislado, reintentos/fallos parciales completos y reconciliación de dos servicios en los SHA vigentes. Sin pagos LIVE. |
 | H Inventario | **QA parcial** | Pasaron 27 pruebas existentes de auditoría de inventario, sincronización de operaciones e inventario de Jornada. La suite de inventario mixto obtuvo 5/6; el único fallo fue `MODULE_NOT_FOUND: jsdom`. Las pruebas que también requieren `jsdom` siguen sin ejecutar. PR #294, #295 y #296 están fusionados; el issue #293 sigue abierto. No se cambiaron existencias LIVE. |
-| I PWA/APK/OTA/offline | **QA parcial / LIVE pendiente** | Pasaron 34 pruebas locales de Service Worker, cola offline, reconexión y recuperación de locks. El chequeo de permisos offline requiere `jsdom`, ausente. Issue #513 y #521 están cerrados; #460 permanece abierto. La versión 9.5.228 consta en el título de merge #541, pero la lectura del manifest LIVE expiró y falta revalidación física con artefacto/versión actuales. |
+| I PWA/APK/OTA/offline | **PASS FÍSICO acotado / PENDIENTE LIVE** | La APK QA sin INTERNET `dev.robvg9.battlecruiser.fqa20261210`, construida desde BC `efd27f5`, pasó 4/4 pruebas físicas en Samsung SM-A165M; incluye revocación persistente, conservación de cola, seguridad de rutas, integridad de metadata OTA y rollback offline. La APK comercial 9.5.220 quedó sin modificar. Además pasaron 34 pruebas locales offline. El manifest LIVE no se pudo leer (timeout); #460 sigue abierto y la versión comercial/OTA actual no queda certificada. [Evidencia física](https://github.com/Robvg9/battlecruiser/pull/536#issuecomment-7603311811). |
 | J Deuda histórica | **Disposición parcial** | #481, #496 y #514 están fusionados. #334, #479, #476, #461 y #474 siguen abiertos. El #527 está cerrado con una auditoría del ledger de migraciones que deja 257 correspondencias sin resolver; no afirma equivalencia. #535 sigue abierto. Los PR antiguos no se fusionaron indiscriminadamente. |
 | K Arquitectura/seguridad | **Auditoría parcial; sin cambio de esquema** | Issue #467 sigue abierto. En ambos proyectos los checks de seguridad, rendimiento y salud del advisor están disponibles. BC advierte 291 funciones SECURITY DEFINER ejecutables por authenticated, 1 política RLS con plan de inicialización y protección de contraseñas filtradas desactivada. CuevaCoin advierte 12 funciones SECURITY DEFINER, 29 políticas RLS, 2 pares de índices duplicados, 26 casos de políticas permisivas múltiples y la misma opción de contraseña desactivada. Son hallazgos que requieren revisión de permisos/contexto; no se revocó EXECUTE masivamente ni se alteró el plan gratuito. |
-| L Certificación integral | **En curso** | Esta matriz es una primera línea base, no el inventario integral. F-05 conserva como pendiente la restauración integral y redundancia física independiente. F-06 y la publicación siguen bloqueados por las puertas de recuperación y corte coordinado. No se declara PASS LIVE. |
+| L Certificación integral | **En curso** | Esta matriz es una primera línea base, no el inventario integral. Los respaldos cifrados y su lectura íntegra pasaron, y el propietario verificó 11/11 hashes de archivos cifrados y recuperación local de la clave cifrada. La copia USB es temporal y comparte riesgo de reutilización; la copia permanente local comparte disco. La restauración integral compatible, configuración/secretos de plataforma, respaldo coordinado fresco y corte F-06 siguen pendientes. No se declara PASS LIVE. [Evidencia F-05](https://github.com/Robvg9/battlecruiser/pull/536#issuecomment-7607578548). |
+
+
+### Matriz de componentes de L (alcance inicial)
+
+| Componente | Estado permitido | Evidencia acotada / límite |
+|---|---|---|
+| BattleCruiser web | PENDIENTE LIVE | `main` en `893499ac38e4dc34e0c1a73f8`; el merge #541 indica 9.5.228, sin lectura verificable de LIVE. |
+| BattleCruiser PWA / Service Worker | PASS QA | 34 pruebas locales de shell, cola, reintento de Auth y locks en BC `1b8ce0df`; algunas comprobaciones de permisos no arrancan sin `jsdom`. |
+| BattleCruiser APK | PASS FÍSICO | APK de QA independiente y sin INTERNET; 4/4 en Samsung SM-A165M, BC `efd27f5`. No equivale a la APK comercial. |
+| OTA | PENDIENTE LIVE | Manifest LIVE inaccesible por timeout; no se atribuye hash ni versión servida. |
+| CuevaCoin | PASS QA | PR #75 tiene pruebas FORTUNA de UI y E2E con Supabase local; no certifica operaciones LIVE. |
+| PostgreSQL | PASS INTEGRACIÓN | Dual PostgREST y PostgreSQL 17 pasaron en BC `efd27f5` con la revisión CC `d8d15ae`; no se ejecutaron SQL comerciales LIVE. |
+| Supabase Auth, Storage y Realtime | PASS QA | Run aislado sintético 48655545806 en SHA `4b7d3c42`; no es prueba contra usuarios/objetos LIVE. |
+| Edge Functions | PASS QA | Typecheck incluido en Quality 48654549769; no se invocaron funciones privilegiadas LIVE. |
+| RPC y RLS | PASS QA | Contratos sintéticos y prueba dual aprobados; quedan advisories y matriz de autorización por objeto por revisar. |
+| Nómina | PASS QA | 18 pruebas locales enfocadas; importes históricos 9113.50/5960 no fueron reconstruidos como escenario de aceptación. No se pagó salario. |
+| Inventario | PASS QA | 27 pruebas locales sobre auditoría, sincronización e inventario de Jornada; suite mixta incompleta por falta de `jsdom`. Sin cambios de stock LIVE. |
+| Operaciones offline y sincronización | PASS QA | Pruebas locales cubren persistencia, reintentos, revocación y locks; no sustituyen la validación con servicios LIVE. |
+| Seguridad | PENDIENTE LIVE | Los advisors terminaron sus checks y reportan hallazgos; no hubo análisis completo de cada política/RPC ni cambios de permisos. |
+| Ledger y migraciones | BLOQUEADO | Se leyó el estado aplicado, pero #527 documenta 257 correspondencias de historial sin resolución; no reaplicar ni reconciliar automáticamente. |
+| Respaldos | PASS QA | Exportación cifrada y lectura íntegra reportadas por el propietario; 11/11 hashes verificados. Restauración integral aún pendiente. |
+| Recuperación | BLOQUEADO | No se restauró backup real. Extensiones Supabase Vault/pg_cron requeridas no están disponibles en el PostgreSQL nativo inventariado; requiere destino aislado compatible. |
+| Rollback | PASS FÍSICO | Rollback offline verificado con la APK QA independiente en la repetición 4/4; no es rollback de LIVE. |
+| GitHub Actions | PASS QA | Runs de calidad, Windows, PostgreSQL y pruebas de integración de los SHA F exactos completados con éxito. |
+| Documentación técnica | PASS QA | La presente línea base se somete en PR borrador #542 y se actualizará con evidencia posterior. |
+| Compatibilidad BC/CuevaCoin | PASS INTEGRACIÓN | Contrato dual con dos PostgREST independientes pasó en la revisión exacta F; no autoriza despliegues por separado. |
 
 ### Pruebas locales realizadas
 
