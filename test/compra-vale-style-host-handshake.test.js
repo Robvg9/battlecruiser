@@ -147,6 +147,6 @@ test("host-ready and cache-busted core URLs stay aligned across the HTML, owner 
   assert.match(SERVICE_WORKER, /\.\/js\/core\.js\?v=9\.5\.228/);
   assert.match(SERVICE_WORKER, /compra-vale-style\.js\?v=61/);
   assert.doesNotMatch(SERVICE_WORKER, /\.\/js\/core\.js\?v=9\.5\.118/);
-  assert.match(SERVICE_WORKER, /BC_SW_VERSION = ["']9\.5\.228["']/,
-    "the candidate release stays 9.5.228");
+  assert.match(SERVICE_WORKER, /BC_SW_VERSION = ["']9\.5\.229["']/,
+    "the candidate release stays 9.5.229");
 });

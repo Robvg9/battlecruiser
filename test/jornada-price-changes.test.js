@@ -59,7 +59,7 @@ test("Movimientos exposes bulk price changes and the assigned worker cannot dism
   assert.doesNotMatch(ui.slice(ui.indexOf('function gateHtml'),ui.indexOf('function renderGate')),/item\.costo_nuevo/);
   assert.match(ui,/bc-jpc-dialog bc165-modal/,"price change modal reuses the shared operation modal shell");
   assert.match(ui,/bc7_cambios_precio_contexto/);
-  assert.match(ui,/canOpenOwnerModal: function \(\) \{ return ownerActionAvailable; \}/);
+  assert.match(ui,/canOpenOwnerModal: function \(\) \{\s*return ownerActionDecisionKnown && ownerActionAvailable &&\s*ownerActionOwnerId === currentOwnerActionIdentity\(\);\s*\}/);
   assert.match(ui,/bc:price-changes-availability/);
   assert.match(ui,/bc7_solicitar_cambios_precio_jornada/);
   assert.match(ui,/bc7_mis_cambios_precio_pendientes/);
@@ -104,8 +104,8 @@ test("a scheduled but inactive Jornada explains the closed physical-count gate w
 
 test("Price-change UI is versioned, loaded in the app and precached for PWA startup",()=>{
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
-  assert.match(app,/\["jornada-price-changes.js","1.0.13"\]/);
-  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.13/);
+  assert.match(app,/\["jornada-price-changes.js","1.0.14"\]/);
+  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.14/);
 });
 
 test("Cambios de precio usa dos pasos y muestra solo productos elegidos en el segundo", () => {

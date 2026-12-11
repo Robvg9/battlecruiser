@@ -699,7 +699,10 @@
     }
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente Supabase no disponible.');
     try{
-      const r=await client.rpc(name,args);
+      const request=client.rpc(name,args);
+      const r=OFFLINE_JORNADA_READS.has(name)&&typeof window.withNetworkTimeout==='function'
+        ?await window.withNetworkTimeout(request,12000,'jornada.rpc:'+name)
+        :await request;
       if(r&&r.error){
         const e=new Error(r.error.message||r.error.details||'La operación fue rechazada.');
         e.code=r.error.code;e.rpc=name;

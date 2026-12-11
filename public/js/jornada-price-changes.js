@@ -14,6 +14,10 @@
   let pendingRevision = 0;
   let ownerBusy = false;
   let ownerActionAvailable = false;
+  let ownerActionDecisionKnown = false;
+  let ownerActionOwnerId = '';
+  let ownerActionCheckPromise = null;
+  let ownerActionRequestRevision = 0;
   let workerBusy = false;
   let ownerStep = 1;
   let ownerSelectedIds = Object.create(null);
@@ -150,6 +154,21 @@
     document.head.appendChild(style);
   }
 
+  function currentOwnerActionIdentity() {
+    if (!authReady() || typeof window.bcCurrentRefreshOwnerId !== 'function') return '';
+    try {
+      const id = window.bcCurrentRefreshOwnerId();
+      return id == null ? '' : String(id);
+    } catch (_) { return ''; }
+  }
+
+  function publishOwnerActionAvailability(button) {
+    button.hidden = !ownerActionDecisionKnown || !ownerActionAvailable;
+    window.dispatchEvent(new CustomEvent('bc:price-changes-availability', {
+      detail: { available: ownerActionDecisionKnown && ownerActionAvailable }
+    }));
+  }
+
   function ensureOwnerButton() {
     const tab = document.getElementById('tab-movimientos');
     if (!tab) return;
@@ -170,21 +189,43 @@
       else tab.prepend(button);
       button.addEventListener('click', openOwnerModal);
     }
-    ownerActionAvailable = false;
-    button.hidden = true;
-    window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: false } }));
-    if (!authReady()) return;
-    rpc('bc_actor_is_admin', {}).then(function (isAdmin) {
-      ownerActionAvailable = isAdmin === true;
-      button.hidden = !ownerActionAvailable;
-      window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: ownerActionAvailable } }));
-    }).catch(function () {
+
+    const ownerId = currentOwnerActionIdentity();
+    if (!ownerId) {
+      ownerActionRequestRevision++;
+      ownerActionCheckPromise = null;
+      ownerActionOwnerId = '';
+      ownerActionDecisionKnown = false;
       ownerActionAvailable = false;
-      button.hidden = true;
-      window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: false } }));
+      publishOwnerActionAvailability(button);
+      return;
+    }
+    if (ownerActionOwnerId !== ownerId) {
+      ownerActionRequestRevision++;
+      ownerActionCheckPromise = null;
+      ownerActionOwnerId = ownerId;
+      ownerActionDecisionKnown = false;
+      ownerActionAvailable = false;
+      publishOwnerActionAvailability(button);
+    } else {
+      publishOwnerActionAvailability(button);
+    }
+    if (ownerActionCheckPromise) return;
+
+    const revision = ++ownerActionRequestRevision;
+    ownerActionCheckPromise = rpc('bc_actor_is_admin', {}).then(function (isAdmin) {
+      if (revision !== ownerActionRequestRevision || ownerId !== currentOwnerActionIdentity()) return;
+      ownerActionDecisionKnown = true;
+      ownerActionAvailable = isAdmin === true;
+      publishOwnerActionAvailability(button);
+    }).catch(function () {
+      if (revision !== ownerActionRequestRevision || ownerId !== currentOwnerActionIdentity()) return;
+      if (!ownerActionDecisionKnown) ownerActionAvailable = false;
+      publishOwnerActionAvailability(button);
+    }).finally(function () {
+      if (revision === ownerActionRequestRevision) ownerActionCheckPromise = null;
     });
   }
-
   function selectedContext() {
     const select = document.getElementById('bc-jpc-session');
     const id = select ? select.value : '';
@@ -390,7 +431,8 @@
   }
 
   async function openOwnerModal() {
-    if (!ownerActionAvailable) {
+    if (!ownerActionAvailable || !ownerActionDecisionKnown || ownerActionOwnerId !== currentOwnerActionIdentity()) {
+      ensureOwnerButton();
       window.alert('Este acceso está reservado al administrador.');
       return;
     }
@@ -725,11 +767,16 @@
       pendingRevision++;
       refreshing=false;
       if (event && event.detail && event.detail.authenticated) {
-        window.setTimeout(function () { refreshPending(); ensureOwnerButton(); refreshMarkup(true); }, 300);
+        ensureOwnerButton();
+        window.setTimeout(function () { refreshPending(); refreshMarkup(true); }, 300);
       } else {
+        ownerActionRequestRevision++;
+        ownerActionCheckPromise = null;
+        ownerActionOwnerId = '';
+        ownerActionDecisionKnown = false;
         ownerActionAvailable = false;
         var button = document.querySelector('[data-bc-jpc-owner-open]');
-        if (button) button.hidden = true;
+        if (button) publishOwnerActionAvailability(button);
         document.getElementById('bc-jpc-share-message')?.remove();
         var gate = document.getElementById(GATE_ID);
         if (gate) gate.remove();
@@ -745,7 +792,10 @@
   window.__BC_JORNADA_PRICE_CHANGES_API__ = {
     refreshPending: refreshPending,
     openOwnerModal: openOwnerModal,
-    canOpenOwnerModal: function () { return ownerActionAvailable; }
+    canOpenOwnerModal: function () {
+      return ownerActionDecisionKnown && ownerActionAvailable &&
+        ownerActionOwnerId === currentOwnerActionIdentity();
+    }
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

@@ -1603,16 +1603,17 @@ async function procesarColaBajoBloqueo(leaseValid) {
   if (!usuarioIdSincronizacion) return;
   const errorCambioUsuario = "La sesión cambió durante la sincronización; la operación se conserva pendiente para reintento idempotente.";
   _sincronizando = true;
-  sincronizandoGlobal(true);
   _refrescosPendientes = new Set();
-  actualizarIndicadorConexion("sincronizando");
   try {
     // FIFO and one at a time. Abort a stale snapshot if identity changed while
     // IndexedDB was being read.
     if(await recuperarOperacionesAtrapadasBajoBloqueo()===false)return;
     const operaciones = await obtenerOperacionesPorEstado("PENDIENTE");
     if (usuarioIdParaCola() !== usuarioIdSincronizacion) return;
+    if (!operaciones.length) return;
 
+    sincronizandoGlobal(true);
+    actualizarIndicadorConexion("sincronizando");
     for (const op of operaciones) {
       if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true || window.__BC_PREVIEW_READ_ONLY__ === true || !(await leaseValid())) break;
       if (usuarioIdParaCola() !== usuarioIdSincronizacion) break;
