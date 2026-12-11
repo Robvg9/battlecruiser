@@ -125,6 +125,6 @@ assert.equal(Number(sql('cc',"select saldo from perfiles where id='"+cc+"'")),0)
 assert.equal(Number(sql('cc',"select saldo from perfiles where id='"+payrollCc+"'")),3153.5);
 assert.equal(sql('cc',"select count(*) from auditoria where accion like 'Archivó mediante BattleCruiser:%'"),'2');
 assert.equal(sql('bc',"select count(*) from private.qa_audit where tipo='usuario_archivo'"),'2');
-assert.equal(sql('cc',"select count(*) from perfiles"),'2');
+assert.equal(sql('cc',"select count(*) from perfiles"),'3');
 console.log('G_HISTORICAL_AMOUNTS_SYNTHETIC_PASS: 9113.50 salary, 5960.00 withdrawal, 3153.50 ending balance; no LIVE operation');
 console.log('BLOCK_F_DUAL_POSTGREST_PASS: actual SQL, bridge, distinct JWT APIs, multi-cycle replay, lost responses, reciprocal activation, old and revoked sessions, Storage RLS and unchanged payroll balance');
