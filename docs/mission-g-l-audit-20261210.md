@@ -234,3 +234,15 @@ F-05 continúa PARCIAL y F-06 PENDIENTE. Esta lectura no modificó configuració
 - BattleCruiser #544 fija Wrangler 4.173.1, elimina cuatro grupos vulnerables altos en el audit del lock (resultado 0 vulnerabilidades) y tiene Quality [48738231625](https://github.com/Robvg9/battlecruiser/actions/runs/48738231625) y Windows [48738231378](https://github.com/Robvg9/battlecruiser/actions/runs/48738231378) SUCCESS.
 
 Todos los PR de esta sección siguen drafts y sin merge. La evidencia es de CI o consultas read-only, no de aceptación LIVE. No cambia la lectura del corte de Supabase a las 09:01 UTC: ambos proyectos healthy; faltan las cinco versiones F anotadas; findings de protección de contraseñas y SECURITY DEFINER continúan abiertos. F-05 parcial, F-06 pendiente, #293 conserva la aceptación física Android y #527 conserva 257 asignaciones sin resolver.
+
+
+## Segunda lectura del ledger y advisors Supabase — 2026-12-11 09:27 UTC
+
+Se repitieron `get_project`, `list_migrations` y advisors de warnings en modo de lectura:
+
+- BC: `ACTIVE_HEALTHY`, PostgreSQL `17.6.1.155`, 408 migraciones; última `20261210173249 operator_followup`. No aparecen las versiones F `20261210104500`, `20261210105000`, `20261210194657`.
+- CuevaCoin: `ACTIVE_HEALTHY`, PostgreSQL `17.11.0.003`, 76 migraciones; última `20261209232222 bc533_employee_archive_bridge`. No aparecen `20261210103500`, `20261210105500`.
+- Las comprobaciones advisor constan como disponibles/completas; siguen warnings: contraseña filtrada deshabilitada (ambos), SECURITY DEFINER ejecutable por authenticated (291 BC, 12 CC), 29 findings de init-plan RLS y 26 de políticas permisivas múltiples en CC. CC aún reporta dos grupos de índices duplicados cubiertos por #77.
+- No se ejecutó SQL ni se cambiaron datos, Auth, configuración, grants o migraciones. Los resultados de advisor son findings para revisión, no prueba de explotación ni certificación.
+
+Este corte read-only confirma el estado anotado a las 09:01 UTC; F-05 sigue parcial, F-06 pendiente y el ledger no debe reconciliarse automáticamente.
