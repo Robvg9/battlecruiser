@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
 const ui=fs.readFileSync(path.join(__dirname,"../public/js/bc7-jornada-ui.js"),"utf8");
-const migration=fs.readFileSync(path.join(__dirname,"../supabase/migrations/20261211232000_jornada_shift_report.sql"),"utf8");
+const migration=fs.readFileSync(path.join(__dirname,"../supabase/migrations/20261211234530_jornada_shift_report.sql"),"utf8");
 const code=ui.slice(ui.indexOf("  const shiftReportSteps="),ui.indexOf("  function shiftReportButtonHtml"));
 const {shiftReportReady,shiftReportText}=new Function("money","qty","fmtDateHuman","fmtDateTimeHavana","humanStatus","arr",code+"\nreturn {shiftReportReady,shiftReportText};")(v=>Number(v).toFixed(2),String,String,String,String,v=>Array.isArray(v)?v:[]);
 const fixture=()=>({

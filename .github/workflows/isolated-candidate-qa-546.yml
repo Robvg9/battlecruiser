@@ -120,5 +120,5 @@ jobs:
       - name: Run report against disposable PostgreSQL 17 fixture
         run: |
           psql -v ON_ERROR_STOP=1 -f test/jornada-shift-report-fixture.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211232000_jornada_shift_report.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211234530_jornada_shift_report.sql
           psql -v ON_ERROR_STOP=1 -f test/jornada-shift-report-contract.sql
