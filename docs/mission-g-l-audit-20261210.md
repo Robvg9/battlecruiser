@@ -275,3 +275,33 @@ CuevaCoin #75 HEAD `5e08b24139f1e202c96fb34d3bd1ef49a85f0e7e` añade y pasa caso
 ## Corrección de trazabilidad del primer harness — 2026-12-11 09:50 UTC
 
 Aclaración de gobernanza para CuevaCoin #75: el primer run fallido [48751250442](https://github.com/Robvg9/CuevaCoin/actions/runs/48751250442) revisó el checkout de un harness cuya fixture fuente todavía incluía los importes históricos de referencia incluidos en la misión. El paso paró por `ReferenceError: tipo is not defined` antes de las assertions; se omitió el stack local y no se generó una transacción ni un resultado de pago. El log no muestra esos importes. Se reescribió la rama; el HEAD actual y su historial alcanzable contienen solo casos sintéticos. GitHub conserva el run inicial en el historial de Actions. No se reproducen aquí los valores históricos.
+
+
+## Runbook de recuperación y publicación coordinada (preparación documental, no ejecutado)
+
+F-05/F-06 siguen siendo gates. Esta secuencia define el handoff técnico; no autoriza ejecución ni declara readiness LIVE.
+
+### Recuperación F-05
+1. El propietario verifica custodia independiente de la clave y autoriza a un operador a usarla; mantener claves, frases de paso, credenciales y volcados descifrados fuera de GitHub, chat y checkout.
+2. Preparar un destino aislado y compatible con las versiones PostgreSQL identificadas, red externa bloqueada y capacidad suficiente para BD y Storage.
+3. Verificar `SHA256.json` contra los 11 artefactos cifrados. Descifrar únicamente en el destino aislado bajo control del propietario; comprobar que los volcados pueden leerse íntegramente y que los cinco objetos de Storage coinciden con sus hashes.
+4. Restaurar cada proyecto en el destino aislado sin rutas a producción. Comparar esquema, funciones, extensiones, políticas, buckets/objetos y ledger. Documentar configuración de plataforma/secrets como pasos de reingreso separados; no imprimir valores.
+5. Ejecutar pruebas sintéticas/negativas de Auth, RLS, Storage, nómina, inventario y recuperación de sesiones. Registrar logs sanitizados y destruir el entorno efímero cuando el dueño acepte el resultado.
+6. Mantener F-05 PARCIAL hasta validar restauración integral, recuperación de configuración y réplica física independiente permanente.
+
+### Ventana y despliegue F-06
+1. Cerrar F-05 según la secuencia anterior; crear backup coordinado fresco, lectura íntegra/hash verificados y conservar una copia física independiente.
+2. Confirmar ventana explícita sin actividad comercial; declarar responsables y secuencia BC↔CC. Detenerse si hay nómina/retiros/jornadas o escrituras pendientes.
+3. Congelar los SHA aprobados; exigir CI completa en esos SHA, test dual con los mismos códigos/migraciones, auditoría de dependencias y revisión de migraciones contra ledgers actuales. Resolver #527; nunca reaplicar versiones por similitud de nombre.
+4. Verificar la presencia de dos claves HMAC distintas (archivo y nómina) en el gestor de secrets acordado; comprobar acceso sin leer/imprimir su contenido. Validar grants y findings de advisor en scope de cada RPC.
+5. Solo con aprobación del propietario para la ventana, aplicar la secuencia de migraciones/Edge/Workers aprobada en el runbook específico; verificar cada paso antes de avanzar. No publicar APK/OTA aparte de esta coordinación.
+6. Ejecutar postchecks no mutantes: health, versión/SHA servida, manifest/artefactos y permisos de endpoint. Las pruebas financieras siguen sintéticas; toda transacción real requiere autorización y aceptación aparte.
+7. Conservar logs, SHAs, hashes y resultados. Cerrar F-06 solo después de aceptación del propietario y de evidencia completa en ambos servicios.
+
+### Rollback y stop conditions
+- Ante discrepancia de SHA, health, permisos, migración o manifest: detener la secuencia, deshabilitar nuevos pasos y no reintentar operaciones financieras.
+- Volver al artefacto previo compatible solo mediante el mecanismo versionado aprobado de cada servicio; comprobar versión y smoke no mutante en ambos lados antes de permitir nuevas escrituras.
+- Si el fallo afecta esquema/datos, no ejecutar `down` automático, no restaurar backup sobre producción y no editar ledger. Mantener sistema sin nueva actividad y elevar al propietario para un plan específico de reparación/restauración con copia coordinada.
+- Conservar idempotency keys y colas pendientes; no borrar/recrear operaciones para forzar consistencia.
+
+Este runbook no es un procedimiento de recuperación probado; su primera ejecución restaurada debe seguir siendo aislada y aprobada como parte de F-05. La publicación F-06 queda bloqueada hasta completar los criterios y coordinar explícitamente ambos servicios.
