@@ -7,9 +7,12 @@ const purchase = read("compra-multiple.js");
 const transfer = read("movimiento-multiple.js");
 const bajas = read("bajas-multiple.js");
 
-test("Compra: select products first, then edit selected products and preserve presentation conversion", () => {
-  assert.match(purchase, /PASO 1 DE 2/);
-  assert.match(purchase, /PASO 2 DE 2/);
+test("Compra: context, product selection, then quantities and presentation conversion", () => {
+  assert.match(purchase, /PASO 1 DE 3 · Datos de la compra/);
+  assert.match(purchase, /PASO 2 DE 3 · Selecciona los productos/);
+  assert.match(purchase, /PASO 3 DE 3 · Cantidades y costos/);
+  assert.match(purchase, /compra-context-next/);
+  assert.match(purchase, /compra-context-back/);
   assert.match(purchase, /data-compra-select/);
   assert.match(purchase, /data-compra-detail/);
   assert.match(purchase, /collectPurchaseLines/);

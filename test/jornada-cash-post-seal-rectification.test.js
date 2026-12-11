@@ -58,10 +58,15 @@ test("sealed retail Jornada captures only the actual date-specific cash entries"
   assert.match(ui, /bc7_registrar_entrega_diaria_jornada/);
   assert.match(ui, /bc7_admin_registrar_entrega_diaria_jornada/);
   assert.match(ui, /data-bc7-cash-day-amount/);
-  assert.match(ui, /Dinero recogido este día \(CUP\)/);
+  assert.match(ui, /Importe \(CUP\)<input data-bc7-cash-day-amount/);
   const start=ui.indexOf("function renderCashDaysWorkspace(detail){");
   const end=ui.indexOf("async function loadCashDaysWorkspace(detail){",start);
+  assert.ok(start>=0&&end>start,"daily cash renderer exists");
   const daily=ui.slice(start,end);
+  assert.match(daily,/data-bc7-cash-day-row data-bc7-cash-date=/);
+  assert.match(daily,/data-bc7-save-cash-day>Enviar a revisión/);
+  assert.match(ui,/if\(options\.date&&date!==String\(options\.date\)\)continue;/);
+  assert.match(ui,/saveCashDaysWorkspace\(form,\{date:String\(day\.dataset\.bc7CashDate/);
   assert.doesNotMatch(daily,/Declaración final del período|data-bc7-admin-cash-declaration|data-bc7-rectify-cash-declaration|id="bc7-cash"/);
   assert.match(ui, /bc7_estado_conteo_efectivo_jornada/);
   assert.match(ui, /dailyCashStatus/);
