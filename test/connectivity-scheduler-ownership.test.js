@@ -79,6 +79,8 @@ function onlineOfflineFixture(t, watchdogInstalled = false) {
   let authUserReads = 0;
   let backendHealthProbes = 0;
   let queueSyncs = 0;
+  let legacyQueueSyncs = 0;
+  const queueReasons = [];
   let clearedIntervals = 0;
 
   window.setTimeout = (callback, delay) => {
@@ -110,7 +112,12 @@ function onlineOfflineFixture(t, watchdogInstalled = false) {
   };
   window.usuarioIdParaCola = () => "test-user";
   window.sincronizarCola = async () => {
+    legacyQueueSyncs += 1;
+    return { ok: true };
+  };
+  window.bcAutoSyncQueue = async (reason) => {
     queueSyncs += 1;
+    queueReasons.push(reason);
     return { ok: true };
   };
 
@@ -131,6 +138,8 @@ function onlineOfflineFixture(t, watchdogInstalled = false) {
     get authUserReads() { return authUserReads; },
     get backendHealthProbes() { return backendHealthProbes; },
     get queueSyncs() { return queueSyncs; },
+    get legacyQueueSyncs() { return legacyQueueSyncs; },
+    queueReasons,
     get clearedIntervals() { return clearedIntervals; }
   };
 }
@@ -159,7 +168,9 @@ test("online-offline-guard conserva su intervalo como fallback sin network-core"
   await ctx.flush();
   assert.equal(ctx.authUserReads, 1);
   assert.equal(ctx.queueSyncs, 1,
-    "una respuesta Auth /user correcta permite que este guard invoque sincronizarCola");
+    "una respuesta Auth /user correcta delega en el owner de cola");
+  assert.equal(ctx.legacyQueueSyncs, 0, "el guard no escribe directamente mediante sincronizarCola");
+  assert.deepEqual(ctx.queueReasons, ["open"]);
   assert.equal(ctx.backendHealthProbes, 0,
     "el sondeo de este guard no utiliza window.sondearBackend / Auth Health");
 
@@ -168,7 +179,9 @@ test("online-offline-guard conserva su intervalo como fallback sin network-core"
   await ctx.flush();
   assert.equal(ctx.authUserReads, 2);
   assert.equal(ctx.queueSyncs, 2,
-    "el intervalo vuelve a ejecutar Auth /user y sincronizarCola por su cuenta");
+    "el fallback vuelve a validar Auth y delega la recuperación de cola");
+  assert.equal(ctx.legacyQueueSyncs, 0);
+  assert.deepEqual(ctx.queueReasons, ["open", "reconnect"]);
   assert.equal(ctx.backendHealthProbes, 0);
 });
 
@@ -193,12 +206,11 @@ test("network-core activo desactiva los sondeos legacy y deja la cola al owner c
   assert.equal(runtime.intervals.length, 0, "runtime-guards no instala un intervalo paralelo");
 
   const fallback = onlineOfflineFixture(t, true);
-  assert.equal(fallback.intervals.length, 1, "el legacy instala su timer antes de observar el owner central");
-  assert.equal(fallback.timeouts.length, 1);
-  fallback.timeouts[0].callback();
+  assert.equal(fallback.intervals.length, 0, "con watchdog activo el guard sale antes de instalar su intervalo");
+  assert.equal(fallback.timeouts.length, 0, "con watchdog activo no agenda probe diferido");
   await fallback.flush();
   assert.equal(fallback.authUserReads, 0, "el watchdog central suprime la lectura Auth legacy");
   assert.equal(fallback.backendHealthProbes, 0, "solo el owner central controla la sonda de salud");
   assert.equal(fallback.queueSyncs, 0, "el legacy no sincroniza la cola directamente");
-  assert.equal(fallback.clearedIntervals, 1, "el timer legacy se limpia al detectar el owner central");
+  assert.equal(fallback.clearedIntervals, 0, "no hay intervalo legacy que limpiar");
 });
