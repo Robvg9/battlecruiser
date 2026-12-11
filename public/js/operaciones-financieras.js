@@ -95,7 +95,7 @@
     let catalogReady=true;
     try {
       if(typeof window.bcRefrescarCatalogosOperativos==='function') {
-        catalogReady=await window.bcRefrescarCatalogosOperativos(true);
+        catalogReady=await window.bcRefrescarCatalogosOperativos(true,true);
       } else {
         const api=window.client || (typeof client!=='undefined'?client:null);
         if(api && typeof api.from==='function') {
@@ -140,8 +140,12 @@
     });
   }
 
+  function operationsVisible(){
+    const tab=document.getElementById('tab-operacion');
+    return !!(tab&&tab.classList.contains('visible'));
+  }
   async function start(){
-    if(window.__bcFinanzasLoading)return;
+    if(!operationsVisible()||window.__bcFinanzasLoading)return;
     if(!(can('reinversiones','crear')||can('gastos','crear')||can('gastos','editar_any')||can('auditoria','editar_any')))return;
     window.__bcFinanzasLoading=true;
     try{
@@ -156,7 +160,10 @@
         return;
       }
       const warning=document.getElementById('fin-catalog-warning');if(warning)warning.remove();
-      ensure();ensureGasto();ensureSalida();refreshSelectors();refrescarFinanzas();
+      if(!operationsVisible())return;
+      ensure();ensureGasto();refreshSelectors();await refrescarFinanzas();
+    }catch(error){
+      console.warn('[BattleCruiser] No se pudo refrescar Operaciones financieras:',error);
     }finally{
       window.__bcFinanzasLoading=false;
       // Catalog refreshes are event-driven; do not poll every 10 seconds.
@@ -165,5 +172,13 @@
   window.refrescarFinanzas=refrescarFinanzas;
   document.addEventListener('DOMContentLoaded',()=>setTimeout(start,1500));
   document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-tab]');if(b&&b.dataset.tab==='operacion')setTimeout(()=>{start()},200)});
-  try{const api=window.client||(typeof client!=='undefined'?client:null);if(api&&api.auth&&typeof api.auth.onAuthStateChange==='function')api.auth.onAuthStateChange((event,session)=>{if(session&&['SIGNED_IN','INITIAL_SESSION','TOKEN_REFRESHED'].includes(event))setTimeout(()=>start(),0)})}catch(_){/* The Operations tab click retries after the session is established. */}
+  let lastCatalogUser=null;
+  try{const api=window.client||(typeof client!=='undefined'?client:null);if(api&&api.auth&&typeof api.auth.onAuthStateChange==='function')api.auth.onAuthStateChange((event,session)=>{
+    if(!session||event==='SIGNED_OUT'){lastCatalogUser=null;return;}
+    const owner=String(session.user?.id||'');
+    if(owner&&['SIGNED_IN','INITIAL_SESSION','TOKEN_REFRESHED'].includes(event)&&owner!==lastCatalogUser){
+      lastCatalogUser=owner;setTimeout(()=>start(),0);
+    }
+  })}catch(_){/* The Operations tab click retries after the session is established. */}
+  window.addEventListener('bc:backend-reconnected',()=>{if(operationsVisible()&&document.getElementById('fin-catalog-warning'))start();});
 })();

@@ -672,8 +672,9 @@
     const snapshot=await window.bcOfflineReadRpcSnapshot(name,params||{});
     return snapshot&&snapshot.found?snapshot:null;
   }
-  async function rpc(name,params){
+  async function rpc(name,params,options){
     const args=params||{};
+    const requireFresh=options?.requireFresh===true;
     if(!authenticatedContextReady()){
       const error=new Error('La sesión todavía está validando el usuario y sus permisos. No se consultaron ni modificaron datos.');
       error.code='BC_AUTH_CONTEXT_NOT_READY';error.rpc=name;throw error;
@@ -691,7 +692,9 @@
       if(queued.offline)return {__bcOfflineQueued:true,queueId:queued.operacion&&queued.operacion.id||null,operationType:queuedType};
       return queued.data;
     }
-    if(offlineReadAvailable()){
+    if(requireFresh&&(!navigator.onLine||window.__BC_OFFLINE_AUTH__===true))
+      throw new Error('Se necesita una respuesta actual del servidor para confirmar la entrega.');
+    if(!requireFresh&&offlineReadAvailable()){
       const snapshot=await readJornadaSnapshot(name,args);
       if(snapshot)return snapshot.data;
       if(!navigator.onLine||window.__BC_OFFLINE_AUTH__===true)
@@ -699,13 +702,15 @@
     }
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente Supabase no disponible.');
     try{
-      const r=await client.rpc(name,args);
+      const r=requireFresh&&typeof window.withNetworkTimeout==='function'
+        ?await window.withNetworkTimeout(()=>client.rpc(name,args),window.BC_NETWORK_TIMEOUT_MS,'jornada:'+name)
+        :await client.rpc(name,args);
       if(r&&r.error){
         const e=new Error(r.error.message||r.error.details||'La operación fue rechazada.');
         e.code=r.error.code;e.rpc=name;
         e.details=r.error.details||null;e.hint=r.error.hint||null;e.status=r.status||null;
         const networkError=typeof esErrorDeRed==='function'&&esErrorDeRed(r.error);
-        if(networkError){
+        if(networkError&&!requireFresh){
           const snapshot=await readJornadaSnapshot(name,args);
           if(snapshot)return snapshot.data;
         }
@@ -716,7 +721,7 @@
       return r?r.data:null;
     }catch(error){
       const networkError=typeof esErrorDeRed==='function'&&esErrorDeRed(error);
-      if(networkError){
+      if(networkError&&!requireFresh){
         const snapshot=await readJornadaSnapshot(name,args);
         if(snapshot)return snapshot.data;
       }
@@ -1774,6 +1779,29 @@
       '</div><p class="bc7-msg" id="bc7-cash-days-msg"></p></section>';
   }
 
+  function cashDraftsFromHost(host,sessionId){
+    const drafts=new Map();
+    if(host.dataset.bc7CashDraftSession!==sessionId)return drafts;
+    host.querySelectorAll('[data-bc7-cash-day-row]').forEach(row=>{
+      const amount=row.querySelector('[data-bc7-cash-day-amount]');
+      if(amount)drafts.set(row.dataset.bc7CashDate,{
+        amount:amount.value,note:row.querySelector('[data-bc7-cash-day-note]')?.value||'',
+        key:row.querySelector('[data-bc7-cash-day-key]')?.value||''
+      });
+    });
+    return drafts;
+  }
+  function restoreCashDrafts(host,drafts,sessionId){
+    host.dataset.bc7CashDraftSession=sessionId;
+    host.querySelectorAll('[data-bc7-cash-day-row]').forEach(row=>{
+      const draft=drafts.get(row.dataset.bc7CashDate);
+      const amount=row.querySelector('[data-bc7-cash-day-amount]');
+      if(!draft||!amount)return;
+      amount.value=draft.amount;
+      row.querySelector('[data-bc7-cash-day-note]').value=draft.note;
+      row.querySelector('[data-bc7-cash-day-key]').value=draft.key;
+    });
+  }
   function renderCashDaysWorkspace(detail){
     const host=$('bc7-cash-days-list');
     if(!host||!detail||detail.sesion?.es_minorista!==true)return;
@@ -1829,7 +1857,9 @@
         '<div class="bc7-overview-item"><small>Total de efectivo aceptado</small><b>'+esc(money(totalApproved))+' CUP</b></div></div>'+
         '<p class="bc7-muted">Cada aprobación diaria del Dueño verifica el importe de esa fecha. La suma de esos importes es el efectivo reconocido para la liquidación; no hace falta un segundo conteo ni otro formulario.</p></article>';
     }
+    const drafts=cashDraftsFromHost(host,sessionId);
     host.innerHTML=html;
+    restoreCashDrafts(host,drafts,sessionId);
   }
 
   async function loadCashDaysWorkspace(detail){
@@ -1852,6 +1882,7 @@
         rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId}),
         rpc('bc7_estado_conteo_efectivo_jornada',{p_turno_sesion_id:sessionId})
       ]);
+      if(!host.isConnected||String(state.detail?.sesion?.id||'')!==sessionId)return false;
       if(results[0].status==='rejected')throw results[0].reason;
       state.dailyCashData=results[0].value||{};
       state.dailyCashStatus=results[1].status==='fulfilled'?(results[1].value||{}):null;
@@ -1902,14 +1933,19 @@
       counter.textContent=total+'/5';
     }
   }
+  const cashSaveSessions=new Set();
   async function saveCashDaysWorkspace(form,options){
     options=options||{};
     if(!form||!state.detail)return false;
     const detail=state.detail,sessionId=String(form.dataset.bc7CloseForm||detail.sesion?.id||'');
     // Step 1 rows are mounted in the cash workspace; the final handover button
     // lives in a separate form. Both entry points must read the same daily rows.
-    const dayRoot=document.querySelector('#bc7-cash-days-manager [data-bc7-close-form]')||form;
+    const dayRoot=options.date?form:(document.querySelector('#bc7-cash-days-manager [data-bc7-close-form]')||form);
     const message=dayRoot.querySelector('#bc7-cash-days-msg')||$('bc7-cash-days-msg')||form.querySelector('[data-bc7-close-msg]');
+    if(String(detail.sesion?.id||'')!==sessionId||String(dayRoot.dataset.bc7CloseForm||sessionId)!==sessionId||state.dailyCashSessionId!==sessionId){
+      msg(message,'Actualiza el detalle de esta jornada antes de registrar una entrega. No se envió ningún importe.','error');return false;
+    }
+    if(cashSaveSessions.has(sessionId)){msg(message,'Ya se está confirmando una entrega.','error');return false;}
     const saveButton=options.button||dayRoot.querySelector('[data-bc7-save-cash-days]')||form.querySelector('[data-bc7-save-cash-days]');
     const entries=arr(state.dailyCashData?.entregas);
     const days=Array.from(dayRoot.querySelectorAll('[data-bc7-cash-day-row]'));
@@ -1959,6 +1995,7 @@
       :'Se enviarán únicamente las entregas de cada fecha del período. Quedarán pendientes de revisión administrativa. ¿Confirmas?';
     if(!options.skipConfirm&&!confirm(confirmation))return false;
     if(saveButton&&!busy(saveButton,true))return false;
+    cashSaveSessions.add(sessionId);
 
     const dailySubmitted=[];
     try{
@@ -1973,7 +2010,8 @@
         dailySubmitted.push({date:operation.date,amount:operation.amount,id:id?String(id):''});
       }
       if(dailySubmitted.length){
-        const reread=await rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId})||{};
+        const reread=await rpc('bc7_entregas_diarias_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true})||{};
+        if(String(state.detail?.sesion?.id||'')!==sessionId)throw new Error('La jornada cambió durante la confirmación. Consulta el registro original antes de reenviar.');
         const readRows=arr(reread.entregas);
         const missingRows=dailySubmitted.filter(sent=>!readRows.some(item=>String(item.fecha||'').slice(0,10)===sent.date&&Number(item.monto_declarado)===sent.amount&&(!sent.id||String(item.id)===sent.id)));
         if(missingRows.length)throw new Error('El servidor no confirmó la lectura de '+missingRows.map(x=>fmtDateHuman(x.date)).join(', ')+'. Conservé las claves para evitar duplicados.');
@@ -2004,7 +2042,7 @@
       msg($('bc7-cash-days-msg')||message,friendlyError(e,'create')+' '+String(e&&e.message||'')+' Las claves de idempotencia se conservaron para evitar duplicados.','error');
       setStatus('No se pudo confirmar el paso 1 completo.','error');
       return false;
-    }finally{if(saveButton)busy(saveButton,false);}
+    }finally{cashSaveSessions.delete(sessionId);if(saveButton)busy(saveButton,false);}
   }
 
   async function saveAdminCashDeclaration(form){

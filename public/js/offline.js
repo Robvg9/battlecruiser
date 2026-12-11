@@ -148,7 +148,10 @@ let _conectividadReal = null; // null = todavía no se resolvió ninguna consult
 
 function marcarConectividadReal(estado) {
   // Any observed failure schedules queue recovery after the next confirmed backend response.
-  if (estado !== "online") window.__BC_BACKEND_RECOVERY_PENDING__ = true;
+  if (estado !== "online") {
+    window.__BC_BACKEND_RECOVERY_PENDING__ = true;
+    if (estado === "offline") window.__BC_BACKEND_FULL_RECOVERY_PENDING__ = true;
+  }
   if (_conectividadReal === estado) return;
   _conectividadReal = estado;
   actualizarIndicadorConexion();
@@ -1292,6 +1295,9 @@ async function ejecutarOperacion(tipo, payload, uiSummary) {
     if (usuarioIdParaCola() !== owner) return changed;
     await refrescarOperacionesPendientesCache();
     if (usuarioIdParaCola() !== owner) return changed;
+    // Even the first failed data request can leave an operation to replay.
+    // This does not require a full workspace refresh on the next health check.
+    window.__BC_BACKEND_RECOVERY_PENDING__ = true;
     bcNotificarCambioDatos(tipo, true);
     if (typeof window.__bcRefrescarProyeccionUiTrasOffline === "function") window.__bcRefrescarProyeccionUiTrasOffline();
     if(typeof document!=="undefined"&&document.getElementById("tab-pendientes")?.classList.contains("visible")) refrescarPanelPendientes();
@@ -1858,8 +1864,15 @@ safeInit("estado-conexion", () => {
     var tarea = (async function () {
       await recuperarOperacionesAtrapadas();
       await bcAutoSyncQueue("reconnect");
-      if (appShell.classList.contains("visible")) await refrescarTrasReconexion();
-      else actualizarIndicadorConexion();
+      if (window.__BC_BACKEND_FULL_RECOVERY_PENDING__ && appShell.classList.contains("visible")) {
+        window.__BC_BACKEND_FULL_RECOVERY_PENDING__ = false;
+        try { await refrescarTrasReconexion(); }
+        catch (error) {
+          window.__BC_BACKEND_FULL_RECOVERY_PENDING__ = true;
+          window.__BC_BACKEND_RECOVERY_PENDING__ = true;
+          throw error;
+        }
+      } else actualizarIndicadorConexion();
       return true;
     })();
     var compartida = tarea.finally(function () {

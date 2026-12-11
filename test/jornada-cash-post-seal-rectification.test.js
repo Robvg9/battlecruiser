@@ -73,7 +73,7 @@ test("sealed retail Jornada captures only the actual date-specific cash entries"
   assert.match(ui, /Verificación del efectivo por aprobaciones diarias/);
   assert.doesNotMatch(ui, /bc7_contar_efectivo_dueno_jornada|data-bc7-final-cash-count|countFinalCash/);
   assert.match(ui, /data-bc7-save-cash-days/);
-  assert.match(ui,/const dayRoot=document\.querySelector\('#bc7-cash-days-manager \[data-bc7-close-form\]'\)\|\|form/);
+  assert.match(ui,/const dayRoot=options\.date\?form:\(document\.querySelector\('#bc7-cash-days-manager \[data-bc7-close-form\]'\)\|\|form\)/);
   assert.match(ui,/dayRoot\.querySelectorAll\('\[data-bc7-cash-day-row\]'\)/);
   // Historical transcription/rectification RPCs remain available for audit repair,
   // but their forms are no longer mounted in the retail Step 5 renderer.
