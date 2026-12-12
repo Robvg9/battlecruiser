@@ -6,6 +6,8 @@ on:
       - 'dev/sl11/**'
       - 'public/sl11-consent*'
       - 'test/sl11-source-contract.test.mjs'
+      - 'test/sl11-window.test.mjs'
+      - 'public/sl11-window.mjs'
       - '.github/workflows/sl11-source-contract.yml'
 permissions:
   contents: read
@@ -19,4 +21,4 @@ jobs:
         with:
           node-version: '22'
       - run: node --check public/sl11-consent.mjs
-      - run: node --test test/sl11-source-contract.test.mjs
+      - run: node --test test/sl11-source-contract.test.mjs test/sl11-window.test.mjs

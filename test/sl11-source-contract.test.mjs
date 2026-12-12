@@ -9,8 +9,8 @@ const now='2026-12-12T10:00:00.000Z';
 const challenge={v:1,audience:'simplelife-dev',nonce:'a'.repeat(64),binding:'b'.repeat(64),source,metric:source==='battlecruiser'?'inventory_value':'payable_contact_total',scope:source==='battlecruiser'?{warehouseId:resource}:{contactId:resource},unit:'CUP',period:{from:'2026-12-12',to:'2026-12-12'},issuedAt:now,expiresAt:'2026-12-12T10:05:00.000Z'};
 test('source page is source-origin only, no login fields or cross-project credential transport',()=>{
  const h=readFileSync('public/sl11-consent.html','utf8'),j=readFileSync('public/sl11-consent.mjs','utf8');
- assert.match(h,/No introduzcas contraseñas/);assert.doesNotMatch(h,/type=["']password/);
- assert.match(j,/location\.origin!==origin/);assert.match(j,/auth\.getUser\(/);assert.match(j,/await verified\(\)!==owner/);assert.match(j,/functions\.invoke\('sl11-source-metrics'/);
+ assert.match(h,/No introduzcas contraseñas/);assert.match(h,/Autorizar lectura/);assert.doesNotMatch(h,/textarea/);assert.doesNotMatch(h,/type=["']password/);
+ assert.match(j,/location\.origin!==origin/);assert.match(j,/auth\.getUser\(/);assert.match(j,/await verified\(\)!==owner/);assert.match(j,/matchesChallenge/);assert.match(j,/functions\.invoke\('sl11-source-metrics'/);
  assert.doesNotMatch(j,/localStorage|service_role|access_token|fetch\(/);
  assert.equal(readFileSync('public/sl11-consent-controller.mjs','utf8'),readFileSync('dev/sl11/source-consent-ui.mjs','utf8'));
 });
