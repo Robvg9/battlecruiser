@@ -144,8 +144,9 @@ test("post-deploy Quality downloads the provenance artifact from the exact Deplo
   assert.match(quality, /actions\/download-artifact@v4/);
   assert.match(quality, /name: battlecruiser-release-provenance-\$\{\{ github\.event\.workflow_run\.id \}\}/);
   assert.match(quality, /run-id: \$\{\{ github\.event\.workflow_run\.id \}\}/);
-  assert.match(quality, /name: battlecruiser-release-provenance-\$\{\{ github\.event\.workflow_run\.id \}\}[\s\S]*?path: test-results\s/);
-  assert.doesNotMatch(quality, /path: test-results\/release/, "download destination must preserve the artifact's release/ subfolder exactly once");
+  assert.match(quality, /path: test-results\/deploy-provenance\s/);
+  assert.match(quality, /node test\/stage-deploy-provenance\.js/);
+  assert.doesNotMatch(quality, /path: test-results\/release/, "download must not nest release artifacts under the destination");
   assert.match(quality, /BC_EXPECTED_RELEASE_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
   assert.match(quality, /BC_EXPECTED_DEPLOY_RUN_ID: \$\{\{ github\.event\.workflow_run\.id \}\}/);
   assert.match(quality, /if: github\.event_name == 'workflow_run'/);
@@ -270,4 +271,30 @@ test("post-deploy Quality treats LIVE index.html as a shell contract while Deplo
   assert.ok(verifier.includes("LIVE index.html edge body differs from deploy-verified bytes"));
   assert.ok(deployScript.includes('"index.html": index.body'));
   assert.ok(deployScript.includes("criticalMismatch"));
+});
+
+test("repository-root artifact layout stages exactly the run-bound release records and preserves source assets", () => {
+  const os = require("node:os");
+  const { stageDeployProvenance } = require("./stage-deploy-provenance");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-provenance-"));
+  const sha = "a".repeat(40), run = "123456";
+  const src = path.join(tmp, "test-results", "deploy-provenance", "test-results", "release");
+  const dst = path.join(tmp, "test-results", "release");
+  const asset = path.join(tmp, "public", "android-release", "latest.json");
+  try {
+    fs.mkdirSync(src, { recursive: true });
+    fs.mkdirSync(path.dirname(asset), { recursive: true });
+    fs.writeFileSync(asset, "checked-out source");
+    const record = JSON.stringify({ source_sha: sha, workflow_run_id: run });
+    fs.writeFileSync(path.join(src, "deployment.json"), record);
+    fs.writeFileSync(path.join(src, "release-" + sha + ".json"), record + "\n");
+    assert.throws(() => stageDeployProvenance(tmp, sha, "999"), /does not match/);
+    assert.equal(fs.existsSync(dst), false);
+    stageDeployProvenance(tmp, sha, run);
+    assert.equal(fs.readFileSync(path.join(dst, "deployment.json"), "utf8"), record);
+    assert.equal(fs.readFileSync(path.join(dst, "release-" + sha + ".json"), "utf8"), record + "\n");
+    assert.equal(fs.readFileSync(asset, "utf8"), "checked-out source");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

@@ -8,9 +8,6 @@
 
   let instalado = false;
   let refreshEnCurso = null;
-  let activeOriginal = null;
-  let activeCacheHasta = 0;
-  let activeCacheValor = null;
   let silentProductRefresh = false;
 
   function instalar(){
@@ -73,22 +70,8 @@
       }
     };
 
-    // La validación real de usuario activo sigue siendo la existente.
-    // Solo se evita repetir el RPC durante 30 s después de una confirmación
-    // positiva. Nunca convierte un false del backend en true.
-    if(typeof window.usuarioPuedeOperar === "function" && !window.usuarioPuedeOperar.__bcCached){
-      activeOriginal = window.usuarioPuedeOperar;
-      const cachedActiveCheck = async function(){
-        const ahora = Date.now();
-        if(activeCacheHasta > ahora && activeCacheValor === true) return true;
-        const resultado = await activeOriginal();
-        activeCacheValor = resultado === true;
-        activeCacheHasta = activeCacheValor ? ahora + 30000 : 0;
-        return resultado;
-      };
-      cachedActiveCheck.__bcCached = true;
-      window.usuarioPuedeOperar = cachedActiveCheck;
-    }
+    // F-03: never cache a positive authorization across protected operations.
+
   }
 
   instalar();

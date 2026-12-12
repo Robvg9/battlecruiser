@@ -116,7 +116,7 @@ var _bcPermisosSnapshot = null;
 
 function bcGuardarSnapshotPermisos() {
   if (typeof _permisosCargaExitosa === "undefined" || !_permisosCargaExitosa) return;
-  if (!_permisosEfectivos || Object.keys(_permisosEfectivos).length === 0) return;
+  if (!_permisosEfectivos || !_usuarioActual || _usuarioActual.activo === false) return;
   _bcPermisosSnapshot = {
     userId: _usuarioActual && _usuarioActual.id ? _usuarioActual.id : null,
     usuario: clonarUsuarioActual(_usuarioActual),
@@ -152,7 +152,42 @@ function bcRestaurarSnapshotPermisos(motivo) {
   return true;
 }
 
+// A server-side authorization denial is not a transport failure, even if
+// another RPC timed out or the connectivity probe still says "offline".
+function bcEsDenegacionContexto(value) {
+  var err = value && value.error ? value.error : value;
+  if (!err) return false;
+  var status = Number((value && value.status) || err.status || err.statusCode || 0);
+  var code = String(err.code || "").toUpperCase();
+  return status === 401 || status === 403 ||
+    /^(42501|PGRST301|PGRST302|PGRST303|SESSION_NOT_FOUND|REFRESH_TOKEN_NOT_FOUND|USER_BANNED|USER_NOT_FOUND|JWT_EXPIRED|BAD_JWT)$/.test(code);
+}
+
+function bcInvalidarContextoRevocado(uid) {
+  // Persist the revocation marker before any asynchronous cleanup. Pending
+  // operations stay in their own IndexedDB store; never delete them here.
+  if (typeof window.bcOfflineInvalidateContext === "function") {
+    Promise.resolve(window.bcOfflineInvalidateContext(uid)).catch(function () {});
+  }
+  if (typeof _usuarioActualId !== "undefined" && _usuarioActualId &&
+      String(_usuarioActualId) !== String(uid)) return false;
+  window.__BC_OFFLINE_AUTH__ = false;
+  window.__BC_OFFLINE_AUTH_USER_ID__ = null;
+  window.__BC_OFFLINE_EXPLICIT_LOGOUT__ = true;
+  limpiarContextoUsuario();
+  if (typeof showLogin === "function") showLogin();
+  var errorEl = document.getElementById("login-error");
+  if (errorEl) errorEl.textContent = "Sesión revocada o cuenta inactiva. Entra online con una sesión nueva.";
+  try {
+    if (client.auth && typeof client.auth.signOut === "function") {
+      Promise.resolve(client.auth.signOut({ scope: "local" })).catch(function () {});
+    }
+  } catch (_) {}
+  return false;
+}
+
 function bcErrorEsRedOTimeout(err, huboTimeoutFlag) {
+  if (bcEsDenegacionContexto(err)) return false;
   if (huboTimeoutFlag) return true;
   try {
     if (typeof estaRealmenteDesconectado === "function" && estaRealmenteDesconectado()) return true;
@@ -183,6 +218,9 @@ async function cargarContextoUsuario(sessionInicial) {
       try {
         sesionPack = await bcConTimeout(client.auth.getSession(), BC_CONTEXTO_TIMEOUT_MS, "getSession");
       } catch (eSes) {
+        if (bcEsDenegacionContexto(eSes) && typeof _usuarioActualId !== "undefined" && _usuarioActualId) {
+          return bcInvalidarContextoRevocado(_usuarioActualId);
+        }
         huboTimeout = !!(eSes && eSes.bcTimeout);
         huboErrorRed = true;
         console.warn("[BattleCruiser] getSession falló o timeout", eSes);
@@ -194,6 +232,9 @@ async function cargarContextoUsuario(sessionInicial) {
           if (typeof mostrarInfoUsuarioEnHeader === "function") mostrarInfoUsuarioEnHeader();
         }
         return;
+      }
+      if (bcEsDenegacionContexto(sesionPack) && typeof _usuarioActualId !== "undefined" && _usuarioActualId) {
+        return bcInvalidarContextoRevocado(_usuarioActualId);
       }
       var sesion = sesionPack && sesionPack.data;
       if (!sesion || !sesion.session) {
@@ -257,6 +298,14 @@ async function cargarContextoUsuario(sessionInicial) {
       }
     }
 
+    // An explicit denial from either endpoint wins over cached permissions,
+    // including when the other endpoint reported a network failure.
+    if (bcEsDenegacionContexto(perfilRes) || bcEsDenegacionContexto(permsRes)) {
+      return bcInvalidarContextoRevocado(authUser.id);
+    }
+    if (typeof _usuarioActualId !== "undefined" && _usuarioActualId &&
+        String(_usuarioActualId) !== String(authUser.id)) return false;
+
     var perfil = null;
     if (perfilRes && !perfilRes.error && perfilRes.data) {
       perfil = Array.isArray(perfilRes.data) ? perfilRes.data[0] : perfilRes.data;
@@ -264,6 +313,10 @@ async function cargarContextoUsuario(sessionInicial) {
       huboErrorRed = true;
     }
 
+    if (perfil && (perfil.activo === false || perfil.archivado === true ||
+        (perfil.id && String(perfil.id) !== String(authUser.id)))) {
+      return bcInvalidarContextoRevocado(authUser.id);
+    }
     if (perfil) {
       var nombrePerfil = perfil.nombre ? String(perfil.nombre).trim() : "";
       if (esIdentidadInternaOTemporal(nombrePerfil)) nombrePerfil = "";
@@ -299,7 +352,7 @@ async function cargarContextoUsuario(sessionInicial) {
           _permisosCargaFallidaRed = true;
         }
         console.warn("[BattleCruiser] permisos_usuario_actual error", permsRes.error);
-      } else if (Array.isArray(permsRes.data)) {
+      } else if (perfil && Array.isArray(permsRes.data)) {
         var perms = permsRes.data;
         var rebuilt = {};
         var usaCampoPermitido = perms.some(function (p) {
@@ -337,11 +390,10 @@ async function cargarContextoUsuario(sessionInicial) {
         _permisosCargaFallidaRed = true;
       }
       if (!conservado) {
-        // Primera carga o error no-red sin snapshot: fail-closed (no inventar).
-        if (!(_permisosCargaExitosa && _permisosEfectivos && Object.keys(_permisosEfectivos).length > 0)) {
-          _permisosEfectivos = {};
-          _permisosCargaExitosa = false;
-        }
+        // A non-network failure cannot keep an earlier authorization alive.
+        _permisosEfectivos = {};
+        _permisosCargaExitosa = false;
+        if (!permsErrorRed && !huboErrorRed && !huboTimeout) _bcPermisosSnapshot = null;
       }
     }
 
@@ -353,14 +405,23 @@ async function cargarContextoUsuario(sessionInicial) {
     } else {
       ocultarBotonReintentarContexto();
     }
+    // Only fresh, successful online profile AND permission responses allow
+    // offline reconnect to transition to online and drain its queue.
+    return permsOk && !!perfil && !huboTimeout && !huboErrorRed;
   } catch (e) {
+    if (bcEsDenegacionContexto(e) && authUser) return bcInvalidarContextoRevocado(authUser.id);
     console.warn("[Battlecruiser] No se pudo cargar el contexto de usuario:", e);
     mostrarEstadoIdentidadEnHeader("Error al cargar — reintentá");
     asegurarBotonReintentarContexto();
     if (bcErrorEsRedOTimeout(e, false) && bcRestaurarSnapshotPermisos("excepción red")) {
       _permisosCargaFallidaRed = true;
       if (typeof aplicarPermisosAInterfaz === "function") aplicarPermisosAInterfaz();
+    } else {
+      _permisosEfectivos = {};
+      _permisosCargaExitosa = false;
+      if (typeof aplicarPermisosAInterfaz === "function") aplicarPermisosAInterfaz();
     }
+    return false;
   } finally {
     _cargandoUsuario = false;
     if (typeof mostrarInfoUsuarioEnHeader === "function") mostrarInfoUsuarioEnHeader();

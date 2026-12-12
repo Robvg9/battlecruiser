@@ -1,0 +1,75 @@
+name: Block F dual project archive contract
+on:
+  push:
+    branches: [fix/block-f-server-receipts-20261210]
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/block-f-dual-postgrest.yml'
+      - 'test/block-f-dual-common.sql'
+      - 'test/block-f-dual-bc.sql'
+      - 'test/block-f-dual-cc.sql'
+      - 'test/block-f-dual-postgrest.mjs'
+      - 'supabase/migrations/20261210104500_block_f_archive_server_receipts.sql'
+      - 'supabase/migrations/20261210105000_block_f_archive_session_fence.sql'
+      - 'supabase/migrations/20261210194657_payroll_server_receipts.sql'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dual-postgrest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      F_QA_JWT_KEY: isolated-fixture-jwt-key-not-production-20261210
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Robvg9/CuevaCoin
+          ref: 125e11a0e9c51dca7c91bd3b8fdc857b7f11c0b9
+          path: cc-candidate
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run two independent disposable PostgreSQL and PostgREST servers
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker network create f-qa-net
+          for side in bc cc; do
+            docker run -d --name f-qa-$side --network f-qa-net -e POSTGRES_PASSWORD=test-only postgres:17
+            for i in $(seq 1 60); do
+              if docker exec f-qa-$side pg_isready -U postgres; then break; fi
+              sleep 1
+            done
+            docker exec -i f-qa-$side psql -X -U postgres -v ON_ERROR_STOP=1 < test/block-f-dual-common.sql
+            docker exec -i f-qa-$side psql -X -U postgres -v ON_ERROR_STOP=1 < test/block-f-dual-$side.sql
+          done
+          for file in supabase/migrations/20261209220500_bc533_employee_archive.sql supabase/migrations/20261210104500_block_f_archive_server_receipts.sql supabase/migrations/20261210105000_block_f_archive_session_fence.sql supabase/migrations/20261210194657_payroll_server_receipts.sql; do
+            docker exec -i f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+          docker exec f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 -c "insert into private.bc_archive_bridge_key(secret) values(decode(repeat('42',32),'hex'))"
+          docker exec -i f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 < test/block-f-payroll-receipts.sql
+          docker exec f-qa-bc psql -X -U postgres -v ON_ERROR_STOP=1 -c "insert into private.bc_payroll_bridge_key(secret) values(decode(repeat('43',32),'hex'))"
+          for file in cc-candidate/supabase/migrations/20261126161000_battlecruiser_payroll_bridge.sql cc-candidate/supabase/migrations/20261209221500_bc533_employee_archive_bridge.sql cc-candidate/supabase/migrations/20261210103500_block_f_archive_replay_fence.sql cc-candidate/supabase/migrations/20261210105500_block_f_archive_restore_session_fence.sql; do
+            docker exec -i f-qa-cc psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
+          for side in bc cc; do
+            port=38081; guard=bc_archive_request_guard
+            if [ "$side" = cc ]; then port=38082; guard=cc_archive_request_guard; fi
+            docker run -d --name f-qa-api-$side --network f-qa-net -p 127.0.0.1:$port:3000 -e PGRST_DB_URI=postgres://authenticator:test-only@f-qa-$side:5432/postgres -e PGRST_DB_SCHEMAS=public,storage -e PGRST_DB_ANON_ROLE=anon -e PGRST_JWT_SECRET="$F_QA_JWT_KEY" -e PGRST_DB_PRE_REQUEST=public.$guard postgrest/postgrest:v12.2.3
+            for i in $(seq 1 60); do
+              if curl -fsS http://127.0.0.1:$port/ >/dev/null; then break; fi
+              sleep 1
+            done
+          done
+          node test/block-f-dual-postgrest.mjs
+      - name: Diagnostic logs on failure
+        if: failure()
+        run: |
+          docker logs f-qa-api-bc || true
+          docker logs f-qa-api-cc || true
+      - name: Remove disposable services
+        if: always()
+        run: docker rm -f f-qa-api-bc f-qa-api-cc f-qa-bc f-qa-cc || true

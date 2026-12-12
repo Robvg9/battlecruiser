@@ -421,7 +421,7 @@ test("B6.13: usuario sin permiso ventas.crear no puede ejecutar operación de ve
 });
 
 test("B6.14: usuario inactivo no puede operar", async () => {
-  const { window } = montarEntorno({
+  const { window, client } = montarEntorno({
     perfil: [{ id: "u-test", nombre: "Inactivo", activo: false, role_id: "r2", rol: "Dependiente" }],
     permisos: [{ seccion: "ventas", accion: "crear" }],
   });
@@ -429,7 +429,9 @@ test("B6.14: usuario inactivo no puede operar", async () => {
   await esperar(80);
   const r = await window.ejecutarOperacion("venta", { p_almacen_id: "a1", p_lineas: [{ producto_id: "p1", cantidad: 1, precio_unitario: 10 }] });
   assert.ok(!r.ok, "operación debe fallar con usuario inactivo");
-  assert.ok(/inactivo/i.test(r.error.message), "mensaje de inactivo");
+  assert.ok(/inactivo|inicia sesi/i.test(r.error.message), "mensaje de cuenta/sesión rechazada");
+  assert.strictEqual(window._usuarioActual(), null, "no conserva perfil inactivo");
+  assert.ok(!client.__rpcCalls.some(c=>c.nombre==="registrar_venta"), "no se llama a la escritura");
 });
 
 // ============================================================
