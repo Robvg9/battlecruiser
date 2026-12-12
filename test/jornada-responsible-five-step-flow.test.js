@@ -73,11 +73,11 @@ test("sealed step 5 is mounted only inside the checklist source container",()=>{
   assert.match(ui,/const op=.*cashDaysManagerShellHtml/);
 });
 test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
-  assert.match(ui,/^\/\/ v7\.91 — multi-day personal Jornada grouping and paid-status calendar\./m);
-  assert.match(app,/\["bc7-jornada-ui\.js","7.91"\]/);
-  assert.match(sw,/bc7-jornada-ui\.js\?v=7.91/);
-  assert.match(app,/9\.5\.228/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.228"/);
+  assert.match(ui,/^\/\/ v7\.92 — multi-day personal Jornada grouping and paid-status calendar\./m);
+  assert.match(app,/\["bc7-jornada-ui\.js","7.92"\]/);
+  assert.match(sw,/bc7-jornada-ui\.js\?v=7.92/);
+  assert.match(app,/9\.5\.229/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.229"/);
 });
 
 
@@ -137,7 +137,7 @@ test("final Jornada handover form reads the exact daily rows entered in Step 5",
   const start=ui.indexOf("async function saveCashDaysWorkspace(form,options){");
   const end=ui.indexOf("async function saveAdminCashDeclaration",start);
   const save=ui.slice(start,end);
-  assert.match(save,/const dayRoot=document\.querySelector\('#bc7-cash-days-manager \[data-bc7-close-form\]'\)\|\|form/);
+  assert.match(save,/const dayRoot=options\.date\?form:\(document\.querySelector\('#bc7-cash-days-manager \[data-bc7-close-form\]'\)\|\|form\)/);
   assert.match(save,/dayRoot\.querySelectorAll\('\[data-bc7-cash-day-row\]'\)/);
   assert.match(save,/if\(options\.date&&date!==String\(options\.date\)\)continue/);
   assert.match(ui,/data-bc7-save-cash-day/);

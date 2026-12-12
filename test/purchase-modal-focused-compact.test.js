@@ -59,6 +59,12 @@ function createPurchaseWindow(t, catalog = []) {
 const tick = (w) => new Promise((resolve) => w.setTimeout(resolve, 0));
 
 async function chooseProductAndFill(w, d, productId, quantity, cost) {
+  if (!d.getElementById("compra-step-context").hidden) {
+    assert.equal(d.getElementById("compra-step-products").hidden, true);
+    d.getElementById("compra-context-next").click();
+    assert.equal(d.getElementById("compra-step-context").hidden, true);
+    assert.equal(d.getElementById("compra-step-products").hidden, false);
+  }
   const checkbox = d.querySelector('[data-compra-select="' + productId + '"]');
   assert.ok(checkbox, "product picker contains " + productId);
   checkbox.checked = true;
@@ -71,7 +77,8 @@ async function chooseProductAndFill(w, d, productId, quantity, cost) {
     await tick(w);
     row = d.querySelector('[data-compra-detail="' + productId + '"]');
   }
-  assert.ok(row, "step 2 contains the selected product");
+  assert.ok(row, "step 3 contains the selected product");
+  assert.equal(d.getElementById("compra-step-details").hidden, false);
   row.querySelector("[data-compra-quantity]").value = String(quantity);
   row.querySelector("[data-compra-cost]").value = String(cost);
   row.querySelector("[data-compra-quantity]").dispatchEvent(new w.Event("input", { bubbles: true }));
@@ -85,7 +92,11 @@ test("modal de Nueva Compra queda enfocado en registrar y no muestra historial",
 
   const panel = w.document.getElementById("tab-compras");
   assert.ok(panel);
-  assert.match(panel.textContent, /PASO 1 DE 2/);
+  assert.match(panel.textContent, /PASO 1 DE 3 · Datos de la compra/);
+  assert.match(panel.textContent, /PASO 2 DE 3 · Selecciona los productos/);
+  assert.match(panel.textContent, /PASO 3 DE 3 · Cantidades y costos/);
+  assert.equal(w.document.getElementById("compra-step-context").hidden, false);
+  assert.equal(w.document.getElementById("compra-step-products").hidden, true);
   assert.doesNotMatch(panel.textContent, /Últimas compras|Historial|Compra de proveedor|Proveedor → BattleCruiser/);
   assert.equal(w.document.getElementById("compra-multiple-historial"), null);
   assert.ok(w.document.getElementById("compra-multiple-almacen"));
@@ -168,7 +179,7 @@ test("Nueva Compra styles the visible searchable-picker buttons, not only hidden
   const trigger = select.parentElement.querySelector(":scope > .bc-product-picker-trigger");
   assert.ok(trigger, "warehouse destination has a visible searchable picker button");
   assert.ok(trigger.closest("#tab-compras .compra-cabecera"), "warehouse picker remains in the purchase header");
-  assert.ok(w.document.getElementById("compra-product-search"), "products use the visible two-step picker");
+  assert.ok(w.document.getElementById("compra-product-search"), "products use the three-step purchase picker");
   assert.ok(w.document.querySelector("#compra-product-picker [data-compra-select]"), "each product is a selectable row");
   assert.equal(w.document.getElementById("compra-multiple-legacy-editor").hidden, true);
 

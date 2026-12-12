@@ -127,6 +127,18 @@ test("Auth health is the connectivity probe; the publishable key is not sent to 
   assert.equal(h.window.__BC_BACKEND_PROBE__.status, "online");
   assert.equal(h.window.__BC_BACKEND_RECOVERY_PENDING__, false);
   assert.ok(h.diagnosticEvents.includes("bc:backend-reconnected"));
+  assert.notEqual(h.window.__BC_BACKEND_FULL_RECOVERY_PENDING__,true,"one lost probe must not reload the workspace");
+});
+
+test("only a confirmed outage schedules a full workspace refresh", async () => {
+  const h=createHarness([{ok:true,status:200},{ok:false,status:503},{ok:false,status:503},{ok:false,status:503},{ok:true,status:200}]);
+  for(let i=0;i<3;i++)await h.advanceNextTimer();
+  assert.notEqual(h.window.__BC_BACKEND_FULL_RECOVERY_PENDING__,true);
+  await h.advanceNextTimer();
+  assert.equal(h.window.__BC_BACKEND_FULL_RECOVERY_PENDING__,true);
+  await h.advanceNextTimer();
+  assert.equal(h.window.__BC_BACKEND_PROBE__.status,"online");
+  assert.ok(h.diagnosticEvents.includes("bc:backend-reconnected"));
 });
 
 test("heartbeat stops when hidden and resumes with an immediate Auth health probe", async () => {

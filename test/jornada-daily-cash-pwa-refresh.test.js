@@ -15,8 +15,8 @@ const CSS = read("public/style.css");
 
 test("PWA shell, Jornada UI and approvals stay aligned with the current release", () => {
   assertPwaReleaseAligned(assert,{app:APP,serviceWorker:SW,index:INDEX});
-  assert.ok(INDEX.includes('js/offline.js?v=9.5.228'));
-  assert.ok(SW.includes('./js/offline.js?v=9.5.228'));
+  assert.ok(INDEX.includes('js/offline.js?v=9.5.229'));
+  assert.ok(SW.includes('./js/offline.js?v=9.5.229'));
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"bc7-jornada-ui.js"});
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"aprobaciones-admin.js"});
 });
@@ -95,7 +95,7 @@ test("daily Step 1 saves each date idempotently and verifies server readback wit
   assert.match(block, /freshIdempotencyKey\(\)/);
   assert.match(block, /rpc\('bc7_registrar_entrega_diaria_jornada'/);
   assert.match(block, /rpc\('bc7_entregas_diarias_jornada'/);
-  assert.match(block,/const dayRoot=document\.querySelector\('#bc7-cash-days-manager \[data-bc7-close-form\]'\)\|\|form/);
+  assert.match(block,/const dayRoot=options\.date\?form:\(document\.querySelector\('#bc7-cash-days-manager \[data-bc7-close-form\]'\)\|\|form\)/);
   assert.match(block,/dayRoot\.querySelectorAll\('\[data-bc7-cash-day-row\]'\)/);
   assert.match(block, /missingRows/);
   assert.match(block, /Conservé las claves para evitar duplicados/);

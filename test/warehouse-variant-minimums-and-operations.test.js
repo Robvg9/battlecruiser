@@ -146,12 +146,12 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.ok(approvalVersion, "admin approvals module must expose its cache version");
   assert.equal(swVersion[1], appVersion[1], "app and Service Worker release versions must match");
   assert.match(app, /m53-inventario-centro\.js","53\.17/);
-  assert.match(app, /ui-operaciones-hub\.js","43\.5/);
-  assert.ok(app.includes('["operaciones-financieras.js","20261206.1"]'));
+  assert.match(app, /ui-operaciones-hub\.js","43\.6/);
+  assert.ok(app.includes('["operaciones-financieras.js","20261211.1"]'));
   assert.ok(app.includes('["aprobaciones-admin.js","20261207.1"]'));
   assert.match(app, /inventario-detalle\.js","75"/);
-  assert.match(app, /compra-multiple\.js","27\.20"/);
-  assert.ok(app.includes('["bc7-jornada-ui.js","7.91"]'));
+  assert.match(app, /compra-multiple\.js","27\.21"/);
+  assert.ok(app.includes('["bc7-jornada-ui.js","7.92"]'));
   assert.ok(app.includes('["movimiento-multiple.js","20261209.3"]'));
   assert.match(index, /productos\.js\?v=20261207\.1/);
   assert.ok(index.includes("style.css?v=" + appVersion[1]));
@@ -161,14 +161,14 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.ok(serviceWorker.includes('BC_SW_VERSION = "' + appVersion[1] + '"'));
   for (const asset of [
     "inventario-detalle.js?v=75",
-    "operaciones-financieras.js?v=20261206.1",
-    "bc7-jornada-ui.js?v=7.91",
-    "ui-operaciones-hub.js?v=43.5",
+    "operaciones-financieras.js?v=20261211.1",
+    "bc7-jornada-ui.js?v=7.92",
+    "ui-operaciones-hub.js?v=43.6",
     "almacenes.js?v=20261126.2",
     "m53-inventario-centro.js?v=53.17",
     "movimiento-multiple.js?v=20261209.3",
     "productos.js?v=20261207.1",
-    "compra-multiple.js?v=27.20",
+    "compra-multiple.js?v=27.21",
     "bajas-multiple.js?v=1.8"
   ]) assert.ok(serviceWorker.includes(asset), "missing SW precache asset " + asset);
   assert.ok(serviceWorker.includes("./js/aprobaciones-admin.js?v=" + approvalVersion[1]),

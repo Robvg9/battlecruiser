@@ -1,0 +1,124 @@
+name: Isolated candidate QA 546 (no deployment)
+on:
+  push:
+    branches: [fix/qa-546-android-weak-network-candidate-20261211]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  javascript:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+          cache: npm
+      - run: node test/ci-preflight.js
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run assets:check
+      - name: Full synthetic regression suite
+        shell: cmd
+        run: |
+          if not exist test-results mkdir test-results
+          call npm test > test-results\quality-suite.log 2>&1
+          set "SUITE_EXIT=%ERRORLEVEL%"
+          type test-results\quality-suite.log
+          exit /b %SUITE_EXIT%
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-quality-suite
+          path: test-results/
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - run: node android/test-web-update.mjs
+      - run: node android/prepare-assets.mjs
+      - name: Assemble APK and test APK (retry transient repository errors only)
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if gradle -p android --no-daemon assembleDebug assembleDebugAndroidTest 2>&1 | tee gradle-build.log; then exit 0; fi
+            if ! grep -Ei 'Received status code (429|50[234])|connection reset|read timed out|temporarily unavailable' gradle-build.log; then exit 1; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 15))
+          done
+          exit 1
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Synthetic updater instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb shell am instrument -w -r -e class dev.robvg9.battlecruiser.WebUpdateSecurityTest,dev.robvg9.battlecruiser.WebUpdateLifecycleTest dev.robvg9.battlecruiser.qa.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
+            grep -E '^OK \([0-9]+ tests?\)' instrumentation.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-android-qa
+          path: |
+            instrumentation.log
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+  postgres-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: battlecruiser_report_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d battlecruiser_report_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: battlecruiser_report_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: sudo apt-get install -y postgresql-client
+      - name: Run report against disposable PostgreSQL 17 fixture
+        run: |
+          psql -v ON_ERROR_STOP=1 -f test/jornada-shift-report-fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211234530_jornada_shift_report.sql
+          psql -v ON_ERROR_STOP=1 -f test/jornada-shift-report-contract.sql

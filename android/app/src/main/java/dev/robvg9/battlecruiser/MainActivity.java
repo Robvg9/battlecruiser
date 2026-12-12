@@ -240,7 +240,10 @@ public final class MainActivity extends Activity {
             }catch(Exception error){runOnUiThread(()->{
                 if(isFinishing()||isDestroyed())return;
                 updateInProgress=false;
-                Toast.makeText(this,"No se pudo actualizar. Se conserva la versi\u00f3n actual.",Toast.LENGTH_LONG).show();
+                String message=error instanceof WebReleaseStore.DownloadUnavailableException
+                    ?"Conexi\u00f3n inestable. No se complet\u00f3 la descarga tras varios intentos. Reintenta con una se\u00f1al mejor. Se conserva la versi\u00f3n actual."
+                    :"No se pudo actualizar. Se conserva la versi\u00f3n actual.";
+                Toast.makeText(this,message,Toast.LENGTH_LONG).show();
             });}
         });
     }

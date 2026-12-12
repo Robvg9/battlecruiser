@@ -22,20 +22,54 @@
       : rows.filter(function (p) { return p && p.activo !== false && (!p.inventario_mixto || !!p.producto_padre_id); });
   }
   function stores() { return Array.isArray(window._cache && window._cache.almacenes) ? window._cache.almacenes.filter(function (a) { return a.activo !== false; }) : []; }
+  // One in-flight request per authenticated identity. Never turn a background
+  // catalogue failure into a blocking browser dialog or authorize a write from stale data.
+  var catalogFlight = null;
+  var catalogFlightOwner = null;
+  function catalogOwner() {
+    return typeof _bcSesionActivaId !== 'undefined' ? String(_bcSesionActivaId || '') : null;
+  }
   async function ensureOperationCatalogs(required, silent) {
-    var catalogError = null;
+    var owner = catalogOwner();
+    if (window.__BC_OFFLINE_AUTH__ === true || owner === '') return false;
+    if (!navigator.onLine) return !required;
+    if (!catalogFlight || catalogFlightOwner !== owner) {
+      var pending = refreshOperationCatalogs(owner);
+      catalogFlightOwner = owner;
+      catalogFlight = pending;
+      pending.finally(function () { if (catalogFlight === pending) { catalogFlight = null; catalogFlightOwner = null; } });
+    }
+    var confirmed = await catalogFlight;
+    return catalogOwner() === owner && (!required || (confirmed && products().length > 0 && stores().length > 0));
+  }
+  async function refreshOperationCatalogs(owner) {
     var api = window.client || null;
     try { if (!api && typeof client !== 'undefined') api = client; } catch (_) {}
     try {
       if (api && typeof api.from === 'function') {
-        var results = await Promise.all([
+        var controller = typeof AbortController === 'function' ? new AbortController() : null;
+        var requests = [
           api.from('productos')
             .select('id,nombre,unidad,precio_normal,precio_mayorista,activo,imagen_url,categoria_id,presentacion_id,inventario_mixto,producto_padre_id,variante_nombre,categorias(nombre),presentaciones(nombre)')
             .order('nombre'),
           api.from('almacenes')
             .select('id,nombre,tipo,activo')
             .order('nombre')
-        ]);
+        ];
+        var timer;
+        var results;
+        try {
+          var reads = Promise.all(requests.map(function (query) {
+            return controller && typeof query.abortSignal === 'function' ? query.abortSignal(controller.signal) : query;
+          }));
+          results = await Promise.race([reads, new Promise(function (_, reject) {
+            timer = setTimeout(function () {
+              if (controller) controller.abort();
+              reject(new Error('Tiempo de espera de catálogos agotado.'));
+            }, 12000);
+          })]);
+        } finally { clearTimeout(timer); }
+        if (catalogOwner() !== owner || window.__BC_OFFLINE_AUTH__ === true) return false;
         if (results[0].error) throw results[0].error;
         if (results[1].error) throw results[1].error;
         if (!window._cache) window._cache = {};
@@ -50,18 +84,10 @@
         if (failed) throw failed.reason;
       }
     } catch (error) {
-      catalogError = error;
       console.warn('[BattleCruiser] No se pudieron actualizar desde Supabase los catálogos de Operaciones:', error);
-    }
-    var available = { products: products(), stores: stores() };
-    if (required && (catalogError || !available.products.length || !available.stores.length)) {
-      var reason = catalogError && (catalogError.message || catalogError.details)
-        ? ' Detalle: ' + String(catalogError.message || catalogError.details)
-        : (!available.products.length ? ' No hay productos activos disponibles.' : ' No hay almacenes activos disponibles.');
-      if (!silent) alert('No se pudieron cargar los productos y almacenes activos desde Supabase. Comprueba la conexión e inténtalo de nuevo.' + reason);
       return false;
     }
-    return true;
+    return catalogOwner() === owner;
   }
   window.bcRefrescarCatalogosOperativos = ensureOperationCatalogs;
   function productOpts() { return '<option value="" disabled selected hidden>Seleccionar producto…</option>' + products().map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.nombre) + '</option>'; }).join(''); }
@@ -205,8 +231,8 @@
         '<p class="muted" style="margin:0;font-size:12px">No descuenta caja hasta ser aprobado.</p>',
       // El formulario aparece antes de consultar catálogos. El almacén es opcional.
       afterOpen: function (back) {
-        ensureOperationCatalogs(false).then(function () {
-          if (!back.isConnected) return;
+        ensureOperationCatalogs(false).then(function (ok) {
+          if (!ok || !back.isConnected) return;
           var select = back.querySelector('#op-g-alm');
           if (!select) return;
           var previous = select.value;

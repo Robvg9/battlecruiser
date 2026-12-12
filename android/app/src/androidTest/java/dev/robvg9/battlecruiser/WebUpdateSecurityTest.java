@@ -28,6 +28,31 @@ public class WebUpdateSecurityTest {
         assertTrue(WebReleaseStore.newer("9.5.202","9.5.201"));
         assertFalse(WebReleaseStore.newer("9.5.200","9.5.201"));
     }
+    @Test public void transientDownloadRetriesAreBoundedAndPermanentFailuresAreNotRetried() throws Exception {
+        final int[] calls={0};
+        final java.util.List<Long> delays=new java.util.ArrayList<>();
+        byte[] expected={1,2,3};
+        byte[] actual=WebReleaseStore.retryDownload(()->{
+            if(++calls[0]==1)throw new java.net.SocketTimeoutException();
+            if(calls[0]==2)throw new java.io.EOFException();
+            return expected;
+        },millis->delays.add(millis));
+        assertArrayEquals(expected,actual);
+        assertEquals(3,calls[0]);
+        assertEquals(java.util.Arrays.asList(1000L,2000L),delays);
+        calls[0]=0;delays.clear();
+        try{
+            WebReleaseStore.retryDownload(()->{calls[0]++;throw new java.net.SocketTimeoutException();},millis->delays.add(millis));
+            fail("Unbounded or swallowed failure");
+        }catch(WebReleaseStore.DownloadUnavailableException expectedFailure){}
+        assertEquals(3,calls[0]);assertEquals(2,delays.size());
+        calls[0]=0;delays.clear();
+        try{
+            WebReleaseStore.retryDownload(()->{calls[0]++;throw new javax.net.ssl.SSLHandshakeException("invalid certificate");},millis->delays.add(millis));
+            fail("TLS failure accepted");
+        }catch(javax.net.ssl.SSLHandshakeException expectedFailure){}
+        assertEquals(1,calls[0]);assertTrue(delays.isEmpty());
+    }
     @Test public void packagePathsCannotEscapeLocalReleaseDirectory() throws Exception {
         File root=new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getFilesDir(),"web-update-test");
         assertEquals(new File(root,"js/app.js").getCanonicalPath(),WebReleaseStore.checkedFile(root,"js/app.js").getCanonicalPath());

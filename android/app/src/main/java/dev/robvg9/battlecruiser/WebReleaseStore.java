@@ -6,6 +6,9 @@ import android.util.Base64;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.URL;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.security.spec.X509EncodedKeySpec;
@@ -42,14 +45,62 @@ final class WebReleaseStore {
         while((count=input.read(buffer))!=-1){total+=count;if(total>limit)throw new IOException("Paquete demasiado grande.");out.write(buffer,0,count);}
         return out.toByteArray();
     }
-    private static byte[] download(String file,int limit)throws IOException{
+    // Retry only transport failures; integrity, TLS, invalid paths and permanent HTTP errors fail closed.
+    private static final int DOWNLOAD_ATTEMPTS=3;
+    private static final long DOWNLOAD_DEADLINE_NANOS=120_000_000_000L;
+    interface DownloadAttempt { byte[] run() throws IOException; }
+    interface RetryDelay { void waitFor(long millis) throws InterruptedException; }
+    static final class DownloadUnavailableException extends IOException {
+        DownloadUnavailableException(IOException cause){super("Descarga interrumpida.",cause);}
+    }
+    private static final class TransientHttpException extends IOException {
+        TransientHttpException(int status){super("Servidor temporalmente no disponible: "+status);}
+    }
+    static byte[] retryDownload(DownloadAttempt attempt,RetryDelay delay)throws IOException{
+        for(int i=0;i<DOWNLOAD_ATTEMPTS;i++){
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Descarga cancelada.");
+            try{return attempt.run();}
+            catch(SocketTimeoutException|SocketException|UnknownHostException|EOFException|TransientHttpException e){
+                if(i+1==DOWNLOAD_ATTEMPTS)throw new DownloadUnavailableException(e);
+                try{delay.waitFor(1000L*(1L<<i));}
+                catch(InterruptedException interrupted){
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException("Descarga cancelada.");
+                }
+            }
+        }
+        throw new AssertionError("Unreachable retry state");
+    }
+    private static byte[] download(String file,int limit,int expectedBytes)throws IOException{
         if(!file.matches("[A-Za-z0-9._-]+"))throw new IOException("Ruta no permitida.");
+        return retryDownload(()->downloadOnce(file,limit,expectedBytes),Thread::sleep);
+    }
+    private static byte[] downloadOnce(String file,int limit,int expectedBytes)throws IOException{
+        long started=System.nanoTime();
         HttpsURLConnection c=(HttpsURLConnection)new URL(BASE+file).openConnection();
-        c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setInstanceFollowRedirects(false);
+        c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setInstanceFollowRedirects(false);
         c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache");
+        c.setRequestProperty("Accept-Encoding","identity");
         try{
-            if(c.getResponseCode()!=200)throw new IOException("Servidor de actualizaciones no disponible: "+c.getResponseCode());
-            try(InputStream in=c.getInputStream()){return readLimited(in,limit);}
+            int status=c.getResponseCode();
+            if(status==408||status==500||status==502||status==503||status==504)throw new TransientHttpException(status);
+            if(status!=200)throw new IOException("Servidor de actualizaciones no disponible: "+status);
+            int declared=c.getContentLength();
+            if(declared>limit||(expectedBytes>0&&declared>expectedBytes))throw new IOException("Paquete demasiado grande.");
+            if(expectedBytes>0&&declared>=0&&declared<expectedBytes)throw new EOFException("Descarga incompleta.");
+            try(InputStream in=c.getInputStream()){
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                byte[] buffer=new byte[16384];int count,total=0;
+                while((count=in.read(buffer))!=-1){
+                    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Descarga cancelada.");
+                    if(System.nanoTime()-started>DOWNLOAD_DEADLINE_NANOS)throw new SocketTimeoutException("Tiempo de descarga agotado.");
+                    total+=count;
+                    if(total>limit||(expectedBytes>0&&total>expectedBytes))throw new IOException("Paquete demasiado grande.");
+                    out.write(buffer,0,count);
+                }
+                if((declared>=0&&total!=declared)||(expectedBytes>0&&total!=expectedBytes))throw new EOFException("Descarga incompleta.");
+                return out.toByteArray();
+            }
         }finally{c.disconnect();}
     }
     static String sha(byte[] bytes)throws GeneralSecurityException{
@@ -88,11 +139,11 @@ final class WebReleaseStore {
     synchronized String stageLatest()throws Exception{
         byte[] key;
         try(InputStream in=context.getAssets().open("update-public-key.der")){key=readLimited(in,8192);}
-        byte[] envelope=download("latest.json",65536);
+        byte[] envelope=download("latest.json",65536,0);
         JSONObject metadata=verifyMetadata(envelope,key);
         String version=metadata.getString("version"),hash=metadata.getString("sha256");
         if(!newer(version,prefs.getString("highest_version",currentVersion())))return null;
-        byte[] packed=download(metadata.getString("file"),MAX_PACKAGE);
+        byte[] packed=download(metadata.getString("file"),MAX_PACKAGE,metadata.getInt("bytes"));
         return stageSignedBundle(envelope,key,packed);
     }
     synchronized String stageSignedBundle(byte[] envelope,byte[] trustedKey,byte[] packed)throws Exception{
