@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Robvg9/CuevaCoin
-          ref: ea592723f33e0cdfb8296a7cfda177011ee66c9e
+          ref: 125e11a0e9c51dca7c91bd3b8fdc857b7f11c0b9
           path: cc-candidate
       - uses: actions/setup-node@v4
         with:
