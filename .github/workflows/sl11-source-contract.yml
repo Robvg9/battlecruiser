@@ -1,0 +1,22 @@
+name: SL11 source read-only contract
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'dev/sl11/**'
+      - 'public/sl11-consent*'
+      - 'test/sl11-source-contract.test.mjs'
+      - '.github/workflows/sl11-source-contract.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check public/sl11-consent.mjs
+      - run: node --test test/sl11-source-contract.test.mjs
