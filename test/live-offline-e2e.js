@@ -1392,11 +1392,34 @@ async function main() {
 
   const operationTabAccess = await evaluate("(()=>{const b=document.querySelector('#tabs .tab-btn[data-tab=operacion]');return {exists:!!b,permission:b?b.getAttribute('data-bc-permiso'):null}})()");
   report.evidence.operationsTabAccess = operationTabAccess;
-  assert(operationTabAccess.exists && operationTabAccess.permission === "1",
-    "La fixture sintética debe habilitar Operaciones sin iniciar sesión ni escribir datos: " + JSON.stringify(operationTabAccess));
-  const operationsTabClicked = await evaluate("(()=>{const b=document.querySelector('#tabs .tab-btn[data-tab=operacion]');if(!b)return false;b.click();return true})()");
-  assert(operationsTabClicked, "No se pudo abrir Operaciones con el permiso sintético.");
-  await waitUntil("Operaciones y acción primaria Agregar gasto visibles", "(()=>{const t=document.querySelector('#tab-operacion');const b=t&&t.querySelector('[data-op-action=gasto]');return !!(t&&t.classList.contains('visible')&&b&&b.isConnected&&getComputedStyle(b).display!=='none')})()", 10000);
+  assert(!operationTabAccess.exists, "Operación ya no debe aparecer en el menú principal.");
+  const workerRoutes = await evaluate(`(()=>{
+    const role=_usuarioActual.rol, turns=_permisosEfectivos.turnos;
+    try {
+      _usuarioActual.rol='Dependienta';_permisosEfectivos.turnos={ver:true};
+      window.aplicarPermisosAInterfaz();
+      const allowed=tab=>document.querySelector('#tabs [data-tab='+tab+']')?.getAttribute('data-bc-permiso')==='1';
+      return {prices:allowed('precios'),management:allowed('productos'),home:allowed('mi-jornada'),operation:window.__BC_ROUTE_CAN_VIEW__('operacion')};
+    } finally {
+      _usuarioActual.rol=role;
+      if(turns)_permisosEfectivos.turnos=turns;else delete _permisosEfectivos.turnos;
+      window.aplicarPermisosAInterfaz();
+    }
+  })()`);
+  report.evidence.workerRoutes=workerRoutes;
+  assert(workerRoutes.prices && workerRoutes.home && !workerRoutes.management && !workerRoutes.operation,
+    "La dependienta debe ver Mis jornadas y la consulta de precios sin mantenimiento ni Operación.");
+  // Keep the legacy expense handler under browser coverage as an isolated component.
+  await waitUntil("Componente de gasto listo para la prueba aislada", "!!document.querySelector('#tab-operacion [data-op-action=gasto]')", 10000);
+  const isolatedExpense = await evaluate(`(()=>{
+    const panel=document.querySelector('#tab-operacion');
+    if(!panel.hidden||!panel.inert||!window.__BC_E2E_SYNTHETIC_PERMISSION_FIXTURE__)return false;
+    panel.hidden=false;panel.inert=false;
+    panel.style.cssText='position:fixed;inset:0;z-index:1000;display:block;overflow:auto;background:#122';
+    panel.querySelector('[data-op-action=gasto]').scrollIntoView({block:'center',behavior:'instant'});
+    return true;
+  })()`);
+  assert(isolatedExpense,"El componente de gastos debe permanecer oculto e inerte fuera de la prueba aislada.");
   const gastoClickSurface = await waitUntil(
     "tarjeta Agregar gasto libre de superposición y lista para recibir el clic físico",
     "(()=>{const b=document.querySelector('#tab-operacion [data-op-action=gasto]');if(!b||!b.isConnected)return false;const r=b.getBoundingClientRect();if(r.width<=0||r.height<=0)return false;const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!(hit&&(hit===b||b.contains(hit)))})()",
@@ -1428,6 +1451,7 @@ async function main() {
   await cdpCommand("Emulation.setTouchEmulationEnabled", { enabled: false });
   await evaluate("(()=>{const b=document.querySelector('#bc-op-modal .op-modal-x');if(b)b.click();return true})()");
   await waitUntil("cierre del modal Agregar gasto", "(()=>!document.querySelector('#bc-op-modal-backdrop'))()", 3000);
+  await evaluate("(()=>{const t=document.querySelector('#tab-operacion');t.hidden=true;t.inert=true;t.removeAttribute('style');return true})()");
 
   const connectivityClicked = await evaluate("(()=>{const b=document.querySelector('#tabs .tab-btn[data-tab=conectividad]');if(!b)return false;b.click();return true;})()");
   assert(connectivityClicked, "No se encontró la sección Conectividad.");
