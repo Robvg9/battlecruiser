@@ -34,7 +34,7 @@ Deno.serve(async(req:Request)=>{
    const p=body.payload||{},amount=Number(p.p_monto),concept=String(p.p_concepto||"").trim();
    if(!uuid(p.p_turno_sesion_id)||!uuid(p.p_beneficiario_usuario_id)||!uuid(p.p_idempotency_key)||!concept||concept.length>450||!Number.isFinite(amount)||amount<=0||Math.abs(amount*100-Math.round(amount*100))>1e-6)
     return reply(origin,400,{ok:false,error:"Completa beneficiario, concepto e importe con hasta dos decimales."});
-   const expense=await rpc("bc7_payroll_registrar_gasto_jornada",{p_turno_sesion_id:p.p_turno_sesion_id,p_categoria:"SALARIOS",p_beneficiario_usuario_id:p.p_beneficiario_usuario_id,p_concepto:concept,p_monto:amount,p_descripcion:typeof p.p_descripcion==="string"?p.p_descripcion:null,p_idempotency_key:p.p_idempotency_key});
+   const expense=await serviceRpc("bc7_payroll_register_salary_service",{p_actor:user.id,p_turno_sesion_id:p.p_turno_sesion_id,p_beneficiario_usuario_id:p.p_beneficiario_usuario_id,p_concepto:concept,p_monto:amount,p_descripcion:typeof p.p_descripcion==="string"?p.p_descripcion:null,p_idempotency_key:p.p_idempotency_key});
    if(!uuid(expense))throw new Error("No se confirmó el expediente salarial.");
    const receipt=await cc({action:"reserve_salary",expense_id:expense});
    if(receipt?.id!==expense||!["RESERVADO","APROBADO"].includes(receipt?.estado)||!uuid(receipt?.transaccion_id))throw new Error("CuevaCoin todavía no confirmó la reserva.");

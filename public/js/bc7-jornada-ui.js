@@ -1719,7 +1719,7 @@
   async function refreshTransferReceiptNotices(){
     const host=document.querySelector('[data-bc7-transfer-receipts]'),actor=String(currentUser()?.id||'');
     if(!host||!actor||state.admin||host.dataset.loading==='1'||host.querySelector('form[data-editing="1"],form[data-busy="1"]'))return;
-    host.dataset.loading='1';
+    host.dataset.actor=actor;host.dataset.loading='1';
     try{
       const rows=arr(await rpc('bc7_list_transfer_receipts',{},{requireFresh:true}));
       if(!host.isConnected||String(currentUser()?.id||'')!==actor)return;
@@ -1730,7 +1730,7 @@
       host.querySelectorAll('form').forEach(form=>{
         const toggle=(editing)=>{form.dataset.editing=editing?'1':'0';form.querySelectorAll('[data-receipt-correction]').forEach(el=>{el.hidden=!editing;el.style.display=editing?'block':'none';});form.querySelector('[data-receipt-confirm]').hidden=editing;form.querySelector('[data-receipt-diff]').hidden=editing;form.querySelector('[data-receipt-send]').hidden=!editing;form.querySelector('[data-receipt-cancel]').hidden=!editing;};
         const send=async(correcting)=>{
-          if(form.dataset.busy==='1')return;
+          if(form.dataset.busy==='1'||String(currentUser()?.id||'')!==actor||!form.isConnected)return;
           const inputs=Array.from(form.querySelectorAll('[data-receipt-line]'));
           const status=form.querySelector('[data-receipt-status]');
           if(correcting&&inputs.some(i=>i.value.trim()===''||!/^\d+(?:\.\d{1,3})?$/.test(i.value)||Number(i.value)<0||!Number.isFinite(Number(i.value)))){status.textContent='Completa cantidades válidas, incluso cero.';return;}
@@ -1807,7 +1807,7 @@
       :'';
     const oldReceipts=host.querySelector('[data-bc7-transfer-receipts]');
     host.innerHTML=header+'<section data-bc7-transfer-receipts aria-live="polite"></section>'+loadNotice+calendarNotice+pendingHtml+previousHtml;
-    if(oldReceipts?.querySelector('form[data-editing="1"],form[data-busy="1"]'))host.querySelector('[data-bc7-transfer-receipts]').replaceWith(oldReceipts);
+    if(oldReceipts?.dataset.actor===String(user.id||'')&&oldReceipts.querySelector('form[data-editing="1"],form[data-busy="1"]'))host.querySelector('[data-bc7-transfer-receipts]').replaceWith(oldReceipts);
     refreshTransferReceiptNotices();
     if(sessionId)refreshWorkerReportButton(sessionId);
   }
@@ -5257,6 +5257,7 @@
       client.auth.onAuthStateChange(function(event,session){
         if(event==='SIGNED_OUT'){
           closeShiftReport();workerReportLookup=null;
+          document.querySelector('[data-bc7-transfer-receipts]')?.remove();
           cashPendingAttempts.clear();
           state.dailyCashData=null;state.dailyCashSessionId=null;state.dailyCashStatus=null;
           if(quickPortal){closeChecklistModal({restore:true});if(quickPortal.kind==='owner')closeVisualCalendar();finishQuickPortal();state.workspaceRequestVersion++;}
