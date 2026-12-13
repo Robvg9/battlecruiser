@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.95 — persistent step editors and compact shift report.
+// v7.96 — persistent step editors and compact shift report.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -3458,6 +3458,13 @@
     $('bc7-workspace').hidden=false;setPageMode(true);$('bc7-workspace').scrollIntoView({behavior:'smooth',block:'start'});
     activateWorkspaceTab(state.workspaceTab);
   }
+
+  function boundedWorkspaceRead(task,ms){
+    let timer;
+    return Promise.race([task,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Object.assign(new Error('La conexión tardó demasiado. Vuelve a intentarlo.'),{bcTimeout:true})),ms);
+    })]).finally(()=>clearTimeout(timer));
+  }
   async function readWorkspacePair(sessionId){
     const args={p_turno_sesion_id:sessionId};
     const read=(fresh)=>Promise.all([
@@ -3465,11 +3472,16 @@
       rpc('bc7_estado_entrega_inventario_jornada',args,{requireFresh:fresh})
     ]);
     try{
-      const pair=await read(true);
+      const pair=await boundedWorkspaceRead(read(true),18000);
       return {detail:pair[0],delivery:pair[1],local:false};
     }catch(error){
-      if(!offlineReadAvailable()&&!(typeof esErrorDeRed==='function'&&esErrorDeRed(error)))throw error;
-      const pair=await read(false);
+      if(!offlineReadAvailable()&&!error?.bcTimeout&&error?.name!=='AbortError'&&!(typeof esErrorDeRed==='function'&&esErrorDeRed(error)))throw error;
+      const copies=await boundedWorkspaceRead(Promise.all([
+        readJornadaSnapshot('bc7_obtener_inventario_jornada',args),
+        readJornadaSnapshot('bc7_estado_entrega_inventario_jornada',args)
+      ]),3500);
+      if(!copies[0]?.data||!copies[1]?.data||String(copies[0].data.sesion?.id)!==String(sessionId))throw error;
+      const pair=copies.map(item=>item.data);
       return {detail:pair[0],delivery:pair[1],local:true};
     }
   }
@@ -3492,7 +3504,7 @@
       const sessionStatus=String(detail.sesion?.estado||'').toUpperCase();
       if(!local&&detail.sesion?.sucesora_retroactiva===true&&['PENDIENTE','PROGRAMADA'].includes(sessionStatus)){
         try{
-          const startResult=await rpc('bc7_asegurar_inicio_sucesora_programada',{p_turno_sesion_id:sessionId});
+          const startResult=await boundedWorkspaceRead(rpc('bc7_asegurar_inicio_sucesora_programada',{p_turno_sesion_id:sessionId}),15000);
           if(startResult&&startResult.iniciada===true){
             ({detail,delivery,local}=await readWorkspacePair(sessionId));
           }
@@ -3505,11 +3517,15 @@
       detail.workspaceLocal=local;
       detail.is_admin=!!state.admin;
       if(isNewSelection&&detail.sesion?.es_minorista===true&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(detail.sesion.estado||'').toUpperCase()))state.workspaceTab='operacion';
-      state.selected=sessionId;renderWorkspace(detail);return true;
+      state.selected=sessionId;renderWorkspace(detail);
+      if(local)setStatus('Estás viendo la última copia guardada de esta jornada. Al recuperar la conexión, actualiza antes de confirmar.','');
+      else if($('bc7-status')?.textContent==='Conexión disponible. Actualizando las jornadas…')setStatus('Jornada actualizada.','ok');
+      return true;
     }catch(e){
       if(state.workspaceRequestVersion!==requestVersion)return false;
+      setStatus('No se pudo actualizar la jornada. Puedes reintentar sin cerrar sesión.','error');
       $('bc7-workspace-title').textContent='Jornada no disponible';
-      $('bc7-workspace-body').innerHTML='<div class="bc7-empty">'+esc(friendlyError(e,'calendar'))+' No se modificó ningún dato. <button type="button" class="bc7-btn" data-bc7-open="'+esc(sessionId)+'">Reintentar consulta</button></div>';
+      $('bc7-workspace-body').innerHTML='<div class="bc7-empty">'+esc(e?.bcTimeout?'La conexión se interrumpió y no hay una copia completa disponible.':friendlyError(e,'calendar'))+' No se modificó ningún dato. <button type="button" class="bc7-btn" data-bc7-open="'+esc(sessionId)+'">Reintentar consulta</button></div>';
       return false;
     }
   }

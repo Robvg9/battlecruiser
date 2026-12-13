@@ -53,7 +53,9 @@ public final class MainActivity extends Activity {
         if (!isFinishing() && !isDestroyed()) Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
-    private void requestSavedPassword() {
+    private boolean restoreRequested=false;
+    private void requestSavedPassword() { requestSavedPassword(false); }
+    private void requestSavedPassword(boolean automatic) {
         if (!trustedLoginDocument() || passwords == null) return;
         final long generation = documentGeneration;
         // A link on an authenticated page must not open a password chooser.
@@ -63,15 +65,16 @@ public final class MainActivity extends Activity {
             passwords.fill((id, password) -> {
             if (generation != documentGeneration || !trustedLoginDocument()) return;
             if (id == null || password == null) {
+                if(automatic)return;
                 credentialNotice("No se recuperó ninguna credencial. Puedes iniciar sesión manualmente.");
                 return;
             }
             if (id.isEmpty() || id.length() > 320 || password.isEmpty() || password.length() > 4096) return;
             // Only the signed local login document, never a URL, log or persistent storage.
-            // Do not submit automatically or overwrite a password the user has typed.
-            web.evaluateJavascript("(function(){const f=document.getElementById('login-form'),u=document.getElementById('email'),p=document.getElementById('password'),b=document.getElementById('login-btn');if(!f||!u||!p||!b||f.classList.contains('hidden')||!f.getClientRects().length||b.disabled||p.value)return;u.value="
+            // Ignore late results if the user has started typing.
+            web.evaluateJavascript("(function(){const f=document.getElementById('login-form'),u=document.getElementById('email'),p=document.getElementById('password'),b=document.getElementById('login-btn');if(!f||!u||!p||!b||f.classList.contains('hidden')||!f.getClientRects().length||b.disabled||p.value)return;if("+automatic+"&&(u.value!=="+JSONObject.quote(id)+"||f.dataset.edited||f.dataset.submitted||localStorage.getItem('bc-explicit-logout')))return;u.value="
                 + JSONObject.quote(id) + ";p.value=" + JSONObject.quote(password)
-                + ";u.dispatchEvent(new Event('input',{bubbles:true}));p.dispatchEvent(new Event('input',{bubbles:true}));})()", null);
+                + ";u.dispatchEvent(new Event('input',{bubbles:true}));p.dispatchEvent(new Event('input',{bubbles:true}));if("+automatic+")window.dispatchEvent(new Event('bc:saved-filled'));})()", null);
             });
         });
     }
@@ -126,6 +129,10 @@ public final class MainActivity extends Activity {
                     if(view!=web || !isMainFrame || !local(sourceOrigin) || !trustedLoginDocument()) return;
                     try {
                         String raw=message.getData();
+                        if("restore-remembered".equals(raw)){
+                            if(!restoreRequested){restoreRequested=true;requestSavedPassword(true);}
+                            return;
+                        }
                         if(raw==null || raw.length()>30000) { reply.postMessage("rejected"); return; }
                         JSONObject data=new JSONObject(raw);
                         if(data.length()!=3 || !"save-after-login".equals(data.optString("action"))) { reply.postMessage("rejected"); return; }
@@ -241,7 +248,7 @@ public final class MainActivity extends Activity {
                 if(isFinishing()||isDestroyed())return;
                 updateInProgress=false;
                 String message=error instanceof WebReleaseStore.DownloadUnavailableException
-                    ?"Conexi\u00f3n inestable. No se complet\u00f3 la descarga tras varios intentos. Reintenta con una se\u00f1al mejor. Se conserva la versi\u00f3n actual."
+                    ?"Conexión interrumpida. Pulsa Buscar actualización para reintentar y recuperar el progreso disponible."
                     :"No se pudo actualizar. Se conserva la versi\u00f3n actual.";
                 Toast.makeText(this,message,Toast.LENGTH_LONG).show();
             });}
