@@ -209,6 +209,24 @@
       lines.map(x=>'<tr><td>'+esc(x.nombre||'Producto')+'</td><td>'+esc(qty(x.inventario_inicial))+'</td><td>'+esc(qty(entries(x)))+'</td><td>'+esc(qty(exits(x)))+'</td><td>'+esc(qty(x.bajas_aprobadas))+'</td><td>'+esc(qty(x.inventario_final))+'</td><td>'+esc(pendingPost?blocked:qty(x.unidades_vendidas))+'</td><td>'+esc(Array.isArray(x.precio_tramos)&&x.precio_tramos.length?x.precio_tramos.map(t=>qty(t.cantidad)+' × '+money(t.precio_unitario)).join(' · '):(x.precio_unitario==null?'Sin precio':money(x.precio_unitario)))+'</td><td>'+esc(pendingPost?blocked:(x.importe_estimado==null?'—':money(x.importe_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.costo_unitario_estimado==null?'Sin costo':money(x.costo_unitario_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.costo_vendido_estimado==null?'—':money(x.costo_vendido_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.ganancia_bruta_estimada==null?'—':money(x.ganancia_bruta_estimada)))+'</td><td>'+esc(pendingPost?blocked:(x.margen_bruto_estimado==null?'—':qty(x.margen_bruto_estimado)+'%'))+'</td><td><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-values data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'" data-cost="'+esc(x.costo_unitario_estimado==null?'':x.costo_unitario_estimado)+'" data-session-state="'+esc(s.estado||'')+'">Editar valores</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-tranches data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-sold="'+esc(x.unidades_vendidas||0)+'">Precios por tramos</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-late-price data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'">Cambio de precio tardío</button></td><td>'+(x.inventario_final_original!=null?'<button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-count data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-final="'+esc(x.inventario_final)+'">Corregir final</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-initial data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'">Conciliar inicial</button>':'<span class="bcjr-muted">Sin línea final</span>')+'</td></tr>').join('')+
       '</tbody><tfoot><tr><td>TOTALES</td><td>'+esc(qty(sums.initial))+'</td><td>'+esc(qty(sums.entries))+'</td><td>'+esc(qty(sums.exits))+'</td><td>'+esc(qty(lines.reduce((v,x)=>v+Number(x.bajas_aprobadas||0),0)))+'</td><td>'+esc(qty(sums.final))+'</td><td>'+esc(pendingPost?blocked:qty(sums.sold))+'</td><td>—</td><td>'+esc(pendingPost?blocked:(l.ventas_estimadas==null?'No calculable':money(l.ventas_estimadas)))+'</td><td>—</td><td>'+esc(pendingPost?blocked:money(sums.cost)+'*')+'</td><td>'+esc(pendingPost?blocked:money(sums.profit)+'*')+'</td><td>—</td><td>—</td><td>—</td></tr></tfoot></table></div><p class="bcjr-muted">'+(pendingPost?'El inventario físico sí está disponible. Las ventas, costos y ganancias quedan ocultos hasta clasificar los movimientos posteriores al corte.':'* Costos y ganancias son estimaciones parciales cuando faltan costos históricos. No equivalen a un costo FIFO completo.')+'</p>';
     const warnings=[];
+    const timing=Array.isArray(l.bajas_por_precio)?l.bajas_por_precio:[];
+    const awaiting=timing.filter(b=>!b.elegido);
+    const stamp=date=>new Date(date).toLocaleString('es-ES',{timeZone:'America/Havana',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+    const timingPanel=timing.length?'<details class="bcjr-detail" data-bcjr-timing '+(awaiting.length?'open':'')+'><summary>¿Cuándo ocurrieron las bajas? <small>'+awaiting.length+' sin confirmar</small></summary><div class="bcjr-detail-body"><p>Elige el precio vigente cuando se perdió la mercancía, aunque la baja se registrara más tarde. Se recalcularán las ventas del turno sin volver a descontar inventario.</p>'+
+      timing.map(b=>{
+        const line=lines.find(x=>x.producto_id===b.producto_id);
+        const choices=b.opciones.map((o,i,a)=>{
+          const when=!i?'Antes del cambio del '+stamp(o.fecha):o.key==='after'?'Después del cambio del '+stamp(o.fecha):'Entre '+stamp(a[i-1].fecha)+' y '+stamp(o.fecha);
+          return '<option value="'+esc(o.key)+'" '+(o.key===b.elegido?'selected':'')+'>'+esc(when+' · '+money(o.precio)+' CUP')+'</option>';
+        }).join('');
+        return '<div class="bcjr-alert" data-loss-card><b>'+esc(b.nombre)+' · '+esc(qty(b.cantidad))+' unidades de baja</b>'+
+          (b.elegido?'<p>Confirmado a '+esc(money(b.precio))+' CUP por unidad.</p>':'<p>Comprueba el conteo y la hoja de bajas antes de elegir.</p>')+
+          (line?.precio_tramos?.length?'<p>Este producto tiene ventas repartidas manualmente. Se conservarán esas cantidades. Revisa los precios por tramos si necesitas cambiarlas.</p>':'')+
+          (turnClosed?'':'<label>Momento de la baja<select style="width:100%;min-height:44px" data-loss-period><option value="">Elige el momento…</option>'+choices+'</select></label>'+
+          '<label>¿Dónde lo comprobaste?<input style="width:100%;min-height:42px" data-loss-reason maxlength="500" placeholder="Ej. Hoja de bajas del turno"></label>'+
+          '<p role="status" data-loss-status></p><button type="button" class="bcjr-btn primary" data-bcjr-action="loss-period" data-session="'+esc(s.id)+'" data-loss="'+esc(b.id)+'">'+(b.elegido?'Modificar asignación':'Confirmar y recalcular')+'</button>')+'</div>';
+      }).join('')+'</div></details>':'';
+    if(awaiting.length)warnings.push('Confirma cuándo ocurrieron las bajas de '+[...new Set(awaiting.map(b=>b.nombre))].join(', ')+'.');
     const conflicts=lines.filter(x=>x.producto_id&&(x.precio_tramos_inconsistentes===true||
       (Number(x.unidades_vendidas)>0&&x.importe_estimado==null&&(x.precio_cambios_aplicado||x.precio_tramos?.length||Number(x.precio_unitario)>0))));
     const missingPrices=lines.filter(x=>x.producto_id&&Number(x.unidades_vendidas)>0&&!conflicts.includes(x)&&!(Number(x.precio_unitario)>0)&&!x.precio_tramos?.length);
@@ -310,6 +328,7 @@
       route('Comprueba inventarios y efectivo.','jornada','Abrir jornada');
       route('Verifica si faltan movimientos por aprobar.','pendientes','Abrir pendientes');
     }
+    if(awaiting.length)remedies.unshift(jump('timing','Asignar bajas por precio'));
     const tools=remedies.join('')+'<p>'+jump('refresh','Volver a calcular')+' '+jump('jornada','Ver jornada')+'</p>';
     const warningsPanel=warnings.length?'<details class="bcjr-detail" data-bcjr-issues open><summary>Validaciones pendientes <small>'+warnings.length+'</small></summary><div class="bcjr-detail-body"><ul>'+warnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul>'+fixPanel+tools+'</div></details>':l.calculable===true?'<p class="bcjr-pill ok">Liquidación calculable · sin bloqueos</p>':'<div class="bcjr-alert"><b>Liquidación todavía no calculable</b><p>El servidor no devolvió una causa específica. Actualiza la revisión; el sistema no debe presentar esta jornada como libre de bloqueos mientras el cálculo siga pendiente.</p></div>';
     const correctionPanel=correctionForm?'<details class="bcjr-detail"><summary>Correcciones de conteo <small>'+negative.length+' producto(s)</small></summary><div class="bcjr-detail-body">'+correctionForm+'</div></details>':'';
@@ -319,10 +338,10 @@
     const cleanProfitLabel=pendingPost?'Pendiente de clasificación':(l.ganancia_limpia==null?(profitPendingReason||'Fórmula pendiente de definir / anterior al corte'):money(l.ganancia_limpia)+' CUP');
     const profitEvidence=l.criterio_ganancia==='DEVENGO_BAJAS_VENTA_V1'?'<p class="bcjr-muted">Bajas a venta: '+esc(l.bajas_venta==null?'Pendiente':money(l.bajas_venta)+' CUP')+' · Salario devengado: '+esc(l.salario_devengado_ganancia==null?'Pendiente':money(l.salario_devengado_ganancia)+' CUP')+' · Gastos operativos: '+esc(l.gastos_operativos_aprobados==null?'Pendiente':money(l.gastos_operativos_aprobados)+' CUP')+' · Retiros salariales (solo caja): '+esc(l.retiros_salarios_aprobados==null?'Pendiente':money(l.retiros_salarios_aprobados)+' CUP')+'. Las reinversiones no se vuelven a descontar.</p>':'';
     const lossPriceRows=lines.flatMap(x=>(Array.isArray(x.bajas_evidencia)?x.bajas_evidencia:[]).map(b=>({name:x.nombre,...b})));
-    const lossPricePanel=lossPriceRows.length?'<details class="bcjr-detail"'+(l.ganancia_limpia_estado==='BAJAS_PRECIO_NO_CERTIFICADO'?' open':'')+'><summary>Valoración de bajas a precio de venta <small>'+lossPriceRows.length+'</small></summary><div class="bcjr-detail-body"><p class="bcjr-muted">Se conserva el precio vigente al registrar cada baja. Si hubo un registro tardío o un precio incorrecto, certifica el importe unitario real con evidencia antes del cierre. No modifica inventario ni el precio del catálogo.</p><ul>'+lossPriceRows.map(b=>'<li><b>'+esc(b.name)+'</b> · '+esc(qty(b.cantidad))+' × '+esc(b.precio==null?'Pendiente':money(b.precio)+' CUP')+' · '+esc(b.fuente)+(b.motivo?' · '+esc(b.motivo):'')+(!turnClosed?' <button type="button" class="bcjr-btn" data-bcjr-action="certify-loss-price" data-session="'+esc(s.id)+'" data-loss="'+esc(b.id)+'" data-price="'+esc(b.precio??'')+'">Certificar precio</button>':'')+'</li>').join('')+'</ul></div></details>':'';
+    const lossPricePanel=lossPriceRows.length?'<details class="bcjr-detail"'+(l.ganancia_limpia_estado==='BAJAS_PRECIO_NO_CERTIFICADO'?' open':'')+'><summary>Valoración de bajas a precio de venta <small>'+lossPriceRows.length+'</small></summary><div class="bcjr-detail-body"><p class="bcjr-muted">Se conserva el precio vigente al registrar cada baja. Si hubo un registro tardío o un precio incorrecto, certifica el importe unitario real con evidencia antes del cierre. No modifica inventario ni el precio del catálogo.</p><ul>'+lossPriceRows.map(b=>'<li><b>'+esc(b.name)+'</b> · '+esc(qty(b.cantidad))+' × '+esc(b.precio==null?'Pendiente':money(b.precio)+' CUP')+' · '+esc(b.fuente)+(b.motivo?' · '+esc(b.motivo):'')+(!turnClosed&&!timing.some(x=>x.id===b.id)?' <button type="button" class="bcjr-btn" data-bcjr-action="certify-loss-price" data-session="'+esc(s.id)+'" data-loss="'+esc(b.id)+'" data-price="'+esc(b.precio??'')+'">Certificar precio</button>':'')+'</li>').join('')+'</ul></div></details>':'';
     const profitHighlight='<section class="bcjr-profit-highlight" aria-label="Ganancias de la jornada"><div class="bcjr-profit-gross"><small>Ganancia bruta estimada</small><strong>'+esc(grossProfitLabel)+'</strong></div><div class="bcjr-profit-clean"><small>Ganancia limpia</small><b>'+esc(cleanProfitLabel)+'</b></div></section>';
     const financePanel='<details data-bcjr-finance class="bcjr-detail"><summary>Liquidación y desglose financiero</summary><div class="bcjr-detail-body">'+profitHighlight+profitEvidence+lossPricePanel+'<div class="bcjr-cards">'+cards.map(x=>card(x[0],x[1])).join('')+'</div><p class="bcjr-muted">Efectivo esperado (sin salario) = ventas − gastos aprobados − reinversiones aprobadas. El salario se acumula en CuevaCoin y se paga por separado. Convención de caja unificada con la hoja de cuadre: negativo = sobrante; positivo = faltante.</p></div></details>';
-    return '<section class="bcjr-session"><h3>'+esc(periodTitle)+(rectifications.length?' · RECTIFICACIÓN AUDITADA':'')+'</h3><p class="bcjr-muted">Estado de la sesión: '+esc(s.estado)+' · '+esc(isRetail?'efectivo diario aprobado':'efectivo físico')+' '+esc(money(isRetail?l.dinero_recogido_total:s.efectivo?.contado))+' CUP · '+esc((isRetail?l.estado_dinero_final:s.efectivo?.estado)||'sin conteo')+'</p>'+dailyCash+rectificationPanel+financePanel+warningsPanel+correctionPanel+movementPanel+successorPanel+'<details class="bcjr-inventory"><summary><span>Ver inventario y liquidación por producto</span><small>'+('Productos en los cortes · '+(lines.length?esc(lines.length):'Pendiente de cortes de inventario confirmados'))+'</small></summary><div class="bcjr-inventory-body">'+(lines.length?tableSwitch+table:'<p class="bcjr-muted">Todavía no hay líneas físicas de inventario confirmadas. Comprueba los cortes inicial y final para mostrar la tabla por producto.</p>')+'</div></details></section>';
+    return '<section class="bcjr-session"><h3>'+esc(periodTitle)+(rectifications.length?' · RECTIFICACIÓN AUDITADA':'')+'</h3><p class="bcjr-muted">Estado de la sesión: '+esc(s.estado)+' · '+esc(isRetail?'efectivo diario aprobado':'efectivo físico')+' '+esc(money(isRetail?l.dinero_recogido_total:s.efectivo?.contado))+' CUP · '+esc((isRetail?l.estado_dinero_final:s.efectivo?.estado)||'sin conteo')+'</p>'+dailyCash+rectificationPanel+financePanel+timingPanel+warningsPanel+correctionPanel+movementPanel+successorPanel+'<details class="bcjr-inventory"><summary><span>Ver inventario y liquidación por producto</span><small>'+('Productos en los cortes · '+(lines.length?esc(lines.length):'Pendiente de cortes de inventario confirmados'))+'</small></summary><div class="bcjr-inventory-body">'+(lines.length?tableSwitch+table:'<p class="bcjr-muted">Todavía no hay líneas físicas de inventario confirmadas. Comprueba los cortes inicial y final para mostrar la tabla por producto.</p>')+'</div></details></section>';
   }
   function render(data){
     report=data;const modal=ensure(),turn=data.turno||{},sessions=Array.isArray(data.sesiones)?data.sesiones:[];
@@ -348,6 +367,7 @@
     const blockers=[];
     sessions.forEach(s=>{
       const l=s.liquidacion||{};
+      if(s.estado!=='CANCELADA'&&l.bajas_por_precio?.some(b=>!b.elegido))blockers.push('Confirma el momento de cada baja con cambio de precio.');
       if(!['COMPLETADA','CANCELADA','CERRADA_OPERATIVAMENTE'].includes(s.estado))blockers.push('Jornada '+fmtDate(s.fecha)+': todavía está operativamente abierta.');
       if(['COMPLETADA','CERRADA_OPERATIVAMENTE'].includes(s.estado)&&l.calculable!==true)blockers.push('Jornada '+fmtDate(s.fecha)+': liquidación todavía no calculable');
       if(['COMPLETADA','CERRADA_OPERATIVAMENTE'].includes(s.estado)&&l.criterio_ganancia==='DEVENGO_BAJAS_VENTA_V1'&&(l.ganancia_limpia_estado!=='COMPLETA'||l.ganancia_limpia==null))blockers.push('Jornada '+fmtDate(s.fecha)+': ganancia limpia pendiente; revisa costos, precios de bajas y clasificación de gastos.');
@@ -686,12 +706,40 @@
     if(t.hasAttribute('data-bcjr-count-save')){await saveCountEditor(t);return;}
     const action=t.dataset.bcjrAction;
     if(busy)return;
+    if(action==='loss-period'){
+      const card=t.closest('[data-loss-card]'),status=card.querySelector('[data-loss-status]');
+      const b=report.sesiones.find(s=>s.id===t.dataset.session)?.liquidacion?.bajas_por_precio?.find(x=>x.id===t.dataset.loss);
+      const key=card.querySelector('[data-loss-period]').value;
+      const reason=card.querySelector('[data-loss-reason]').value.trim();
+      if(!b||!b.opciones.some(o=>o.key===key)){status.textContent='Selecciona el precio vigente cuando ocurrió la baja.';return;}
+      if(key===b.elegido){status.textContent='Este momento ya está confirmado.';return;}
+      if(reason.length<5){status.textContent='Indica el comprobante o registro que consultaste (mínimo 5 caracteres).';return;}
+      busy=true;t.disabled=true;status.textContent='Guardando y actualizando la revisión…';
+      const turnId=activeTurnId;
+      try{
+        const result=await rpc('bc7_guardar_momento_baja',{p_sesion:t.dataset.session,p_baja:b.id,p_periodo:key,p_base:b.base,p_revision:b.revision,p_motivo:reason});
+        if(result?.ok!==true)throw new Error('Actualiza la revisión para comprobar si se guardó.');
+        if(turnId===activeTurnId&&!document.getElementById('bc-jornada-review-modal')?.hidden){
+          const drafts=Array.from(document.querySelectorAll('[data-loss-card]')).filter(el=>el!==card).map(el=>({
+            id:el.querySelector('[data-loss]')?.dataset.loss,key:el.querySelector('select')?.value,reason:el.querySelector('input')?.value
+          })).filter(d=>d.id&&d.reason);
+          busy=false;await openReview(turnId);
+          for(const el of document.querySelectorAll('[data-loss-card]')){
+            const draft=drafts.find(d=>d.id===el.querySelector('[data-loss]')?.dataset.loss);
+            if(draft){el.querySelector('select').value=draft.key;el.querySelector('input').value=draft.reason;}
+          }
+          document.querySelector('[data-bcjr-timing][open]')?.scrollIntoView?.({block:'start'});
+        }
+      }catch(err){status.textContent=err.message||String(err);t.disabled=false;}
+      finally{busy=false;}
+      return;
+    }
     if(action==='resolve'){
       const key=t.dataset.target,section=t.closest('.bcjr-session');
       if(key==='refresh'){await openReview(activeTurnId);return;}
-      if(['post','loss','finance','products','issues'].includes(key)){
+      if(['post','loss','finance','products','issues','timing'].includes(key)){
         const root=section||document.getElementById('bcjr-content');
-        let target=root.querySelector(({post:'[data-bcjr-post]',loss:'[data-bcjr-action="certify-loss-price"]',finance:'[data-bcjr-finance]',products:'.bcjr-inventory',issues:'[data-bcjr-issues]'})[key]);
+        let target=root.querySelector(({timing:'[data-bcjr-timing]',post:'[data-bcjr-post]',loss:'[data-bcjr-action="certify-loss-price"]',finance:'[data-bcjr-finance]',products:'.bcjr-inventory',issues:'[data-bcjr-issues]'})[key]);
         if(target){
           for(let el=target;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
           if(key==='products')target.querySelector('[data-bcjr-table-view="finance"]')?.click();

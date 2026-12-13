@@ -95,7 +95,7 @@ function setup(t, { adjustmentResult, reviewFixture = fixture, reviewFailsOn = 0
         }
         return { data: reviewFixture(), error: null };
       }
-      if(name==="bc7_guardar_tramos_precio_jornada")return {data:{ok:true},error:null};
+      if(name==="bc7_guardar_momento_baja"||name==="bc7_guardar_tramos_precio_jornada")return {data:{ok:true},error:null};
       if (name === "bc7_ajustar_valores_producto_jornada") {
         return {
           data: adjustmentResult || {
@@ -283,4 +283,36 @@ test("pending expenses, missing salary and missing cash provide a route back to 
  let clicked=false;link.onclick=()=>clicked=true;
  doc.querySelector('[data-bcjr-issues] [data-target="pendientes"]').click();
  assert.ok(clicked);
+});
+
+test("price change losses require a verified period and refresh before approval",async t=>{
+  const data=fixture(100),s=data.sesiones[0];
+  s.estado="CERRADA_OPERATIVAMENTE";
+  const b={id:"loss",nombre:"Pastel Corazon",producto_id:PRODUCT_ID,cantidad:2,base:"basis",revision:0,
+    opciones:[{key:"change",precio:130,fecha:"2026-12-09T21:07:39Z"},{key:"after",precio:140,fecha:"2026-12-09T21:07:39Z"}]};
+  Object.assign(s.liquidacion,{calculable:true,salario_porcentaje:5,costos_sin_cobertura:0,bajas_por_precio:[b]});
+  const {window,calls}=setup(t,{reviewFixture:()=>data});
+  await window.bcAbrirRevisionJornada(TURN_ID);
+  const q=sel=>window.document.querySelector(sel);
+  const save=q('[data-bcjr-action="loss-period"]');
+  assert.ok(q('[data-bcjr-action="approve"]').disabled);
+  assert.match(q('[data-loss-card]').textContent,/Antes.*130.*Después.*140/);
+  save.click();
+  assert.match(q('[data-loss-status]').textContent,/Selecciona/);
+  q('[data-loss-period]').value="change";save.click();
+  assert.match(q('[data-loss-status]').textContent,/comprobante/);
+  assert.ok(!calls.some(c=>c.name==="bc7_guardar_momento_baja"));
+  q('[data-loss-reason]').value="Hoja de bajas";
+  save.click();save.click();
+  const sent=calls.filter(c=>c.name==="bc7_guardar_momento_baja");
+  assert.equal(sent.length,1);assert.equal(sent[0].args.p_periodo,"change");
+  assert.equal(sent[0].args.p_revision,0);
+  assert.equal(sent[0].args.p_baja,b.id);
+  b.elegido="change";b.precio=130;
+  await waitFor(()=>!q('[data-bcjr-action="approve"]').disabled);
+  assert.match(q('[data-loss-card]').textContent,/Confirmado/);
+  assert.equal(q('[data-bcjr-action="approve"]').disabled,false);
+  data.turno.estado_maestro="CERRADO";
+  await window.bcAbrirRevisionJornada(TURN_ID);
+  assert.equal(q('[data-bcjr-action="loss-period"]'),null);
 });
