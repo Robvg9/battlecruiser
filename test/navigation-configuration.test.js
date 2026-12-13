@@ -28,7 +28,7 @@ test("RWHT navigation contract: 21 logical routes, 17 role-gated destinations, h
   const panelIds = [...index.matchAll(/<section\b[^>]*\bid="tab-([^"]+)"/g)].map(match => match[1]);
   const expectedVisible = [
     "resumen", "mi-jornada", "jornada", "productos", "ventas", "almacenes", "pendientes", "reportes",
-    "inventario", "movimientos", "operacion", "comunicacion",
+    "inventario", "movimientos", "precios", "comunicacion",
     "mando", "usuarios", "config", "conectividad", "preferencias",
   ];
   const expectedHidden = ["transferencias", "vales", "turnos", "ciclos"];
@@ -174,7 +174,7 @@ test("la Dependienta ve solo módulos concedidos y conserva las excepciones pers
   window.eval(permissions);
   window.aplicarPermisosAInterfaz();
 
-  const allowed = ["jornada", "operacion", "comunicacion", "conectividad", "preferencias"];
+  const allowed = ["jornada", "precios", "comunicacion", "conectividad", "preferencias"];
   const denied = ["resumen", "productos", "ventas", "almacenes", "pendientes", "reportes", "inventario", "movimientos", "mando", "usuarios", "config", "transferencias", "turnos", "ciclos"];
   for (const name of allowed) {
     const btn = document.querySelector('#tabs .tab-btn[data-tab="' + name + '"]');

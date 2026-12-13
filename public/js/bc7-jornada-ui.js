@@ -670,7 +670,7 @@
   }
   async function readJornadaSnapshot(name,params){
     if(!OFFLINE_JORNADA_READS.has(name)||typeof window.bcOfflineReadRpcSnapshot!=='function')return null;
-    const snapshot=await window.bcOfflineReadRpcSnapshot(name,params||{});
+    const snapshot=await boundedWorkspaceRead(window.bcOfflineReadRpcSnapshot(name,params||{}),2500);
     return snapshot&&snapshot.found?snapshot:null;
   }
   function withJornadaNetworkTimeout(request,label){
@@ -1706,7 +1706,7 @@
     const request=(async()=>{
       let requestSucceeded=false;
       try{
-        const response=arr(await rpc('bc7_mis_jornadas_personal',{}));
+        const response=arr(await boundedWorkspaceRead(rpc('bc7_mis_jornadas_personal',{}),15000));
         if(revision!==state.personalRequestVersion||String((currentUser()||{}).id||'')!==userId)return [];
         state.personalRows=response.filter(row=>row&&row.trabaja!==false);
         state.personalLoaded=true;state.personalLoadError='';

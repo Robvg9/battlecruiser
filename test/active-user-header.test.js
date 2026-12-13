@@ -26,7 +26,7 @@ test("Owner/Admin displays Admin; dependiente profiles display their first name"
 });
 
 test("the identity comes from the active authenticated profile and offline snapshot",()=>{
-  assert.match(user,/client\.rpc\("perfil_usuario_actual"/);
+  assert.match(user,/readContext\("perfil_usuario_actual"/);
   assert.match(user,/usuario: clonarUsuarioActual\(_usuarioActual\)/);
   assert.match(user,/nombre: u\.nombre/);
   assert.match(user,/rol: u\.rol/);
