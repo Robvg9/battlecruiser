@@ -95,6 +95,7 @@ function setup(t, { adjustmentResult, reviewFixture = fixture, reviewFailsOn = 0
         }
         return { data: reviewFixture(), error: null };
       }
+      if(name==="bc7_guardar_tramos_precio_jornada")return {data:{ok:true},error:null};
       if (name === "bc7_ajustar_valores_producto_jornada") {
         return {
           data: adjustmentResult || {
@@ -239,4 +240,47 @@ test("overlapping price warnings and missing cost provide two product actions", 
   assert.equal(dialog().querySelector("[data-bcjr-value-price]").disabled,true);
   assert.equal(dialog().querySelector("[data-bcjr-value-cost]").disabled,false);
   assert.match(dialog().textContent,/Guardar no aprueba el turno/);
+});
+
+test("a counted price change exceeding total sales opens a balanced split and sends only audited quantities",async t=>{
+  const reviewFixture=()=>{
+    const d=fixture(100),s=d.sesiones[0],l=s.liquidacion;
+    s.estado='CERRADA_OPERATIVAMENTE';
+    Object.assign(l,{costos_sin_cobertura:0,salario_porcentaje:5,familias_sin_precio:1,productos_vendidos_con_precio_faltante:1});
+    Object.assign(l.lineas[0],{nombre:'Refrescos Frutti',precio_unitario:300,importe_estimado:null,inventario_inicial:86,transferencias_entrada:156,inventario_final:230,inventario_final_original:230,unidades_vendidas:12,precio_cambios_aplicado:true,precio_tramos_inconsistentes:true,precio_cambios:[{precio_anterior:350,precio_nuevo:300,unidades_vendidas_precio_anterior:55}]});
+    return d;
+  };
+  const {window,calls}=setup(t,{reviewFixture});
+  await window.bcAbrirRevisionJornada(TURN_ID);
+  const doc=window.document,card=doc.querySelector('[data-bcjr-issues]');
+  assert.match(card.textContent,/Refrescos Frutti/);
+  assert.match(card.textContent,/55.*350.*300/);
+  assert.ok(card.querySelector('[data-bcjr-open-count]'));
+  card.querySelector('[data-bcjr-open-tranches]').click();
+  const fields=doc.querySelectorAll('[data-bcjr-qty]');
+  assert.equal(fields.length,2);
+  const fill=(i,n)=>{fields[i].value=n;fields[i].dispatchEvent(new window.Event('input',{bubbles:true}));};
+  fill(0,13);
+  assert.match(doc.querySelector('[data-bcjr-balance]').textContent,/Sobran/);
+  doc.querySelector('[data-bcjr-tranches-reason]').value='Registro de prueba';
+  doc.querySelector('[data-bcjr-tranches-save]').click();
+  assert.ok(!calls.some(c=>c.name==='bc7_guardar_tramos_precio_jornada'));
+  fill(0,5);fill(1,7);
+  doc.querySelector('[data-bcjr-tranches-save]').click();
+  const saved=calls.find(c=>c.name==='bc7_guardar_tramos_precio_jornada');
+  assert.equal(saved.args.p_producto_id,PRODUCT_ID);
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.args.p_tramos)),[{cantidad:5,precio_unitario:350},{cantidad:7,precio_unitario:300}]);
+  assert.ok(!calls.some(c=>c.name==='bc7_resolver_revision_jornada'));
+  await waitFor(()=>!doc.querySelector('.bcjr-values-modal'));
+});
+test("pending expenses, missing salary and missing cash provide a route back to their controls",async t=>{
+ const reviewFixture=()=>{const d=fixture();Object.assign(d.sesiones[0].liquidacion,{pendientes:{gastos:1},entregas_diarias_faltantes:1,salario_porcentaje:null});return d;};
+ const {window}=setup(t,{reviewFixture});
+ await window.bcAbrirRevisionJornada(TURN_ID);
+ const doc=window.document;
+ for(const key of ['jornada','pendientes','almacenes','refresh'])assert.ok(doc.querySelector('[data-bcjr-issues] [data-target="'+key+'"]'));
+ const link=doc.createElement('button');link.className='tab-btn';link.dataset.tab='pendientes';doc.body.appendChild(link);
+ let clicked=false;link.onclick=()=>clicked=true;
+ doc.querySelector('[data-bcjr-issues] [data-target="pendientes"]').click();
+ assert.ok(clicked);
 });
