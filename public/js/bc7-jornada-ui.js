@@ -2435,7 +2435,7 @@
       }
       const canReadThisType=state.admin||can('turnos','ver');
       if(checklistModalContext?.composerForm===form){
-        form.reset();keyField.value='';form.querySelector('[data-bc7-expense-category]')?.dispatchEvent(new Event('change',{bubbles:true}));window.__BC_PRODUCT_PICKER_REFRESH__?.(form);
+        form.reset();keyField.value='';form.querySelectorAll('select').forEach(select=>select.dispatchEvent(new Event('change',{bubbles:true})));window.__BC_PRODUCT_PICKER_REFRESH__?.(form);
         await keepStepAfterSave(form,type==='gasto'?'Gasto guardado; pendiente de aprobación.':'Reinversión registrada; consulta su estado.');return;
       }
       if(!canReadThisType){
@@ -3960,6 +3960,8 @@
   function closeChecklistModal(options){
     if(!checklistModalContext)return;
     const restore=options?.restore!==false;
+    checklistModalContext.cancelRecord?.remove();
+    if(checklistModalContext.composerSummary)checklistModalContext.composerSummary.hidden=checklistModalContext.composerSummaryHidden;
     if(restore){
       checklistModalContext.entries.forEach(entry=>{
         if(entry.placeholder?.parentNode){
@@ -4027,6 +4029,7 @@
     const cancel=document.createElement('button');cancel.type='button';cancel.className='bc7-btn';cancel.textContent='Cancelar';cancel.hidden=true;
     if(composer){
       composer.hidden=true;composer.open=false;
+      const summary=composer.querySelector('summary');if(summary){context.composerSummary=summary;context.composerSummaryHidden=summary.hidden;summary.hidden=true;}
       form.appendChild(cancel);
       add.onclick=()=>{composer.hidden=false;composer.open=true;add.hidden=true;cancel.hidden=false;window.__BC_PRODUCT_PICKER_REFRESH__?.(composer);form.querySelector('input:not([type=hidden]),.bc-product-picker-trigger,select')?.focus();};
       cancel.onclick=()=>{
@@ -4034,7 +4037,7 @@
         const ref=form.querySelector('[data-bc7-op-key],[data-bc7-adjust-key]');
         if(ref?.value){setStatus('Hay una operación cuyo resultado debe verificarse. Reintenta con la misma referencia antes de cancelarla.','error');return;}
         if(!confirm('¿Descartar los datos todavía no guardados?'))return;
-        form.reset();form.querySelector('[data-bc7-expense-category]')?.dispatchEvent(new Event('change',{bubbles:true}));
+        form.reset();form.querySelectorAll('select').forEach(select=>select.dispatchEvent(new Event('change',{bubbles:true})));
         if(key==='bajas'){Array.from(form.querySelectorAll('[data-bc7-adjustment-row]')).slice(1).forEach(row=>row.remove());syncAdjustmentRows(form);}
         composer.open=false;composer.hidden=true;cancel.hidden=true;add.hidden=false;add.focus();
       };
@@ -4060,18 +4063,18 @@
         }else renderFinanceList(list,data.reinversiones,key);
         return true;
       }catch(error){
-        if(checklistModalContext===context&&root.isConnected)list.innerHTML='<p class="bc7-msg error">No se pudo consultar la lista: '+esc(friendlyError(error,'calendar'))+'</p>';
+        if(checklistModalContext===context&&root.isConnected){const note=root.querySelector('[data-bc7-checklist-modal-state]');if(note)note.textContent='No se pudo actualizar la lista: '+friendlyError(error,'calendar');if(!list.textContent.trim())list.textContent='Listado aún sin verificar.';}
         return false;
       }
     };
     context.refreshRecords=refresh;
     const review=document.createElement('button');review.type='button';review.className='bc7-btn';
-    review.textContent=key==='reinversiones'?'Revisar reinversiones registradas':'Verificar '+key+' enviados a Administración';
-    const close=root.querySelector('[data-bc7-checklist-modal-action]');close.before(review);
+    review.textContent='Enviar '+key+' registrados a Administración';
+    const close=root.querySelector('[data-bc7-checklist-modal-action]');close.before(review);review.style.width='100%';close.style.width='100%';
     review.onclick=async()=>{
       if(context.composer?.open){setStatus('Guarda o cancela primero el formulario.','error');return;}
       review.disabled=true;
-      try{if(await refresh()){const note=root.querySelector('[data-bc7-checklist-modal-state]');note.textContent=key==='reinversiones'?'Reinversiones verificadas en el servidor. Las aplicadas automáticamente no requieren otra aprobación.':'Registros verificados. Los pendientes ya están disponibles para revisión administrativa.';}}finally{review.disabled=false;}
+      try{if(await refresh()){const note=root.querySelector('[data-bc7-checklist-modal-state]');note.textContent=key==='reinversiones'?'Reinversiones verificadas en el servidor. Las ya aprobadas no requieren otra aprobación.':'Registros verificados. Los pendientes ya están disponibles para revisión administrativa.';}}finally{review.disabled=false;}
     };
     refresh();
   }
@@ -4144,7 +4147,8 @@
     });
     checklistModalContext={root,key,entries,previousBodyOverflow:document.body.style.overflow};
     document.body.style.overflow='hidden';
-    const closeFromUser=()=>{if(checklistModalContext?.saving)return;if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});};
+    const closeFromUser=()=>{if(checklistModalContext?.saving)return;if(checklistModalContext?.composer?.open){setStatus('Guarda o cancela el formulario antes de salir.','error');return;}if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});};
+    checklistModalContext.closeFromUser=closeFromUser;
     if(['gastos','reinversiones','bajas'].includes(key))prepareStepRecords(root,key,completed);
     root.querySelector('[data-bc7-checklist-modal-close]').addEventListener('click',closeFromUser);
     root.addEventListener('click',e=>{if(e.target===root)closeFromUser();});
@@ -4206,7 +4210,7 @@
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&shiftReportModal){closeShiftReport();e.preventDefault();return;}
     if(e.defaultPrevented||document.body.classList.contains('bc-product-picker-open'))return;
-    if(e.key==='Escape'&&checklistModalContext&&!checklistModalContext.saving){if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});e.preventDefault();}
+    if(e.key==='Escape'&&checklistModalContext&&!checklistModalContext.saving){checklistModalContext.closeFromUser?.();e.preventDefault();}
   });
   async function toggleChecklistBlock(button){
     const sessionId=state.selected;

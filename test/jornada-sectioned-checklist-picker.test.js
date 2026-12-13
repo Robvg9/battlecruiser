@@ -35,8 +35,8 @@ test("each attendant checklist item opens its own operational section and has on
   const modalOpen=openStart>=0&&openEnd>openStart?ui.slice(openStart,openEnd):"";
   assert.match(modalOpen,/bc7-checklist-modal/);
   assert.match(modalOpen,/data-bc7-checklist-modal-action/);
-  assert.match(modalOpen,/Enviar evidencia a Administración/);
-  assert.match(modalOpen,/Envía primero la lista completa de bajas o mermas/);
+  assert.match(modalOpen,/Cerrar paso de esta jornada/);
+  assert.match(modalOpen,/Guarda o cancela el formulario abierto/);
   assert.match(modalOpen,/form\.requestSubmit\(\)/);
   assert.doesNotMatch(modalOpen,/scrollIntoView/);
   assert.match(ui,/bc7-checklist-section-source" hidden/);
@@ -75,7 +75,7 @@ test("PWA release versions stay aligned after the jornada UX update", () => {
   const sw = read("public/service-worker.js");
   const html = read("public/index.html");
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index:html});
-  assert.match(app, /bc7-jornada-ui\.js","7.93"/);
-  assert.match(sw, /bc7-jornada-ui\.js\?v=7.93/);
+  assert.match(app, /bc7-jornada-ui\.js","7.94"/);
+  assert.match(sw, /bc7-jornada-ui\.js\?v=7.94/);
   assertModuleCacheAligned(assert,{app,serviceWorker:sw,moduleName:"aprobaciones-admin.js"});
 });

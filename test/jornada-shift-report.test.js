@@ -21,6 +21,7 @@ test("report preserves the owner-selected six-section order, all three dates, tr
   const output=shiftReportText(fixture());
   const headings=["Dinero recogido","Entradas","Reinversiones","Gastos","Bajas","Finales"];
   assert.ok(headings.every(h=>output.includes("*"+h+"*")));
+  assert.deepEqual(headings.map(h=>output.indexOf("*"+h+"*")).sort((a,b)=>a-b),headings.map(h=>output.indexOf("*"+h+"*")));
   for(const fragment of ["03/12/2026: 7","02/12/2026: 0","Total: 37","12 Arroz","5 Aceite a 5 = 25","Transporte: 8","Vencido","Pan: 0"])assert.ok(output.includes(fragment),fragment);
   assert.doesNotMatch(output,/Entregó:|Costo unitario:/);
 });
@@ -29,7 +30,7 @@ test("incomplete, missing or duplicated daily evidence never produces a report",
   assert.equal(shiftReportReady(data.checklist),false);assert.throws(()=>shiftReportText(data),/cinco pasos/);
   const missing=fixture();missing.efectivo.pop();assert.throws(()=>shiftReportText(missing),/diarias/);
   const duplicate=fixture();duplicate.efectivo.push(duplicate.efectivo[0]);assert.throws(()=>shiftReportText(duplicate),/diarias/);
-  const invalid=fixture();invalid.inventario_final[0].cantidad=null;assert.throws(()=>shiftReportText(invalid),/cantidad/);
+  const invalid=fixture();invalid.inventario_final[0].cantidad=null;assert.throws(()=>shiftReportText(invalid),/cantidad o importe/);
 });
 test("report reads only fresh authorized data and transfers follow exact line attribution",()=>{
   assert.match(ui,/rpc\('bc7_reporte_turno_jornada',\{p_turno_sesion_id:sessionId\},\{requireFresh:true\}\)/);

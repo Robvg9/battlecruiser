@@ -36,17 +36,17 @@ test("docs-only changes do not schedule application tests", () => {
 
 test("aligned PWA shell and Jornada module versions pass", () => {
   const result = validateReleaseTexts({
-    app: 'const VERSION="9.5.185"; const modules=[["bc7-jornada-ui.js","7.93"]];',
-    sw: 'var BC_SW_VERSION = "9.5.185"; "./app.js?v=9.5.185"; "./js/bc7-jornada-ui.js?v=7.93";',
+    app: 'const VERSION="9.5.185"; const modules=[["bc7-jornada-ui.js","7.94"]];',
+    sw: 'var BC_SW_VERSION = "9.5.185"; "./app.js?v=9.5.185"; "./js/bc7-jornada-ui.js?v=7.94";',
     index: '<script src="app.js?v=9.5.185"></script>',
-    jornada: '// v7.93 — resilient personal dashboard auth and bounded Jornada reads.'
+    jornada: '// v7.94 — persistent step editors and compact shift report.'
   });
   assert.equal(result.ok, true, result.errors.join("; "));
 });
 
 test("release validator detects stale Service Worker and source markers", () => {
   const result = validateReleaseTexts({
-    app: 'const VERSION="9.5.185"; const modules=[["bc7-jornada-ui.js","7.93"]];',
+    app: 'const VERSION="9.5.185"; const modules=[["bc7-jornada-ui.js","7.94"]];',
     sw: 'var BC_SW_VERSION = "9.5.184"; "./app.js?v=9.5.185"; "./js/bc7-jornada-ui.js?v=7.79";', // asset-version-sync:ignore intentional stale-cache fixture
     index: '<script src="app.js?v=9.5.185"></script>',
     jornada: '// v7.84 — multi-day dashboard'
