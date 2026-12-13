@@ -139,7 +139,7 @@ test("only personal Jornada auth failures trigger session recovery", () => {
 });
 
 test("forced personal-dashboard refreshes coalesce behind one in-flight request", async () => {
-  const loadSource = extractSection(
+  const loadSource = extractSection("function boundedWorkspaceRead(", "async function readWorkspacePair(") + extractSection(
     "async function loadWorkerPersonalJornadas(forceRefresh){",
     "\n  async function refreshTransferReceiptNotices(){"
   );
@@ -194,7 +194,7 @@ test("forced personal-dashboard refreshes coalesce behind one in-flight request"
 });
 
 test("a failed personal Jornada read always releases the loading state", async () => {
-  const loadSource = extractSection(
+  const loadSource = extractSection("function boundedWorkspaceRead(", "async function readWorkspacePair(") + extractSection(
     "async function loadWorkerPersonalJornadas(forceRefresh){",
     "\n  async function refreshTransferReceiptNotices(){"
   );
