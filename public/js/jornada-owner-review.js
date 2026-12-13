@@ -209,14 +209,28 @@
       lines.map(x=>'<tr><td>'+esc(x.nombre||'Producto')+'</td><td>'+esc(qty(x.inventario_inicial))+'</td><td>'+esc(qty(entries(x)))+'</td><td>'+esc(qty(exits(x)))+'</td><td>'+esc(qty(x.bajas_aprobadas))+'</td><td>'+esc(qty(x.inventario_final))+'</td><td>'+esc(pendingPost?blocked:qty(x.unidades_vendidas))+'</td><td>'+esc(Array.isArray(x.precio_tramos)&&x.precio_tramos.length?x.precio_tramos.map(t=>qty(t.cantidad)+' × '+money(t.precio_unitario)).join(' · '):(x.precio_unitario==null?'Sin precio':money(x.precio_unitario)))+'</td><td>'+esc(pendingPost?blocked:(x.importe_estimado==null?'—':money(x.importe_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.costo_unitario_estimado==null?'Sin costo':money(x.costo_unitario_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.costo_vendido_estimado==null?'—':money(x.costo_vendido_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.ganancia_bruta_estimada==null?'—':money(x.ganancia_bruta_estimada)))+'</td><td>'+esc(pendingPost?blocked:(x.margen_bruto_estimado==null?'—':qty(x.margen_bruto_estimado)+'%'))+'</td><td><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-values data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'" data-cost="'+esc(x.costo_unitario_estimado==null?'':x.costo_unitario_estimado)+'" data-session-state="'+esc(s.estado||'')+'">Editar valores</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-tranches data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-sold="'+esc(x.unidades_vendidas||0)+'">Precios por tramos</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-late-price data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'">Cambio de precio tardío</button></td><td>'+(x.inventario_final_original!=null?'<button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-count data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-final="'+esc(x.inventario_final)+'">Corregir final</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-initial data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'">Conciliar inicial</button>':'<span class="bcjr-muted">Sin línea final</span>')+'</td></tr>').join('')+
       '</tbody><tfoot><tr><td>TOTALES</td><td>'+esc(qty(sums.initial))+'</td><td>'+esc(qty(sums.entries))+'</td><td>'+esc(qty(sums.exits))+'</td><td>'+esc(qty(lines.reduce((v,x)=>v+Number(x.bajas_aprobadas||0),0)))+'</td><td>'+esc(qty(sums.final))+'</td><td>'+esc(pendingPost?blocked:qty(sums.sold))+'</td><td>—</td><td>'+esc(pendingPost?blocked:(l.ventas_estimadas==null?'No calculable':money(l.ventas_estimadas)))+'</td><td>—</td><td>'+esc(pendingPost?blocked:money(sums.cost)+'*')+'</td><td>'+esc(pendingPost?blocked:money(sums.profit)+'*')+'</td><td>—</td><td>—</td><td>—</td></tr></tfoot></table></div><p class="bcjr-muted">'+(pendingPost?'El inventario físico sí está disponible. Las ventas, costos y ganancias quedan ocultos hasta clasificar los movimientos posteriores al corte.':'* Costos y ganancias son estimaciones parciales cuando faltan costos históricos. No equivalen a un costo FIFO completo.')+'</p>';
     const warnings=[];
-    const missingPrices=lines.filter(x=>x.producto_id&&Number(x.unidades_vendidas)>0&&!(Number(x.precio_unitario)>0)&&!(Array.isArray(x.precio_tramos)&&x.precio_tramos.length));
+    const conflicts=lines.filter(x=>x.producto_id&&(x.precio_tramos_inconsistentes===true||
+      (Number(x.unidades_vendidas)>0&&x.importe_estimado==null&&(x.precio_cambios_aplicado||x.precio_tramos?.length||Number(x.precio_unitario)>0))));
+    const missingPrices=lines.filter(x=>x.producto_id&&Number(x.unidades_vendidas)>0&&!conflicts.includes(x)&&!(Number(x.precio_unitario)>0)&&!x.precio_tramos?.length);
+    const jump=(key,title)=>'<button type="button" class="bcjr-btn small" data-bcjr-action="resolve" data-target="'+key+'" data-session="'+esc(s.id)+'">'+esc(title)+'</button>';
+    const itemAction=(x,kind,title)=>'<button type="button" class="bcjr-btn small" data-bcjr-'+kind+' data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-price="'+esc(x.precio_unitario??'')+'" '+(turnClosed?'disabled':'')+'>'+esc(title)+'</button>';
+    const checkCounts=x=>x.inventario_final_original!=null?itemAction(x,'open-count','Corregir inventario final')+' '+itemAction(x,'initial','Revisar inventario inicial'):jump('jornada','Revisar inventario');
+    const conflictPanel=conflicts.map(x=>{
+      const sold=Number(x.unidades_vendidas), tranches=x.precio_tramos||[], changes=x.precio_cambios||[];
+      const recorded=tranches.length?tranches.map(t=>qty(t.cantidad)+' a '+money(t.precio_unitario)+' CUP'):changes.map(t=>qty(t.unidades_vendidas_precio_anterior)+' a '+money(t.precio_anterior)+' CUP antes de cambiar a '+money(t.precio_nuevo)+' CUP');
+      return '<div class="bcjr-alert"><b>'+esc(x.nombre)+' · Revisa las cantidades por precio</b><p>El inventario indica '+esc(qty(sold))+' unidades vendidas.</p><p>'+esc(qty(x.inventario_inicial))+' iniciales + '+esc(qty(entries(x)))+' entradas − '+esc(qty(exits(x)))+' salidas − '+esc(qty(x.inventario_final))+' finales = '+esc(qty(sold))+'.</p>'+
+        (recorded.length?'<p>El registro de precios indica '+esc(recorded.join(' · '))+'. No coincide con el inventario.</p>':'')+
+        (sold>0?'<p>Si el inventario es correcto, reparte las '+esc(qty(sold))+' unidades entre los precios reales. Esto solo cambia el ingreso calculado de esta jornada.</p>'+itemAction(x,'open-tranches','Repartir ventas por precio'):'')+
+        '<p>Si el conteo es incorrecto, corrígelo primero con la hoja de inventario. Comprueba también las entradas y salidas.</p>'+checkCounts(x)+' '+jump('movimientos','Ver movimientos')+'</div>';
+    }).join('');
     const repairButton=(x,label)=>'<button type="button" class="bcjr-btn small" data-bcjr-open-values data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-fix="'+(label==='Indicar costo de compra'?'cost':'price')+'" data-name="'+esc(x.nombre||'Producto')+'" data-price="'+esc(x.precio_unitario??'')+'" data-cost="'+esc(x.costo_unitario_estimado??'')+'" data-session-state="'+esc(s.estado||'')+'" '+(turnClosed?'disabled':'')+'>'+esc(label)+'</button>';
     const priceIssue=Number(l.familias_sin_precio||0)>0||Number(l.productos_vendidos_con_precio_faltante||0)>0;
     const costIssue=Number(l.costos_sin_cobertura||0)>0;
-    const fixPanel=(priceIssue||costIssue)?'<div class="bcjr-alert"><b>Cómo resolver los importes pendientes</b>'+(priceIssue?'<p>Indica a qué precio se vendió cada unidad durante esta jornada. Si el precio cambió, revisa los tramos de venta.</p>'+missingPrices.map(x=>'<p><b>'+esc(x.nombre||'Producto')+'</b> · '+esc(qty(x.unidades_vendidas))+' vendidos '+repairButton(x,'Indicar precio real')+'</p>').join('')+(missingPrices.length?'':'<p>El servidor no identificó las líneas sin precio en este desglose. Revisa los productos en Ventas y rentabilidad.</p>'):'')+(costIssue?'<p>Indica cuánto pagaste por cada unidad. Consulta la factura o el registro de compra de ese momento.</p>'+missingCosts.map(x=>'<p><b>'+esc(x.nombre||'Producto')+'</b> · '+esc(qty(x.unidades_vendidas))+' vendidos '+repairButton(x,'Indicar costo de compra')+'</p>').join('')+(bulkCostsEligible&&missingCosts.length?'<button type="button" class="bcjr-btn primary" data-bcjr-open-bulk-costs data-session="'+esc(s.id)+'">Completar todos los costos pendientes</button>':''):'')+'</div>':'';
+    const fixPanel=conflictPanel+((missingPrices.length||costIssue)?'<div class="bcjr-alert"><b>Cómo resolver los importes pendientes</b>'+(missingPrices.length?'<p>Indica a qué precio se vendió cada unidad durante esta jornada. Si el precio cambió, revisa los tramos de venta.</p>'+missingPrices.map(x=>'<p><b>'+esc(x.nombre||'Producto')+'</b> · '+esc(qty(x.unidades_vendidas))+' vendidos '+repairButton(x,'Indicar precio real')+'</p>').join(''):'')+(costIssue?'<p>Indica cuánto pagaste por cada unidad. Consulta la factura o el registro de compra de ese momento.</p>'+missingCosts.map(x=>'<p><b>'+esc(x.nombre||'Producto')+'</b> · '+esc(qty(x.unidades_vendidas))+' vendidos '+repairButton(x,'Indicar costo de compra')+'</p>').join('')+(bulkCostsEligible&&missingCosts.length?'<button type="button" class="bcjr-btn primary" data-bcjr-open-bulk-costs data-session="'+esc(s.id)+'">Completar todos los costos pendientes</button>':''):'')+'</div>':'');
     const negative=Array.isArray(l.familias_vendidas_negativas_detalle)?l.familias_vendidas_negativas_detalle:[];
     if(l.faltan_cortes)warnings.push('Falta un corte de inventario confirmado.');
-    if(priceIssue)warnings.push('Falta confirmar el precio de venta. Sin ese dato no podemos calcular el ingreso de la jornada.');
+    if(conflicts.length)warnings.push('Las unidades registradas por precio no coinciden con las ventas calculadas.');
+    if(priceIssue&&(!conflicts.length||missingPrices.length))warnings.push('Falta el precio de venta necesario para calcular el ingreso.');
     if(Number(l.familias_con_vendidas_negativas||0)>0){
       warnings.push(Number(l.familias_con_vendidas_negativas)+' productos/familias tienen más unidades en el corte final que las disponibles. Verifica el conteo final o registra la entrada que falte.');
       negative.forEach(x=>warnings.push((x.nombre||'Producto')+': diferencia '+qty(x.unidades_vendidas)+' · inicial '+qty(x.inventario_inicial)+' + entradas '+qty(Number(x.transferencias_entrada||0)+Number(x.compras||0)+Number(x.reinversiones_entrada||0))+' − salidas '+qty(Number(x.transferencias_salida||0)+Number(x.vales_salida||0)+Number(x.mermas_aprobadas||0)+Number(x.bajas_aprobadas||0))+' − final '+qty(x.inventario_final)));
@@ -265,9 +279,41 @@
       :finalCashPending?'La declaración final está registrada, pero todavía no tiene conteo físico del Dueño. No se suma al efectivo total recogido hasta registrar el importe contado.':lateCount?'El conteo final se registró el '+esc(fmtDate(countedDate))+', después de terminar el período ('+esc(fmtDate(s.fecha_fin||s.fecha))+'). Se conserva la fecha real del registro.':'El conteo final se muestra separado de las entregas diarias para no duplicarlo.';
     const dailyCash='<details class="bcjr-detail"><summary>Entregas diarias de efectivo <small>'+esc(money(l.dinero_recogido_total))+' CUP</small></summary><div class="bcjr-detail-body">'+(cashRows.length?'<ul>'+cashRows.join('')+'</ul>':'<p class="bcjr-muted">No hay entregas diarias ni conteo físico registrados.</p>')+'<p class="bcjr-muted">'+cashNote+'</p></div></details>';
     const rectificationPanel=rectifications.length?'<details class="bcjr-detail" open><summary>Rectificaciones posteriores al cierre <small>'+rectifications.length+' producto(s) · solo lectura</small></summary><div class="bcjr-detail-body"><p class="bcjr-muted">El Turno y sus registros originales permanecen cerrados e intactos. Estos valores se aplican únicamente a la vista de revisión histórica y tienen trazabilidad separada.</p><ul>'+rectifications.map(r=>'<li><b>'+esc(r.producto||'Producto')+'</b> · versión '+esc(r.version)+' · '+esc(qty(r.cantidad_vendida))+' unidades · '+(Array.isArray(r.tramos)?esc(r.tramos.map(t=>qty(t.cantidad)+' × '+money(t.precio_unitario)).join(' + ')):'')+' = <b>'+esc(money(r.importe_total))+' CUP</b><br><small>Valor anterior: '+esc(money(r.estado_anterior?.importe_estimado))+' CUP · Registrado por '+esc(r.creado_nombre||'ADMIN')+' · '+esc(r.creado_en?new Date(r.creado_en).toLocaleString():'—')+'<br>Fuente: '+esc(r.fuente_documental)+' · Dropbox content hash: '+esc(r.fuente_content_hash)+'<br>Motivo: '+esc(r.comentario||'—')+'</small></li>').join('')+'</ul></div></details>':'';
-    const warningsPanel=warnings.length?'<details class="bcjr-detail"><summary>Validaciones pendientes <small>'+warnings.length+'</small></summary><div class="bcjr-detail-body"><ul>'+warnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul>'+fixPanel+'</div></details>':l.calculable===true?'<p class="bcjr-pill ok">Liquidación calculable · sin bloqueos</p>':'<div class="bcjr-alert"><b>Liquidación todavía no calculable</b><p>El servidor no devolvió una causa específica. Actualiza la revisión; el sistema no debe presentar esta jornada como libre de bloqueos mientras el cálculo siga pendiente.</p></div>';
+    const remedies=[];
+    const route=(why,key,how)=>remedies.push('<p>'+esc(why)+' '+jump(key,how)+'</p>');
+    if(!['COMPLETADA','CANCELADA','CERRADA_OPERATIVAMENTE'].includes(s.estado)){
+      warnings.push('La jornada sigue abierta.');route('Completa el cierre operativo.','jornada','Abrir jornada');
+    }
+    if(l.faltan_cortes||!lines.length)route('Confirma el inventario inicial y el final en la jornada.','jornada','Revisar conteos');
+    if(l.salario_porcentaje==null)route('Configura el porcentaje salarial del almacén y comprueba la asignación del turno.','almacenes','Abrir Almacenes');
+    if(pendingPostCount>0)route('Indica si cada baja se produjo antes o después del conteo.','post','Clasificar bajas y mermas');
+    if(Number(pending.gastos)||Number(pending.reinversiones)||Number(pending.ajustes))route('Aprueba o rechaza cada solicitud de esta jornada.','pendientes','Abrir pendientes');
+    const cashMissing=Number(l.entregas_diarias_faltantes||pending.entregas_diarias_faltantes||0);
+    const cashPending=Number(l.entregas_diarias_pendientes||pending.entregas_diarias||0);
+    if(cashMissing||cashPending||finalCashPending||(l.dinero_recogido_total===null&&!l.calculable&&!pendingPostCount)){
+      warnings.push('El efectivo del turno aún no está confirmado.');
+      if(cashPending||finalCashPending)route('Revisa las entregas enviadas para aprobación.','pendientes','Revisar efectivo pendiente');
+      if(cashMissing||(!cashPending&&!finalCashPending))route('Comprueba los días sin entrega y el conteo de cierre.','jornada','Completar efectivo');
+    }
+    if(l.criterio_ganancia==='DEVENGO_BAJAS_VENTA_V1'&&(l.ganancia_limpia_estado!=='COMPLETA'||l.ganancia_limpia==null)){
+      if(l.ganancia_limpia_estado==='BAJAS_PRECIO_NO_CERTIFICADO'){
+        warnings.push('Hay bajas sin precio confirmado.');route('Confirma el precio de cada baja con su comprobante.','loss','Certificar precios de bajas');
+      }
+      if(Number(l.gastos_sin_clasificar)>0){warnings.push('Hay gastos sin clasificar.');route('Revisa las categorías de los gastos.','pendientes','Revisar gastos');}
+      if(!warnings.length){warnings.push('Faltan datos para calcular la ganancia limpia.');route('Comprueba los costos y los importes de las bajas.','finance','Ver desglose');}
+    }
+    for(const x of lines.filter(x=>Number(x.unidades_vendidas)<0))remedies.push('<p><b>'+esc(x.nombre)+'</b> · Revisa el conteo y las entradas que faltan. '+checkCounts(x)+' '+jump('movimientos','Ver movimientos')+'</p>');
+    if((priceIssue&&!conflicts.length&&!missingPrices.length)||(costIssue&&!missingCosts.length))
+      route('Comprueba las ventas por producto y corrige los importes con su comprobante.','products','Abrir ventas y rentabilidad');
+    if(!warnings.length&&l.calculable!==true&&s.estado!=='CANCELADA'){
+      warnings.push('El cálculo está incompleto. Revisa los datos de esta jornada antes de aprobar.');
+      route('Comprueba inventarios y efectivo.','jornada','Abrir jornada');
+      route('Verifica si faltan movimientos por aprobar.','pendientes','Abrir pendientes');
+    }
+    const tools=remedies.join('')+'<p>'+jump('refresh','Volver a calcular')+' '+jump('jornada','Ver jornada')+'</p>';
+    const warningsPanel=warnings.length?'<details class="bcjr-detail" data-bcjr-issues open><summary>Validaciones pendientes <small>'+warnings.length+'</small></summary><div class="bcjr-detail-body"><ul>'+warnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul>'+fixPanel+tools+'</div></details>':l.calculable===true?'<p class="bcjr-pill ok">Liquidación calculable · sin bloqueos</p>':'<div class="bcjr-alert"><b>Liquidación todavía no calculable</b><p>El servidor no devolvió una causa específica. Actualiza la revisión; el sistema no debe presentar esta jornada como libre de bloqueos mientras el cálculo siga pendiente.</p></div>';
     const correctionPanel=correctionForm?'<details class="bcjr-detail"><summary>Correcciones de conteo <small>'+negative.length+' producto(s)</small></summary><div class="bcjr-detail-body">'+correctionForm+'</div></details>':'';
-    const movementPanel=pendingPost>0&&movements?'<details class="bcjr-detail"><summary>Bajas y mermas pendientes de atribución <small>'+pendingPost+'</small></summary><div class="bcjr-detail-body">'+movements+'</div></details>':'';
+    const movementPanel=pendingPost>0&&movements?'<details data-bcjr-post class="bcjr-detail"><summary>Bajas y mermas pendientes de atribución <small>'+pendingPost+'</small></summary><div class="bcjr-detail-body">'+movements+'</div></details>':'';
     const grossProfitLabel=pendingPost?'Pendiente de clasificación':(l.ganancia_bruta_parcial==null?'No calculable':money(l.ganancia_bruta_parcial)+' CUP'+(l.ganancia_bruta_es_total?'':' · PARCIAL'));
     const profitPendingReason=({LIQUIDACION_INCOMPLETA:'Liquidación incompleta',COSTO_INCOMPLETO:'Falta costo de ventas',SALARIO_INCOMPLETO:'Falta salario devengado',BAJAS_PRECIO_NO_CERTIFICADO:'Falta certificar precio de venta de bajas',GASTOS_INCOMPLETOS:'Faltan gastos',GASTOS_NO_CONCILIADOS:'Gastos no conciliados',GASTOS_SIN_CLASIFICAR:'Gastos sin clasificar'})[l.ganancia_limpia_estado];
     const cleanProfitLabel=pendingPost?'Pendiente de clasificación':(l.ganancia_limpia==null?(profitPendingReason||'Fórmula pendiente de definir / anterior al corte'):money(l.ganancia_limpia)+' CUP');
@@ -275,7 +321,7 @@
     const lossPriceRows=lines.flatMap(x=>(Array.isArray(x.bajas_evidencia)?x.bajas_evidencia:[]).map(b=>({name:x.nombre,...b})));
     const lossPricePanel=lossPriceRows.length?'<details class="bcjr-detail"'+(l.ganancia_limpia_estado==='BAJAS_PRECIO_NO_CERTIFICADO'?' open':'')+'><summary>Valoración de bajas a precio de venta <small>'+lossPriceRows.length+'</small></summary><div class="bcjr-detail-body"><p class="bcjr-muted">Se conserva el precio vigente al registrar cada baja. Si hubo un registro tardío o un precio incorrecto, certifica el importe unitario real con evidencia antes del cierre. No modifica inventario ni el precio del catálogo.</p><ul>'+lossPriceRows.map(b=>'<li><b>'+esc(b.name)+'</b> · '+esc(qty(b.cantidad))+' × '+esc(b.precio==null?'Pendiente':money(b.precio)+' CUP')+' · '+esc(b.fuente)+(b.motivo?' · '+esc(b.motivo):'')+(!turnClosed?' <button type="button" class="bcjr-btn" data-bcjr-action="certify-loss-price" data-session="'+esc(s.id)+'" data-loss="'+esc(b.id)+'" data-price="'+esc(b.precio??'')+'">Certificar precio</button>':'')+'</li>').join('')+'</ul></div></details>':'';
     const profitHighlight='<section class="bcjr-profit-highlight" aria-label="Ganancias de la jornada"><div class="bcjr-profit-gross"><small>Ganancia bruta estimada</small><strong>'+esc(grossProfitLabel)+'</strong></div><div class="bcjr-profit-clean"><small>Ganancia limpia</small><b>'+esc(cleanProfitLabel)+'</b></div></section>';
-    const financePanel='<details class="bcjr-detail"><summary>Liquidación y desglose financiero</summary><div class="bcjr-detail-body">'+profitHighlight+profitEvidence+lossPricePanel+'<div class="bcjr-cards">'+cards.map(x=>card(x[0],x[1])).join('')+'</div><p class="bcjr-muted">Efectivo esperado (sin salario) = ventas − gastos aprobados − reinversiones aprobadas. El salario se acumula en CuevaCoin y se paga por separado. Convención de caja unificada con la hoja de cuadre: negativo = sobrante; positivo = faltante.</p></div></details>';
+    const financePanel='<details data-bcjr-finance class="bcjr-detail"><summary>Liquidación y desglose financiero</summary><div class="bcjr-detail-body">'+profitHighlight+profitEvidence+lossPricePanel+'<div class="bcjr-cards">'+cards.map(x=>card(x[0],x[1])).join('')+'</div><p class="bcjr-muted">Efectivo esperado (sin salario) = ventas − gastos aprobados − reinversiones aprobadas. El salario se acumula en CuevaCoin y se paga por separado. Convención de caja unificada con la hoja de cuadre: negativo = sobrante; positivo = faltante.</p></div></details>';
     return '<section class="bcjr-session"><h3>'+esc(periodTitle)+(rectifications.length?' · RECTIFICACIÓN AUDITADA':'')+'</h3><p class="bcjr-muted">Estado de la sesión: '+esc(s.estado)+' · '+esc(isRetail?'efectivo diario aprobado':'efectivo físico')+' '+esc(money(isRetail?l.dinero_recogido_total:s.efectivo?.contado))+' CUP · '+esc((isRetail?l.estado_dinero_final:s.efectivo?.estado)||'sin conteo')+'</p>'+dailyCash+rectificationPanel+financePanel+warningsPanel+correctionPanel+movementPanel+successorPanel+'<details class="bcjr-inventory"><summary><span>Ver inventario y liquidación por producto</span><small>'+('Productos en los cortes · '+(lines.length?esc(lines.length):'Pendiente de cortes de inventario confirmados'))+'</small></summary><div class="bcjr-inventory-body">'+(lines.length?tableSwitch+table:'<p class="bcjr-muted">Todavía no hay líneas físicas de inventario confirmadas. Comprueba los cortes inicial y final para mostrar la tabla por producto.</p>')+'</div></details></section>';
   }
   function render(data){
@@ -316,6 +362,7 @@
     btn.textContent=approved?'Turno aprobado':blockers.length?'Aprobación bloqueada · '+blockers.length+' validación(es)':'Aprobar turno';
     const msg=document.getElementById('bcjr-message');
     msg.textContent=approved?'Este Turno ya fue aprobado.':blockers.length?blockers.join(' · '):'Revisa las cifras y confirma la aprobación cuando estés conforme.';
+    if(!approved&&blockers.length&&modal.querySelector('[data-bcjr-issues]'))msg.insertAdjacentHTML('beforeend',' <button class="bcjr-btn" type="button" data-bcjr-action="resolve" data-target="issues">Resolver pendientes</button>');
     msg.className='bcjr-message'+(blockers.length?' bcjr-error':'');
     modal.hidden=false;document.body.classList.add('bc-jornada-review-open');
   }
@@ -335,7 +382,7 @@
       }));
       sessions.forEach((session,index)=>{session.successor_reconciliation=previews[index];});
       render(data);return true;
-    }catch(e){document.getElementById('bcjr-content').innerHTML='<div class="bcjr-alert">'+esc(e.message||e)+'</div>';document.getElementById('bcjr-message').textContent='No se pudo cargar el expediente.';return false;}
+    }catch(e){document.getElementById('bcjr-content').innerHTML='<div class="bcjr-alert">'+esc(e.message||e)+' <button type="button" class="bcjr-btn" data-bcjr-action="resolve" data-target="refresh">Reintentar</button></div>';document.getElementById('bcjr-message').textContent='No se pudo cargar el expediente.';return false;}
   }
   function close(){const m=document.getElementById('bc-jornada-review-modal');if(m)m.hidden=true;document.querySelector('.bcjr-values-modal')?.remove();document.body.classList.remove('bc-jornada-review-open');}
   function openValuesEditor(button){
@@ -375,7 +422,28 @@
     document.querySelector('.bcjr-values-modal')?.remove();
     const box=document.createElement('div');box.className='bcjr-values-modal';
     box.innerHTML='<section class="bcjr-values-dialog" role="dialog" aria-modal="true"><h3>Precios por tramos · '+esc(button.dataset.name)+'</h3><p class="bcjr-muted">Una línea por cada precio real: cantidad x precio. Si todas las unidades se vendieron al mismo precio, basta una sola línea. Las cantidades deben sumar exactamente '+esc(button.dataset.sold)+' unidades vendidas. Solo afecta esta jornada.</p><label>Tramos (cantidad x precio CUP), uno por línea<textarea rows="5" data-bcjr-tranches placeholder="0.95 x 1400&#10;0.50 x 1600"></textarea></label><label>Fuente de verificación<textarea rows="2" maxlength="500" data-bcjr-tranches-reason placeholder="Ej.: conciliado con Excel manual de la jornada"></textarea></label><p class="bcjr-values-status" data-bcjr-values-status role="status" aria-live="polite"></p><div class="bcjr-values-actions"><button type="button" class="bcjr-btn" data-bcjr-values-cancel>Cancelar</button><button type="button" class="bcjr-btn primary" data-bcjr-tranches-save data-session="'+esc(button.dataset.session)+'" data-product="'+esc(button.dataset.product)+'" data-sold="'+esc(button.dataset.sold)+'">Guardar tramos auditados</button></div></section>';
-    document.body.appendChild(box);box.querySelector('[data-bcjr-tranches]')?.focus();
+    const item=report?.sesiones?.find(s=>String(s.id)===button.dataset.session)?.liquidacion?.lineas?.find(x=>String(x.producto_id)===button.dataset.product);
+    const prices=[...new Set([...(item?.precio_cambios||[]).flatMap(c=>[c.precio_anterior,c.precio_nuevo]),...(item?.precio_tramos||[]).map(t=>t.precio_unitario)].filter(p=>p!=null&&Number.isFinite(Number(p))).map(Number))];
+    const raw=box.querySelector('[data-bcjr-tranches]');
+    if(prices.length&&Number(button.dataset.sold)>0){
+      const guide=document.createElement('div');
+      guide.innerHTML='<p>Escribe cuántas unidades se vendieron a cada precio. Deja en blanco los precios que no se usaron. Consulta la hoja de ventas antes de guardar.</p>'+
+        prices.map(p=>'<label>Unidades a '+esc(money(p))+' CUP<input type="number" min="0" step="0.0001" inputmode="decimal" data-bcjr-qty="'+esc(p)+'"></label>').join('')+
+        '<p role="status" data-bcjr-balance></p><button type="button" class="bcjr-btn" data-manual>Usar otros precios</button>';
+      raw.parentElement.before(guide);raw.parentElement.style.display='none';
+      const fields=Array.from(guide.querySelectorAll('[data-bcjr-qty]'));
+      const update=()=>{
+        const parts=fields.filter(f=>Number(f.value)>0);
+        const remaining=Number((Number(button.dataset.sold)-parts.reduce((n,f)=>n+Number(f.value),0)).toFixed(4));
+        raw.value=parts.map(f=>f.value+' x '+f.dataset.bcjrQty).join('\n');
+        guide.querySelector('[data-bcjr-balance]').textContent=remaining===0?'Las cantidades coinciden. Indica dónde las verificaste.':(remaining>0?'Faltan ':'Sobran ')+qty(Math.abs(remaining))+' unidades.';
+      };
+      guide.addEventListener('input',update);update();
+      guide.querySelector('[data-manual]').onclick=()=>{guide.remove();raw.parentElement.style.display='';raw.focus();};
+      box.querySelector('h3').textContent='Ventas por precio · '+button.dataset.name;
+      box.querySelector('.bcjr-muted').textContent='Distribuye las '+button.dataset.sold+' unidades vendidas. Guardar recalcula los ingresos de esta jornada y conserva el inventario y el catálogo. No aprueba el turno.';
+    }
+    document.body.appendChild(box);(box.querySelector('[data-bcjr-qty]')||raw).focus();
   }
   async function saveTranchesEditor(button){
     const box=button.closest('.bcjr-values-modal'),status=box?.querySelector('[data-bcjr-values-status]');
@@ -618,6 +686,25 @@
     if(t.hasAttribute('data-bcjr-count-save')){await saveCountEditor(t);return;}
     const action=t.dataset.bcjrAction;
     if(busy)return;
+    if(action==='resolve'){
+      const key=t.dataset.target,section=t.closest('.bcjr-session');
+      if(key==='refresh'){await openReview(activeTurnId);return;}
+      if(['post','loss','finance','products','issues'].includes(key)){
+        const root=section||document.getElementById('bcjr-content');
+        let target=root.querySelector(({post:'[data-bcjr-post]',loss:'[data-bcjr-action="certify-loss-price"]',finance:'[data-bcjr-finance]',products:'.bcjr-inventory',issues:'[data-bcjr-issues]'})[key]);
+        if(target){
+          for(let el=target;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+          if(key==='products')target.querySelector('[data-bcjr-table-view="finance"]')?.click();
+          target.scrollIntoView?.({block:'start'});return;
+        }
+      }
+      const tab=['pendientes','almacenes','movimientos'].includes(key)?key:'jornada';
+      const link=document.querySelector('.tab-btn[data-tab="'+tab+'"]');
+      if(!link||link.disabled){document.getElementById('bcjr-message').textContent='Esta sección no está disponible con tu sesión. Actualiza la revisión y comprueba tus permisos.';return;}
+      close();link.click();
+      if(tab==='jornada'&&t.dataset.session)await window.__BC7_JORNADA__?.openWorkspace?.(t.dataset.session);
+      return;
+    }
     if(action==='certify-loss-price'){
       const raw=prompt('Precio de venta unitario real de esta baja (CUP):',t.dataset.price||'');
       if(raw===null)return;
@@ -694,8 +781,14 @@
   }
   async function run(fn){
     busy=true;const msg=document.getElementById('bcjr-message');if(msg)msg.textContent='Guardando…';
-    try{await fn();}catch(e){if(msg){msg.textContent=e.message||String(e);msg.className='bcjr-message bcjr-error';}}
+    let failure;
+    try{await fn();}catch(e){failure=e.message||String(e);}
     finally{busy=false;if(report&&!document.getElementById('bc-jornada-review-modal')?.hidden)render(report);}
+    if(failure&&msg){
+      msg.textContent='No se pudo completar la operación. '+failure+' ';
+      msg.className='bcjr-message bcjr-error';
+      msg.insertAdjacentHTML('beforeend','<button type="button" class="bcjr-btn" data-bcjr-action="resolve" data-target="refresh">Actualizar revisión</button> <button type="button" class="bcjr-btn" data-bcjr-action="resolve" data-target="issues">Revisar pendientes</button>');
+    }
   }
   document.addEventListener('click',click);
   window.bcAbrirRevisionJornada=openReview;
