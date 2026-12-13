@@ -73,11 +73,11 @@ test("sealed step 5 is mounted only inside the checklist source container",()=>{
   assert.match(ui,/const op=.*cashDaysManagerShellHtml/);
 });
 test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
-  assert.match(ui,/^\/\/ v7\.93 — resilient personal dashboard auth and bounded Jornada reads\./m);
-  assert.match(app,/\["bc7-jornada-ui\.js","7.93"\]/);
-  assert.match(sw,/bc7-jornada-ui\.js\?v=7.93/);
-  assert.match(app,/9\.5\.229/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.229"/);
+  assert.match(ui,/^\/\/ v7\.94 — persistent step editors and compact shift report\./m);
+  assert.match(app,/\["bc7-jornada-ui\.js","7.94"\]/);
+  assert.match(sw,/bc7-jornada-ui\.js\?v=7.94/);
+  assert.match(app,/9\.5\.230/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.230"/);
 });
 
 
@@ -98,7 +98,7 @@ test("sending a Bajas review request keeps the active Bajas modal open for expli
   const modalEnd=ui.indexOf("document.addEventListener('keydown'",modalStart);
   assert.ok(modalStart>=0&&modalEnd>modalStart);
   const modal=ui.slice(modalStart,modalEnd);
-  assert.match(modal,/Confirmar que no faltan más bajas/);
+  assert.match(modal,/Cerrar paso de esta jornada/);
   assert.match(modal,/Hay bajas preparadas que todavía no se han enviado/);
   assert.match(modal,/p_bloque:key/);
   assert.match(modal,/p_completado:true/);
