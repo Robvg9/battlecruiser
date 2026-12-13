@@ -185,7 +185,10 @@ test("Jornada: operation-only RPCs load on demand and keep retry available", () 
   const start = jornadaUi.indexOf("async function openWorkspace(sessionId)");
   const end = jornadaUi.indexOf("async function saveCount(form)", start);
   assert.ok(start >= 0 && end > start, "openWorkspace must be present");
-  const openWorkspace = jornadaUi.slice(start, end);
+  const pairStart = jornadaUi.indexOf("async function readWorkspacePair(sessionId)");
+  assert.ok(pairStart >= 0 && pairStart < start);
+  assert.ok(jornadaUi.slice(start, end).includes("await readWorkspacePair(sessionId)"));
+  const openWorkspace = jornadaUi.slice(pairStart, end);
   assert.match(openWorkspace, /rpc\('bc7_obtener_inventario_jornada'/);
   assert.match(openWorkspace, /rpc\('bc7_estado_entrega_inventario_jornada'/);
   for (const rpcName of [
@@ -293,13 +296,13 @@ test("Saved light/dark preference is applied before first paint", () => {
     "critical CSS must render the persisted light theme without waiting for body classes");
   assert.match(theme, /setAttribute\('data-bc-theme', appearance\)/,
     "runtime theme changes must keep the first-paint state synchronized");
-  assert.ok(indexHtml.includes('js/core.js?v=9.5.230'));
+  assert.ok(indexHtml.includes('js/core.js?v=9.5.231'));
   const authVersion=indexHtml.split('js/auth.js?v=')[1]?.split('"')[0];
   assert.ok(authVersion,'HTML must expose the current auth script cache version');
   assert.ok(serviceWorker.includes('./js/auth.js?v='+authVersion),
     'the PWA shell must precache the exact auth script version loaded by HTML');
   assert.ok(indexHtml.includes('js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.230'));
+  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.231'));
   assert.ok(serviceWorker.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
 });
 

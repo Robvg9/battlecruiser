@@ -148,10 +148,10 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.match(app, /m53-inventario-centro\.js","53\.17/);
   assert.match(app, /ui-operaciones-hub\.js","43\.6/);
   assert.ok(app.includes('["operaciones-financieras.js","20261211.1"]'));
-  assert.ok(app.includes('["aprobaciones-admin.js","20261207.1"]'));
+  assert.ok(app.includes('["aprobaciones-admin.js","20261213.1"]'));
   assert.match(app, /inventario-detalle\.js","75"/);
   assert.match(app, /compra-multiple\.js","27\.21"/);
-  assert.ok(app.includes('["bc7-jornada-ui.js","7.94"]'));
+  assert.ok(app.includes('["bc7-jornada-ui.js","7.95"]'));
   assert.ok(app.includes('["movimiento-multiple.js","20261209.3"]'));
   assert.match(index, /productos\.js\?v=20261207\.1/);
   assert.ok(index.includes("style.css?v=" + appVersion[1]));
@@ -162,7 +162,7 @@ test("Release cache keys and Service Worker precache match the modified inventor
   for (const asset of [
     "inventario-detalle.js?v=75",
     "operaciones-financieras.js?v=20261211.1",
-    "bc7-jornada-ui.js?v=7.94",
+    "bc7-jornada-ui.js?v=7.95",
     "ui-operaciones-hub.js?v=43.6",
     "almacenes.js?v=20261126.2",
     "m53-inventario-centro.js?v=53.17",

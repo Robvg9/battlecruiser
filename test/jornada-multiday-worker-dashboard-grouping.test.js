@@ -116,7 +116,7 @@ test("three-day periods remain one card and different turno_id values stay separ
 
 test("one multi-day card keeps an open action for every daily session", () => {
   const helperStart = source.indexOf("function workerJornadaSessionActionsHtml(item){");
-  const helperEnd = source.indexOf("function renderWorkerDashboard()", helperStart);
+  const helperEnd = source.indexOf("function workerPeriodIsArchived(", helperStart);
   assert.notEqual(helperStart, -1, "personal session action renderer must exist");
   assert.ok(helperEnd > helperStart, "personal session action renderer boundary must exist");
   const helper = source.slice(helperStart, helperEnd);

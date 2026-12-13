@@ -21,7 +21,10 @@ test("opening a historical session reads server detail without writing or reopen
   const start = ui.indexOf("async function openWorkspace(sessionId){");
   const end = ui.indexOf("\n  async function saveCount(form)", start);
   assert.ok(start >= 0 && end > start, "openWorkspace must exist");
-  const open = ui.slice(start, end);
+  const pairStart = ui.indexOf("async function readWorkspacePair(sessionId)");
+  assert.ok(pairStart >= 0 && pairStart < start);
+  assert.ok(ui.slice(start, end).includes("await readWorkspacePair(sessionId)"));
+  const open = ui.slice(pairStart, end);
   assert.match(open, /rpc\('bc7_obtener_inventario_jornada'/);
   assert.match(open, /rpc\('bc7_estado_entrega_inventario_jornada'/);
   assert.doesNotMatch(open, /rpc\('bc7_admin_iniciar_sucesora_retroactiva'/,

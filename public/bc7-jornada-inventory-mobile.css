@@ -626,3 +626,30 @@
  :is(#tab-jornada,#bc7-quick-portal) .bc7-pending-inbound-table th:last-child,:is(#tab-jornada,#bc7-quick-portal) .bc7-pending-inbound-table td:last-child{width:64px}
  #tab-mi-jornada .bc-worker-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Cash editors must be vertical cards, not the three-column read-only summary. */
+:is(#tab-jornada,#bc7-quick-portal) .bc7-jornada[data-bc7-cash-day-row].bc7-cash-day-editable{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  gap:10px!important;align-items:stretch!important;min-width:0!important;width:100%;max-width:100%;box-sizing:border-box;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable[data-bc7-cash-day-row] .bc7-jornada-top{
+  display:flex!important;flex-wrap:wrap;justify-content:space-between;align-items:center!important;gap:6px!important;min-width:0;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable .bc7-jornada-top strong{min-width:0;flex:1 1 160px;overflow-wrap:normal;word-break:normal}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable .bc7-pill{flex:0 0 auto;white-space:normal;max-width:100%}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable .bc7-cash-day-fields{
+  display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;min-width:0;width:100%;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-fields .bc7-field,
+:is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-fields input{min-width:0!important;max-width:100%;box-sizing:border-box}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable .bc7-cash-day-actions{
+  display:flex!important;grid-column:1!important;grid-row:auto!important;min-width:0;width:100%;margin:0!important;justify-content:stretch;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable .bc7-cash-day-actions .bc7-btn{
+  width:100%!important;max-width:100%;min-width:0!important;white-space:normal!important;box-sizing:border-box;min-height:44px!important;
+}
+@media(max-width:480px){
+  :is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable .bc7-cash-day-fields{grid-template-columns:minmax(0,1fr)!important}
+  :is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable[data-bc7-cash-day-row] .bc7-jornada-top{flex-direction:column;align-items:flex-start!important}
+  :is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable .bc7-jornada-top strong{flex:0 1 auto}
+}

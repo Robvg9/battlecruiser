@@ -493,6 +493,9 @@ function applySql(file) {
     applySql("test/bc533-archive-fixture.sql");
     applySql("supabase/migrations/20261209220500_bc533_employee_archive.sql");
     applySql("test/bc533-archive-contract.sql");
+    applySql("supabase/migrations/20261213123000_jornada_transfer_receipt_feedback.sql");
+    applySql("supabase/migrations/20261213124600_jornada_salary_reservation_lifecycle.sql");
+    applySql("test/jornada-salary-reservation-acl-contract.sql");
     // BC-29: a separate database with only synthetic identities tests the
     // actual recovery permission gate (not the permissive Step 7 auth fixture).
     log("\r\n=== Verify central authorization and inactive-role boundaries in an isolated database ===");
