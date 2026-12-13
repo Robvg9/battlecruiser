@@ -1520,6 +1520,9 @@
     ensureCalendarRealtimeSubscription();
     ensureWarehouseCatalog();
     refreshCalendarAfterChange('reconexión de red');
+    if(state.detail?.workspaceLocal&&state.selected&&!checklistModalContext&&$('bc7-workspace')?.hidden===false&&!quickPortal){
+      openWorkspace(state.selected).catch(()=>{});
+    }
   }
   window.addEventListener('online',function(){
     if(window.__BC_CONNECTIVITY_WATCHDOG_INSTALLED__===true)return;
@@ -2403,6 +2406,7 @@
         const category=form.querySelector('[data-bc7-expense-category]')?.value||'OTROS';
         const beneficiary=form.querySelector('[data-bc7-expense-beneficiary]')?.value||null;
         if(category==='SALARIOS'&&!beneficiary)throw new Error('Selecciona la dependienta que recibe el retiro de salario.');
+        form.dataset.bc7AttemptSent='1';
         createdId=await rpc('bc7_payroll_registrar_gasto_jornada',{
           p_turno_sesion_id:sessionId,p_categoria:category,
           p_beneficiario_usuario_id:category==='SALARIOS'?beneficiary:null,
@@ -2417,6 +2421,7 @@
         const supplier=form.querySelector('[data-bc7-reinvestment-provider]').value.trim();
         if(!product||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitCost)||unitCost<=0||!Number.isFinite(totalCost)||totalCost<=0)throw new Error('Selecciona producto, cantidad positiva y costo unitario válido.');
         updateReinvestmentEstimate(form);
+        form.dataset.bc7AttemptSent='1';
         createdId=await rpc('bc7_registrar_reinversion_jornada',{
           p_turno_sesion_id:sessionId,
           p_lineas:[{producto_id:product,presentacion_id:null,cantidad_presentacion:null,cantidad_base:quantity,costo_total:totalCost}],
@@ -3318,7 +3323,9 @@
     const isAssigned=s.es_minorista===true?(!!state.admin||detail.server_responsible_access===true):localAssignment;
     const tramo=detail.tramo_activo;
     let actionArea='';
-    if((status==='PENDIENTE'||status==='PROGRAMADA')&&initial&&s.sucesora_retroactiva===true){
+    if(detail.workspaceLocal&&['PENDIENTE','PROGRAMADA'].includes(status)){
+      actionArea='<div class="bc7-note"><b>Estado guardado en este dispositivo.</b><p>Puede estar desactualizado. Consulta el estado real antes de iniciar la jornada; no se enviará una segunda apertura.</p><button type="button" class="bc7-btn primary" data-bc7-open="'+esc(s.id)+'">Consultar estado actual</button></div>';
+    }else if((status==='PENDIENTE'||status==='PROGRAMADA')&&initial&&s.sucesora_retroactiva===true){
       actionArea='<div class="bc7-note"><b>Recepción física aceptada.</b><p>Esta jornada sucesora se habilita automáticamente al llegar su hora programada. No requiere aprobación ni activación manual del Dueño.</p></div>';
     }else if((status==='PENDIENTE'||status==='PROGRAMADA')&&initial){
       actionArea='<div class="bc7-note"><b>Lista para comenzar.</b><p>El servidor valida responsable, secuencia e inventario. Si la fecha programada ya pasó o el inicio es fuera de hora, el motivo es obligatorio; se conserva la fecha original y se registra fecha/hora real de apertura.</p><form><label class="bc7-field">Motivo de excepción<input id="bc7-start-reason" maxlength="1000" '+(String(s.fecha||'').slice(0,10)<dateHavana()?'required':'')+' placeholder="Obligatorio si la jornada ya pasó o abres fuera de hora"></label><div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-start="'+esc(s.id)+'" '+(!isAssigned?'disabled':'')+'>Comenzar jornada</button></div><p class="bc7-msg" id="bc7-start-msg"></p></form></div>';
@@ -3391,6 +3398,21 @@
     $('bc7-workspace').hidden=false;setPageMode(true);$('bc7-workspace').scrollIntoView({behavior:'smooth',block:'start'});
     activateWorkspaceTab(state.workspaceTab);
   }
+  async function readWorkspacePair(sessionId){
+    const args={p_turno_sesion_id:sessionId};
+    const read=(fresh)=>Promise.all([
+      rpc('bc7_obtener_inventario_jornada',args,{requireFresh:fresh}),
+      rpc('bc7_estado_entrega_inventario_jornada',args,{requireFresh:fresh})
+    ]);
+    try{
+      const pair=await read(true);
+      return {detail:pair[0],delivery:pair[1],local:false};
+    }catch(error){
+      if(!offlineReadAvailable()&&!(typeof esErrorDeRed==='function'&&esErrorDeRed(error)))throw error;
+      const pair=await read(false);
+      return {detail:pair[0],delivery:pair[1],local:true};
+    }
+  }
   async function openWorkspace(sessionId){
     closeChecklistModal({restore:false});
     if(!$('bc7-workspace')||!$('bc7-workspace-body'))return false;
@@ -3405,20 +3427,14 @@
     setPageMode(true);$('bc7-workspace').hidden=false;$('bc7-workspace-title').textContent='Cargando jornada…';
     $('bc7-workspace-body').innerHTML='<div class="bc7-empty">Cargando jornada…</div>';
     try{
-      let [detail,delivery]=await Promise.all([
-        rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId}),
-        rpc('bc7_estado_entrega_inventario_jornada',{p_turno_sesion_id:sessionId})
-      ]);
+      let {detail,delivery,local}=await readWorkspacePair(sessionId);
       if(state.workspaceRequestVersion!==requestVersion)return false;
       const sessionStatus=String(detail.sesion?.estado||'').toUpperCase();
-      if(detail.sesion?.sucesora_retroactiva===true&&['PENDIENTE','PROGRAMADA'].includes(sessionStatus)){
+      if(!local&&detail.sesion?.sucesora_retroactiva===true&&['PENDIENTE','PROGRAMADA'].includes(sessionStatus)){
         try{
           const startResult=await rpc('bc7_asegurar_inicio_sucesora_programada',{p_turno_sesion_id:sessionId});
           if(startResult&&startResult.iniciada===true){
-            [detail,delivery]=await Promise.all([
-              rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId}),
-              rpc('bc7_estado_entrega_inventario_jornada',{p_turno_sesion_id:sessionId})
-            ]);
+            ({detail,delivery,local}=await readWorkspacePair(sessionId));
           }
         }catch(startError){
           console.warn('[BattleCruiser] La apertura automática de la sucesora sigue pendiente:',startError);
@@ -3426,6 +3442,7 @@
       }
       if(state.workspaceRequestVersion!==requestVersion)return false;
       detail.entrega_compartida=delivery;
+      detail.workspaceLocal=local;
       detail.is_admin=!!state.admin;
       if(isNewSelection&&detail.sesion?.es_minorista===true&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(detail.sesion.estado||'').toUpperCase()))state.workspaceTab='operacion';
       state.selected=sessionId;renderWorkspace(detail);return true;
@@ -3757,18 +3774,28 @@
     const sessionId=btn.dataset.bc7Start;if(!busy(btn,true))return;
     try{
       const reason=$('bc7-start-reason')?.value||null;
+      const before=await rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true});
+      const beforeState=String(before?.sesion?.estado||'').toUpperCase();
+      if(beforeState==='EN_CURSO'){
+        await openWorkspace(sessionId);
+        setStatus('La jornada ya estaba iniciada en el servidor. No se repitió la apertura.','ok');return;
+      }
+      if(!['PROGRAMADA','PENDIENTE'].includes(beforeState)){
+        await openWorkspace(sessionId);
+        setStatus('El estado cambió: '+humanStatus(beforeState)+'. No se envió una apertura.','error');return;
+      }
       if(String(state.detail?.sesion?.fecha||'').slice(0,10)<dateHavana()&&!String(reason||'').trim()){
         msg($('bc7-start-msg'),'Esta jornada tiene fecha vencida. Escribe el motivo de la apertura atrasada; la fecha original no se cambiará.','error');
         return;
       }
       if(!confirm('¿Confirmas abrir esta jornada ahora? La fecha, la asignación y la secuencia volverán a validarse en el servidor.'))return;
-      await rpc('bc5_iniciar_jornada',{p_turno_sesion_id:sessionId,p_motivo_excepcion:reason});
+      await rpc('bc5_iniciar_jornada',{p_turno_sesion_id:sessionId,p_motivo_excepcion:reason},{requireFresh:true});
       let archiveRefreshFailed=false;
       try{await refreshPosArchiveAfterSessionStart();}catch(e){archiveRefreshFailed=true;}
       await loadCalendar();
       await loadCurrentSession();
       const reread=await openWorkspace(sessionId);
-      if(!reread){
+      if(!reread||state.detail?.workspaceLocal){
         setStatus('La solicitud de inicio fue aceptada, pero no se pudo releer el estado. Actualiza antes de repetir la operación.','error');
         return;
       }
@@ -3783,9 +3810,9 @@
     }catch(e){
       const errorText='No se pudo confirmar todavía el inicio. '+friendlyError(e,'create')+' Se comprobará el estado antes de permitir otro intento.';
       try{
-        const d=await rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId});
-        renderWorkspace(d);
+        const d=await rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true});
         const rereadState=String(d?.sesion?.estado||'').toUpperCase();
+        await openWorkspace(sessionId);
         if(rereadState==='EN_CURSO'){
           await loadCalendar();
           setStatus('Inicio confirmado al volver a consultar la jornada. No se repitió la escritura.','ok');
@@ -4035,12 +4062,13 @@
       cancel.onclick=()=>{
         if(context.saving)return;
         const ref=form.querySelector('[data-bc7-op-key],[data-bc7-adjust-key]');
-        if(ref?.value){setStatus('Hay una operación cuyo resultado debe verificarse. Reintenta con la misma referencia antes de cancelarla.','error');return;}
-        if(!confirm('¿Descartar los datos todavía no guardados?'))return;
+        if(ref?.value&&form.dataset.bc7AttemptSent==='1'){const note=root.querySelector('[data-bc7-checklist-modal-state]');if(note)note.textContent='Hay un envío sin confirmar. Reintenta con la misma referencia antes de cancelar.';return false;}
+        if(ref)ref.value='';delete form.dataset.bc7AttemptSent;
         form.reset();form.querySelectorAll('select').forEach(select=>select.dispatchEvent(new Event('change',{bubbles:true})));
         if(key==='bajas'){Array.from(form.querySelectorAll('[data-bc7-adjustment-row]')).slice(1).forEach(row=>row.remove());syncAdjustmentRows(form);}
-        composer.open=false;composer.hidden=true;cancel.hidden=true;add.hidden=false;add.focus();
+        composer.open=false;composer.hidden=true;cancel.hidden=true;add.hidden=false;add.focus();return true;
       };
+      context.cancelComposer=cancel.onclick;
     }
     context.composer=composer;context.composerForm=form;context.addRecord=add;context.cancelRecord=cancel;
     let list=key==='bajas'?null:body.querySelector(key==='gastos'?'#bc7-expenses-list':'#bc7-reinvestments-list');
@@ -4081,6 +4109,7 @@
   async function keepStepAfterSave(form,message){
     const context=checklistModalContext;
     if(!context||context.composerForm!==form||!context.root?.isConnected)return false;
+    delete form.dataset.bc7AttemptSent;
     if(context.composer){context.composer.open=false;context.composer.hidden=true;}
     if(context.cancelRecord)context.cancelRecord.hidden=true;
     if(context.addRecord)context.addRecord.hidden=false;
@@ -4147,7 +4176,7 @@
     });
     checklistModalContext={root,key,entries,previousBodyOverflow:document.body.style.overflow};
     document.body.style.overflow='hidden';
-    const closeFromUser=()=>{if(checklistModalContext?.saving)return;if(checklistModalContext?.composer?.open){setStatus('Guarda o cancela el formulario antes de salir.','error');return;}if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});};
+    const closeFromUser=()=>{if(checklistModalContext?.saving)return;if(checklistModalContext?.composer?.open){checklistModalContext.cancelComposer?.();return;}if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});};
     checklistModalContext.closeFromUser=closeFromUser;
     if(['gastos','reinversiones','bajas'].includes(key))prepareStepRecords(root,key,completed);
     root.querySelector('[data-bc7-checklist-modal-close]').addEventListener('click',closeFromUser);
@@ -4344,6 +4373,7 @@
     const stepContext=checklistModalContext?.composerForm===form?checklistModalContext:null;if(stepContext)stepContext.saving=true;
     try{
       let result=null;
+      form.dataset.bc7AttemptSent='1';
       if(storageType==='baja'){
         result=await rpc('bc7_registrar_bajas_multiple_jornada',{
           p_turno_sesion_id:sessionId,

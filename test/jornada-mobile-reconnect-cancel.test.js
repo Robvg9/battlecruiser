@@ -1,0 +1,28 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const ui=fs.readFileSync(path.join(__dirname,"../public/js/bc7-jornada-ui.js"),"utf8");
+const css=fs.readFileSync(path.join(__dirname,"../public/bc7-jornada-inventory-mobile.css"),"utf8");
+test("workspace prefers live status even when the local connectivity probe is stale",()=>{
+ const start=ui.indexOf("async function readWorkspacePair"),end=ui.indexOf("async function openWorkspace",start);
+ const factory=new Function("rpc","offlineReadAvailable","esErrorDeRed",ui.slice(start,end)+";return readWorkspacePair");
+ const calls=[];const read=factory(async(name,args,options)=>{calls.push(options.requireFresh);return {name}},()=>true,()=>true);
+ return read("session").then(result=>{assert.equal(result.local,false);assert.deepEqual(calls,[true,true]);});
+});
+test("offline fallback cannot authorize an opening, and start checks server before writing",()=>{
+ const start=ui.indexOf("async function startSession(btn)"),end=ui.indexOf("async function saveCashDeclaration",start),body=ui.slice(start,end);
+ assert.ok(body.indexOf("const before=await rpc('bc7_obtener_inventario_jornada'")<body.indexOf("await rpc('bc5_iniciar_jornada'"));
+ assert.match(body,/if\(beforeState==='EN_CURSO'\)\{[\s\S]*?return;/);
+ assert.match(body,/const d=await rpc\('bc7_obtener_inventario_jornada',\{p_turno_sesion_id:sessionId\},\{requireFresh:true\}\)/);
+ assert.match(ui,/if\(detail.workspaceLocal&&\['PENDIENTE','PROGRAMADA'\].includes\(status\)\)/);
+});
+test("cash editor always stacks header, fields, and full-width save",()=>{
+ assert.match(css,/\.bc7-cash-day-editable\{[\s\S]*?grid-template-columns:minmax\(0,1fr\)!important/);
+ assert.match(css,/\.bc7-cash-day-actions \.bc7-btn\{[\s\S]*?width:100%!important/);
+ assert.match(css,/@media\(max-width:480px\)\{[\s\S]*?grid-template-columns:minmax\(0,1fr\)!important/);
+});
+test("header X cancels a new record without a redundant confirmation, preserves uncertain writes",()=>{
+ const start=ui.indexOf("function prepareStepRecords"),end=ui.indexOf("async function toggleChecklistBlock",start),body=ui.slice(start,end);
+ assert.match(body,/if\(checklistModalContext\?\.composer\?\.open\)\{checklistModalContext.cancelComposer\?\.\(\);return;\}/);
+ assert.match(body,/ref\?\.value&&form.dataset.bc7AttemptSent==='1'/);
+ assert.doesNotMatch(body,/confirm\('¿Descartar los datos todavía no guardados\?'/);
+});
