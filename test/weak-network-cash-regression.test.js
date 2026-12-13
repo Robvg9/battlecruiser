@@ -32,7 +32,8 @@ test("background turno reads never acquire or reset global loading; writes relea
 });
 test("a cash acknowledgement must not be inferred from an offline read snapshot",async()=>{
   const source=read("bc7-jornada-ui.js");
-  const code=source.slice(source.indexOf("  function authenticatedContextReady()"),source.indexOf("  function busy("));
+  const code=source.slice(source.indexOf("  function boundedWorkspaceRead("),source.indexOf("  async function readWorkspacePair("))+
+  source.slice(source.indexOf("  function authenticatedContextReady()"),source.indexOf("  function busy("));
   let snapshots=0,calls=0;
   const w={bcOfflineReadRpcSnapshot:async()=>{snapshots++;return {found:true,data:{entregas:[]}}}};
   const client={rpc:async()=>{calls++;return {error:{message:"Failed to fetch"}}}};

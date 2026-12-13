@@ -168,8 +168,9 @@ test("context loader reuses the session supplied by auth before calling getSessi
   assert.match(source, /if \(sessionInicial && sessionInicial\.user\)/);
   assert.match(source, /authUser = sessionInicial\.user/);
   assert.ok(source.indexOf("authUser = sessionInicial.user") < source.indexOf("client.auth.getSession()"));
-  assert.match(source, /client\.rpc\("perfil_usuario_actual", \{\}\)/);
-  assert.match(source, /client\.rpc\("permisos_usuario_actual", \{\}\)/);
+  assert.match(source, /readContext\("perfil_usuario_actual", "perfil"\)/);
+  assert.match(source, /readContext\("permisos_usuario_actual", "permisos"\)/);
+  assert.match(source, /bcConTimeout\(client\.rpc\(name, \{\}\)/);
 });
 
 
