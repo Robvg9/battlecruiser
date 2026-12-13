@@ -73,9 +73,9 @@ test("sealed step 5 is mounted only inside the checklist source container",()=>{
   assert.match(ui,/const op=.*cashDaysManagerShellHtml/);
 });
 test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
-  assert.match(ui,/^\/\/ v7\.92 — multi-day personal Jornada grouping and paid-status calendar\./m);
-  assert.match(app,/\["bc7-jornada-ui\.js","7.92"\]/);
-  assert.match(sw,/bc7-jornada-ui\.js\?v=7.92/);
+  assert.match(ui,/^\/\/ v7\.93 — resilient personal dashboard auth and bounded Jornada reads\./m);
+  assert.match(app,/\["bc7-jornada-ui\.js","7.93"\]/);
+  assert.match(sw,/bc7-jornada-ui\.js\?v=7.93/);
   assert.match(app,/9\.5\.229/);
   assert.match(sw,/BC_SW_VERSION = "9\.5\.229"/);
 });
