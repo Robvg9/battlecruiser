@@ -28,7 +28,7 @@ test("RWHT navigation contract: 21 logical routes, 17 role-gated destinations, h
   const panelIds = [...index.matchAll(/<section\b[^>]*\bid="tab-([^"]+)"/g)].map(match => match[1]);
   const expectedVisible = [
     "resumen", "mi-jornada", "jornada", "productos", "ventas", "almacenes", "pendientes", "reportes",
-    "inventario", "movimientos", "operacion", "comunicacion",
+    "inventario", "movimientos", "precios", "comunicacion",
     "mando", "usuarios", "config", "conectividad", "preferencias",
   ];
   const expectedHidden = ["transferencias", "vales", "turnos", "ciclos"];
@@ -174,7 +174,7 @@ test("la Dependienta ve solo módulos concedidos y conserva las excepciones pers
   window.eval(permissions);
   window.aplicarPermisosAInterfaz();
 
-  const allowed = ["jornada", "operacion", "comunicacion", "conectividad", "preferencias"];
+  const allowed = ["jornada", "precios", "comunicacion", "conectividad", "preferencias"];
   const denied = ["resumen", "productos", "ventas", "almacenes", "pendientes", "reportes", "inventario", "movimientos", "mando", "usuarios", "config", "transferencias", "turnos", "ciclos"];
   for (const name of allowed) {
     const btn = document.querySelector('#tabs .tab-btn[data-tab="' + name + '"]');
@@ -264,15 +264,15 @@ test("ver y crear son permisos independientes; crear no abre la navegación", as
 test("app shell, application and Service Worker stay release-aligned and load refreshed navigation modules", () => {
   const { appVersion } = assertPwaReleaseAligned(assert,{app,serviceWorker,index});
   assert.ok(index.includes('href="style.css?v=' + appVersion + '"'));
-  assert.match(app, /\["permisos-navegacion\.js","67\.11"\]/);
-  assert.match(serviceWorker, /(?:\.\/)?js\/permisos-navegacion\.js\?v=67\.11/, "Service Worker debe precargar la misma versión de app.js");
+  assert.match(app, /\["permisos-navegacion\.js","67\.12"\]/);
+  assert.match(serviceWorker, /(?:\.\/)?js\/permisos-navegacion\.js\?v=67\.12/, "Service Worker debe precargar la misma versión de app.js");
   assert.ok(index.includes("js/navegacion.js?v=9.5.66"));
   assert.ok(serviceWorker.includes("js/navegacion.js?v=9.5.66"));
   assert.ok(app.includes('["m29-turnos-organizacion.js","29.23"]'));
   assert.ok(app.includes('["bc7-legacy-history.js","1.0"]'));
   assert.ok(serviceWorker.includes("js/m29-turnos-organizacion.js?v=29.23"));
   assert.ok(serviceWorker.includes("js/bc7-legacy-history.js?v=1.0"));
-  assert.match(app, /\["bc7-jornada-ui\.js","7.96"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","7.97"\]/);
   assert.match(app, /\["ui-visual-salon\.js","54\.4"\]/);
   assert.ok(app.includes('["hotfix-regresiones-20260902.js","20261120.2"]'));
   assert.ok(serviceWorker.includes("./js/hotfix-regresiones-20260902.js?v=20261120.2"));

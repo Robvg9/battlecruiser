@@ -26,7 +26,7 @@ test("Owner/Admin displays Admin; dependiente profiles display their first name"
 });
 
 test("the identity comes from the active authenticated profile and offline snapshot",()=>{
-  assert.match(user,/client\.rpc\("perfil_usuario_actual"/);
+  assert.match(user,/readContext\("perfil_usuario_actual"/);
   assert.match(user,/usuario: clonarUsuarioActual\(_usuarioActual\)/);
   assert.match(user,/nombre: u\.nombre/);
   assert.match(user,/rol: u\.rol/);
@@ -45,11 +45,11 @@ test("the active-user chip remains visible and compact in the Android header",()
   assert.match(css.slice(visibleRule),/display:inline-flex!important/);
 });
 
-test("PWA 9.5.234 serves the refreshed compact header and synchronized cache",()=>{
-  assert.match(app,/const VERSION="9\.5\.234"/);
-  assert.match(index,/style\.css\?v=9\.5\.234/);
-  assert.match(index,/app\.js\?v=9\.5\.234/);
-  assert.match(index,/usuarios-permisos\.js\?v=9\.5\.234/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.234"/);
-  assert.match(sw,/usuarios-permisos\.js\?v=9\.5\.234/);
+test("PWA 9.5.235 serves the refreshed compact header and synchronized cache",()=>{
+  assert.match(app,/const VERSION="9\.5\.235"/);
+  assert.match(index,/style\.css\?v=9\.5\.235/);
+  assert.match(index,/app\.js\?v=9\.5\.235/);
+  assert.match(index,/usuarios-permisos\.js\?v=9\.5\.235/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.235"/);
+  assert.match(sw,/usuarios-permisos\.js\?v=9\.5\.235/);
 });

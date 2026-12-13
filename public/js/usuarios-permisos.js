@@ -166,9 +166,20 @@ function bcErrorEsRedOTimeout(err, huboTimeoutFlag) {
   return /timeout|failed to fetch|network|offline|err_internet|connection|load failed/.test(msg);
 }
 
+var bcContextGeneration = 0;
+function bcContextNotice(loading) {
+  var el = document.getElementById("bc-context-notice");
+  if (!el) return;
+  el.hidden = !!(_permisosCargaExitosa && _usuarioActual && _usuarioActual.rol);
+  el.querySelector("span").textContent = loading ? "Preparando tus secciones…" : "No pudimos confirmar tu perfil. Comprueba la conexión e inténtalo de nuevo.";
+  el.querySelector("button").hidden = loading;
+  el.querySelector("button").onclick = function () { cargarContextoUsuario(); };
+}
 async function cargarContextoUsuario(sessionInicial) {
   if (_cargandoUsuario) return;
   _cargandoUsuario = true;
+  var generation = ++bcContextGeneration;
+  bcContextNotice(true);
   mostrarEstadoIdentidadEnHeader("Cargando usuario…");
   ocultarBotonReintentarContexto();
   var huboTimeout = false;
@@ -182,7 +193,9 @@ async function cargarContextoUsuario(sessionInicial) {
       var sesionPack;
       try {
         sesionPack = await bcConTimeout(client.auth.getSession(), BC_CONTEXTO_TIMEOUT_MS, "getSession");
+        if (generation !== bcContextGeneration) return;
       } catch (eSes) {
+        if (generation !== bcContextGeneration) return;
         huboTimeout = !!(eSes && eSes.bcTimeout);
         huboErrorRed = true;
         console.warn("[BattleCruiser] getSession falló o timeout", eSes);
@@ -203,13 +216,18 @@ async function cargarContextoUsuario(sessionInicial) {
       authUser = sesion.session.user;
     }
 
-    if (typeof window.bcOfflineLoadContext === "function") {
-      try {
-        var storedContext = await window.bcOfflineLoadContext(authUser.id);
-        if (storedContext && String(storedContext.userId) === String(authUser.id)) _bcPermisosSnapshot = storedContext;
-      } catch (_) {}
-    }
+    if (generation !== bcContextGeneration) return;
+    if (_bcPermisosSnapshot && String(_bcPermisosSnapshot.userId) !== String(authUser.id)) _bcPermisosSnapshot = null;
+    var acceptLocal = true;
+    var localContext = Promise.resolve().then(function () {
+      if (typeof window.bcOfflineLoadContext !== "function") return;
+      return bcConTimeout(window.bcOfflineLoadContext(authUser.id), 1800, "perfil local");
+    }).then(function (storedContext) {
+      if (acceptLocal && generation === bcContextGeneration && storedContext && String(storedContext.userId) === String(authUser.id)) _bcPermisosSnapshot = storedContext;
+    }).catch(function () {});
     if (sessionInicial && sessionInicial.bcOffline === true) {
+      await localContext;
+      if (generation !== bcContextGeneration) return;
       _usuarioActual = null;
       if (!bcRestaurarSnapshotPermisos("perfil local previamente validado")) {
         _permisosEfectivos = {};
@@ -229,33 +247,28 @@ async function cargarContextoUsuario(sessionInicial) {
     }
     var perfilRes = null;
     var permsRes = null;
-    try {
-      var pair = await Promise.all([
-        bcConTimeout(client.rpc("perfil_usuario_actual", {}), BC_CONTEXTO_TIMEOUT_MS, "perfil"),
-        bcConTimeout(client.rpc("permisos_usuario_actual", {}), BC_CONTEXTO_TIMEOUT_MS, "permisos")
-      ]);
-      perfilRes = pair[0];
-      permsRes = pair[1];
-    } catch (eParallel) {
-      huboTimeout = !!(eParallel && eParallel.bcTimeout);
-      huboErrorRed = true;
-      console.warn("[BattleCruiser] RPC perfil/permisos falló o timeout", eParallel);
+    async function readContext(name, label) {
       try {
-        perfilRes = await bcConTimeout(client.rpc("perfil_usuario_actual", {}), BC_CONTEXTO_TIMEOUT_MS, "perfil2");
-      } catch (e1) {
-        if (e1 && e1.bcTimeout) huboTimeout = true;
-        if (bcErrorEsRedOTimeout(e1, huboTimeout)) huboErrorRed = true;
+        var result = await bcConTimeout(client.rpc(name, {}), 6500, label);
+        if (!result.error || !bcErrorEsRedOTimeout(result.error, false)) return result;
+      } catch (err) {
+        if (!bcErrorEsRedOTimeout(err, err && err.bcTimeout)) return {error:err};
       }
-      try {
-        permsRes = await bcConTimeout(client.rpc("permisos_usuario_actual", {}), BC_CONTEXTO_TIMEOUT_MS, "permisos2");
-      } catch (e2) {
-        if (e2 && e2.bcTimeout) huboTimeout = true;
-        if (bcErrorEsRedOTimeout(e2, huboTimeout)) {
-          huboErrorRed = true;
-          _permisosCargaFallidaRed = true;
-        }
-      }
+      if (generation !== bcContextGeneration) return null;
+      try { return await bcConTimeout(client.rpc(name, {}), 3500, label + "2"); }
+      catch (err) { return {error:err}; }
     }
+    var pair = await Promise.all([
+      readContext("perfil_usuario_actual", "perfil"),
+      readContext("permisos_usuario_actual", "permisos")
+    ]);
+    if (generation !== bcContextGeneration) return;
+    perfilRes = pair[0];
+    permsRes = pair[1];
+    huboTimeout = !!(perfilRes?.error?.bcTimeout || permsRes?.error?.bcTimeout);
+    if (!perfilRes?.data || perfilRes.error || !permsRes?.data || permsRes.error) await localContext;
+    acceptLocal = false;
+    if (generation !== bcContextGeneration) return;
 
     var perfil = null;
     if (perfilRes && !perfilRes.error && perfilRes.data) {
@@ -348,7 +361,7 @@ async function cargarContextoUsuario(sessionInicial) {
     if (typeof aplicarPermisosAInterfaz === "function") aplicarPermisosAInterfaz();
     if (typeof mostrarInfoUsuarioEnHeader === "function") mostrarInfoUsuarioEnHeader();
 
-    if (!_permisosCargaExitosa || huboTimeout || huboErrorRed) {
+    if (!_permisosCargaExitosa || !_usuarioActual?.rol || huboTimeout || huboErrorRed) {
       asegurarBotonReintentarContexto();
     } else {
       ocultarBotonReintentarContexto();
@@ -362,7 +375,9 @@ async function cargarContextoUsuario(sessionInicial) {
       if (typeof aplicarPermisosAInterfaz === "function") aplicarPermisosAInterfaz();
     }
   } finally {
+    if (generation !== bcContextGeneration) return;
     _cargandoUsuario = false;
+    bcContextNotice(false);
     if (typeof mostrarInfoUsuarioEnHeader === "function") mostrarInfoUsuarioEnHeader();
     // Prewarm authorized operation catalogs after restoring either online or local identity.
     if (typeof window.dispatchEvent === 'function' && typeof Event === 'function') window.dispatchEvent(new Event('bc:operational-context-ready'));
@@ -372,6 +387,10 @@ cargarContextoUsuario.__bcM263Timeout = true;
 cargarContextoUsuario.__bcM2617 = true;
 
 function limpiarContextoUsuario() {
+  ++bcContextGeneration;
+  _cargandoUsuario = false;
+  var notice = document.getElementById("bc-context-notice");
+  if (notice) notice.hidden = true;
   _usuarioActual = null;
   _permisosEfectivos = {};
   _permisosCargaExitosa = false;
@@ -468,22 +487,7 @@ function aplicarPermisosAInterfaz() {
       if (panel) panel.classList.remove("visible");
       return;
     }
-    if (tab === "operacion") {
-      const ok = puedeVerOperacionesLocal();
-      if (ok) {
-        btn.classList.remove("hidden", "tab-sin-permiso");
-        btn.setAttribute("data-bc-permiso", "1");
-        btn.style.removeProperty("display");
-      } else {
-        btn.classList.add("hidden", "tab-sin-permiso");
-        btn.setAttribute("data-bc-permiso", "0");
-        btn.style.setProperty("display", "none", "important");
-        btn.classList.remove("active");
-        const panel = document.getElementById("tab-" + tab);
-        if (panel) panel.classList.remove("visible");
-      }
-      return;
-    }
+
     if (tab === "ciclos") {
       const ok = tienePermiso("turnos", "ver");
       if (ok) {

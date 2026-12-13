@@ -13,7 +13,7 @@ test("reinvestment picker loads the full active product catalogue independently 
   assert.ok(loadStart >= 0 && loadEnd > loadStart, "workspace operation loader must exist");
   const load = ui.slice(loadStart, loadEnd);
 
-  assert.match(load, /rpc\('bc7_entregas_diarias_jornada'/,
+  assert.match(load, /read\('bc7_entregas_diarias_jornada'/,
     "retail responsible access must be verified by the server");
   assert.match(load, /detail\.server_responsible_access=!!accessResult\.ok/,
     "the server result determines access without depending on the local people catalogue");
@@ -25,7 +25,7 @@ test("reinvestment picker loads the full active product catalogue independently 
     "the assigned worker's reinvestment permission triggers catalogue loading");
   assert.match(load, /const needsProductCatalog=canAdjust\|\|canCreateReinvestment/,
     "the catalogue loads for either adjustments or reinvestments");
-  assert.match(load, /rpc\('bc7_productos_ajuste_jornada'/,
+  assert.match(load, /read\('bc7_productos_ajuste_jornada'/,
     "the selector uses the server's active-product catalogue RPC");
 
   const financeStart = ui.indexOf("function financeFormHtml(detail,isAssigned,status){");

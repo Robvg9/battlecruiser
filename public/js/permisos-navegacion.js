@@ -127,7 +127,9 @@
     if (RUTAS_SIEMPRE_OCULTAS[tab]) return false;
     if (RUTAS_PERSONALES[tab]) return true;
     if (tab === "mi-jornada") return esDependienta() && tienePermiso("turnos", "ver");
-    if (tab === "operacion") return puedeVerOperaciones();
+    if (tab === "operacion") return false;
+    if (tab === "precios") return esDependienta() && tienePermiso("turnos", "ver");
+    if (tab === "productos" && esDependienta()) return false;
     if (tab === "config") {
       return tienePermiso("categorias", "ver");
     }
@@ -301,6 +303,51 @@
     }
     mostrarEstadoSinPermisos(ready && !modulosOperativosVisibles);
   }
+
+  var catalogRequest = 0;
+  function initPriceList() {
+    var panel = document.getElementById("tab-precios");
+    var tab = document.querySelector('#tabs [data-tab="precios"]');
+    if (!panel || !tab) return;
+    var search = panel.querySelector("input"), list = panel.querySelector("[data-precios-lista]");
+    var status = panel.querySelector("[role=status]"), refresh = panel.querySelector("button");
+    var rows = [], owner = "";
+    function normalize(value) {
+      return String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    }
+    function render() {
+      var filter = normalize(search.value);
+      var visible = rows.filter(function (row) { return normalize(row.nombre).includes(filter); });
+      list.replaceChildren();
+      visible.forEach(function (row) {
+        var line = document.createElement("p"), price = document.createElement("strong");
+        line.style.cssText = "display:flex;justify-content:space-between;gap:1em;padding:12px 0;border-bottom:1px solid #8885";
+        price.style.whiteSpace = "nowrap";
+        price.textContent = Number(row.precio)>0 ? Number(row.precio).toLocaleString("es-ES",{minimumFractionDigits:2})+" CUP" : "Sin precio";
+        line.append(row.nombre+(row.unidad?" · "+row.unidad:""),price);
+        list.appendChild(line);
+      });
+      if (!visible.length) list.textContent = filter ? "Sin coincidencias." : "No hay productos activos.";
+    }
+    async function load() {
+      if (!puedeVerRuta("precios")) return;
+      var viewer = usuarioActual().id, request = ++catalogRequest;
+      if (viewer !== owner) { rows=[];list.replaceChildren();search.value="";owner=viewer; }
+      var current = function () { return request===catalogRequest && usuarioActual()?.id===viewer && puedeVerRuta("precios"); };
+      status.textContent = "Actualizando precios…";
+      refresh.disabled=true;
+      try {
+        var result = await bcConTimeout(client.rpc("bc7_catalogo_precios",{}),10000,"precios");
+        if (!current()) return;
+        if (result.error || !Array.isArray(result.data)) throw new Error();
+        rows=result.data;render();status.textContent=rows.length+" productos activos";
+      } catch (_) {
+        if (current()) status.textContent=rows.length?"No se pudieron actualizar. Los precios pueden haber cambiado.":"No se pudieron cargar los precios. Pulsa Actualizar precios.";
+      } finally { if (request===catalogRequest) refresh.disabled=false; }
+    }
+    search.oninput=render;refresh.onclick=load;tab.addEventListener("click",load);
+  }
+  initPriceList();
 
   window.tienePermiso = tienePermiso;
   window.aplicarPermisosAInterfaz = aplicarPermisosAInterfaz;
