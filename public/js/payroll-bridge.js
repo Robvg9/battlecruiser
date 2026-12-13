@@ -21,6 +21,23 @@
     if(!response.ok||data.ok===false)throw new Error(data.error||'La operación segura de nómina no fue confirmada.');
     return data;
   }
+  async function invokeReservation(payload){
+    const supa=api(),session=await supa?.auth?.getSession();
+    const token=session?.data?.session?.access_token;
+    if(!token)throw new Error('Inicia sesión para operar nómina.');
+    const response=await fetch('https://papxnkkjtkxsitcsvcme.supabase.co/functions/v1/bc-salary-reservation',{
+      method:'POST',headers:{apikey:'sb_publishable_pczHaS1JDPGrEA31vdbOLg_1l2qFhbm',Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify(payload),cache:'no-store'
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok||result.ok!==true)throw new Error(result.error||'El retiro aún no está confirmado. Reintenta con la misma referencia.');
+    return result;
+  }
+  async function registerSalary(payload){
+    const result=await invokeReservation({action:'register_salary',payload});
+    if(!result.expense_id||!['RESERVADO','APROBADO'].includes(result.estado))throw new Error('El saldo CuevaCoin todavía no está reservado.');
+    return result.expense_id;
+  }
   async function loadAdminData(){
     const calls=await Promise.allSettled([
       rpc('bc7_payroll_list_employees'),
@@ -95,15 +112,15 @@
   function withdrawalCard(item){
     return '<article class="bc-payroll-withdrawal" data-bcpay-withdrawal-id="'+esc(item.id)+'">'+
       '<header class="bc-payroll-card-head"><div><h5>'+esc(item.beneficiario_nombre||'Dependienta')+'</h5><p>'+esc(item.almacen_nombre||'Almacén')+' · '+esc(item.concepto||'Retiro de salario')+'</p></div>'+
-      '<span class="bc-payroll-status is-processing">'+esc(item.estado||'PENDIENTE')+'</span></header>'+
+      '<span class="bc-payroll-status is-processing">'+esc(item.cuevacoin_pago_estado==='RESERVADO'?'SALDO RESERVADO':item.estado||'PENDIENTE')+'</span></header>'+
       '<div class="bc-payroll-net"><small>Efectivo por confirmar</small><strong>'+esc(money(item.monto))+' CUP</strong></div>'+
       ((item.descripcion||item.cuevacoin_pago_error)?'<details class="bc-payroll-more"><summary>Ver detalle</summary><div class="bc-payroll-detail-grid">'+
         (item.descripcion?'<p class="bc-payroll-successor"><small>Descripción</small><strong>'+esc(item.descripcion)+'</strong></p>':'')+
         (item.cuevacoin_pago_error?'<p class="bc-payroll-detail-note is-review">Revisión: '+esc(item.cuevacoin_pago_error)+'</p>':'')+
       '</div></details>':'')+
-      '<div class="bc-payroll-actions"><button type="button" class="cc-accion bc-payroll-primary" data-bcpay-withdraw="'+esc(item.id)+'">Confirmar efectivo y descontar saldo</button>'+
+      '<div class="bc-payroll-actions"><button type="button" class="cc-accion bc-payroll-primary" data-bcpay-withdraw="'+esc(item.id)+'">'+(item.cuevacoin_pago_estado==='RESERVADO'?'Confirmar efectivo (sin otro descuento)':'Confirmar efectivo y descontar saldo')+'</button>'+
       '<button type="button" class="cc-accion bc-payroll-secondary" data-bcpay-reject="'+esc(item.id)+'">Rechazar</button></div>'+
-      '<p class="bc-payroll-action-hint">Al confirmar, se descuenta el mismo monto del saldo en CuevaCoin.</p></article>';
+      '<p class="bc-payroll-action-hint">Si el saldo ya está reservado, confirmar no vuelve a descontarlo. Al rechazar, se devuelve la reserva.</p></article>';
   }
   function partitionSalaries(rows){
     const pending=[],paid=[];
@@ -352,14 +369,14 @@
         await invoke({action:'credit_salary',salary_id:button.dataset.bcpayCredit});
         if(status)status.textContent='Salario acreditado en CuevaCoin y conciliado con BattleCruiser.';
       }else if(button.hasAttribute('data-bcpay-withdraw')){
-        if(!confirm('Confirma que el efectivo fue entregado a la dependienta. Se descontará el mismo importe de su saldo acumulado en CuevaCoin.'))return;
+        if(!confirm('Confirma que el efectivo fue entregado a la dependienta. Si el importe ya está reservado en CuevaCoin, no se descontará otra vez.'))return;
         await invoke({action:'withdraw_salary',expense_id:button.dataset.bcpayWithdraw});
         if(status)status.textContent='Gasto aprobado y débito salarial confirmado en CuevaCoin.';
       }else if(button.hasAttribute('data-bcpay-reject')){
         const reason=prompt('Motivo obligatorio del rechazo:');
         if(!reason||!reason.trim())return;
-        await rpc('resolver_aprobacion_operativa',{p_tipo:'gasto',p_id:button.dataset.bcpayReject,p_decision:'RECHAZAR',p_comentario:reason.trim(),p_cantidad_real:null,p_monto_real:null});
-        if(status)status.textContent='Retiro rechazado; el saldo CuevaCoin no fue modificado.';
+        await invokeReservation({action:'reject_salary',expense_id:button.dataset.bcpayReject,reason:reason.trim()});
+        if(status)status.textContent='Retiro rechazado; CuevaCoin confirmó la devolución si existía una reserva.';
       }
       if(target)await refreshAdmin(target);
       if(typeof window.refrescarAprobacionesAdmin==='function')await window.refrescarAprobacionesAdmin();
@@ -413,5 +430,5 @@
   });
   document.addEventListener('click',click);
   document.addEventListener('keydown',event=>{if(event.key==='Escape')closeAdminModal();});
-  window.BCPayrollBridge={invoke,rpc,mountAdminPanel,openAdminModal,closeAdminModal,processAutomatic,refresh:()=>lastHost?refreshAdmin(lastHost):Promise.resolve()};
+  window.BCPayrollBridge={invoke,rpc,registerSalary,mountAdminPanel,openAdminModal,closeAdminModal,processAutomatic,refresh:()=>lastHost?refreshAdmin(lastHost):Promise.resolve()};
 })();

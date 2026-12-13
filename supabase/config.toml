@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.bc-password-recovery-admin]
 verify_jwt = false
+
+[functions.bc-salary-reservation]
+verify_jwt = false

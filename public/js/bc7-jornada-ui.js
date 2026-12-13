@@ -2338,7 +2338,7 @@
     if(type==='gastos'){
       host.innerHTML='<h4>Gastos</h4><div class="bc7-list">'+rows.map(g=>
         '<article class="bc7-jornada"><div class="bc7-jornada-top"><div><strong>'+esc(g.concepto||'Gasto')+' · '+esc(money(g.monto))+'</strong><p>'+esc(fmtDateHuman(g.creado_en))+' · '+esc(g.creado_nombre||'Responsable')+'</p></div><span class="bc7-pill '+(g.estado==='APROBADO'?'ok':g.estado==='RECHAZADO'?'warn':'')+'">'+esc(humanStatus(g.estado||'PENDIENTE'))+'</span></div>'+
-        (g.categoria&&g.categoria!=='LEGACY'?'<p class="bc7-muted">'+esc(g.categoria==='SALARIOS'?'Salarios':g.categoria==='UTILES_DE_LA_CAFETERIA'?'Útiles de la cafetería':'Otros gastos')+(g.beneficiario_nombre?' · '+esc(g.beneficiario_nombre):'')+(g.cuevacoin_pago_estado&&g.cuevacoin_pago_estado!=='NO_APLICA'?' · CuevaCoin '+esc(g.cuevacoin_pago_estado):'')+'</p>':'')+
+        (g.categoria&&g.categoria!=='LEGACY'?'<p class="bc7-muted">'+esc(g.categoria==='SALARIOS'?'Salarios':g.categoria==='UTILES_DE_LA_CAFETERIA'?'Útiles de la cafetería':'Otros gastos')+(g.beneficiario_nombre?' · '+esc(g.beneficiario_nombre):'')+(g.cuevacoin_pago_estado&&g.cuevacoin_pago_estado!=='NO_APLICA'?' · CuevaCoin '+esc(g.cuevacoin_pago_estado==='RESERVADO'?'saldo reservado':g.cuevacoin_pago_estado):'')+'</p>':'')+
         (g.descripcion?'<p>'+esc(g.descripcion)+'</p>':'')+
         (g.comentario_revision?'<p class="bc7-muted">Revisión: '+esc(g.comentario_revision)+'</p>':'')+'</article>'
       ).join('')+'</div>';
@@ -2447,13 +2447,20 @@
         const category=form.querySelector('[data-bc7-expense-category]')?.value||'OTROS';
         const beneficiary=form.querySelector('[data-bc7-expense-beneficiary]')?.value||null;
         if(category==='SALARIOS'&&!beneficiary)throw new Error('Selecciona la dependienta que recibe el retiro de salario.');
-        form.dataset.bc7AttemptSent='1';
-        createdId=await rpc('bc7_payroll_registrar_gasto_jornada',{
+        const expensePayload={
           p_turno_sesion_id:sessionId,p_categoria:category,
           p_beneficiario_usuario_id:category==='SALARIOS'?beneficiary:null,
-          p_concepto:concept,p_monto:amount,p_descripcion:description||null,
-          p_idempotency_key:key
-        });
+          p_concepto:concept,p_monto:amount,p_descripcion:description||null,p_idempotency_key:key
+        };
+        if(category==='SALARIOS'){
+          if(offlineReadAvailable())throw new Error('El retiro salarial necesita conexión para reservar inmediatamente el saldo de la beneficiaria. No se envió el gasto.');
+          if(typeof window.BCPayrollBridge?.registerSalary!=='function')throw new Error('Actualiza BattleCruiser antes de registrar un retiro salarial.');
+          form.dataset.bc7AttemptSent='1';
+          createdId=await window.BCPayrollBridge.registerSalary(expensePayload);
+        }else{
+          form.dataset.bc7AttemptSent='1';
+          createdId=await rpc('bc7_payroll_registrar_gasto_jornada',expensePayload);
+        }
       }else if(type==='reinversion'){
         const product=form.querySelector('[data-bc7-reinvestment-product]').value;
         const quantity=Number(form.querySelector('[data-bc7-reinvestment-quantity]').value);
