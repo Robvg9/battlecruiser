@@ -231,5 +231,12 @@ test("overlapping price warnings and missing cost provide two product actions", 
   assert.deepEqual(buttons.map(b => b.textContent), ["Indicar precio real", "Indicar costo de compra"]);
   for (const b of buttons) assert.equal(b.dataset.product, PRODUCT_ID);
   buttons[0].click();
-  assert.ok(window.document.querySelector(".bcjr-values-modal"));
+  const dialog=()=>window.document.querySelector(".bcjr-values-modal");
+  assert.match(dialog().textContent,/Falta el precio de venta/);
+  assert.equal(dialog().querySelector("[data-bcjr-value-cost]").disabled,true);
+  buttons[1].click();
+  assert.match(dialog().textContent,/Falta el costo de compra/);
+  assert.equal(dialog().querySelector("[data-bcjr-value-price]").disabled,true);
+  assert.equal(dialog().querySelector("[data-bcjr-value-cost]").disabled,false);
+  assert.match(dialog().textContent,/Guardar no aprueba el turno/);
 });

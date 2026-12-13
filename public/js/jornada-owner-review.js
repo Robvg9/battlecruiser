@@ -210,7 +210,7 @@
       '</tbody><tfoot><tr><td>TOTALES</td><td>'+esc(qty(sums.initial))+'</td><td>'+esc(qty(sums.entries))+'</td><td>'+esc(qty(sums.exits))+'</td><td>'+esc(qty(lines.reduce((v,x)=>v+Number(x.bajas_aprobadas||0),0)))+'</td><td>'+esc(qty(sums.final))+'</td><td>'+esc(pendingPost?blocked:qty(sums.sold))+'</td><td>—</td><td>'+esc(pendingPost?blocked:(l.ventas_estimadas==null?'No calculable':money(l.ventas_estimadas)))+'</td><td>—</td><td>'+esc(pendingPost?blocked:money(sums.cost)+'*')+'</td><td>'+esc(pendingPost?blocked:money(sums.profit)+'*')+'</td><td>—</td><td>—</td><td>—</td></tr></tfoot></table></div><p class="bcjr-muted">'+(pendingPost?'El inventario físico sí está disponible. Las ventas, costos y ganancias quedan ocultos hasta clasificar los movimientos posteriores al corte.':'* Costos y ganancias son estimaciones parciales cuando faltan costos históricos. No equivalen a un costo FIFO completo.')+'</p>';
     const warnings=[];
     const missingPrices=lines.filter(x=>x.producto_id&&Number(x.unidades_vendidas)>0&&!(Number(x.precio_unitario)>0)&&!(Array.isArray(x.precio_tramos)&&x.precio_tramos.length));
-    const repairButton=(x,label)=>'<button type="button" class="bcjr-btn small" data-bcjr-open-values data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-price="'+esc(x.precio_unitario??'')+'" data-cost="'+esc(x.costo_unitario_estimado??'')+'" data-session-state="'+esc(s.estado||'')+'" '+(turnClosed?'disabled':'')+'>'+esc(label)+'</button>';
+    const repairButton=(x,label)=>'<button type="button" class="bcjr-btn small" data-bcjr-open-values data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-fix="'+(label==='Indicar costo de compra'?'cost':'price')+'" data-name="'+esc(x.nombre||'Producto')+'" data-price="'+esc(x.precio_unitario??'')+'" data-cost="'+esc(x.costo_unitario_estimado??'')+'" data-session-state="'+esc(s.estado||'')+'" '+(turnClosed?'disabled':'')+'>'+esc(label)+'</button>';
     const priceIssue=Number(l.familias_sin_precio||0)>0||Number(l.productos_vendidos_con_precio_faltante||0)>0;
     const costIssue=Number(l.costos_sin_cobertura||0)>0;
     const fixPanel=(priceIssue||costIssue)?'<div class="bcjr-alert"><b>Cómo resolver los importes pendientes</b>'+(priceIssue?'<p>Indica a qué precio se vendió cada unidad durante esta jornada. Si el precio cambió, revisa los tramos de venta.</p>'+missingPrices.map(x=>'<p><b>'+esc(x.nombre||'Producto')+'</b> · '+esc(qty(x.unidades_vendidas))+' vendidos '+repairButton(x,'Indicar precio real')+'</p>').join('')+(missingPrices.length?'':'<p>El servidor no identificó las líneas sin precio en este desglose. Revisa los productos en Ventas y rentabilidad.</p>'):'')+(costIssue?'<p>Indica cuánto pagaste por cada unidad. Consulta la factura o el registro de compra de ese momento.</p>'+missingCosts.map(x=>'<p><b>'+esc(x.nombre||'Producto')+'</b> · '+esc(qty(x.unidades_vendidas))+' vendidos '+repairButton(x,'Indicar costo de compra')+'</p>').join('')+(bulkCostsEligible&&missingCosts.length?'<button type="button" class="bcjr-btn primary" data-bcjr-open-bulk-costs data-session="'+esc(s.id)+'">Completar todos los costos pendientes</button>':''):'')+'</div>':'';
@@ -346,7 +346,29 @@
       ?'Esta jornada ya cerró operativamente. La corrección queda auditada y solo modifica su liquidación histórica; no altera el catálogo ni las jornadas futuras.'
       :'La jornada está completada. La corrección queda auditada y actualiza la referencia vigente del catálogo para futuras jornadas, sin reescribir los cortes ni las ventas anteriores.';
     box.innerHTML='<section class="bcjr-values-dialog" role="dialog" aria-modal="true"><h3>Valores históricos · '+esc(button.dataset.name)+'</h3><p class="bcjr-muted">'+guidance+' Precio actual en el cálculo: <b>'+esc(button.dataset.price===''?'Sin precio':money(button.dataset.price))+' CUP</b>. Costo documentado actual: <b>'+esc(button.dataset.cost===''?'Sin costo':money(button.dataset.cost))+' CUP</b>. Deja vacío cualquier campo que no quieras modificar; cuando hubo varios importes, usa el promedio ponderado de la jornada.</p><label>Nuevo precio de venta unitario / promedio (CUP)<input type="number" min="0" step="0.0001" data-bcjr-value-price placeholder="Sin cambio"></label><label>Nuevo costo de compra unitario / promedio histórico (CUP)<input type="number" min="0" step="0.0001" data-bcjr-value-cost placeholder="Sin cambio"></label><label>Motivo y fuente de verificación<textarea rows="3" maxlength="500" data-bcjr-value-reason placeholder="Ej.: conciliado con la hoja manual del 9–10 de noviembre"></textarea></label><p class="bcjr-values-status" data-bcjr-values-status role="status" aria-live="polite"></p><div class="bcjr-values-actions"><button type="button" class="bcjr-btn" data-bcjr-values-cancel>Cancelar</button><button type="button" class="bcjr-btn primary" data-bcjr-values-save data-session="'+esc(button.dataset.session)+'" data-product="'+esc(button.dataset.product)+'" data-session-state="'+esc(button.dataset.sessionState||'')+'">Guardar valores auditados</button></div></section>';
-    document.body.appendChild(box);box.querySelector('[data-bcjr-value-price]')?.focus();
+
+    const fix=button.dataset.fix;
+    if(fix){
+      const cost=fix==='cost', active=box.querySelector(cost?'[data-bcjr-value-cost]':'[data-bcjr-value-price]');
+      const inactive=box.querySelector(cost?'[data-bcjr-value-price]':'[data-bcjr-value-cost]');
+      inactive.closest('label').hidden=true;
+      inactive.closest('label').style.display='none';
+      inactive.disabled=true;
+      active.closest('label').firstChild.textContent=cost?'¿Cuánto te costó comprar una unidad? (CUP)':'¿A cuánto vendiste una unidad? (CUP)';
+      active.placeholder='Importe por unidad';
+      active.required=true;
+      box.querySelector('h3').textContent=button.dataset.name+(cost?' · Falta el costo de compra':' · Falta el precio de venta');
+      const p=box.querySelector('.bcjr-muted');
+      p.textContent=cost?((Number(button.dataset.price)>0?'El precio de venta ya está registrado en '+money(button.dataset.price)+' CUP. ':'')+'Falta saber cuánto pagaste por cada unidad para calcular la ganancia. Busca la factura de la mercancía vendida. Si compraste varias unidades, divide el total pagado por la cantidad comprada. El precio de venta se conserva.'):'Falta saber cuánto cobraste por unidad para calcular el ingreso. Consulta el registro de ventas de esta jornada. Si hubo varios precios, divide el ingreso total de este producto por las unidades vendidas. El costo de compra se conserva.';
+      const note=document.createElement('p');
+      note.textContent=(sessionLocal?'Solo se recalculará esta jornada. El catálogo y las jornadas futuras quedan igual. ':'También se actualizará el catálogo para las próximas jornadas. ')+'La corrección quedará registrada. Guardar no aprueba el turno. Revisa los avisos restantes antes de aprobarlo.';
+      p.after(note);
+      const reason=box.querySelector('textarea');
+      reason.closest('label').firstChild.textContent='¿Dónde comprobaste el importe?';
+      reason.placeholder=cost?'Ejemplo: factura de compra del día…':'Ejemplo: registro de ventas del día…';
+      box.querySelector('[data-bcjr-values-save]').textContent=cost?'Guardar costo y recalcular':'Guardar precio y recalcular';
+    }
+    document.body.appendChild(box);box.querySelector(fix==='cost'?'[data-bcjr-value-cost]':'[data-bcjr-value-price]')?.focus();
   }
   // Preserve each historical price segment; revenue is summed from quantity × price, never inferred from an average.
   function openTranchesEditor(button){
@@ -398,6 +420,11 @@
     }
     const price=priceInput.value.trim(),cost=costInput.value.trim(),reason=reasonInput.value.trim();
     const hasPrice=price!=='',hasCost=cost!=='';
+    if(priceInput.disabled||costInput.disabled){
+      if(priceInput.disabled&&!hasCost)return setStatus('Escribe el costo de compra de una unidad en CUP.','error');
+      if(costInput.disabled&&!(Number(price)>0))return setStatus('Escribe un precio de venta mayor que cero.','error');
+      if(reason.length<5)return setStatus('Indica la factura o el registro que consultaste (mínimo 5 caracteres).','error');
+    }
     if((!hasPrice&&!hasCost)||(hasPrice&&(!Number.isFinite(Number(price))||Number(price)<0))||(hasCost&&(!Number.isFinite(Number(cost))||Number(cost)<0))||reason.length<5){
       setStatus('No se guardó: introduce un precio o costo válido y un motivo/fuente de al menos 5 caracteres.','error');return;
     }

@@ -627,6 +627,7 @@ client.auth.getSession().then(function (res) {
     } else {
       bcAuthDiagnostic("GETSESSION_EMPTY", true);
       bcResolverBootSinSesion();
+      window.setTimeout(bcTryRememberedLogin, 300);
     }
   }
 }).catch(function (error) {
@@ -779,7 +780,36 @@ function bcRememberLoginAccess(username, password, checkbox, clearPassword) {
   clearPassword();
 }
 
+
+async function bcTryRememberedLogin(){
+  try {
+    const user=document.getElementById('email'), pass=document.getElementById('password');
+    const saved=window.localStorage.getItem(BC_REMEMBERED_USERNAME_KEY);
+    const ready=()=>saved && user.value===saved && !window.localStorage.getItem('bc-explicit-logout')
+      && !_bcRecoveryMode && !_bcSesionActivaId && !_bcPendingSession && !loginBtn.disabled
+      && loginForm.getClientRects().length && !loginForm.dataset.edited && !loginForm.dataset.submitted
+      && document.getElementById('bc-remember-access').checked;
+    if(!ready())return;
+    function enter(){
+      if(!ready()||!pass.value)return;
+      loginForm.requestSubmit();
+    }
+    if(pass.value){if(pass.matches?.(':-webkit-autofill'))enter();return;}
+    pass.addEventListener('input',()=>{if(pass.matches?.(':-webkit-autofill'))enter();});
+    window.addEventListener('bc:saved-filled',enter,{once:true});
+    if(window.BcNativeCredentialSave){
+      window.BcNativeCredentialSave.postMessage('restore-remembered');
+    }else if(navigator.credentials && window.PasswordCredential){
+      const credential=await navigator.credentials.get({password:true,mediation:'silent'});
+      if(ready() && !pass.value && credential?.id===saved && credential.password){
+        pass.value=credential.password;
+        enter();
+      }
+    }
+  }catch(_){ /* Manual sign-in remains available. */ }
+}
 safeInit("login", () => {
+  loginForm.addEventListener('beforeinput',event=>{if(event.isTrusted&&event.inputType==='insertText')loginForm.dataset.edited='1';});
   const usuarioInput = document.getElementById("email");
   const usuarioLabel = document.querySelector('label[for="email"]');
   const rememberAccess = document.getElementById("bc-remember-access");
@@ -810,6 +840,7 @@ safeInit("login", () => {
   if (usuarioLabel) usuarioLabel.textContent = "Usuario o correo";
 
   loginForm.addEventListener("submit", async (e) => {
+    loginForm.dataset.submitted="1";
     e.preventDefault();
     loginError.textContent = "";
     loginBtn.disabled = true;
@@ -887,6 +918,7 @@ safeInit("login", () => {
         return;
       }
       committedSession = resultadoLogin.session;
+      try{window.localStorage.removeItem("bc-explicit-logout");}catch(_){}
       const passwordField = document.getElementById("password");
       // Abort the save if a concurrent sign-out or account transition invalidated it.
       if (rememberGate && _bcNativeRememberGate !== rememberGate) {
@@ -966,6 +998,7 @@ safeInit("password-recovery-request", () => {
 
 safeInit("logout", () => {
   logoutBtn.addEventListener("click", async () => {
+    try{window.localStorage.setItem("bc-explicit-logout","1");}catch(_){}
     if (typeof resetearNavegacionParaNuevaSesion === "function") resetearNavegacionParaNuevaSesion();
     if (typeof limpiarContextoUsuario === "function") limpiarContextoUsuario();
     if (userEmailEl) userEmailEl.textContent = "";
