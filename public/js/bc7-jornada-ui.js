@@ -2739,6 +2739,18 @@
       '<p class="bc7-msg" data-bc7-delivery-decision-msg></p></div>';
   }
 
+  function initialCorrectionsText(lines){
+    const differences=arr(lines).filter(l=>l.cantidad_declarada!=null&&l.cantidad_recibida!=null&&Number.isFinite(Number(l.cantidad_declarada))&&Number.isFinite(Number(l.cantidad_recibida))&&Math.round((Number(l.cantidad_recibida)-Number(l.cantidad_declarada))*1000)!==0);
+    return differences.length?'Correcciones de inicio\n\n'+differences.map(l=>String(l.nombre||'Producto')+' '+qty(l.cantidad_declarada)+' → '+qty(l.cantidad_recibida)).join('\n'):'';
+  }
+  function initialCorrectionsShareHtml(inbound){
+    if(!inbound||!['PENDIENTE_REVISION','ACEPTADA'].includes(inbound.estado))return '';
+    const text=initialCorrectionsText(inbound.lineas);
+    if(!text)return '';
+    const nativeApp=typeof window.BcNativeAutofill?.postMessage==='function';
+    const url=(nativeApp?'whatsapp://send?text=':'https://wa.me/?text=')+encodeURIComponent(text);
+    return '<div class="bc7-note"><b>Correcciones de inicio</b><p style="white-space:pre-line">'+esc(text.split('\n\n')[1])+'</p><div class="bc7-actions"><a class="bc7-btn primary" href="'+esc(url)+'" target="_blank" rel="noopener">Compartir correcciones por WhatsApp</a></div></div>';
+  }
   function countFormHtml(type,detail){
     const cut=detail.cortes&&detail.cortes[type];
     const session=detail.sesion;
@@ -2746,7 +2758,7 @@
     const inbound=type==='INICIAL'?(shared.entrada||null):null;
     const outgoing=type==='FINAL'?(shared.salida||null):null;
 
-    if(cut)return '<div class="bc7-note">El conteo '+(type==='INICIAL'?'inicial':'final')+' está confirmado e inmutable.</div>'+cutHtml(cut,arr(detail.productos),inbound||outgoing);
+    if(cut)return '<div class="bc7-note">El conteo '+(type==='INICIAL'?'inicial':'final')+' está confirmado e inmutable.</div>'+cutHtml(cut,arr(detail.productos),inbound||outgoing)+initialCorrectionsShareHtml(inbound);
     if(type==='INICIAL'&&shared.sin_vincular){
       const d=shared.sin_vincular;
       if(detail.is_admin)return '<div class="bc7-note"><b>Entrega pendiente de vincular</b><p class="bc7-muted">Existe un inventario final del día anterior para este almacén. Vincula esta jornada ya programada como destino; no se creará otra sesión.</p><div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-link-delivery="'+esc(d.id)+'" data-bc7-link-session="'+esc(session.id)+'">Vincular esta jornada</button></div></div>';
@@ -2756,10 +2768,10 @@
       if(inbound.estado==='PENDIENTE_REVISION'){
         const attempt=getReceiveAttempt(inbound);
         if(!attempt.inline)attempt.inline={text:'Recepción enviada a revisión del Dueño. Jornada bloqueada hasta la decisión.',kind:'ok'};
-        return '<div class="bc7-note"><b>Recepción pendiente de decisión del dueño</b><p class="bc7-muted">Se registró el conteo recibido. No existe un inventario inicial confirmado y no se puede abrir esta jornada hasta resolver la diferencia.</p></div>'+receiveInlineStatusHtml(attempt,inbound);
+        return '<div class="bc7-note"><b>Recepción pendiente de decisión del dueño</b><p class="bc7-muted">Se registró el conteo recibido. No existe un inventario inicial confirmado y no se puede abrir esta jornada hasta resolver la diferencia.</p></div>'+receiveInlineStatusHtml(attempt,inbound)+initialCorrectionsShareHtml(inbound);
       }
       if(inbound.estado==='REQUIERE_RECUENTO'||inbound.estado==='PENDIENTE_RECEPCION')return receiveFormHtml(inbound,detail);
-      if(inbound.estado==='ACEPTADA')return '<div class="bc7-empty">La entrega ya fue aceptada. Actualiza la jornada para recuperar el inventario inicial compartido.</div>';
+      if(inbound.estado==='ACEPTADA')return '<div class="bc7-empty">La entrega ya fue aceptada. Actualiza la jornada para recuperar el inventario inicial compartido.</div>'+initialCorrectionsShareHtml(inbound);
     }
     if(type==='INICIAL'&&String(session.estado).toUpperCase()==='EN_CURSO'&&detail.is_admin)
       return legacyInitialFormHtml(detail);
