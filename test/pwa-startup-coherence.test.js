@@ -185,7 +185,10 @@ test("Jornada: operation-only RPCs load on demand and keep retry available", () 
   const start = jornadaUi.indexOf("async function openWorkspace(sessionId)");
   const end = jornadaUi.indexOf("async function saveCount(form)", start);
   assert.ok(start >= 0 && end > start, "openWorkspace must be present");
-  const openWorkspace = jornadaUi.slice(start, end);
+  const pairStart = jornadaUi.indexOf("async function readWorkspacePair(sessionId)");
+  assert.ok(pairStart >= 0 && pairStart < start);
+  assert.ok(jornadaUi.slice(start, end).includes("await readWorkspacePair(sessionId)"));
+  const openWorkspace = jornadaUi.slice(pairStart, end);
   assert.match(openWorkspace, /rpc\('bc7_obtener_inventario_jornada'/);
   assert.match(openWorkspace, /rpc\('bc7_estado_entrega_inventario_jornada'/);
   for (const rpcName of [
