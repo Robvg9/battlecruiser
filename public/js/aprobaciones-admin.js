@@ -61,6 +61,7 @@ async function load(){
   if(canViewOperationalQueue()){
     jobs.push({k:'o',label:'Aprobaciones operativas',promise:rpc('listar_aprobaciones_admin')});
     jobs.push({k:'pw',label:'Retiros de salario CuevaCoin',promise:rpc('bc7_payroll_list_pending_withdrawals')});
+    if(can('turnos','editar_any')||can('ciclos','editar_any'))jobs.push({k:'td',label:'Diferencias de transferencias',promise:rpc('bc7_list_transfer_discrepancies')});
   }
   const results=await Promise.allSettled(jobs.map(job=>job.promise)),rows=[],errors=[];
   const payrollIndex=jobs.findIndex(job=>job.k==='pw');
@@ -77,6 +78,7 @@ async function load(){
     if(job.k==='e')data.filter(x=>['DECLARADA','CONTADA'].includes(x.estado)).forEach(x=>rows.push({rank:x.estado==='DECLARADA'?0:1,node:renderEntrega(x)}));
     if(job.k==='c')data.filter(x=>['CON_DIFERENCIA','EN_REVISION'].includes(x.estado)).forEach(x=>rows.push({rank:2,node:renderCuadre(x)}));
     if(job.k==='pw')data.forEach(x=>rows.push({rank:3,node:renderPayrollWithdrawal(x)}));
+    if(job.k==='td')data.forEach(x=>rows.push({rank:2,node:renderTransferDiscrepancy(x)}));
     if(job.k==='o')data.filter(x=>!(String(x.tipo||'').toLowerCase()==='gasto'&&payrollIds.has(String(x.id)))).forEach(x=>rows.push({rank:3,node:renderOperativa(x)}));
   });
   rows.sort((a,b)=>a.rank-b.rank);
@@ -96,6 +98,14 @@ async function load(){
     note.textContent='No se pudo verificar una cola: '+message;
     el.appendChild(note);
   });
+}
+function renderTransferDiscrepancy(x){
+  const s=x.snapshot||{},dif=(Array.isArray(x.received)?x.received:[]).filter(l=>Number(l.actual)!==Number(l.expected));
+  const detail=(s.origin||'Origen')+' → '+(s.destination||'Destino')+' · '+(s.responsible||'Responsable')+' · '+new Date(s.transfer_at).toLocaleString('es-CU',{timeZone:'America/Havana'})+' · '+dif.map(l=>l.product+': '+l.expected+' → '+l.actual).join(' · ');
+  return row('📦 Diferencia de transferencia',detail,[{text:'Registrar revisión',fn:async function(){
+    const note=prompt('Resultado de la revisión (no modifica stock ni transferencia):');if(!note?.trim())return;
+    this.disabled=true;try{await rpc('bc7_review_transfer_discrepancy',{p_link_id:x.link_id,p_note:note.trim()});await load();}catch(e){alert(e.message||e);this.disabled=false;}
+  }}]);
 }
 function renderPayrollWithdrawal(x){
   return row('💰 Retiro salarial · pendiente',
