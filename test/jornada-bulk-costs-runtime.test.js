@@ -68,7 +68,7 @@ function fixture(cost = null) {
   };
 }
 
-function setup(t, { adjustmentResult, reviewFailsOn = 0 } = {}) {
+function setup(t, { adjustmentResult, reviewFixture = fixture, reviewFailsOn = 0 } = {}) {
   const dom = new JSDOM(
     "<!doctype html><html><head></head><body></body></html>",
     {
@@ -93,7 +93,7 @@ function setup(t, { adjustmentResult, reviewFailsOn = 0 } = {}) {
         if (reviewFailsOn === reviewCount) {
           return { data: null, error: new Error("temporary refresh failure") };
         }
-        return { data: fixture(), error: null };
+        return { data: reviewFixture(), error: null };
       }
       if (name === "bc7_ajustar_valores_producto_jornada") {
         return {
@@ -209,4 +209,27 @@ test("duplicate product rows are rejected before any RPC", async t => {
 
   assert.match(box.querySelector("[data-bcjr-values-status]").textContent, /duplicados/i);
   assert.equal(c.calls.filter(call => call.name === "bc7_ajustar_valores_producto_jornada").length, 0);
+});
+
+test("overlapping price warnings and missing cost provide two product actions", async t => {
+  const reviewFixture = () => {
+    const data = fixture();
+    const l = data.sesiones[0].liquidacion;
+    l.salario_porcentaje = 5;
+    l.familias_sin_precio = l.productos_vendidos_con_precio_faltante = 1;
+    l.lineas[0].precio_unitario = 0;
+    return data;
+  };
+  const { window } = setup(t, { reviewFixture });
+  assert.equal(await window.bcAbrirRevisionJornada(TURN_ID), true);
+  const card = [...window.document.querySelectorAll("details")].find(d =>
+    d.querySelector("summary")?.textContent.includes("Validaciones pendientes"));
+  assert.ok(card);
+  assert.equal(card.querySelectorAll("li").length, 2);
+  assert.match(card.textContent, /ganancia que ves es parcial/);
+  const buttons = [...card.querySelectorAll("[data-bcjr-open-values]")];
+  assert.deepEqual(buttons.map(b => b.textContent), ["Indicar precio real", "Indicar costo de compra"]);
+  for (const b of buttons) assert.equal(b.dataset.product, PRODUCT_ID);
+  buttons[0].click();
+  assert.ok(window.document.querySelector(".bcjr-values-modal"));
 });
