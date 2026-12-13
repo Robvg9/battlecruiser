@@ -27,3 +27,37 @@ test('signed source inspect, explicit consent, owner-bound read and invalid sign
  const receipt=JSON.parse(await control.approve(true));assert.equal(receipt.receipt.valueMinor,source==='battlecruiser'?'800':'123');assert.equal(reads,1);
  assert.equal((await post(h,{envelope:{...envelope,challenge:{...challenge,unit:'USD'}},approve:true})).status,403);assert.equal(reads,1);
 });
+
+test('warehouse list survives slow loading, exposes both names and never auto-authorizes',async t=>{
+ class Element extends EventTarget {
+  constructor(){super();this.value='';this.options=[];this.children=[];}
+  append(...nodes){this.children.push(...nodes)}
+  querySelector(){return new Element()}
+  replaceChildren(...nodes){this.children=nodes;this.options=[...nodes];this.value=''}
+  add(o){this.options.push(o)}
+  get selectedOptions(){return this.options.filter(o=>o.value===this.value)}
+  set selectedIndex(i){this.value=this.options[i].value}
+ }
+ const nodes={},by=id=>nodes[id]??=new Element();
+ const globals={document:{getElementById:by,createElement:()=>new Element(),createTextNode:x=>x},
+  Option:class{constructor(text,value){this.textContent=text;this.value=value}},
+  location:{origin:'https://battlecruiser.robvg9.workers.dev',hash:'#'+new URLSearchParams({flow:actor,source,metric:'closed_sales_total',unit:'CUP',destination:'https://fixture-simplelife-inbox-p2-preview.robvg9.workers.dev'})}};
+ let reads=0,sent=0;
+ const query={select(){return this},eq(){return this},order(){return this},async limit(){
+  reads++;assert.equal(by('resources').disabled,true);assert.equal(by('from').disabled,true);
+  by('from').dispatchEvent(new Event('change'));
+  return {data:[{id:actor,nombre:'A'},{id:resource,nombre:'B'}]};
+ }};
+ globals.window={opener:{postMessage(){sent++}},addEventListener(){},supabase:{createClient:()=>({
+  auth:{getUser:async()=>({data:{user:{id:actor}}}),onAuthStateChange(){}},from:()=>query
+ })}};
+ for(const [k,v] of Object.entries(globals)){const old=Object.getOwnPropertyDescriptor(globalThis,k);Object.defineProperty(globalThis,k,{configurable:true,value:v});t.after(()=>{if(old)Object.defineProperty(globalThis,k,old);else delete globalThis[k]})}
+ await import('../public/sl11-consent.mjs?warehouse-test');
+ assert.equal(reads,1);assert.equal(by('warehouse-list').hidden,false);
+ const labels=by('warehouse-list').children.slice(1);
+ assert.deepEqual(labels.map(l=>l.children[1]),['A','B']);
+ assert.equal(by('authorize').disabled,true);
+ const radio=labels[1].children[0];radio.checked=true;radio.dispatchEvent(new Event('change'));
+ assert.equal(by('resources').value,resource);assert.equal(by('authorize').disabled,false);
+ assert.equal(sent,0);
+});
