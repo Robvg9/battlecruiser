@@ -10,10 +10,15 @@ const owner=read("public/js/jornada-owner-review.js");
 const app=read("public/app.js");
 const sw=read("public/service-worker.js");
 
-test("salary snapshot is created only from an owner-approved closed Jornada and preserves history",()=>{
+test("salary snapshots exclude open/cancelled turns, incomplete sessions and preserve prior history",()=>{
   assert.match(bc,/AFTER UPDATE OF estado_maestro ON public\.turnos/);
   assert.match(bc,/NEW\.estado_maestro[\s\S]*'CERRADO'[\s\S]*bc7_payroll_snapshot_turn\(NEW\.id\)/);
-  assert.match(bc,/ON CONFLICT\(turno_id,usuario_id\) DO NOTHING/);
+  const snapshot=bc.slice(bc.indexOf("CREATE OR REPLACE FUNCTION public.bc7_payroll_snapshot_turn"),bc.indexOf("CREATE OR REPLACE FUNCTION public.bc7_payroll_unlock_predecessor"));
+  const closeTransition=bc.slice(bc.indexOf("CREATE OR REPLACE FUNCTION public.bc7_payroll_on_turn_approved"),bc.indexOf("CREATE TRIGGER trg_bc7_payroll_on_turn_approved"));
+  assert.match(snapshot,/coalesce\(estado_maestro,estado\)='CERRADO'/,"open or cancelled turns are not salary snapshot sources");
+  assert.match(snapshot,/x\.value->>'estado'='COMPLETADA'/,"cancelled or incomplete sessions are excluded");
+  assert.match(closeTransition,/coalesce\(OLD\.estado_maestro,OLD\.estado\) IS DISTINCT FROM 'CERRADO'/,"reclosing a corrected turn cannot overwrite its first snapshot");
+  assert.match(snapshot,/ON CONFLICT\(turno_id,usuario_id\) DO NOTHING/,"corrections and retries preserve the original history");
   assert.match(bc,/categoria_nomina text NOT NULL DEFAULT 'LEGACY'/);
   assert.doesNotMatch(bc,/UPDATE public\.gastos SET categoria_nomina='SALARIOS'/);
 });

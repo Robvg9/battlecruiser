@@ -50,14 +50,46 @@ function banner(){
  }
  bannerMsg(navigator.onLine?"Hay conexión de red; falta validar tu sesión con el servidor.":"Sin internet. Puedes seguir registrando operaciones localmente.");
 }
+// A confirmed online revocation must survive reloads and stale asynchronous
+// cache writes. The marker contains only the local user UUID, not credentials.
+var revokedEpoch=new Map(), revokedNow=new Set();
+function revokedKey(uid){return "__bc_offline_revoked_v1::"+String(uid);}
+function locallyRevoked(uid){
+ if(revokedNow.has(String(uid)))return true;
+ try{return localStorage.getItem(revokedKey(uid))==="1";}catch(_){return false;}
+}
+window.bcOfflineInvalidateContext=async function(uid){
+ if(!uid)return false;uid=String(uid);
+ revokedEpoch.set(uid,(revokedEpoch.get(uid)||0)+1);revokedNow.add(uid);
+ try{localStorage.setItem(revokedKey(uid),"1");}catch(_){}
+ try{await write(revokedKey(uid),true);}catch(_){}
+ try{await remove("__bc_offline_context_v1::"+uid);}catch(_){}
+ try{var last=await read(LAST);if(last&&String(last.userId)===uid){
+  await remove(LAST);
+  if(last.username)await remove("__bc_offline_credential_v1::"+norm(last.username));
+ }}catch(_){}
+ return true;
+};
 window.bcOfflineSaveContext=async function(snap){
- if(!snap||!snap.userId||!snap.usuario||!snap.efectivos||snap.exitosa!==true)return false;
- try{await write("__bc_offline_context_v1::"+String(snap.userId),Object.assign({},snap,{updatedAt:new Date().toISOString()}));return true;}
+ if(!snap||!snap.userId||!snap.usuario||snap.usuario.activo===false||!snap.efectivos||snap.exitosa!==true)return false;
+ var uid=String(snap.userId),epoch=revokedEpoch.get(uid)||0;
+ try{
+  await write("__bc_offline_context_v1::"+uid,Object.assign({},snap,{updatedAt:new Date().toISOString()}));
+  if((revokedEpoch.get(uid)||0)!==epoch)return false;
+  await remove(revokedKey(uid));
+  if((revokedEpoch.get(uid)||0)!==epoch)return false;
+  revokedNow.delete(uid);try{localStorage.removeItem(revokedKey(uid));}catch(_){}
+  return true;
+ }
  catch(e){console.warn("[BattleCruiser] No se pudo persistir el perfil offline:",e);return false;}
 };
 window.bcOfflineLoadContext=async function(uid){
- if(!uid)return null;
- try{var v=await read("__bc_offline_context_v1::"+String(uid));return v&&v.exitosa===true&&String(v.userId)===String(uid)&&fresh(v)?v:null;}
+ if(!uid||locallyRevoked(uid))return null;
+ try{
+  if(await read(revokedKey(uid))||locallyRevoked(uid))return null;
+  var v=await read("__bc_offline_context_v1::"+String(uid));
+  return !locallyRevoked(uid)&&v&&v.exitosa===true&&String(v.userId)===String(uid)&&fresh(v)?v:null;
+ }
  catch(e){console.warn("[BattleCruiser] No se pudo recuperar el perfil offline:",e);return null;}
 };
 window.bcOfflineRememberCredentials=async function(identifier,password,uid){
@@ -84,7 +116,7 @@ window.bcOfflineLogin=async function(identifier,password){
  }catch(e){console.warn("[BattleCruiser] Falló el acceso local:",e);msg("No se pudo recuperar el acceso offline. La contraseña no se guardó.");return false;}
 };
 window.bcOfflineRestoreLastUser=async function(){
- if(window.__BC_OFFLINE_AUTH__||!window.__BC_UI_READY_RESOLVED__)return false;
+ if(window.__BC_OFFLINE_AUTH__||window.__BC_OFFLINE_EXPLICIT_LOGOUT__===true||!window.__BC_UI_READY_RESOLVED__)return false;
  if(typeof _bcRecoveryMode!=="undefined"&&_bcRecoveryMode)return false;
  var a=window.__BC_AUTH_DIAGNOSTIC__||{},p=window.__BC_BACKEND_PROBE__||{};
  if(navigator.onLine&&a.cause!=="NETWORK_ERROR"&&a.cause!=="LOCK_TIMEOUT"&&p.status!=="offline"&&p.status!=="error")return false;
@@ -103,12 +135,21 @@ async function bcOfflineReconnectOnce(interactive){
  if(window.__BC_OFFLINE_AUTH__!==true)return false;
  if(!navigator.onLine){bannerMsg("Todavía no hay conexión. Las operaciones siguen guardadas localmente.");return false;}
  try{
+  var uid=String(window.__BC_OFFLINE_AUTH_USER_ID__||"");
   var pack=await client.auth.getSession(),session=pack&&pack.data&&pack.data.session;
-  if(!session||!session.user||String(session.user.id)!==String(window.__BC_OFFLINE_AUTH_USER_ID__)){if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("Internet disponible. Entra online para validar tu identidad y sincronizar.");return false;}
+  if(typeof bcEsDenegacionContexto==="function"&&bcEsDenegacionContexto(pack)&&typeof bcInvalidarContextoRevocado==="function")return bcInvalidarContextoRevocado(uid);
+  if(!session||!session.user||String(session.user.id)!==uid){if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("Internet disponible. Entra online para validar tu identidad y sincronizar.");return false;}
   var verified=await client.auth.getUser(),user=verified&&verified.data&&verified.data.user;
-  if(!user||verified.error||String(user.id)!==String(session.user.id)){if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("La sesión necesita validación. Entra online.");return false;}
+  if(typeof bcEsDenegacionContexto==="function"&&bcEsDenegacionContexto(verified)&&typeof bcInvalidarContextoRevocado==="function")return bcInvalidarContextoRevocado(uid);
+  if(!user||verified.error||String(user.id)!==uid){if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("La sesión necesita validación. Entra online.");return false;}
+  // Auth getUser alone does not prove current application authorization.
+  // Keep the offline fence up until the server confirms both profile and permissions.
+  var contextOk=typeof cargarContextoUsuario==="function"&&await cargarContextoUsuario(session);
+  if(contextOk!==true||window.__BC_OFFLINE_AUTH__!==true||String(window.__BC_OFFLINE_AUTH_USER_ID__||"")!==uid){
+   if(window.__BC_OFFLINE_AUTH__===true)bannerMsg("La autorización online aún no está validada. La cola sigue guardada.");
+   return false;
+  }
   window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;removeBanner();
-  if(typeof cargarContextoUsuario==="function")await cargarContextoUsuario(session);
   if(interactive&&typeof sincronizarCola==="function")await sincronizarCola();else if(typeof window.bcAutoSyncQueue==="function")await window.bcAutoSyncQueue("reconnect");return true;
  }catch(e){console.warn("[BattleCruiser] No se pudo revalidar la sesión online:",e);if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("Internet disponible; la sesión aún no se pudo validar. Pulsa «Validar sesión y sincronizar».");return false;}
 }
@@ -136,10 +177,13 @@ if(logout)logout.addEventListener("click",function(){window.__BC_OFFLINE_EXPLICI
 if(typeof client!=="undefined"&&client.auth&&typeof client.auth.onAuthStateChange==="function"){
  client.auth.onAuthStateChange(function(event,session){
   if(event==="SIGNED_IN"&&session&&session.user){
+   // Auth can emit SIGNED_IN when a cached session is refreshed. Do not
+   // lower the offline fence for that same identity before revalidation.
+   if(window.__BC_OFFLINE_AUTH__===true&&String(window.__BC_OFFLINE_AUTH_USER_ID__)===String(session.user.id)){scheduleOfflineReconnect(true);return;}
    window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;removeBanner();
    setTimeout(function(){if(typeof window.bcAutoSyncQueue==="function")window.bcAutoSyncQueue("open").catch(function(){});},250);
   }
-  if(event==="SIGNED_OUT"){window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;removeBanner();}
+  if(event==="SIGNED_OUT"){window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;removeBanner();}
  });
 }
 window.addEventListener("online",function(){scheduleOfflineReconnect(true);});

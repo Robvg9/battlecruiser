@@ -66,7 +66,7 @@ test("network-core no longer creates a competing write owner",()=>{
 });
 
 test("late active response from an old account cannot change the new account",async()=>{
-  let done;const ctx={window:{},_usuarioActual:{id:"qa-A",activo:true},_usuarioActualId:"qa-A",
+  let done;const ctx={window:{},_usuarioActual:{id:"qa-A",activo:true},_usuarioActualId:"qa-A",_permisosCargaExitosa:true,
     contextoB3Disponible:()=>true,authReadyForAdminReads:()=>true,navigator:{onLine:true},
     client:{rpc:()=>new Promise(resolve=>{done=resolve;})}};
   vm.runInNewContext(active,ctx);
@@ -76,7 +76,7 @@ test("late active response from an old account cannot change the new account",as
   assert.equal(await pending,false);assert.equal(ctx._usuarioActual.activo,false);
 });
 test("failed RPC from a previous account cannot authorize the new account",async()=>{
-  let fail;const ctx={window:{},_usuarioActual:{id:"qa-A",activo:true},_usuarioActualId:"qa-A",
+  let fail;const ctx={window:{},_usuarioActual:{id:"qa-A",activo:true},_usuarioActualId:"qa-A",_permisosCargaExitosa:true,
     contextoB3Disponible:()=>true,authReadyForAdminReads:()=>true,navigator:{onLine:true},
     client:{rpc:()=>new Promise((_,reject)=>{fail=reject;})}};
   vm.runInNewContext(active,ctx);
@@ -96,4 +96,18 @@ test("offline transfer retains recipient and idempotency key in the canonical qu
  assert.equal(f.writes[0].ui_summary.recibe,"Receptora");
  assert.equal(f.writes[0].payload.ui_summary,undefined);
  assert.equal(f.writes[0].idempotency_key,"key");
+});
+
+test("online protected operations never reuse a positive active result or a denied response",async()=>{
+  let calls=0,revocations=0;
+  const ctx={window:{},_usuarioActual:{id:"qa-A",activo:true},_usuarioActualId:"qa-A",_permisosCargaExitosa:true,
+    contextoB3Disponible:()=>true,authReadyForAdminReads:()=>true,navigator:{onLine:true},
+    bcEsDenegacionContexto:r=>r?.error?.code==="42501",
+    bcInvalidarContextoRevocado:id=>{assert.equal(id,"qa-A");revocations++;},
+    client:{rpc:async()=>++calls===1?{data:true,error:null}:{error:{code:"42501"}}}};
+  vm.runInNewContext(active,ctx);
+  assert.equal(await ctx.usuarioPuedeOperar(),true);
+  assert.equal(await ctx.usuarioPuedeOperar(),false);
+  assert.equal(calls,2);assert.equal(revocations,1);
+  assert.doesNotMatch(fs.readFileSync("public/js/runtime-productos-hardening.js","utf8"),/activeCacheHasta|cachedActiveCheck/);
 });

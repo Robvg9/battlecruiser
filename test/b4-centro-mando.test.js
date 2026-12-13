@@ -28,12 +28,15 @@ async function esperarHasta(condicion, timeoutMs = 2000, intervaloMs = 10) {
 
 function mockCliente({ perfil, permisos, usuarios, roles, auditoria, alertas } = {}) {
   const rpcCalls = [];
+  const authListeners = [];
+  let session = {user:{id:perfil?.[0]?.id || "u-test",email:"qa@cueva.test"}};
+  const emit = (event,next) => { session=next; authListeners.slice().forEach(fn=>fn(event,next)); };
   const client = {
     auth: {
-      getSession: async () => ({ data: { session: { user: { id: "u-test", email: "roberto@cueva.test" } } } }),
-      onAuthStateChange: () => {},
+      getSession: async () => ({ data: { session } }),
+      onAuthStateChange: fn => { authListeners.push(fn); return {data:{subscription:{unsubscribe(){}}},error:null}; },
       signInWithPassword: async () => ({ error: null }),
-      signOut: async () => ({ error: null }),
+      signOut: async () => {emit("SIGNED_OUT",null);return {error:null};},
       updateUser: async () => ({ data: { user: {} }, error: null }),
     },
     rpc: async (nombre, params) => {
@@ -66,6 +69,7 @@ function mockCliente({ perfil, permisos, usuarios, roles, auditoria, alertas } =
       select: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) }),
     }),
     __rpcCalls: rpcCalls,
+    __emitAuthState: emit,
   };
   return client;
 }
@@ -388,8 +392,9 @@ test("B4.9: cambio A → B no contamina el contexto de Auditoría", async () => 
   );
   assert.ok(contextoAListo, "el contexto inicial del usuario A debe estar cargado antes de verificar aislamiento");
   assert.ok(window._usuarioActual().nombre === "A");
-  // Logout: limpiar contexto.
+  // Logout: transition actual Auth identity before loading B.
   window.limpiarContextoUsuario();
+  await client.auth.signOut();
   assert.strictEqual(window._usuarioActual(), null, "contexto limpiado");
   // Usuario B entra.
   client.rpc = async (nombre) => {
@@ -399,6 +404,7 @@ test("B4.9: cambio A → B no contamina el contexto de Auditoría", async () => 
     if (nombre === "listar_auditoria_admin") return { data: [], error: null };
     return { data: null, error: null };
   };
+  client.__emitAuthState("SIGNED_IN",{user:{id:"u-b",email:"b@cueva.test"}});
   await window.cargarContextoUsuario();
   const contextoBListo = await esperarHasta(
     () => typeof window._usuarioActual === "function" && window._usuarioActual() && window._usuarioActual().nombre === "B",

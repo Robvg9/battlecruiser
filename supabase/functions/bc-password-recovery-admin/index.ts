@@ -90,12 +90,19 @@ async function userByEmail(admin: any, email: string): Promise<any | null> {
   return null;
 }
 
-async function authenticatedAdmin(admin: any, authorization: string | null): Promise<any | null> {
+async function sessionAllowed(url:string,publicKey:string,token:string):Promise<boolean>{
+  const caller=createClient(url,publicKey,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const {data,error}=await caller.rpc("bc_archived_actor_allowed");
+  return !error&&data===true;
+}
+
+async function authenticatedAdmin(admin: any, authorization: string | null,url:string,publicKey:string): Promise<any | null> {
   const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return null;
 
   const { data: authData, error: authError } = await admin.auth.getUser(token);
   if (authError || !authData?.user) return null;
+  if(!await sessionAllowed(url,publicKey,token))return null;
 
   const { data: profile, error: profileError } = await admin
     .from("usuarios")
@@ -331,6 +338,7 @@ Deno.serve(async (req: Request) => {
     if (!token) return reply({ error: "Sesión no válida." }, 401, origin);
     const { data: authData, error: authError } = await admin.auth.getUser(token);
     if (authError || !authData?.user) return reply({ error: "Sesión no válida." }, 401, origin);
+    if(!await sessionAllowed(url,publicKey,token))return reply({error:"Sesión revocada o cuenta inactiva."},403,origin);
 
     const current = authData.user;
     if (current.app_metadata?.bc_password_change_required !== true) {
@@ -405,7 +413,7 @@ Deno.serve(async (req: Request) => {
     return reply({ completed: true }, 200, origin);
   }
 
-  const actor = await authenticatedAdmin(admin, req.headers.get("authorization"));
+  const actor = await authenticatedAdmin(admin, req.headers.get("authorization"),url,publicKey);
   if (!actor) return reply({ error: "Solo Administración puede gestionar recuperaciones." }, 403, origin);
 
   if (action === "list") {
