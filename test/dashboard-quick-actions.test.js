@@ -163,11 +163,22 @@ test("Nómina is a separate Administration option and its panel is not mounted i
 });
 
 
-test("Worker quick submissions return without silently marking the checklist complete", () => {
+test("Worker quick submissions stay in the editor without silently marking the checklist complete", () => {
   const start=jornada.indexOf("async function submitFinance("), end=jornada.indexOf("function cutHtml",start);
   assert.match(jornada.slice(start,end),/finishWorkerQuick\(type==='gasto'/);
   assert.match(jornada,/if\(quickPortal\?\.kind==='worker'\)\{finishWorkerQuick\(successMessage/);
-  assert.match(jornada,/if\(!options\.requireComplete\)finishWorkerQuick/);
+  const cashStart=jornada.indexOf("async function saveCashDaysWorkspace");
+  const cashEnd=jornada.indexOf("async function saveAdminCashDeclaration",cashStart);
+  assert.ok(cashStart>=0&&cashEnd>cashStart);
+  const cash=jornada.slice(cashStart,cashEnd);
+  assert.doesNotMatch(cash,/finishWorkerQuick\(/,"saving one date must not dismiss the quick cash editor");
+  assert.match(cash,/renderCashDaysWorkspace\(state.detail\)/,"refresh the daily rows after a confirmed save");
+  const modalStart=jornada.indexOf("function openChecklistSection(key){");
+  const modalEnd=jornada.indexOf("document.addEventListener('keydown'",modalStart);
+  const modal=jornada.slice(modalStart,modalEnd);
+  assert.match(modal,/saveCashDaysWorkspace\(cashForm,\{requireComplete:true,skipConfirm:true,verifyOnly:true,button\}\)/);
+  assert.match(modal,/if\(!saved\)return;[\s\S]*?finishWorkerQuick\('Paso 1 confirmado por el servidor\.'\)/,"only explicit, server-confirmed step completion dismisses the cash view");
+  assert.match(jornada.slice(start,end),/await keepStepAfterSave\(form/,"the finance editor refreshes its records instead of leaving the step");
   assert.match(jornada,/if\(!confirm\('Esta sección ya fue confirmada/);
   assert.match(jornada,/finishWorkerQuick\('Guardado localmente; pendiente de sincronización/);
 });
