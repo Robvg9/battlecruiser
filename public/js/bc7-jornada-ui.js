@@ -1,12 +1,12 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.92 — multi-day personal Jornada grouping and paid-status calendar.
+// v7.93 — resilient personal dashboard auth and bounded Jornada reads.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
   window.__BC7_JORNADA_UI__=true;
 
-  const state={admin:false,rows:[],calendarRows:[],personalRows:[],personalLoaded:false,personalLoading:false,personalLoadError:'',personalPromise:null,personalRequestVersion:0,selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0};
+  const state={admin:false,rows:[],calendarRows:[],personalRows:[],personalLoaded:false,personalLoading:false,personalLoadError:'',personalPromise:null,personalRequestVersion:0,personalRefreshQueued:false,selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0};
   let warehouseLoadPromise=null,staffLoadPromise=null;
   let localStaffOwner='',localStaffRows=null,localStaffFromSnapshot=false;
   const $=id=>document.getElementById(id);
@@ -599,6 +599,7 @@
     else if(/configuracion de jornada no encontrada|falta.*horario/.test(value)) message='Todavía no está configurado el horario de este almacén. Guarda primero la hora de apertura y de cierre.';
     else if(/almacen inexistente|almacen.*inactivo|warehouse.*not found/.test(value)) message='El almacén seleccionado ya no está disponible. Actualiza la lista de almacenes y vuelve a intentarlo.';
     else if(code==='BC_AUTH_CONTEXT_NOT_READY') message='La sesión todavía se está validando. Espera a que termine la verificación de tu cuenta y vuelve a actualizar el calendario.';
+    else if(code==='BC_AUTH_SESSION_STALE'||code==='BC_AUTH_REQUIRED') message='No pudimos validar tu sesión para cargar las jornadas. Cierra sesión y vuelve a entrar; no hace falta cambiar tu rol ni conceder permisos adicionales.';
     else if(code==='42501'&&/permission denied for function/.test(value)) message='El servidor rechazó la llamada de jornada antes de consultar los datos. Vuelve a validar la sesión; no concedas permisos administrativos para resolverlo.';
     else if(code==='42501'||/solo admin|sin permiso|not authorized|no autorizado/.test(value)) message='Tu cuenta no tiene permiso para hacer este cambio. Pide al administrador que revise tu acceso.';
     else if(code==='55P03') message='La jornada se está abriendo o editando en este momento. No se cambió ninguna fecha; vuelve a intentarlo en unos instantes.';
@@ -672,6 +673,54 @@
     const snapshot=await window.bcOfflineReadRpcSnapshot(name,params||{});
     return snapshot&&snapshot.found?snapshot:null;
   }
+  function withJornadaNetworkTimeout(request,label){
+    if(typeof window.withNetworkTimeout==='function')
+      return window.withNetworkTimeout(request,window.BC_NETWORK_TIMEOUT_MS,label);
+    return Promise.resolve().then(request);
+  }
+  async function requestJornadaRpc(name,args,requireFresh){
+    if(requireFresh||OFFLINE_JORNADA_READS.has(name))
+      return await withJornadaNetworkTimeout(()=>client.rpc(name,args),'jornada:'+name);
+    return await client.rpc(name,args);
+  }
+  let jornadaSessionRecoveryPromise=null;
+  function recoverJornadaSessionAfterAuthFailure(){
+    if(jornadaSessionRecoveryPromise)return jornadaSessionRecoveryPromise;
+    const expectedUserId=String((currentUser()||{}).id||'');
+    if(!expectedUserId||typeof client==='undefined'||!client||!client.auth||
+      typeof client.auth.getSession!=='function'||typeof client.auth.refreshSession!=='function')
+      return Promise.resolve(false);
+    jornadaSessionRecoveryPromise=(async()=>{
+      const current=await withJornadaNetworkTimeout(()=>client.auth.getSession(),'jornada-auth-session');
+      if(current&&current.error){
+        if(typeof esErrorDeRed==='function'&&esErrorDeRed(current.error))throw current.error;
+        return false;
+      }
+      const session=current&&current.data&&current.data.session;
+      if(!session||!session.refresh_token||
+        String(session.user&&session.user.id||'')!==expectedUserId)return false;
+      const refreshed=await withJornadaNetworkTimeout(()=>client.auth.refreshSession(),'jornada-auth-refresh');
+      if(refreshed&&refreshed.error){
+        if(typeof esErrorDeRed==='function'&&esErrorDeRed(refreshed.error))throw refreshed.error;
+        return false;
+      }
+      const next=refreshed&&refreshed.data&&refreshed.data.session;
+      return !!(next&&next.access_token&&
+        String(next.user&&next.user.id||'')===expectedUserId);
+    })().catch(error=>{
+      if(typeof esErrorDeRed==='function'&&esErrorDeRed(error))throw error;
+      return false;
+    }).finally(()=>{jornadaSessionRecoveryPromise=null;});
+    return jornadaSessionRecoveryPromise;
+  }
+  function isPersonalJornadaAuthFailure(name,error){
+    if(name!=='bc7_mis_jornadas_personal')return false;
+    const code=String(error&&error.code||'').toUpperCase();
+    const message=String(error&&error.message||'').toLowerCase();
+    return code==='BC_AUTH_REQUIRED'||
+      (code==='42501'&&message.includes('permission denied for function')&&
+        message.includes('bc7_mis_jornadas_personal'));
+  }
   async function rpc(name,params,options){
     const args=params||{};
     const requireFresh=options?.requireFresh===true;
@@ -702,9 +751,16 @@
     }
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente Supabase no disponible.');
     try{
-      const r=requireFresh&&typeof window.withNetworkTimeout==='function'
-        ?await window.withNetworkTimeout(()=>client.rpc(name,args),window.BC_NETWORK_TIMEOUT_MS,'jornada:'+name)
-        :await client.rpc(name,args);
+      let r=await requestJornadaRpc(name,args,requireFresh);
+      if(r&&r.error&&isPersonalJornadaAuthFailure(name,r.error)){
+        const recovered=await recoverJornadaSessionAfterAuthFailure();
+        if(recovered)r=await requestJornadaRpc(name,args,requireFresh);
+        if(!recovered||(r&&r.error&&isPersonalJornadaAuthFailure(name,r.error))){
+          const authError=new Error('No pudimos validar la sesión para cargar tus jornadas. Vuelve a iniciar sesión y actualiza la pantalla; no hace falta cambiar tu rol ni conceder permisos administrativos.');
+          authError.code='BC_AUTH_SESSION_STALE';authError.rpc=name;
+          throw authError;
+        }
+      }
       if(r&&r.error){
         const e=new Error(r.error.message||r.error.details||'La operación fue rechazada.');
         e.code=r.error.code;e.rpc=name;
@@ -1624,25 +1680,33 @@
   async function loadWorkerPersonalJornadas(forceRefresh){
     const user=currentUser()||{},role=roleOf(user);
     if(!role.includes('dependienta')||state.admin)return [];
-    if(state.personalPromise&&!forceRefresh)return state.personalPromise;
+    if(state.personalPromise){
+      if(forceRefresh)state.personalRefreshQueued=true;
+      return state.personalPromise;
+    }
     if(state.personalLoaded&&!forceRefresh)return state.personalRows;
     const userId=String(user.id||''),revision=++state.personalRequestVersion;
     state.personalLoading=true;state.personalLoadError='';
     if(!state.personalRows.length)renderWorkerDashboard();
     const request=(async()=>{
+      let requestSucceeded=false;
       try{
         const response=arr(await rpc('bc7_mis_jornadas_personal',{}));
         if(revision!==state.personalRequestVersion||String((currentUser()||{}).id||'')!==userId)return [];
         state.personalRows=response.filter(row=>row&&row.trabaja!==false);
         state.personalLoaded=true;state.personalLoadError='';
+        requestSucceeded=true;
         return state.personalRows;
       }catch(error){
         if(revision===state.personalRequestVersion)state.personalLoadError=friendlyError(error,'calendar');
         return [];
       }finally{
         if(revision===state.personalRequestVersion){
+          const refreshQueued=state.personalRefreshQueued===true&&requestSucceeded;
+          state.personalRefreshQueued=false;
           state.personalLoading=false;state.personalPromise=null;
           renderWorkerDashboard();
+          if(refreshQueued)Promise.resolve().then(()=>loadWorkerPersonalJornadas(true)).catch(()=>{});
         }
       }
     })();
