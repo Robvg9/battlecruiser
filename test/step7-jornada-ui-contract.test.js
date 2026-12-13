@@ -77,7 +77,14 @@ test("Step 7 interface uses the canonical jornada RPCs and explicit safe-write c
   assert.match(ui,/data-bc7-adjust-form/,"baja/merma form is composed in the same operation panel");
   assert.match(ui,/Hay bajas preparadas que todavía no se han enviado/,"checklist evidence cannot silently discard unsent Baja form input");
   assert.match(ui,/Confirmar que no faltan más bajas/,"the checklist action is explicit that it only confirms no more requests remain");
-  assert.match(ui,/Envía primero la lista completa de bajas o mermas/,"the modal requires a complete Bajas request before final checklist submission");
+  const modalStart=ui.indexOf("function openChecklistSection(key){");
+  const modalEnd=ui.indexOf("document.addEventListener('keydown'",modalStart);
+  const modal=ui.slice(modalStart,modalEnd);
+  assert.match(modal,/if\(checklistModalContext\?\.saving\|\|checklistModalContext\?\.composer\?\.open\)\{[\s\S]*?return;\}/,"a pending or open editor blocks closing the step");
+  const unsent=modal.indexOf("if(hasUnsentInput){");
+  const finish=modal.indexOf("await rpc('bc7_confirmar_bloque_jornada'");
+  assert.ok(unsent>=0&&finish>unsent,"unsent Baja guard precedes the server closure");
+  assert.match(modal.slice(unsent,finish),/Completa todas las filas y pulsa «Enviar solicitud a revisión»[\s\S]*?return;/,"incomplete Baja requests cannot close the checklist");
   assert.match(multiDayCashMigration,/COALESCE\(t\.dias_turno,s\.numero_dia\)::text/,"final cash declaration uses the final day of the master multi-day Turno");
   assert.match(multiDayCashMigration,/JOIN public\.turnos t ON t\.id=s\.turno_id/,"the administrative queue resolves the master Turno day count");
 
