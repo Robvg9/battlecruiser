@@ -118,7 +118,9 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(app.includes('["m53-inventario-centro.js","53.17"]'), 'M53 must resolve warehouse IDs for mixed variants');
   assert.ok(app.includes('["ui-operaciones-hub.js","43.6"]'), 'the Operations hub must refresh');
   assert.ok(app.includes('["operaciones-financieras.js","20261211.1"]'), 'the finance operations form must refresh');
-  assert.ok(app.includes('["aprobaciones-admin.js","20261213.1"]'), 'the approval form must refresh');
+  const approvalVersion = '20261213.2';
+  assert.ok(app.includes(`["aprobaciones-admin.js","${approvalVersion}"]`), 'the approval form must refresh');
+  assert.ok(sw.includes(`"./js/aprobaciones-admin.js?v=${approvalVersion}"`), 'offline approvals must match the loader');
   assert.ok(app.includes('["bc7-periodo-apertura-ui.js","1.11"]'), 'the retroactive Jornada opening form must load');
   assert.ok(sw.includes('./js/bc7-periodo-apertura-ui.js?v=1.11'), 'the retroactive Jornada opening form must be precached');
   assert.ok(app.includes('["bajas-multiple.js","1.8"]'), 'Bajas list payload must be refreshed');
