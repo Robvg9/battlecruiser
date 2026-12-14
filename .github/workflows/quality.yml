@@ -131,6 +131,12 @@ jobs:
         if: github.event_name == 'workflow_run'
         shell: pwsh
         run: |
+          # The unified APK + PWA artifact is rooted at the repository, so
+          # download-artifact places a second test-results folder inside ours.
+          $source = 'test-results/test-results/release'
+          $destination = 'test-results/release'
+          if (Test-Path -LiteralPath $destination) { throw 'Unexpected pre-existing release evidence.' }
+          Copy-Item -LiteralPath $source -Destination $destination -Recurse -ErrorAction Stop
           $deployment = Get-Content 'test-results/release/deployment.json' -Raw | ConvertFrom-Json
           if ($deployment.worker_version_url -notmatch '^https://[0-9a-f]{8}-battlecruiser\.robvg9\.workers\.dev$') { throw 'Invalid exact Worker Version URL in deployment.json.' }
           "BC_LIVE_BASE_URL=$($deployment.worker_version_url)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append

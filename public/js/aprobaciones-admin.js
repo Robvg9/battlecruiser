@@ -483,7 +483,18 @@ async function ensureForms(){
   }
 
 }
-async function start(){if(!(await hasLiveSession()))return;ensurePanel();await ensureForms();load();if(!window.__bcAdminApprovalTimer)window.__bcAdminApprovalTimer=setInterval(()=>{ensureForms();load()},30000)}
+// Periodic reads are useful only while the app is visible. Keep explicit
+// refreshes (including those after writes) on the existing load() path.
+let automaticApprovalRefresh = null;
+function refreshApprovalsWhileVisible(){
+  if(document.visibilityState==='hidden'||automaticApprovalRefresh)return automaticApprovalRefresh;
+  const pending=Promise.allSettled([ensureForms(),load()]);
+  automaticApprovalRefresh=pending;
+  pending.then(()=>{if(automaticApprovalRefresh===pending)automaticApprovalRefresh=null});
+  return pending;
+}
+async function start(){if(!(await hasLiveSession()))return;ensurePanel();await ensureForms();load();if(!window.__bcAdminApprovalTimer)window.__bcAdminApprovalTimer=setInterval(refreshApprovalsWhileVisible,30000)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&window.__bcAdminApprovalTimer)refreshApprovalsWhileVisible()});
 window.refrescarAprobacionesAdmin=load;document.addEventListener('DOMContentLoaded',()=>setTimeout(start,1200));
 document.addEventListener('click',async e=>{
   const b=e.target.closest&&e.target.closest('[data-bc-admin-configure-stock-minimum]');
