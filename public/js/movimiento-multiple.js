@@ -288,16 +288,8 @@
   }
   window.__BC_TRANSFER_STOCK_REFRESH__ = actualizarInventarioConfirmado;
 
-  function transferenciaPuedeEncolarseOffline() {
-    return window.__BC_OFFLINE_AUTH__ === true || !navigator.onLine ||
-      (typeof window.estaRealmenteDesconectado === "function" && window.estaRealmenteDesconectado());
-  }
   function validarStock(id, amount, source) {
-    if (transferenciaPuedeEncolarseOffline()) return { ok: true, info: null, validacionPendiente: true };
-    if (window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) {
-      const detail = window.__BC_TRANSFER_STOCK_ERROR__ ? ' Detalle: ' + String(window.__BC_TRANSFER_STOCK_ERROR__) : '';
-      return { ok: false, message: 'No se ha confirmado una lectura reciente del inventario desde Supabase. Actualiza existencias antes de transferir.' + detail };
-    }
+    if (window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) return { ok: true, validacionPendiente: true };
     const info = stockDisponible(id, source);
     if (!info) return { ok: true, info: null };
     const available = Number(info.cantidad) || 0;
@@ -335,7 +327,7 @@
     if (!host) return;
     host.innerHTML = lineas.length ? lineas.map((l, i) => {
       const info = stockDisponible(l.producto_id, selectors && selectors.origin.value);
-      const available = info ? fmt(info.cantidad) + ' disponibles' : 'Stock pendiente de validar';
+      const available = window.__BC_TRANSFER_STOCK_CONFIRMED__ === true && info ? fmt(info.cantidad) + ' disponibles' : 'Stock pendiente de validar';
       return '<article class="mov-transfer-detail-row" data-mov-detail="' + esc(l.producto_id) + '">' +
         '<div><strong>' + esc(l.nombre) + '</strong><small>' + esc(available) + '</small></div>' +
         '<label>Cantidad a transferir<input type="number" min="0.0001" step="any" inputmode="decimal" data-mov-quantity="' + esc(l.producto_id) + '" value="' + (transferDrafts[String(l.producto_id)] || '') + '" placeholder="Cantidad"></label>' +
@@ -371,10 +363,6 @@
     if (step === 2) {
       if (!selectors.origin.value || !selectors.destination.value) return feedback('Selecciona el almacén de origen y el de destino.', false);
       if (String(selectors.origin.value) === String(selectors.destination.value)) return feedback('El origen y el destino deben ser distintos.', false);
-      if (!transferenciaPuedeEncolarseOffline() && window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) {
-        feedback('Confirmando existencias actuales antes de continuar…', true);
-        if (!(await actualizarInventarioConfirmado())) return feedback('No se pudo confirmar el inventario. ' + (window.__BC_TRANSFER_STOCK_ERROR__ || 'Comprueba la conexión y vuelve a intentar.'), false);
-      }
       transferStep = 2;
       lineas = productos().filter(p => selectedProductIds[String(p.id)]).map(p => ({
         producto_id: p.id, nombre: p.nombre, cantidad: Number(transferDrafts[String(p.id)] || 0)
@@ -382,9 +370,7 @@
       document.getElementById('mov-transfer-step-products').hidden = true;
       document.getElementById('mov-transfer-step-details').hidden = false;
       render();
-      feedback(transferenciaPuedeEncolarseOffline()
-        ? 'Indica las cantidades. El stock real se comprobará en Supabase al sincronizar.'
-        : 'Indica la cantidad de cada producto. Se comprobará contra el stock confirmado.', true);
+      feedback('Indica las cantidades. El servidor validará el stock al sincronizar.', true);
       return;
     }
     if (transferStep === 2) saveTransferDrafts();
@@ -416,12 +402,6 @@
     return !!lineas.length;
   }
   async function agregarLinea() {
-    if (!transferenciaPuedeEncolarseOffline() && window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) {
-      feedback('Consultando existencias actuales en Supabase…', true);
-      if (!(await actualizarInventarioConfirmado())) {
-        return feedback('No se pudo confirmar el inventario. ' + (window.__BC_TRANSFER_STOCK_ERROR__ || 'Comprueba la conexión y vuelve a intentar.'), false);
-      }
-    }
     const id = selectors.product.value, source = selectors.origin.value, dest = selectors.destination.value;
     const amount = Number(selectors.quantity.value), prod = producto(id);
     if (!source || !dest) return feedback('Selecciona origen y destino.', false);
@@ -440,7 +420,7 @@
     const receiver = selectors.receiver && selectors.receiver.value;
     const operationOwner = receiverOwner();
     if (!operationOwner) return feedback('No hay una sesión autorizada para transferir.',false);
-    const estaDesconectado = !navigator.onLine ||
+    const estaDesconectado = window.__BC_OFFLINE_AUTH__ === true || !navigator.onLine ||
       (typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado());
     if (!source || !dest) return feedback('Selecciona el origen y el destino.', false);
     if (receiver && (receiverOwnerId !== receiverOwner() || !transferRecipients.some(u => u.id === receiver))) return feedback('El receptor ya no está autorizado. Actualiza la lista y vuelve a elegir.', false);
@@ -448,23 +428,15 @@
     if (String(source) === String(dest)) return feedback('El origen y el destino deben ser distintos.', false);
     if (transferStep !== 2) return feedback('Completa primero la selección de productos.', false);
     if (!collectTransferQuantities()) return false;
-    if (!transferenciaPuedeEncolarseOffline()) {
-      feedback('Confirmando las existencias actuales desde Supabase…', true);
-      if (!(await actualizarInventarioConfirmado())) {
-        return feedback('No se puede registrar la transferencia sin confirmar el inventario. ' + (window.__BC_TRANSFER_STOCK_ERROR__ || 'Reintenta la lectura.'), false);
-      }
-      for (const item of lineas) {
-        const valid = validarStock(item.producto_id, item.cantidad, source);
-        if (!valid.ok) return feedback(item.nombre + ': ' + valid.message, false);
-      }
-    } else {
-      feedback('Guardando localmente. El servidor comprobará existencias y permisos al sincronizar…', true);
+    for (const item of lineas) {
+      const valid = validarStock(item.producto_id, item.cantidad, source);
+      if (!valid.ok) return feedback(item.nombre + ': ' + valid.message, false);
     }
     if (receiverOwner() !== operationOwner || (receiver && (receiverOwnerId !== operationOwner || !transferRecipients.some(u => u.id === receiver)))) return feedback('Cambió la sesión o la lista de receptores. Vuelve a elegir.',false);
     const summary = lineas.length + (lineas.length === 1 ? ' producto' : ' productos');
-    if (!window.confirm('¿Registrar una transferencia con ' + summary + '? El stock se moverá entre almacenes.' + (!receiver ? ' No hay receptor seleccionado: el comprobante indicará «Sin asignar». ¿Confirmas expresamente?' : ''))) return;
+    if (!window.confirm('¿Registrar una transferencia con ' + summary + '? El stock se moverá al sincronizar.' + (!receiver ? ' No hay receptor seleccionado: el comprobante indicará «Sin asignar». ¿Confirmas expresamente?' : ''))) return;
     const button = document.getElementById('mov-multiple-confirmar');
-    enviando = true; if (button) { button.disabled = true; button.textContent = 'Procesando…'; }
+    enviando = true; if (button) { button.disabled = true; button.textContent = 'Guardando en el dispositivo…'; }
     limpiarCompartir();
     try {
       const payload = {
@@ -585,7 +557,7 @@
       '</section>' +
       '<section id="mov-transfer-step-details" class="mov-transfer-step" hidden>' +
         '<p class="mov-transfer-step-label">PASO 2 DE 2 · Cantidades</p>' +
-        '<p class="muted">Solo aparecen los productos elegidos. La cantidad se valida contra el stock del almacén de origen.</p>' +
+        '<p class="muted">Solo aparecen los productos elegidos. El servidor comprobará las existencias al sincronizar.</p>' +
         '<button type="button" id="mov-transfer-back">← Volver a productos</button>' +
         '<div class="mov-transfer-lines-head"><strong>PRODUCTOS SELECCIONADOS</strong><span><b id="mov-multiple-count">0</b></span></div>' +
         '<div id="mov-multiple-lineas" class="mov-transfer-lines"></div>' +

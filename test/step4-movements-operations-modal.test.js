@@ -121,7 +121,7 @@ function setup(t, opts = {}) {
   window.eval(receiptSource.slice(receiptSource.indexOf('function bcPendingName('),receiptSource.indexOf('function bcPendingErrorText(')));
   window.eval(MULTIPLE_SOURCE);
   window.eval(SOURCE);
-  t.after(() => window.close());
+  t.after(async () => { await new Promise(resolve => setImmediate(resolve)); window.close(); });
   return { window, dom };
 }
 
@@ -204,7 +204,7 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.notEqual(multiple, -1, "app.js debe cargar el módulo de transferencias múltiples");
   assert.ok(multiple < modal, "el panel múltiple debe existir antes de inicializar el modal");
   assert.ok(modal < purchaseRepair, "el módulo del modal debe cargarse antes de su reparador");
-  assert.match(sw, /movimiento-multiple\.js\?v=20261209\.3/);
+  assert.match(sw, /movimiento-multiple\.js\?v=20261214\.1/);
 });test("Transferencias: seleccionar primero y definir cantidades después registra una sola operación", async (t) => {
   const { window } = setup(t);
   window.document.querySelector('[data-bc165="transferencias"]').click();
@@ -245,6 +245,7 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.equal(window.__transferCalls[0].payload.p_origen_id, "a");
   assert.equal(window.__transferCalls[0].payload.p_destino_id, "b");
   assert.equal(window.__transferCalls[0].payload.p_recibido_por, "receiver-1");
+  await settle(()=>!!panel.querySelector("#mov-transfer-share-btn"));
   assert.match(panel.querySelector("#mov-multiple-msg").textContent, /una sola operación/);
   assert.ok(panel.querySelector("#mov-transfer-share-btn"), "el comprobante solo aparece tras registrar la transferencia");
   assert.match(panel.querySelector("#mov-transfer-share").textContent, /Compartir por WhatsApp/);
@@ -441,4 +442,29 @@ test("Transferencias: respuesta tardía de otra cuenta no se instala ni se guard
   assert.equal(w.document.querySelector("#mov-multiple-recibido-por").options.length,1);
   assert.equal(w.__recipientWrites,0);
   assert.equal(await w.bcOfflineReadRpcSnapshot("listar_receptores_transferencia",{}),null);
+});
+test("Transferencia con red lenta permite confirmar sin esperar el inventario ni duplicar la operación", async t => {
+  const {window:w}=setup(t,{db:new IDBFactory(),owner:"owner-fixture"});
+  await w.__BC_MOVIMIENTO_MULTIPLE_REFRESH__();
+  w.document.querySelector('[data-bc165="transferencias"]').click();
+  const panel=w.document.querySelector("#bc165-overlay #movimiento-multiple-panel");
+  const receiver=panel.querySelector("#mov-multiple-recibido-por");
+  await settle(()=>receiver.options.length===2&&!receiver.disabled);
+  receiver.value="receiver-1";
+  panel.querySelector("#mov-multiple-origen").value="a";
+  panel.querySelector("#mov-multiple-destino").value="b";
+  const check=panel.querySelector('[data-mov-select="p1"]');
+  check.checked=true;
+  check.dispatchEvent(new w.Event("change",{bubbles:true}));
+  w.__BC_TRANSFER_STOCK_CONFIRMED__=false;
+  w._cache.stock=[];
+  w.client.rpc=()=>new Promise(()=>{});
+  panel.querySelector("#mov-transfer-next").click();
+  assert.match(panel.querySelector("#mov-multiple-lineas").textContent,/Stock pendiente de validar/);
+  panel.querySelector('[data-mov-quantity="p1"]').value="27";
+  const confirm=panel.querySelector("#mov-multiple-confirmar");
+  confirm.click();
+  confirm.click();
+  assert.equal(w.__transferCalls.length,1);
+  assert.equal(w.__transferCalls[0].payload.p_lineas[0].cantidad,27);
 });

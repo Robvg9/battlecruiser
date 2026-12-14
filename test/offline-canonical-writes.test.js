@@ -97,3 +97,29 @@ test("offline transfer retains recipient and idempotency key in the canonical qu
  assert.equal(f.writes[0].payload.ui_summary,undefined);
  assert.equal(f.writes[0].idempotency_key,"key");
 });
+test("online transfer persists before sync even when the backend never responds",async()=>{
+  const f=fixture(), tasks=[];
+  Object.assign(f.ctx,{
+    _usuarioActual:{id:"qa-A",activo:true},_usuarioActualId:"qa-A",_permisosCargaExitosa:true,
+    contextoB3Disponible:()=>true,authReadyForAdminReads:()=>true,
+    setTimeout:fn=>tasks.push(fn),bcAutoSyncQueue:()=>{f.calls.push("sync");return new Promise(()=>{});}
+  });
+  vm.runInNewContext(active,f.ctx);
+  const payload={p_idempotency_key:"one",p_lineas:[{producto_id:"juice",cantidad:27}]};
+  const result=await f.ctx.ejecutarOperacion("transferencia",payload);
+  assert.equal(result.offline,true);
+  assert.equal(f.writes.length,1);
+  assert.equal(f.writes[0].idempotency_key,"one");
+  assert.deepEqual(f.calls,[]);
+  assert.equal(tasks.length,1);
+  tasks[0]();
+  assert.deepEqual(f.calls,["sync"]);
+  f.ctx._usuarioActual.activo=false;
+  assert.equal((await f.ctx.ejecutarOperacion("transferencia",payload)).ok,false);
+  assert.equal(f.writes.length,1);
+});
+test("failed transfer storage never starts synchronization",async()=>{
+  const f=fixture({save:false});
+  assert.equal((await f.ctx.ejecutarOperacion("transferencia",{})).ok,false);
+  assert.equal(f.calls.length,0);
+});

@@ -32,7 +32,7 @@
         params = Object.assign({}, params);
         params.p_lineas = buildLineas(ventaLineas);
       }
-      return orig.call(this, tipo, params);
+      return orig.call(this, tipo, params, ...Array.prototype.slice.call(arguments, 2));
     };
     window.ejecutarOperacion.__bcVentaPayloadPres = true;
   }
