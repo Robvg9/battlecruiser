@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.97 — persistent step editors and compact shift report.
+// v7.98 — persistent step editors and compact shift report.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -5035,7 +5035,14 @@
       }
       return;
     }
-    const t=e.target&&e.target.closest?e.target.closest('button,[data-bc7-build]'):null;if(!t)return;
+    const t=e.target&&e.target.closest?e.target.closest('button,[data-bc7-build]'):null;
+    if(!t){
+      const cell=e.target?.closest?.('#bc7-month-board .bc7-month-day[data-date]');
+      if(!cell || e.defaultPrevented || e.target.closest('a,input,select,textarea,[role="button"],[draggable="true"],[data-bc7-vp-draft-segment]'))return;
+      const day=cell.querySelector('.bc7-month-date[data-bc7-calendar-select]');
+      if(day && !day.disabled)selectCalendarDate(day.dataset.bc7CalendarSelect);
+      return;
+    }
     if(t.hasAttribute('data-bc7-extend-period')){
       if(!state.admin||!navigator.onLine)return;
       const s=state.detail?.sesion;

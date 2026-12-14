@@ -113,7 +113,7 @@ test("Jornada finance keeps approved daily cash separate from payment-channel sa
   assert.match(INDEX, /id="venta-jornada-payment-wrap"/);
   assert.doesNotMatch(APP, /\["venta-turno-ui\.js","9\.4\.46"\]/, "the synchronous boot script must not also be owned by the dynamic registry");
   assert.match(INDEX, /<script src="js\/venta-turno-ui\.js\?v=9\.4\.46"><\/script>/, "the HTML remains the single owner of the synchronous POS boot script");
-  assert.match(APP, /\["m27-6b-venta-payload-pres\.js","27\.6b2"\]/);
+  assert.match(APP, /\["m27-6b-venta-payload-pres\.js","27\.6b3"\]/);
   const appVersion = APP.match(/const VERSION="([^"]+)"/);
   const swVersion = SW.match(/BC_SW_VERSION = "([^"]+)"/);
   const m68Version = APP.match(/\["m68-ventas-pos-definitivo\.js","([^"]+)"\]/);
@@ -122,5 +122,5 @@ test("Jornada finance keeps approved daily cash separate from payment-channel sa
   assert.ok(SW.includes("m68-ventas-pos-definitivo.js?v=" + m68Version[1]),
     "M68 cache version must match the app module registry");
   assert.match(SW, /venta-turno-ui\.js\?v=9\.4\.46/);
-  assert.match(SW, /m27-6b-venta-payload-pres\.js\?v=27\.6b2/);
+  assert.match(SW, /m27-6b-venta-payload-pres\.js\?v=27\.6b3/);
 });

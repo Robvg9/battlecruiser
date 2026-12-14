@@ -172,7 +172,15 @@ test("Jornada renders a seven-column monthly calendar using the exact 31-day-saf
     '#bc7-month-board [data-bc7-calendar-select="' + month + '-05"]'
   );
   assert.ok(dayButton, "a scheduled day should be selectable");
-  dayButton.click();
+  const cellFor = day => window.document.querySelector('#bc7-month-board .bc7-month-day[data-date="'+month+'-'+day+'"]');
+  cellFor("06").click();
+  assert.equal(cellFor("06").getAttribute("aria-selected"), "true");
+  cellFor("05").querySelector(".bc7-month-day-events").click();
+  assert.equal(cellFor("05").getAttribute("aria-selected"), "true");
+  const disabled = window.document.querySelector('#bc7-month-board .bc7-month-date:disabled');
+  if (disabled) disabled.closest('.bc7-month-day').click();
+  assert.equal(cellFor("05").getAttribute("aria-selected"), "true");
+  cellFor("05").querySelector(".bc7-month-date").click();
 
   const detail = window.document.getElementById("bc7-calendar-detail");
   assert.match(detail.textContent, /Beatriz/);

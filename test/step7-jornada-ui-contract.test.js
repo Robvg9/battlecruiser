@@ -146,7 +146,7 @@ test("Jornada POS UI separates payment methods and cash declaration from gross s
   assert.match(ui,/ventas nuevas vinculadas de forma verificable/);
   assert.ok(sw.includes("./js/ventas.js?v=20261105.2"));
   assert.ok(sw.includes("./js/venta-turno-ui.js?v=9.4.46"));
-  assert.ok(sw.includes("./js/m27-6b-venta-payload-pres.js?v=27.6b2"));
+  assert.ok(sw.includes("./js/m27-6b-venta-payload-pres.js?v=27.6b3"));
 });
 
 test("iniciar una jornada relee la sesión mayorista y recalcula el archivo POS",()=>{
@@ -176,7 +176,7 @@ test("The Step 7 bundle is version aligned and available in the offline shell",(
   const valueStart = start + marker.length;
   const end = app.indexOf('"', valueStart);
   const moduleVersion = app.slice(valueStart, end);
-  assert.equal(moduleVersion,"7.97");
+  assert.equal(moduleVersion,"7.98");
   assert.match(ui,/data-bc7-save-cash-day/);
   assert.match(ui,/Enviar este día a Administración/);
   assert.ok(sw.includes("./js/bc7-jornada-ui.js?v=" + moduleVersion));

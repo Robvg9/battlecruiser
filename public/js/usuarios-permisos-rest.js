@@ -15,6 +15,11 @@ async function usuarioPuedeOperar(options) {
   const checkedId = String(_usuarioActualId || "");
   const sameProfile = () => authReadyForAdminReads() && _usuarioActual === checkedProfile &&
     String(_usuarioActualId || "") === checkedId;
+  // Solo autoriza la persistencia local. La RPC valida al sincronizar.
+  if (options?.localQueue && options.transferLocal) {
+    return checkedProfile.activo === true && _permisosCargaExitosa === true &&
+      !!checkedId && String(checkedProfile.id) === checkedId && contextoB3Disponible();
+  }
   if (!contextoB3Disponible()) return true;
   if (!navigator.onLine) return checkedProfile.activo !== false;
   try {

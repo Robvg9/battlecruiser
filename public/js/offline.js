@@ -1271,7 +1271,7 @@ async function ejecutarOperacion(tipo, payload, uiSummary) {
   const changed = { ok: false, error: { message: "La sesion cambio. Comprueba la operacion desde tu cuenta original." } };
   if (!owner) return { ok: false, error: { message: "Inicia sesion antes de registrar operaciones." } };
   if (typeof usuarioPuedeOperar === "function") {
-    const puede = await usuarioPuedeOperar({ localQueue: true });
+    const puede = await usuarioPuedeOperar({ localQueue: true, transferLocal: tipo === "transferencia" });
     if (usuarioIdParaCola() !== owner) return changed;
     if (!puede) return { ok: false, error: { message: "Tu usuario est\u00e1 inactivo o no est\u00e1 habilitado para operar. Contacta al administrador." } };
   }
@@ -1308,6 +1308,18 @@ async function ejecutarOperacion(tipo, payload, uiSummary) {
   if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true) {
     marcarConectividadReal("offline");
     return encolar();
+  }
+
+  if (tipo === "transferencia") {
+    const saved = await encolar();
+    if (saved.ok) {
+      setTimeout(() => {
+        if (usuarioIdParaCola() === owner) {
+          bcAutoSyncQueue("transferencia").catch(error => console.warn("Transferencia pendiente", error));
+        }
+      }, 0);
+    }
+    return saved;
   }
 
   try {
