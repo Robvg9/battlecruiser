@@ -146,7 +146,7 @@ function makeFixture() {
     currentGate: {},
     refreshing: true,
     pendingRevision: 0,
-    ownerActionAvailable: true,
+    ownerActionAvailable: true, availabilityRequest: 0, verifiedOwner: 'fixture',
     STOCK_MAP: { fixture: 1 },
     STOCK_READY: true,
     _usuariosCache: [{ id: "fixture-user" }],

@@ -1,8 +1,8 @@
 // BattleCruiser — shared searchable chooser for operational products and warehouses.
 (function () {
   'use strict';
-  if (window.__BC_PRODUCT_SELECT_PICKER__ === '2.7') return;
-  window.__BC_PRODUCT_SELECT_PICKER__ = '2.7';
+  if (window.__BC_PRODUCT_SELECT_PICKER__ === '2.8') return;
+  window.__BC_PRODUCT_SELECT_PICKER__ = '2.8';
   const PRODUCT_KNOWN = new Set(['compra-producto','venta-producto','trf-producto','vale-producto','pp-producto-select','mov-multiple-producto']);
   const WAREHOUSE_KNOWN = new Set(['alm-selector','compra-multiple-almacen','trf-origen','trf-destino','vale-almacen','mov-multiple-origen','mov-multiple-destino','bc-bajas-warehouse','inv-filtro-almacen','op-g-alm','op-r-alm']);
   const PRODUCT_EXCLUDED = /categor[ií]|presentaci[oó]n|almac[eé]n|warehouse|motivo|estado|tipo|pago|prioridad|usuario/i;
@@ -19,6 +19,7 @@
     if (['bc-m42-top-sort','bc-m73-ranking-sort'].includes(select.id)) return 'ranking';
     if (select.id === 'bc-pc-product') return 'product';
     if (select.id === 'bc-productos-categoria-filter') return 'category';
+    if(select.matches('[data-bc7-ajust-product],[data-bc7-reinvestment-product]'))return 'product';
     const text = identity(select);
     if (select.id === 'venta-producto' && document.getElementById('venta-producto-buscar')) return null;
     if (select.id === 'compra-multiple-presentacion') return 'unit';
@@ -51,6 +52,8 @@
       }
     });
     search.addEventListener('input', render);
+    search.addEventListener('search',render);
+    search.addEventListener('compositionend',render);
     syncViewport();
     window.addEventListener('resize', syncViewport, { passive: true });
     if (window.visualViewport) {
@@ -115,6 +118,7 @@
     const selectable = option => !option.disabled && (option.value !== '' || active.dataset.bcAllowEmpty === '1');
     const matches = Array.from(active.options).filter(option => selectable(option) && norm(option.textContent).includes(term));
     results.innerHTML = '';
+    results.scrollTop=0;
     matches.forEach(option => {
       const button = document.createElement('button'); button.type = 'button';
       button.className = 'bc-product-picker-result' + (option.value === active.value ? ' is-selected' : '');
