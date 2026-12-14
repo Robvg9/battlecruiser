@@ -249,7 +249,14 @@ async function cargarContextoUsuario(sessionInicial) {
     var permsRes = null;
     async function readContext(name, label) {
       try {
-        var result = await bcConTimeout(client.rpc(name, {}), _bcPermisosSnapshot ? 1600 : 6500, label);
+        // Start the network read now. A valid same-account snapshot may arrive
+        // from IndexedDB just after this call, even on a cold process start.
+        const request=Promise.resolve(client.rpc(name,{}));
+        const localDeadline=localContext.then(function(){
+          if (!_bcPermisosSnapshot || generation !== bcContextGeneration) return request;
+          return bcConTimeout(request,1600,label);
+        });
+        var result = await bcConTimeout(Promise.race([request,localDeadline]),6500,label);
         if (!result.error || !bcErrorEsRedOTimeout(result.error, false)) return result;
       } catch (err) {
         if (!bcErrorEsRedOTimeout(err, err && err.bcTimeout)) return {error:err};

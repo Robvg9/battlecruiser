@@ -722,13 +722,13 @@
         message.includes('bc7_mis_jornadas_personal'));
   }
   async function rpc(name,params,options){
-    const viewer=String(currentUser()?.id||'');
     const args=params||{};
     const requireFresh=options?.requireFresh===true;
     if(!authenticatedContextReady()){
       const error=new Error('La sesión todavía está validando el usuario y sus permisos. No se consultaron ni modificaron datos.');
       error.code='BC_AUTH_CONTEXT_NOT_READY';error.rpc=name;throw error;
     }
+    const viewer=String(_usuarioActual.id);
     const queuedType=OFFLINE_JORNADA_WRITE_TYPES[name];
     if(queuedType){
       if(typeof window.ejecutarOperacion!=='function')throw new Error('La cola segura de operaciones no está disponible. No se envió ni guardó nada.');
@@ -775,7 +775,7 @@
         }
         throw e;
       }
-      if(viewer!==String(currentUser()?.id||''))throw new Error('Cambió la cuenta.');
+      if(!authenticatedContextReady()||viewer!==String(_usuarioActual.id))throw new Error('Cambió la cuenta.');
       if(OFFLINE_JORNADA_READS.has(name)&&typeof window.bcOfflineRememberRpcSnapshot==='function')
         void Promise.resolve().then(()=>window.bcOfflineRememberRpcSnapshot(name,args,r?r.data:null)).catch(()=>{});
       return r?r.data:null;
@@ -1263,7 +1263,7 @@
     const shortcut=quickPortal?.kind==='worker'&&['bajas','reinversiones','gastos'].includes(quickPortal.section);
     const args={p_turno_sesion_id:sessionId};
     const read=async name=>{
-      if(detail.workspaceLocal||offlineReadAvailable())return rpc(name,args);
+      if(detail.workspaceLocal||!navigator.onLine||window.__BC_OFFLINE_AUTH__===true)return rpc(name,args);
       try{return await boundedWorkspaceRead(rpc(name,args,{requireFresh:true}),4200);}
       catch(error){
         if(!error?.bcTimeout&&!(typeof esErrorDeRed==='function'&&esErrorDeRed(error)))throw error;
@@ -1543,7 +1543,7 @@
   let deliveryCheck=false;
   async function checkDeferredDelivery(){
     const detail=state.detail,session=detail?.sesion;
-    if(deliveryCheck||!session?.inicial_diferido||detail.cortes?.INICIAL||detail.entrega_compartida?.entrada||
+    if(deliveryCheck||document.querySelector('[data-delivery-ready]')||!session?.inicial_diferido||detail.cortes?.INICIAL||detail.entrega_compartida?.entrada||
       document.hidden||!authenticatedContextReady()||offlineReadAvailable()||quickPortal||checklistModalContext||$('bc7-workspace')?.hidden!==false)return;
     deliveryCheck=true;
     try{
@@ -4826,7 +4826,7 @@
     state.staffLoaded=eligibleStaff().length>0;
     fillWarehouses();buildDayRows();
     ensureWarehouseCatalog();
-    if(roleOf(currentUser()).includes('dependienta'))void loadWorkerPersonalJornadas();
+    if(roleOf(currentUser()).includes('dependienta'))void loadWorkerPersonalJornadas().catch(()=>{});
     try{state.admin=!!(await rpc('bc_actor_is_admin',{}));}
     catch(e){state.admin=false;setStatus(friendlyError(e,'general'),'error');}
     if(state.admin){try{await ensureResponsibleCatalog(true);}catch(_){}}
