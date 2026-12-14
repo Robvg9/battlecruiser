@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.98 — persistent step editors and compact shift report.
+// v7.99 — persistent step editors and compact shift report.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -722,6 +722,7 @@
         message.includes('bc7_mis_jornadas_personal'));
   }
   async function rpc(name,params,options){
+    const viewer=String(currentUser()?.id||'');
     const args=params||{};
     const requireFresh=options?.requireFresh===true;
     if(!authenticatedContextReady()){
@@ -736,7 +737,9 @@
         if(!window.crypto||typeof window.crypto.randomUUID!=='function')throw new Error('No se pudo preparar una clave segura anti-duplicados.');
         payload.p_idempotency_key=window.crypto.randomUUID();
       }
-      const queued=await window.ejecutarOperacion(queuedType,payload);
+      const waitForInitial=state.detail?.sesion?.inicial_diferido&&!state.detail?.cortes?.INICIAL &&
+        state.detail.sesion.id===args.p_turno_sesion_id && ['baja_jornada','ajuste_jornada'].includes(queuedType);
+      const queued=waitForInitial?await window.ejecutarOperacion(queuedType,payload,{waitForInitial:true}):await window.ejecutarOperacion(queuedType,payload);
       if(!queued||!queued.ok)throw (queued&&queued.error)||new Error('No se pudo registrar la operación.');
       if(queued.offline)return {__bcOfflineQueued:true,queueId:queued.operacion&&queued.operacion.id||null,operationType:queuedType};
       return queued.data;
@@ -772,6 +775,7 @@
         }
         throw e;
       }
+      if(viewer!==String(currentUser()?.id||''))throw new Error('Cambió la cuenta.');
       if(OFFLINE_JORNADA_READS.has(name)&&typeof window.bcOfflineRememberRpcSnapshot==='function')
         void Promise.resolve().then(()=>window.bcOfflineRememberRpcSnapshot(name,args,r?r.data:null)).catch(()=>{});
       return r?r.data:null;
@@ -1258,7 +1262,16 @@
     const localAssignment=String(currentUser()?.id||'')===String(detail.sesion.responsable_id||'')||activeSessionId===sessionId;
     const shortcut=quickPortal?.kind==='worker'&&['bajas','reinversiones','gastos'].includes(quickPortal.section);
     const args={p_turno_sesion_id:sessionId};
-    const read=name=>boundedWorkspaceRead(rpc(name,args,{requireFresh:navigator.onLine&&!window.__BC_OFFLINE_AUTH__}),12000);
+    const read=async name=>{
+      if(detail.workspaceLocal||offlineReadAvailable())return rpc(name,args);
+      try{return await boundedWorkspaceRead(rpc(name,args,{requireFresh:true}),4200);}
+      catch(error){
+        if(!error?.bcTimeout&&!(typeof esErrorDeRed==='function'&&esErrorDeRed(error)))throw error;
+        const copy=await readJornadaSnapshot(name,args);
+        if(!copy)throw error;
+        return copy.data;
+      }
+    };
     // El catálogo valida en el servidor la asignación activa al turno, incluso si falla la caja.
     const verifyWithCatalog=shortcut&&quickPortal.section!=='gastos';
     const checklistRead=read('bc7_estado_confirmaciones_jornada').then(value=>({value}),error=>({error}));
@@ -1285,6 +1298,9 @@
       if(results[1].status==='rejected'||!Array.isArray(results[1].value))throw results[1].reason||new Error('No se recibió el catálogo de ajustes.');
       detail.checklist=results[0].value;
       detail.productos_ajuste=results[1].status==='fulfilled'&&Array.isArray(results[1].value)?results[1].value:[];
+      if(needsProductCatalog&&!detail.productos_ajuste.length){
+        detail.productos_ajuste=arr(detail.productos).filter(p=>p.producto_id&&p.nombre).map(p=>({...p,stock_actual:null}));
+      }
       if(results[2].status==='fulfilled'&&results[2].value!==null)detail.liquidacion=results[2].value;
       detail.operation_load_warnings=results.map((r,index)=>r.status==='rejected'?{index,message:friendlyError(r.reason,'calendar')}:null).filter(Boolean);
       state.workspaceOperationLoaded=true;state.workspaceOperationPromise=null;renderWorkspace(detail);return true;
@@ -1524,6 +1540,26 @@
   });
   // One reconnection owner for calendar, personal dashboard and warehouse reads.
   // Do not add listeners on repeated boot or user changes.
+  let deliveryCheck=false;
+  async function checkDeferredDelivery(){
+    const detail=state.detail,session=detail?.sesion;
+    if(deliveryCheck||!session?.inicial_diferido||detail.cortes?.INICIAL||detail.entrega_compartida?.entrada||
+      document.hidden||!authenticatedContextReady()||offlineReadAvailable()||quickPortal||checklistModalContext||$('bc7-workspace')?.hidden!==false)return;
+    deliveryCheck=true;
+    try{
+      const result=await rpc('bc7_estado_entrega_inventario_jornada',{p_turno_sesion_id:session.id},{requireFresh:true});
+      if(result?.entrada&&state.detail===detail&&!quickPortal&&!checklistModalContext){
+        const notice=document.createElement('button');notice.type='button';notice.className='bc7-btn primary';
+        notice.textContent='Ya llegó el inventario anterior · Revisar entrega';
+        notice.onclick=()=>{state.workspaceTab='inventario';openWorkspace(session.id);};
+        if(!$('bc7-workspace-body').querySelector('[data-delivery-ready]')){
+          notice.dataset.deliveryReady='1';$('bc7-workspace-body').prepend(notice);
+        }
+      }
+    }catch(_){}finally{deliveryCheck=false;}
+  }
+  window.setInterval(checkDeferredDelivery,45000);
+  document.addEventListener('visibilitychange',checkDeferredDelivery);
   function refreshJornadaAfterReconnect(){
     if(!bootStarted||!authenticatedContextReady()||!navigator.onLine)return;
     if(state.reconnectAt&&Date.now()-state.reconnectAt<3000)return;
@@ -1559,7 +1595,7 @@
     const label=$('bc7-month-label');if(label)label.textContent=monthTitle(month);
     const user=currentUser()||{},key=String(user.id||user.username||user.email||'authenticated-user')+'|'+month;
     const requestRevision=state.calendarRevision||0;
-    const cached=state.calendarCache.get(key);
+    let cached=state.calendarCache.get(key);
     const freshCache=!!(cached&&Date.now()-cached.at<60000);
     const renderRows=(data,renderOptions)=>{
       renderOptions=renderOptions||{};
@@ -1605,6 +1641,11 @@
     const existing=state.calendarPromises.get(key);if(!force&&existing)return existing;
     msg($('bc7-list-msg'),force?'Actualizando calendario…':'');let request;
     request=(async()=>{try{
+      if(!cached&&!force&&authenticatedContextReady()){
+        const copy=await readJornadaSnapshot('bc5_mis_jornadas',{p_fecha_inicio:from,p_fecha_fin:to}).catch(()=>null);
+        if(requestRevision!==(state.calendarRevision||0))return false;
+        if(copy&&Array.isArray(copy.data)&&user.id===currentUser()?.id){cached={rows:copy.data,at:0};renderRows(copy.data,{loading:true});}
+      }
       const data=arr(await rpc('bc5_mis_jornadas',{p_fecha_inicio:from,p_fecha_fin:to}));
       if(requestRevision!==(state.calendarRevision||0))return false;
       state.calendarCache.set(key,{at:Date.now(),rows:data});while(state.calendarCache.size>6)state.calendarCache.delete(state.calendarCache.keys().next().value);
@@ -1706,14 +1747,37 @@
     const request=(async()=>{
       let requestSucceeded=false;
       try{
+        if(!state.personalLoaded&&userId&&window.bcOfflineReadRpcSnapshot&&authenticatedContextReady()){
+          const local=await readJornadaSnapshot('bc7_mis_jornadas_personal',{}).catch(()=>null);
+          if(revision!==state.personalRequestVersion||userId!==String(currentUser()?.id||''))return [];
+          if(Array.isArray(local?.data)){
+            state.personalRows=local.data.filter(row=>row&&row.trabaja!==false);
+            state.personalLoaded=true;state.personalCached=true;renderWorkerDashboard();
+          }
+        }
         const response=arr(await boundedWorkspaceRead(rpc('bc7_mis_jornadas_personal',{}),15000));
         if(revision!==state.personalRequestVersion||String((currentUser()||{}).id||'')!==userId)return [];
         state.personalRows=response.filter(row=>row&&row.trabaja!==false);
         state.personalLoaded=true;state.personalLoadError='';
+        state.personalCached=!!window.bcOfflineReadRpcSnapshot&&offlineReadAvailable();
+        const active=state.personalRows.find(row=>row.sesion_id&&row.responsable_id===userId&&row.sesion_estado==='EN_CURSO');
+        if(active&&!state.personalCached&&window.bcOfflineRememberRpcSnapshot&&state.preparedSession!==active.sesion_id){
+          state.preparedSession=active.sesion_id;
+          const args={p_turno_sesion_id:active.sesion_id};
+          void (async()=>{
+            for(const name of ['bc7_obtener_inventario_jornada','bc7_estado_entrega_inventario_jornada','bc7_estado_confirmaciones_jornada','bc7_productos_ajuste_jornada','bc7_entregas_diarias_jornada']){
+              if(!authenticatedContextReady()||String(currentUser()?.id)!==userId||offlineReadAvailable())return;
+              try{await rpc(name,args);}catch(_){state.preparedSession=null;}
+            }
+          })();
+        }
         requestSucceeded=true;
         return state.personalRows;
       }catch(error){
-        if(revision===state.personalRequestVersion)state.personalLoadError=friendlyError(error,'calendar');
+        if(revision===state.personalRequestVersion){
+          if(state.personalLoaded)state.personalCached=true;
+          else state.personalLoadError=friendlyError(error,'calendar');
+        }
         return [];
       }finally{
         if(revision===state.personalRequestVersion){
@@ -1818,7 +1882,7 @@
       ?'<details class="bc-worker-jornada-archive"><summary>Jornadas anteriores · '+previous.length+'</summary><div class="bc-worker-jornada-list">'+previous.map(workerJornadaCardHtml).join('')+'</div></details>'
       :'';
     const oldReceipts=host.querySelector('[data-bc7-transfer-receipts]');
-    host.innerHTML=header+'<section data-bc7-transfer-receipts aria-live="polite"></section>'+loadNotice+calendarNotice+pendingHtml+previousHtml;
+    host.innerHTML=header+(state.personalCached?'<p class="bc7-note">Última copia guardada en este dispositivo.</p>':'')+'<section data-bc7-transfer-receipts aria-live="polite"></section>'+loadNotice+calendarNotice+pendingHtml+previousHtml;
     if(oldReceipts?.dataset.actor===String(user.id||'')&&oldReceipts.querySelector('form[data-editing="1"],form[data-busy="1"]'))host.querySelector('[data-bc7-transfer-receipts]').replaceWith(oldReceipts);
     refreshTransferReceiptNotices();
     if(sessionId)refreshWorkerReportButton(sessionId);
@@ -2833,6 +2897,7 @@
       if(inbound.estado==='REQUIERE_RECUENTO'||inbound.estado==='PENDIENTE_RECEPCION')return receiveFormHtml(inbound,detail);
       if(inbound.estado==='ACEPTADA')return '<div class="bc7-empty">La entrega ya fue aceptada. Actualiza la jornada para recuperar el inventario inicial compartido.</div>'+initialCorrectionsShareHtml(inbound);
     }
+    if(type==='INICIAL'&&session.inicial_diferido)return '<p class="bc7-note">La entrega aparecerá aquí cuando se registre el conteo anterior.</p>';
     if(type==='INICIAL'&&String(session.estado).toUpperCase()==='EN_CURSO'&&detail.is_admin)
       return legacyInitialFormHtml(detail);
 
@@ -3438,7 +3503,9 @@
         ?'<label class="bc7-field">Tipo de ajuste<select data-bc7-ajust-type required><option value="baja">Baja de inventario · lista de productos</option><option value="merma">Merma · un producto</option></select></label>'
         :'<input type="hidden" data-bc7-ajust-type value="'+adjustmentStorageType+'">';
       const availableAdjustmentProducts=products.filter(p=>Number(p.stock_actual)>0);
+      if(s.inicial_diferido&&!initial)availableAdjustmentProducts.push(...products.filter(p=>p.stock_actual===null));
       const adjustmentOptions='<option value="">Busca cualquier producto activo del almacén</option>'+products.map(p=>{
+        if(s.inicial_diferido&&!initial&&p.stock_actual===null)return '<option value="'+esc(p.producto_id)+'" data-pending-stock="1">'+esc(p.nombre)+' · saldo pendiente</option>';
         const stock=Number(p.stock_actual||0),minimum=Number(p.minimo||0),hasStock=stock>0;
         return '<option value="'+esc(p.producto_id)+'" data-stock="'+esc(stock)+'" data-minimo="'+esc(minimum)+'">'+esc(p.nombre)+' · '+(hasStock?'stock '+esc(qty(stock)):'AGOTADO · stock 0')+(minimum>0?' · mínimo '+esc(qty(minimum)):'')+'</option>';
       }).join('');
@@ -3456,11 +3523,17 @@
         (availableAdjustmentProducts.length?'':'<p class="bc7-msg error">El catálogo está completo, pero no hay existencias positivas para registrar una baja o merma.</p>')+
         '<div class="bc7-actions"><button class="bc7-btn" type="submit" '+(!availableAdjustmentProducts.length?'disabled':'')+'>Enviar '+(canCreateBaja?'solicitud':'merma')+' a revisión</button></div><p class="bc7-msg" data-bc7-ajust-msg></p></form></div></details>';
     }
-    const inv='<div class="bc7-panel-stack"><div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Inventario inicial</small><b>'+(initial?'Confirmado':'Pendiente')+'</b></div><div class="bc7-overview-item"><small>Inventario final</small><b>'+(final?'Confirmado':'Pendiente')+'</b></div><div class="bc7-overview-item"><small>Productos</small><b>'+arr(detail.productos).length+'</b></div></div>'+sharedApprovalHtml(detail)+'<details class="bc7-detail" '+(!initial?'open':'')+'><summary><span>1 · Inventario inicial</span><small>'+(initial?'Confirmado':'Pendiente')+'</small></summary><div class="bc7-detail-body">'+countFormHtml('INICIAL',detail)+'</div></details><div class="bc7-checklist-section-source" hidden><details class="bc7-detail" '+(initial&&!final?'open':'')+'><summary><span>2 · Inventario final</span><small>'+(final?'Confirmado':'Pendiente')+'</small></summary><div class="bc7-detail-body">'+countFormHtml('FINAL',detail)+'</div></details></div></div>';
+    const deferred=s.inicial_diferido&&!initial;
+    const earlyStart=s.puede_diferir&&!initial&&!detail.workspaceLocal&&localAssignment&&!detail.entrega_compartida?.entrada&&['PROGRAMADA','PENDIENTE'].includes(status)
+      ?'<div class="bc7-note"><b>La jornada anterior aún no ha entregado el inventario.</b><p>Puedes comenzar ahora y revisar la entrega después. Las bajas se guardarán en este dispositivo hasta confirmar el inventario.</p><label class="bc7-field">Motivo si abres fuera de horario<input id="bc7-start-reason" maxlength="1000"></label><button type="button" class="bc7-btn primary" data-bc7-start="'+esc(s.id)+'">Comenzar sin conteo inicial</button><p id="bc7-start-msg"></p></div>':'';
+    if(earlyStart)actionArea='<p class="bc7-note">Puedes comenzar desde Inventario sin rellenar el conteo inicial.</p>';
+    const handover=deferred?'<div class="bc7-note" role="status">'+(detail.entrega_compartida?.entrada?'Ya llegó el inventario final anterior. Revisa la entrega en Inventario y elige Todo coincide o Registrar diferencias.':'Esperando el inventario anterior. Puedes trabajar y guardar bajas pendientes de validación.')+'</div>':'';
+    const inv=earlyStart+handover+'<div class="bc7-panel-stack"><div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Inventario inicial</small><b>'+(initial?'Confirmado':'Pendiente')+'</b></div><div class="bc7-overview-item"><small>Inventario final</small><b>'+(final?'Confirmado':'Pendiente')+'</b></div><div class="bc7-overview-item"><small>Productos</small><b>'+arr(detail.productos).length+'</b></div></div>'+sharedApprovalHtml(detail)+'<details class="bc7-detail" '+(earlyStart?'':!initial?'open':'')+'><summary><span>1 · Inventario inicial</span><small>'+(initial?'Confirmado':'Pendiente')+'</small></summary><div class="bc7-detail-body">'+countFormHtml('INICIAL',detail)+'</div></details><div class="bc7-checklist-section-source" hidden><details class="bc7-detail" '+(initial&&!final?'open':'')+'><summary><span>2 · Inventario final</span><small>'+(final?'Confirmado':'Pendiente')+'</small></summary><div class="bc7-detail-body">'+countFormHtml('FINAL',detail)+'</div></details></div></div>';
     const fin=financeFormHtml(detail,isAssigned,status);
     const checks=checklistHtml(detail,isAssigned,status);
     const calculation=calculationPhaseHtml(detail);
     if(status==='COMPLETADA'&&s.es_minorista===true&&isAssigned&&shiftReportReady(detail.checklist))actionArea+='<div class="bc7-actions">'+shiftReportButtonHtml(s.id)+'</div>';
+    actionArea=handover+actionArea;
     const op='<div class="bc7-panel-stack">'+checks+actionArea+'<div class="bc7-checklist-section-source" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation+'</div>';
     const mov='<div class="bc7-panel-stack"><div class="bc7-muted">Solo movimientos vinculados a esta sesión. El resto sigue en Movimientos → Historial.</div><div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-mov-refresh>Actualizar</button><button class="bc7-btn" type="button" data-bc7-open-movements>Abrir historial general</button></div><div id="bc7-movements"><div class="bc7-empty">Abre esta pestaña para consultar los movimientos.</div></div></div>';
     const extendPeriodHtml=state.admin&&!final&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(status)
@@ -3484,7 +3557,7 @@
       rpc('bc7_estado_entrega_inventario_jornada',args,{requireFresh:fresh})
     ]);
     try{
-      const pair=await boundedWorkspaceRead(read(true),18000);
+      const pair=await boundedWorkspaceRead(read(true),offlineReadAvailable()?1200:5000);
       return {detail:pair[0],delivery:pair[1],local:false};
     }catch(error){
       if(!offlineReadAvailable()&&!error?.bcTimeout&&error?.name!=='AbortError'&&!(typeof esErrorDeRed==='function'&&esErrorDeRed(error)))throw error;
@@ -3725,6 +3798,7 @@
 
     try{
       const result=await rpc('bc7_recibir_entrega_jornada',{...payload,p_idempotency_key:idempotencyKey});
+      if(result?.estado==='ACEPTADA')window.bcAutoSyncQueue?.('recepcion')?.catch(()=>{});
       const diffCount=mode==='diff'?payloadLines.filter((l,i)=>Math.round((Number(l.cantidad)-Number(lineDefs[i].cantidad_declarada))*1000)!==0).length:(result&&result.requiere_revision?null:0);
       if(result&&result.requiere_recuento){
         attempt.inline={text:'Se detectó una corrección posterior en el inventario de origen. La entrega se actualizó y la recepción NO se guardó. Reabre el conteo y verifica las cantidades vigentes.',kind:'ok'};
@@ -4157,10 +4231,46 @@
   }
 
   // The same mounted step surface is used by Jornada and the worker shortcuts.
+  function attachProductSuggestions(form){
+    if(!form)return;
+    const concept=form.querySelector('[data-bc7-expense-concept]');
+    const targets=concept?[concept]:Array.from(form.querySelectorAll('[data-bc7-ajust-product],[data-bc7-reinvestment-product]'));
+    for(const target of targets){
+      const label=target.closest('label');
+      if(!label||label.querySelector('[data-jornada-suggestions]'))continue;
+      const input=concept||document.createElement('input');
+      if(!concept){
+        input.type='search';input.placeholder='Buscar por nombre';input.autocomplete='off';
+        input.setAttribute('aria-label','Buscar producto de la jornada');
+        label.prepend(input);
+      }
+      const list=document.createElement('div');list.dataset.jornadaSuggestions='1';
+      list.style.cssText='display:grid;gap:4px;max-height:32vh;overflow:auto';input.after(list);
+      const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+      input.addEventListener('input',()=>{
+        list.replaceChildren();
+        const term=norm(input.value);if(!term)return;
+        const items=concept?arr(state.detail?.productos_ajuste?.length?state.detail.productos_ajuste:state.detail?.productos).map(p=>({textContent:p.nombre,value:p.producto_id})):Array.from(target.options);
+        for(const item of items.filter(o=>o.value&&!o.disabled&&norm(o.textContent).includes(term))){
+          const button=document.createElement('button');button.type='button';button.className='bc7-btn';button.textContent=item.textContent;
+          button.onclick=e=>{
+            e.preventDefault();
+            if(concept)concept.value=item.textContent;
+            else{target.value=item.value;target.dispatchEvent(new Event('change',{bubbles:true}));input.value='';}
+            list.replaceChildren();
+          };
+          list.append(button);
+        }
+        if(!list.childElementCount&&!concept)list.textContent='Sin coincidencias en esta jornada.';
+      });
+      form.addEventListener('reset',()=>list.replaceChildren());
+    }
+  }
   function prepareStepRecords(root,key,completed){
     const context=checklistModalContext,body=root.querySelector('[data-bc7-checklist-modal-body]');
     const labels={gastos:'Nuevo gasto',reinversiones:'Nueva reinversión',bajas:'Nueva baja'};
     const form=body.querySelector('[data-bc7-finance-form],[data-bc7-adjust-form]');
+    attachProductSuggestions(form);
     const composer=form?.closest('details');
     const tools=document.createElement('div');tools.className='bc7-actions';
     const add=document.createElement('button');add.type='button';add.className='bc7-btn primary';add.textContent=labels[key];add.dataset.bc7NewStepRecord=key;
@@ -4409,6 +4519,7 @@
     const rows=Array.from(form.querySelectorAll('[data-bc7-adjustment-row]'));
     if(!rows.length||rows.length>=100){msg(form.querySelector('[data-bc7-ajust-msg]'),'La lista debe contener entre 1 y 100 productos.','error');return;}
     const clone=rows[0].cloneNode(true);
+    clone.querySelectorAll('[data-jornada-suggestions],input[type="search"]').forEach(node=>node.remove());
     const select=clone.querySelector('[data-bc7-ajust-product]');
     if(select){
       select.value='';
@@ -4425,6 +4536,7 @@
     const quantity=clone.querySelector('[data-bc7-ajust-qty]');if(quantity){quantity.value='';quantity.removeAttribute('max');quantity.setCustomValidity('');}
     const remove=clone.querySelector('[data-bc7-adjustment-remove]');if(remove)remove.hidden=false;
     form.querySelector('[data-bc7-adjustment-rows]').appendChild(clone);
+    attachProductSuggestions(form);
     if(select&&typeof window.__BC_PRODUCT_PICKER_REFRESH__==='function')window.__BC_PRODUCT_PICKER_REFRESH__(select);
     syncAdjustmentRows(form);
   }
@@ -4439,6 +4551,7 @@
     const quantity=row?.querySelector('[data-bc7-ajust-qty]');
     if(!select||!quantity)return;
     const option=select.options[select.selectedIndex];
+    if(option?.dataset?.pendingStock){quantity.removeAttribute('max');quantity.setCustomValidity('');return;}
     const stock=Number(option?.dataset?.stock||0);
     if(select.value&&Number.isFinite(stock)&&stock>0)quantity.max=String(stock);else quantity.removeAttribute('max');
     const amount=Number(quantity.value);
@@ -4458,7 +4571,7 @@
       const select=row.querySelector('[data-bc7-ajust-product]');
       const quantityInput=row.querySelector('[data-bc7-ajust-qty]');
       const option=select?.options?.[select.selectedIndex];
-      return {producto_id:select?.value||'',cantidad:Number(quantityInput?.value),stock:Number(option?.dataset?.stock||0),row};
+      return {producto_id:select?.value||'',cantidad:Number(quantityInput?.value),stock:Number(option?.dataset?.stock||0),pending:!!option?.dataset?.pendingStock,row};
     });
     if(!cause||!lines.length||(cause==='Otra causa'&&!detail)){
       msg(msgEl,'Selecciona el motivo y completa el detalle cuando elijas «Otra causa».','error');return;
@@ -4469,8 +4582,8 @@
     if(storageType!=='baja'&&lines.length!==1){
       msg(msgEl,'Una merma corresponde a un solo producto. Para varios productos, selecciona «Baja de inventario».','error');return;
     }
-    if(!sessionSealed&&lines.some(line=>!Number.isFinite(line.stock)||line.stock<=0||line.cantidad>line.stock)){
-      const bad=lines.find(line=>!Number.isFinite(line.stock)||line.stock<=0||line.cantidad>line.stock);
+    if(!sessionSealed&&lines.some(line=>!line.pending&&(!Number.isFinite(line.stock)||line.stock<=0||line.cantidad>line.stock))){
+      const bad=lines.find(line=>!line.pending&&(!Number.isFinite(line.stock)||line.stock<=0||line.cantidad>line.stock));
       const selected=bad?.row.querySelector('[data-bc7-ajust-product]');
       const selectedName=selected?.options?.[selected.selectedIndex]?.textContent||'uno de los productos';
       msg(msgEl,'Stock insuficiente para '+selectedName+'. La cantidad solicitada debe ser menor o igual al stock disponible.','error');return;
@@ -4507,7 +4620,7 @@
       }
       if(result&&result.__bcOfflineQueued){
         keyField.value='';form.reset();
-        const queuedMessage='Solicitud guardada localmente para esta Jornada. Sigue pendiente de sincronización y revisión; el stock no se ha modificado. Referencia local: '+(result.queueId||'pendiente');
+        const queuedMessage=state.detail?.sesion?.inicial_diferido&&!state.detail?.cortes?.INICIAL?'Guardada en este dispositivo. Se enviará tras confirmar el inventario anterior.':'Solicitud guardada localmente para esta Jornada. Sigue pendiente de sincronización y revisión; el stock no se ha modificado. Referencia local: '+(result.queueId||'pendiente');
         msg(msgEl,queuedMessage,'ok');setStatus(queuedMessage,'ok');if(await keepStepAfterSave(form,queuedMessage))return;finishWorkerQuick(queuedMessage);return;
       }
       const bajaState=String(result?.estado||'PENDIENTE').toUpperCase();
@@ -4713,6 +4826,7 @@
     state.staffLoaded=eligibleStaff().length>0;
     fillWarehouses();buildDayRows();
     ensureWarehouseCatalog();
+    if(roleOf(currentUser()).includes('dependienta'))void loadWorkerPersonalJornadas();
     try{state.admin=!!(await rpc('bc_actor_is_admin',{}));}
     catch(e){state.admin=false;setStatus(friendlyError(e,'general'),'error');}
     if(state.admin){try{await ensureResponsibleCatalog(true);}catch(_){}}

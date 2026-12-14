@@ -123,3 +123,14 @@ test("failed transfer storage never starts synchronization",async()=>{
   assert.equal((await f.ctx.ejecutarOperacion("transferencia",{})).ok,false);
   assert.equal(f.calls.length,0);
 });
+
+test("a loss before handover is durable and waits for a confirmed initial balance",async()=>{
+  const f=fixture();
+  f.ctx.RPC_POR_TIPO.baja_jornada="bc7_registrar_bajas_multiple_jornada";
+  const payload={p_turno_sesion_id:"active",p_idempotency_key:"early",p_lineas:[{producto_id:"m",cantidad:1}]};
+  const result=await f.ctx.ejecutarOperacion("baja_jornada",payload,{waitForInitial:true});
+  assert.equal(result.offline,true);
+  assert.equal(f.writes[0].waitForInitial,true);
+  assert.equal(f.writes[0].payload.waitForInitial,undefined);
+  assert.equal(f.calls.length,0);
+});

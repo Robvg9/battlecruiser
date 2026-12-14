@@ -14,6 +14,10 @@
   let pendingRevision = 0;
   let ownerBusy = false;
   let ownerActionAvailable = false;
+  let availabilityRequest=0, verifiedOwner='';
+  function ownerId(){
+    return String(window.bcCurrentRefreshOwnerId?.() || (typeof _usuarioActualId!=='undefined' && _usuarioActualId) || '');
+  }
   let workerBusy = false;
   let ownerStep = 1;
   let ownerViewportListener;
@@ -178,19 +182,21 @@
       else tab.prepend(button);
       button.addEventListener('click', openOwnerModal);
     }
-    ownerActionAvailable = false;
-    button.hidden = true;
-    window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: false } }));
+    const uid=ownerId(), request=++availabilityRequest;
+    const publish=value=>{
+      if(request!==availabilityRequest||uid!==ownerId())return;
+      ownerActionAvailable=!!value;
+      button.hidden=!ownerActionAvailable;
+      window.dispatchEvent(new CustomEvent('bc:price-changes-availability',{detail:{available:ownerActionAvailable}}));
+    };
+    publish(!!uid && (verifiedOwner===uid || markupIdentity()===uid));
     if (!authReady()) return;
-    rpc('bc_actor_is_admin', {}).then(function (isAdmin) {
+    rpc('bc_actor_is_admin', {}).then(function(isAdmin){
+      if(request!==availabilityRequest||uid!==ownerId())return;
+      verifiedOwner=isAdmin===true?uid:'';
       ownerActionAvailable = isAdmin === true;
-      button.hidden = !ownerActionAvailable;
-      window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: ownerActionAvailable } }));
-    }).catch(function () {
-      ownerActionAvailable = false;
-      button.hidden = true;
-      window.dispatchEvent(new CustomEvent('bc:price-changes-availability', { detail: { available: false } }));
-    });
+      publish(ownerActionAvailable);
+    }).catch(function(){ /* conservar solo la disponibilidad de esta cuenta */ });
   }
 
   function selectedContext() {
@@ -430,7 +436,7 @@
     try {
       try {
         const staff = window.__BC7_JORNADA__;
-        if (staff && typeof staff.refreshResponsibleStaff === 'function') await staff.refreshResponsibleStaff();
+        if (staff && typeof staff.refreshResponsibleStaff === 'function') void Promise.resolve(staff.refreshResponsibleStaff()).catch(()=>{});
       } catch (staffError) {
         console.warn('[BattleCruiser] No se pudo actualizar el catálogo de responsables:', staffError);
       }
@@ -742,6 +748,8 @@
     ensureOwnerButton();
     refreshPending();
     bindMarkup();
+    window.addEventListener('bc:operational-context-ready',ensureOwnerButton);
+    window.addEventListener('online',ensureOwnerButton);
     window.addEventListener('online', refreshPending);
     window.addEventListener('focus', refreshPending);
     document.addEventListener('visibilitychange', function () {
@@ -759,7 +767,7 @@
       if (event && event.detail && event.detail.authenticated) {
         window.setTimeout(function () { refreshPending(); ensureOwnerButton(); refreshMarkup(true); }, 300);
       } else {
-        ownerActionAvailable = false;
+        availabilityRequest++;verifiedOwner='';ownerActionAvailable = false;
         var button = document.querySelector('[data-bc-jpc-owner-open]');
         if (button) button.hidden = true;
         document.getElementById('bc-jpc-share-message')?.remove();

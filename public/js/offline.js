@@ -1280,6 +1280,7 @@ async function ejecutarOperacion(tipo, payload, uiSummary) {
   if (!rpcNombre) return { ok: false, error: { message: "Tipo de operacion no reconocido." } };
   const pendiente = crearOperacionPendiente(tipo, payload, idempotency_key);
   if (pendiente.usuario_id !== owner) return changed;
+  if (["baja_jornada","ajuste_jornada"].includes(tipo) && uiSummary?.waitForInitial===true) pendiente.waitForInitial=true;
   if(tipo==="transferencia" && uiSummary && typeof uiSummary==="object") {
     const clean=s=>typeof s==="string"?s.slice(0,250):"";
     pendiente.ui_summary={origen:clean(uiSummary.origen),destino:clean(uiSummary.destino),recibe:clean(uiSummary.recibe),productos:(Array.isArray(payload.p_lineas)?payload.p_lineas:[]).map((_,i)=>clean(uiSummary.productos?.[i]))};
@@ -1310,6 +1311,7 @@ async function ejecutarOperacion(tipo, payload, uiSummary) {
     return encolar();
   }
 
+  if (pendiente.waitForInitial) return encolar();
   if (tipo === "transferencia") {
     const saved = await encolar();
     if (saved.ok) {
@@ -1638,6 +1640,14 @@ async function procesarColaBajoBloqueo(leaseValid) {
       // this pass, even if a future query/index regression returns a foreign op.
       if (!op || op.usuario_id !== usuarioIdSincronizacion) continue;
 
+      if(op.waitForInitial && ["baja_jornada","ajuste_jornada"].includes(op.tipo)){
+        try{
+          const check=await client.rpc("bc7_obtener_inventario_jornada",{p_turno_sesion_id:op.payload.p_turno_sesion_id});
+          if(usuarioIdParaCola()!==usuarioIdSincronizacion || !(await leaseValid()))break;
+          if(!check.error && !check.data?.cortes?.INICIAL)continue;
+          if(check.error && esErrorDeRed(check.error))break;
+        }catch(_){break;}
+      }
       const claimed = await actualizarOperacionPendiente(op.id, {
         estado: "SINCRONIZANDO",
         intentos: (op.intentos || 0) + 1,
