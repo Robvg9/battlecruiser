@@ -148,7 +148,7 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.match(app, /m53-inventario-centro\.js","53\.17/);
   assert.match(app, /ui-operaciones-hub\.js","43\.6/);
   assert.ok(app.includes('["operaciones-financieras.js","20261211.1"]'));
-  assert.ok(app.includes('["aprobaciones-admin.js","20261213.1"]'));
+  assert.ok(app.includes('["aprobaciones-admin.js","20261213.2"]'));
   assert.match(app, /inventario-detalle\.js","75"/);
   assert.match(app, /compra-multiple\.js","27\.21"/);
   assert.ok(app.includes('["bc7-jornada-ui.js","7.97"]'));
