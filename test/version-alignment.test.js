@@ -213,7 +213,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(app.includes("// v9.5.239"));
   assert.ok(index.includes('<script src="app.js?v=9.5.239"></script>'));
   for (const asset of [
-    'style.css?v=9.5.238',
+    'style.css?v=9.5.239',
     'js/centro-control.js?v=9.5.238-economics',
     'js/navegacion.js?v=9.5.66',
     'js/mando.js?v=9.5.139',
@@ -302,9 +302,9 @@ test('Step 4 modal and Turnos layout invalidate their production cache keys', ()
 
 
 test('Conectividad compacta: estilos y recursos críticos comparten caché renovada', () => {
-  assert.ok(index.includes('style.css?v=9.5.238'));
+  assert.ok(index.includes('style.css?v=9.5.239'));
   assert.ok(index.includes('app.js?v=9.5.239'));
-  assert.ok(sw.includes('./style.css?v=9.5.238'));
+  assert.ok(sw.includes('./style.css?v=9.5.239'));
   assert.ok(sw.includes('./app.js?v=9.5.239'));
   assert.ok(sw.includes('./js/configuracion.js?v=20261209.1'));
   assert.ok(app.includes('["configuracion.js","20261209.1"]'));

@@ -13,7 +13,7 @@ const index = fs.readFileSync(path.join(__dirname, "..", "public", "index.html")
 test("release 9.5.239 versions the deferred Jornada UI consistently", () => {
   assert.match(app, /const VERSION="9.5.239"/);
   assert.match(serviceWorker, /BC_SW_VERSION = "9.5.239"/);
-  assert.match(index, /app.js?v=9.5.239/);
+  assert.match(index, /app\.js\?v=9\.5\.239/);
   assert.ok(app.includes('["bc7-jornada-ui.js","8.00"]'));
   assert.ok(serviceWorker.includes("./js/bc7-jornada-ui.js?v=8.00"));
 });

@@ -47,7 +47,7 @@ test("the active-user chip remains visible and compact in the Android header",()
 
 test("PWA 9.5.239 serves the refreshed compact header and synchronized cache",()=>{
   assert.match(app,/const VERSION="9\.5\.239"/);
-  assert.match(index,/style\.css\?v=9\.5\.238/);
+  assert.match(index,/style\.css\?v=9\.5\.239/);
   assert.match(index,/app\.js\?v=9\.5\.239/);
   assert.match(index,/usuarios-permisos\.js\?v=9\.5\.238/);
   assert.match(sw,/BC_SW_VERSION = "9.5.239"/);

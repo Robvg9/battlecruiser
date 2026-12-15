@@ -73,11 +73,11 @@ test("sealed step 5 is mounted only inside the checklist source container",()=>{
   assert.match(ui,/const op=.*cashDaysManagerShellHtml/);
 });
 test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
-  assert.match(ui,/^\/\/ v7\.99 — persistent step editors and compact shift report\./m);
+  assert.match(ui,/^\/\/ v8.00 — paired inherited-inventory correction and streamlined jornada forms\./m);
   assert.match(app,/\["bc7-jornada-ui\.js","8.00"\]/);
   assert.match(sw,/bc7-jornada-ui\.js\?v=8.00/);
-  assert.match(app,/9\.5\.238/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.238"/);
+  assert.match(app,/9\.5\.239/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.239"/);
 });
 
 
@@ -88,7 +88,7 @@ test("sending a Bajas review request keeps the active Bajas modal open for expli
   const submit=ui.slice(start,end);
   assert.match(submit,/const keepBajasPanelOpen=checklistModalContext\?\.key==='bajas'&&!!checklistModalContext\.root\?\.isConnected/);
   assert.match(submit,/if\(keepBajasPanelOpen\)\{/);
-  assert.match(submit,/form\.reset\(\);[\s\S]*?syncAdjustmentRows\(form\)/);
+  assert.match(submit,/form\.reset\(\);[\s\S]*?resetAdjustmentDraft\(form\)/);
   assert.match(submit,/if\(keepBajasPanelOpen\)\{[\s\S]*?modalState\.textContent=[\s\S]*?return;[\s\S]*?if\(reopenBajas\)closeChecklistModal/);
   assert.match(submit,/La sección Bajas sigue abierta/);
   assert.match(submit,/Confirmar que no faltan más bajas/);
@@ -99,7 +99,7 @@ test("sending a Bajas review request keeps the active Bajas modal open for expli
   assert.ok(modalStart>=0&&modalEnd>modalStart);
   const modal=ui.slice(modalStart,modalEnd);
   assert.match(modal,/Cerrar paso de esta jornada/);
-  assert.match(modal,/Hay bajas preparadas que todavía no se han enviado/);
+  assert.match(modal,/Hay una baja preparada que todavía no se ha enviado/);
   assert.match(modal,/p_bloque:key/);
   assert.match(modal,/p_completado:true/);
 });

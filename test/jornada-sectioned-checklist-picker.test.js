@@ -7,13 +7,17 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-test("new multi-product Baja rows reinitialize the searchable picker after cloning", () => {
+test("one persistent searchable Baja picker feeds a single editable list for one or many products", () => {
   const ui = read("public/js/bc7-jornada-ui.js");
-  assert.match(ui, /cloneNode\(true\)/);
-  assert.match(ui, /closest\('\.bc-product-picker-field'\)/);
-  assert.match(ui, /delete select\.dataset\[key\]/);
-  assert.match(ui, /__BC_PRODUCT_PICKER_REFRESH__\(select\)/);
+  assert.match(ui, /bc7-adjustment-picker-row/);
+  assert.match(ui, /data-bc7-ajust-product/);
+  assert.match(ui, /data-bc7-ajust-qty/);
   assert.match(ui, /data-bc7-adjustment-add/);
+  assert.match(ui, /data-bc7-adjustment-rows/);
+  assert.match(ui, /function addAdjustmentProduct/);
+  assert.match(ui, /function renderAdjustmentLines/);
+  assert.match(ui, /adjustmentLinesForSubmit/);
+  assert.doesNotMatch(ui, /data-bc7-adjustment-row(?:\s|=|")/);
 });
 
 test("each attendant checklist item opens its own operational section and has one explicit send action", () => {
