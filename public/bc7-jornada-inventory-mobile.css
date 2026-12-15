@@ -653,3 +653,82 @@
   :is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable[data-bc7-cash-day-row] .bc7-jornada-top{flex-direction:column;align-items:flex-start!important}
   :is(#tab-jornada,#bc7-quick-portal) .bc7-cash-day-editable .bc7-jornada-top strong{flex:0 1 auto}
 }
+
+/* One searchable product picker feeds a single, editable baja list. */
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-picker-row{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) minmax(104px,150px)!important;
+  gap:10px!important;
+  align-items:end;
+  min-width:0;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-picker-row .bc7-field,
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list-row .bc7-field{
+  min-width:0!important;
+  margin:0!important;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list{
+  display:grid;
+  gap:9px;
+  min-width:0;
+  margin:12px 0;
+  padding:11px;
+  border:1px solid var(--gold-dim);
+  border-radius:10px;
+  background:rgba(7,20,16,.24);
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  color:var(--gold);
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list-head span{
+  flex:0 0 auto;
+  padding:4px 8px;
+  border:1px solid var(--gold-dim);
+  border-radius:20px;
+  color:var(--mist);
+  font-size:11px;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list-row{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(96px,125px) auto;
+  gap:9px;
+  align-items:center;
+  min-width:0;
+  padding:9px;
+  border:1px solid var(--gold-dim);
+  border-radius:8px;
+  background:rgba(0,0,0,.16);
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list-product{
+  display:grid;
+  gap:3px;
+  min-width:0;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list-product strong{
+  color:var(--text);
+  overflow-wrap:anywhere;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list-product small{
+  color:var(--mist);
+  font-size:11px;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list-row .bc7-btn{
+  min-width:58px;
+  min-height:40px;
+  padding:7px 9px;
+}
+@media(max-width:560px){
+  :is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-picker-row{
+    grid-template-columns:minmax(0,1fr) minmax(94px,30%)!important;
+    gap:7px!important;
+  }
+  :is(#tab-jornada,#bc7-quick-portal) .bc7-adjustment-list-row{
+    grid-template-columns:minmax(0,1fr) minmax(88px,28%) auto;
+    gap:6px;
+    padding:7px;
+  }
+}

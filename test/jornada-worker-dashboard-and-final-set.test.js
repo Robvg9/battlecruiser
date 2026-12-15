@@ -65,7 +65,7 @@ test("Baja submission preserves the already-open checklist so the worker can con
   const submit=UI.slice(start,end);
   assert.match(submit,/checklistModalContext\?\.key==='bajas'/);
   assert.match(submit,/if\(keepBajasPanelOpen\)\{/);
-  assert.match(submit,/form\.reset\(\);[\s\S]*?syncAdjustmentRows\(form\)/);
+  assert.match(submit,/form\.reset\(\);[\s\S]*?resetAdjustmentDraft\(form\)/);
   assert.match(submit,/La sección Bajas sigue abierta/);
   assert.match(submit,/Confirmar que no faltan más bajas/);
   assert.doesNotMatch(submit,/bc7_confirmar_bloque_jornada/,
@@ -99,10 +99,10 @@ test("price-change eligibility remains unchanged in this mission",()=>{
 });
 
 test("PWA asset versions are aligned",()=>{
-  assert.match(APP,/9\.5\.238/);
-  assert.match(SW,/9\.5\.238/);
-  assert.match(APP,/bc7-jornada-ui\.js","7.99"/);
-  assert.match(SW,/bc7-jornada-ui\.js\?v=7.99/);
-  assert.match(INDEX,/bc7-jornada-inventory-mobile\.css\?v=20261213\.1/);
-  assert.match(SW,/bc7-jornada-inventory-mobile\.css\?v=20261213\.1/);
+  assert.match(APP,/9\.5\.239/);
+  assert.match(SW,/9\.5\.239/);
+  assert.match(APP,/bc7-jornada-ui\.js","8.00"/);
+  assert.match(SW,/bc7-jornada-ui\.js\?v=8.00/);
+  assert.match(INDEX,/bc7-jornada-inventory-mobile\.css\?v=20261215.1/);
+  assert.match(SW,/bc7-jornada-inventory-mobile\.css\?v=20261215.1/);
 });

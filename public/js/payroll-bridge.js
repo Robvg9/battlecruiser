@@ -401,7 +401,7 @@
     if(wrap)wrap.hidden=value!=='SALARIOS';
     if(select){select.disabled=value!=='SALARIOS';select.required=value==='SALARIOS';}
     if(value==='SALARIOS'){
-      if(help)help.textContent='El Dueño aprobará la entrega y el mismo importe se descontará del saldo salarial de CuevaCoin.';
+      if(help)help.textContent='Al guardar, el importe se reserva inmediatamente en CuevaCoin de la dependienta seleccionada. El Dueño confirma la entrega del efectivo; si rechaza la solicitud, se devuelve la reserva. La aprobación no descuenta dos veces.';
       if(concept&&!concept.value)concept.value='Retiro de salario acumulado';
       if(select){
         select.innerHTML='<option value="">Cargando dependientas vinculadas…</option>';
@@ -423,7 +423,7 @@
       if(concept)concept.placeholder='Ej. Escoba, detergente, agua o trapeador';
       if(select){select.value='';select.innerHTML='<option value="">No requiere beneficiario</option>';}
     }else{
-      if(help)help.textContent='Gasto ordinario de la Jornada. No modifica CuevaCoin.';
+      if(help)help.textContent='Gasto del Jefe. No modifica CuevaCoin ni el saldo de ninguna dependienta.';
       if(concept)concept.placeholder='Motivo del gasto';
       if(select){select.value='';select.innerHTML='<option value="">No requiere beneficiario</option>';}
     }

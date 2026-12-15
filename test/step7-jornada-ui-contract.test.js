@@ -75,7 +75,7 @@ test("Step 7 interface uses the canonical jornada RPCs and explicit safe-write c
     assert.ok(financeMarkup.includes(control),`finance content must include ${control}`);
   }
   assert.match(ui,/data-bc7-adjust-form/,"baja/merma form is composed in the same operation panel");
-  assert.match(ui,/Hay bajas preparadas que todavía no se han enviado/,"checklist evidence cannot silently discard unsent Baja form input");
+  assert.match(ui,/Hay una baja preparada que todavía no se ha enviado/,"checklist evidence cannot silently discard unsent Baja form input");
   assert.match(ui,/Confirmar que no faltan más bajas/,"the checklist action is explicit that it only confirms no more requests remain");
   const modalStart=ui.indexOf("function openChecklistSection(key){");
   const modalEnd=ui.indexOf("document.addEventListener('keydown'",modalStart);
@@ -84,11 +84,16 @@ test("Step 7 interface uses the canonical jornada RPCs and explicit safe-write c
   const unsent=modal.indexOf("if(hasUnsentInput){");
   const finish=modal.indexOf("await rpc('bc7_confirmar_bloque_jornada'");
   assert.ok(unsent>=0&&finish>unsent,"unsent Baja guard precedes the server closure");
-  assert.match(modal.slice(unsent,finish),/Completa todas las filas y pulsa «Enviar solicitud a revisión»[\s\S]*?return;/,"incomplete Baja requests cannot close the checklist");
+  assert.match(modal.slice(unsent,finish),/Hay una baja preparada que todavía no se ha enviado[\s\S]*?return;/,"incomplete Baja requests cannot close the checklist");
   assert.match(multiDayCashMigration,/COALESCE\(t\.dias_turno,s\.numero_dia\)::text/,"final cash declaration uses the final day of the master multi-day Turno");
   assert.match(multiDayCashMigration,/JOIN public\.turnos t ON t\.id=s\.turno_id/,"the administrative queue resolves the master Turno day count");
 
-  assert.match(ui,/data-bc7-adjustment-row/,"a baja request contains a repeatable list of product lines");
+  assert.match(ui,/data-bc7-adjustment-line/,"a baja request renders a single editable list of product lines");
+  assert.match(ui,/data-bc7-adjustment-rows/,"the single product picker feeds the list below it");
+  assert.match(ui,/bc7-adjustment-picker-row/,"the same searchable product picker and quantity sit side by side");
+  assert.match(ui,/function addAdjustmentProduct/,"the selected product is appended without cloning another selector");
+  assert.match(ui,/function renderAdjustmentLines/,"the baja list is rendered independently from the product picker");
+  assert.match(ui,/adjustmentLinesForSubmit/,"one or many products are submitted through the same list contract");
   assert.match(ui,/data-bc7-adjustment-add/,"the user can add multiple products to one baja request");
   assert.match(ui,/bc7_registrar_bajas_multiple_jornada/,"multiple bajas are sent through the Jornada-aware grouped RPC");
   assert.match(ui,/result=await rpc\('bc7_registrar_bajas_multiple_jornada'/,"the frontend reads back the grouped request state");
@@ -101,7 +106,7 @@ test("Step 7 interface uses the canonical jornada RPCs and explicit safe-write c
   assert.match(ui,/data-stock=/,"each candidate product carries its current available stock into validation");
   assert.match(ui,/detail\.productos_ajuste/,"the adjustment picker loads every active catalog product for the current warehouse");
   assert.match(ui,/AGOTADO · stock 0/,"out-of-stock products remain visible and searchable in the picker");
-  assert.match(ui,/line\.stock<=0/,"the form refuses to submit a Baja when the selected product has no stock");
+  assert.match(ui,/stock<=0/,"the form refuses to add a Baja when the selected product has no stock");
   assert.match(ui,/availableAdjustmentProducts=products\.filter\(p=>Number\(p\.stock_actual\)>0\)/,"only positive-stock products enable Baja/Merma submission");
   assert.match(ui,/bc7_productos_ajuste_jornada/,"the full catalog is loaded from a warehouse-scoped server RPC");
   assert.match(ui,/new Set\(lines\.map\(line=>line\.producto_id\)\)/,"duplicate products in one list are blocked before submission");
@@ -110,7 +115,8 @@ test("Step 7 interface uses the canonical jornada RPCs and explicit safe-write c
   assert.match(ui,/data-bc7-reinvestment-estimate/,"the reinvestment form previews the calculated total");
   assert.match(jornadaCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-movements \.bc7-table-wrap[\s\S]*overflow-x: auto !important/,"movement table scrolls inside its own container");
   assert.match(jornadaCss,/\:is\(#tab-jornada,#bc7-quick-portal\) #bc7-movements \.bc7-movements-table[\s\S]*min-width: 760px/,"movement columns remain readable without pushing the refresh action outside the panel");
-  assert.match(ui,/data-bc7-ajust-type/,"cuando el rol tiene ambos permisos se puede elegir baja o merma");
+  assert.match(ui,/data-bc7-ajust-type value=/,"the adjustment type is selected by permissions, not by the dependent");
+  assert.doesNotMatch(ui,/<select data-bc7-ajust-type/,"the dependent is not asked to choose between one-product and list modes");
   for(const cause of ["Producto vencido","Producto roto o dañado","Consumo del dueño","Otra causa"]) assert.ok(ui.includes(cause),`falta el motivo ${cause}`);
   assert.match(ui,/const adjustmentStorageType=canCreateBaja\?'baja':'merma'/,"el tipo predeterminado respeta los permisos disponibles");
   assert.match(ui,/openForSession:\s*async function\(sessionId\)/);
@@ -176,12 +182,12 @@ test("The Step 7 bundle is version aligned and available in the offline shell",(
   const valueStart = start + marker.length;
   const end = app.indexOf('"', valueStart);
   const moduleVersion = app.slice(valueStart, end);
-  assert.equal(moduleVersion,"7.99");
+  assert.equal(moduleVersion,"8.00");
   assert.match(ui,/data-bc7-save-cash-day/);
   assert.match(ui,/Enviar este día a Administración/);
   assert.ok(sw.includes("./js/bc7-jornada-ui.js?v=" + moduleVersion));
   assertModuleCacheAligned(assert,{app,serviceWorker:sw,moduleName:"aprobaciones-admin.js"});
-  assert.ok(sw.includes("./bc7-jornada-inventory-mobile.css?v=20261213.1"));
+  assert.ok(sw.includes("./bc7-jornada-inventory-mobile.css?v=20261215.1"));
 });
 
 
