@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v7.99 — persistent step editors and compact shift report.
+// v8.00 — paired inherited-inventory correction and streamlined jornada forms.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -1932,12 +1932,11 @@
     if(createExpenses){
       html+='<details class="bc7-finance-fold"><summary>Registrar gasto</summary><form data-bc7-finance-form="gasto" data-bc7-finance-session="'+esc(sessionId)+'"><h4>Registrar gasto</h4>'+
         '<input type="hidden" data-bc7-op-key value="">'+
-        '<label class="bc7-field">Categoría<select data-bc7-expense-category><option value="OTROS">Otros gastos</option><option value="SALARIOS">Salarios · retiro de salario acumulado</option><option value="UTILES_DE_LA_CAFETERIA">Útiles de la cafetería</option></select></label>'+
-        '<label class="bc7-field" data-bc7-expense-beneficiary-wrap hidden>Persona que recibe el salario<select data-bc7-expense-beneficiary disabled><option value="">Selecciona una dependienta vinculada</option></select></label>'+
-        '<p class="bc7-muted" data-bc7-expense-type-help>Gasto ordinario de la Jornada.</p>'+
-        '<label class="bc7-field">Concepto<input data-bc7-expense-concept maxlength="160" required placeholder="Motivo del gasto"></label>'+
+        '<label class="bc7-field">Categoría del gasto<select data-bc7-expense-category required><option value="OTROS">Gastos del Jefe</option><option value="SALARIOS">Gastos Salariales</option><option value="UTILES_DE_LA_CAFETERIA">Útiles para la cafetería</option></select></label>'+
+        '<label class="bc7-field" data-bc7-expense-beneficiary-wrap hidden>Dependienta que retira el dinero<select data-bc7-expense-beneficiary disabled><option value="">Selecciona una dependienta</option></select></label>'+
+        '<p class="bc7-muted" data-bc7-expense-type-help>Gasto del Jefe. No modifica el saldo CuevaCoin de ninguna dependienta.</p>'+
+        '<label class="bc7-field">Motivo del gasto<input data-bc7-expense-concept maxlength="160" required placeholder="¿Por qué ocurrió el gasto?"></label>'+
         '<label class="bc7-field">Monto<input data-bc7-expense-amount type="number" min="0.01" step="0.01" required inputmode="decimal" placeholder="0.00"></label>'+
-        '<label class="bc7-field">Descripción (opcional)<input data-bc7-expense-description maxlength="1000" placeholder="Detalle o referencia"></label>'+
         '<div class="bc7-actions"><button class="bc7-btn" type="submit">Guardar gasto</button></div><p class="bc7-msg" data-bc7-finance-msg></p></form></details>';
     }
     if(createReinvestments){
@@ -1948,7 +1947,7 @@
         '<div class="bc7-grid"><label class="bc7-field">Cantidad que entra al inventario<input data-bc7-reinvestment-quantity type="number" min="0.001" step="0.001" required inputmode="decimal"></label>'+
         '<label class="bc7-field">Costo unitario (CUP)<input data-bc7-reinvestment-unit-cost type="number" min="0.01" step="0.01" required inputmode="decimal" placeholder="Ej. 60.00"></label></div>'+
         '<p class="bc7-muted" data-bc7-reinvestment-estimate>Total calculado: introduce la cantidad y el costo unitario.</p>'+
-        '<label class="bc7-field">Proveedor (opcional)<input data-bc7-reinvestment-provider maxlength="180"></label><p class="bc7-muted">El sistema aplica inmediatamente la entrada al stock, crea el lote FIFO y registra la salida de caja dentro de la misma transacción. No requiere aprobación administrativa. El mínimo del producto y almacén debe ser mayor que cero.</p>'+
+        '<p class="bc7-muted">El sistema aplica la entrada al stock, crea el lote FIFO, registra la salida de caja y actualiza el costo de referencia del producto con el último costo unitario realmente pagado. Todo se realiza en una sola transacción, sin aprobación administrativa. El mínimo del producto y del almacén debe ser mayor que cero.</p>'+
         '<div class="bc7-actions"><button class="bc7-btn" type="submit">Registrar reinversión</button></div><p class="bc7-msg" data-bc7-finance-msg></p></form></details>';
     }
     return html+'</section>';
@@ -2518,15 +2517,14 @@
       if(type==='gasto'){
         const concept=form.querySelector('[data-bc7-expense-concept]').value.trim();
         const amount=Number(form.querySelector('[data-bc7-expense-amount]').value);
-        const description=form.querySelector('[data-bc7-expense-description]').value.trim();
-        if(!concept||!Number.isFinite(amount)||amount<=0)throw new Error('Completa un concepto y un monto mayor que cero.');
+        if(!concept||!Number.isFinite(amount)||amount<=0)throw new Error('Completa el motivo del gasto y un monto mayor que cero.');
         const category=form.querySelector('[data-bc7-expense-category]')?.value||'OTROS';
         const beneficiary=form.querySelector('[data-bc7-expense-beneficiary]')?.value||null;
-        if(category==='SALARIOS'&&!beneficiary)throw new Error('Selecciona la dependienta que recibe el retiro de salario.');
+        if(category==='SALARIOS'&&!beneficiary)throw new Error('Selecciona la dependienta que retira el dinero.');
         const expensePayload={
           p_turno_sesion_id:sessionId,p_categoria:category,
           p_beneficiario_usuario_id:category==='SALARIOS'?beneficiary:null,
-          p_concepto:concept,p_monto:amount,p_descripcion:description||null,p_idempotency_key:key
+          p_concepto:concept,p_monto:amount,p_descripcion:null,p_idempotency_key:key
         };
         if(category==='SALARIOS'){
           if(offlineReadAvailable())throw new Error('El retiro salarial necesita conexión para reservar inmediatamente el saldo de la beneficiaria. No se envió el gasto.');
@@ -2542,14 +2540,13 @@
         const quantity=Number(form.querySelector('[data-bc7-reinvestment-quantity]').value);
         const unitCost=Number(form.querySelector('[data-bc7-reinvestment-unit-cost]').value);
         const totalCost=Math.round(quantity*unitCost*100)/100;
-        const supplier=form.querySelector('[data-bc7-reinvestment-provider]').value.trim();
         if(!product||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitCost)||unitCost<=0||!Number.isFinite(totalCost)||totalCost<=0)throw new Error('Selecciona producto, cantidad positiva y costo unitario válido.');
         updateReinvestmentEstimate(form);
         form.dataset.bc7AttemptSent='1';
         createdId=await rpc('bc7_registrar_reinversion_jornada',{
           p_turno_sesion_id:sessionId,
           p_lineas:[{producto_id:product,presentacion_id:null,cantidad_presentacion:null,cantidad_base:quantity,costo_total:totalCost}],
-          p_idempotency_key:key,p_proveedor:supplier||null
+          p_idempotency_key:key,p_proveedor:null
         });
       }else{
         throw new Error('Tipo de operación financiera desconocido.');
@@ -3498,30 +3495,27 @@
       const products=arr(detail.productos_ajuste);
       const canCreateBaja=can('bajas','crear'),canCreateMerma=can('mermas','crear');
       const adjustmentStorageType=canCreateBaja?'baja':'merma';
-      const adjustmentTitle=canCreateBaja&&canCreateMerma?'Registrar baja o merma':(canCreateBaja?'Registrar lista de bajas':'Registrar merma');
-      const adjustmentTypeField=canCreateBaja&&canCreateMerma
-        ?'<label class="bc7-field">Tipo de ajuste<select data-bc7-ajust-type required><option value="baja">Baja de inventario · lista de productos</option><option value="merma">Merma · un producto</option></select></label>'
-        :'<input type="hidden" data-bc7-ajust-type value="'+adjustmentStorageType+'">';
+      const adjustmentTitle=canCreateBaja?'Registrar baja de inventario':'Registrar merma';
       const availableAdjustmentProducts=products.filter(p=>Number(p.stock_actual)>0);
       if(s.inicial_diferido&&!initial)availableAdjustmentProducts.push(...products.filter(p=>p.stock_actual===null));
-      const adjustmentOptions='<option value="">Busca cualquier producto activo del almacén</option>'+products.map(p=>{
+      const adjustmentOptions='<option value="">Busca y selecciona un producto activo del almacén</option>'+products.map(p=>{
         if(s.inicial_diferido&&!initial&&p.stock_actual===null)return '<option value="'+esc(p.producto_id)+'" data-pending-stock="1">'+esc(p.nombre)+' · saldo pendiente</option>';
         const stock=Number(p.stock_actual||0),minimum=Number(p.minimo||0),hasStock=stock>0;
         return '<option value="'+esc(p.producto_id)+'" data-stock="'+esc(stock)+'" data-minimo="'+esc(minimum)+'">'+esc(p.nombre)+' · '+(hasStock?'stock '+esc(qty(stock)):'AGOTADO · stock 0')+(minimum>0?' · mínimo '+esc(qty(minimum)):'')+'</option>';
       }).join('');
-      const adjustmentRow='<div class="bc7-grid bc7-adjustment-row" data-bc7-adjustment-row>'+
-        '<label class="bc7-field">Producto<select data-bc7-ajust-product required>'+adjustmentOptions+'</select></label>'+
-        '<label class="bc7-field">Cantidad<input type="number" min="0.001" step="0.001" data-bc7-ajust-qty required inputmode="decimal" placeholder="Cantidad real"></label>'+
-        '<div class="bc7-adjustment-row-actions"><button class="bc7-btn" type="button" data-bc7-adjustment-remove hidden>Quitar</button></div></div>';
-      adjustment='<details class="bc7-detail"><summary><span>'+adjustmentTitle+'</span><small>No afecta stock hasta aprobación</small></summary><div class="bc7-detail-body"><form data-bc7-adjust-form="'+esc(s.id)+'">'+adjustmentTypeField+
+      const adjustmentPicker='<div class="bc7-grid bc7-adjustment-picker-row">'+
+        '<label class="bc7-field">Selecciona un producto<select data-bc7-ajust-product required>'+adjustmentOptions+'</select></label>'+
+        '<label class="bc7-field">Cantidad<input type="number" min="0.001" step="0.001" data-bc7-ajust-qty required inputmode="decimal" placeholder="Cantidad real"></label></div>';
+      adjustment='<details class="bc7-detail"><summary><span>'+adjustmentTitle+'</span><small>No afecta stock hasta aprobación</small></summary><div class="bc7-detail-body"><form data-bc7-adjust-form="'+esc(s.id)+'"><input type="hidden" data-bc7-ajust-type value="'+adjustmentStorageType+'">'+
         '<label class="bc7-field">Motivo<select data-bc7-ajust-cause required><option value="">Selecciona un motivo</option><option value="Producto vencido">Producto vencido</option><option value="Producto roto o dañado">Producto roto o dañado</option><option value="Consumo del dueño">Consumo del dueño</option><option value="Otra causa">Otra causa</option></select></label>'+
-        '<div data-bc7-adjustment-rows>'+adjustmentRow+'</div>'+
-        '<div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-adjustment-add '+(!canCreateBaja?'hidden':'')+'>+ Añadir producto a la lista</button></div>'+
+        adjustmentPicker+
+        (canCreateBaja?'<div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-adjustment-add>+ Añadir producto a la lista</button></div>':'')+
+        '<section class="bc7-adjustment-list"><div class="bc7-adjustment-list-head"><b>'+(canCreateBaja?'Lista de bajas':'Producto de merma')+'</b><span data-bc7-adjustment-count>0</span></div><div data-bc7-adjustment-rows><p class="bc7-muted">Aún no has agregado productos.</p></div></section>'+
         '<label class="bc7-field">Detalle general (opcional)<input data-bc7-ajust-reason maxlength="160" placeholder="Aclaración común para toda la solicitud"></label>'+
         '<input type="hidden" data-bc7-adjust-key value="">'+
-        '<p class="bc7-muted" data-bc7-adjustment-hint>'+(canCreateBaja?'Puedes incluir varios productos; Administración recibirá un único expediente para aprobar la lista completa.':'La merma se envía como una sola solicitud y no modifica stock hasta su aprobación.')+'</p>'+
+        '<p class="bc7-muted" data-bc7-adjustment-hint>'+(canCreateBaja?'Agrega uno o varios productos. Si incluyes solo uno, también se enviará como una lista de un producto. Administración recibirá un único expediente y una sola aprobación para toda la lista.':'La merma se envía como una sola solicitud y no modifica stock hasta su aprobación.')+'</p>'+
         (availableAdjustmentProducts.length?'':'<p class="bc7-msg error">El catálogo está completo, pero no hay existencias positivas para registrar una baja o merma.</p>')+
-        '<div class="bc7-actions"><button class="bc7-btn" type="submit" '+(!availableAdjustmentProducts.length?'disabled':'')+'>Enviar '+(canCreateBaja?'solicitud':'merma')+' a revisión</button></div><p class="bc7-msg" data-bc7-ajust-msg></p></form></div></details>';
+        '<div class="bc7-actions"><button class="bc7-btn" type="submit" '+(!availableAdjustmentProducts.length?'disabled':'')+'>'+(canCreateBaja?'Enviar solicitud a revisión':'Enviar merma a revisión')+'</button></div><p class="bc7-msg" data-bc7-ajust-msg></p></form></div></details>';
     }
     const deferred=s.inicial_diferido&&!initial;
     const earlyStart=s.puede_diferir&&!initial&&!detail.workspaceLocal&&localAssignment&&!detail.entrega_compartida?.entrada&&['PROGRAMADA','PENDIENTE'].includes(status)
@@ -3540,7 +3534,9 @@
       ?'<details class="bc7-detail"><summary>Ampliar fecha final de la jornada</summary><div class="bc7-detail-body"><p>Conserva el inicio, inventario y operaciones. Solo se admite una ampliación antes del cierre definitivo; el servidor valida conflictos y evidencias.</p><label class="bc7-field">Nueva fecha final<input id="bc7-extend-end" type="date" min="'+esc(s.fecha_fin||s.fecha)+'" value="'+esc(s.fecha_fin||s.fecha)+'"></label><label class="bc7-field">Motivo<input id="bc7-extend-reason" maxlength="1000"></label><button type="button" class="bc7-btn primary" data-bc7-extend-period="'+esc(s.id)+'">Confirmar ampliación</button><p id="bc7-extend-msg" role="status"></p></div></details>':'';
     $('bc7-workspace-title').textContent=fmtDateHuman(s.fecha)+(s.fecha_fin&&s.fecha_fin!==s.fecha?' – '+fmtDateHuman(s.fecha_fin):'')+' · '+warehouseName(s.almacen_id);
     $('bc7-workspace-body').innerHTML='<div class="bc7-actions"><button type="button" class="bc7-btn primary" data-bc7-preview-jornada>Previsualizar cuadro completo</button></div>'+extendPeriodHtml+continuityNotice+'<div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Estado</small><b>'+esc(humanStatus(status))+'</b></div><div class="bc7-overview-item"><small>Responsable</small><b>'+esc(userName(s.responsable_id))+'</b></div><div class="bc7-overview-item"><small>Horario</small><b>'+esc(String(s.hora_inicio_prevista||'').slice(0,5))+'–'+esc(String(s.hora_fin_prevista||'').slice(0,5))+'</b></div></div><div class="bc7-workspace-tabs" role="tablist" aria-label="Secciones de la jornada"><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="inventario" aria-selected="true">Inventario</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="operacion" aria-selected="false">Operación y liquidación</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="movimientos" aria-selected="false">Movimientos</button></div><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="inventario">'+inv+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="operacion" hidden>'+op+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="movimientos" hidden>'+mov+'</section>';
-    $('bc7-workspace').hidden=false;setPageMode(true);$('bc7-workspace').scrollIntoView({behavior:'smooth',block:'start'});
+    $('bc7-workspace').hidden=false;setPageMode(true);
+    $('bc7-workspace-body').querySelectorAll('form').forEach(form=>attachProductSuggestions(form));
+    $('bc7-workspace').scrollIntoView({behavior:'smooth',block:'start'});
     activateWorkspaceTab(state.workspaceTab);
   }
 
@@ -4288,7 +4284,7 @@
         if(ref?.value&&form.dataset.bc7AttemptSent==='1'){const note=root.querySelector('[data-bc7-checklist-modal-state]');if(note)note.textContent='Hay un envío sin confirmar. Reintenta con la misma referencia antes de cancelar.';return false;}
         if(ref)ref.value='';delete form.dataset.bc7AttemptSent;
         form.reset();form.querySelectorAll('select').forEach(select=>select.dispatchEvent(new Event('change',{bubbles:true})));
-        if(key==='bajas'){Array.from(form.querySelectorAll('[data-bc7-adjustment-row]')).slice(1).forEach(row=>row.remove());syncAdjustmentRows(form);}
+        if(key==='bajas')resetAdjustmentDraft(form);
         composer.open=false;composer.hidden=true;cancel.hidden=true;add.hidden=false;add.focus();return true;
       };
       context.cancelComposer=cancel.onclick;
@@ -4427,10 +4423,12 @@
         const form=root.querySelector('[data-bc7-adjust-form]');
         if(form){
           const cause=form.querySelector('[data-bc7-ajust-cause]')?.value||'';
-          const rows=Array.from(form.querySelectorAll('[data-bc7-adjustment-row]'));
-          const hasUnsentInput=!!cause||rows.some(row=>!!row.querySelector('[data-bc7-ajust-product]')?.value||!!row.querySelector('[data-bc7-ajust-qty]')?.value);
+          const productSelect=form.querySelector('[data-bc7-ajust-product]');
+          const productQuantity=form.querySelector('[data-bc7-ajust-qty]');
+          const lines=adjustmentDraftLines(form);
+          const hasUnsentInput=!!cause||lines.length>0||!!productSelect?.value||!!productQuantity?.value||!!form.querySelector('[data-bc7-ajust-reason]')?.value;
           if(hasUnsentInput){
-            setStatus('Hay bajas preparadas que todavía no se han enviado. Completa todas las filas y pulsa «Enviar solicitud a revisión». Después confirma que no faltan más bajas.','error');
+            setStatus('Hay una baja preparada que todavía no se ha enviado. Agrega el producto a la lista y pulsa «Enviar solicitud a revisión». Después confirma que no faltan más bajas.','error');
             form.querySelector('[data-bc7-ajust-cause]')?.focus();
             return;
           }
@@ -4498,66 +4496,111 @@
     const total=Math.round(quantity*unitCost*100)/100;
     output.textContent=qty(quantity)+' × '+money(unitCost)+' CUP = '+money(total)+' CUP en total.';
   }
-  function syncAdjustmentRows(form){
+  function adjustmentDraftLines(form){
+    if(!Array.isArray(form._bc7AdjustmentLines))form._bc7AdjustmentLines=[];
+    return form._bc7AdjustmentLines;
+  }
+  function renderAdjustmentLines(form){
     if(!form)return;
-    const type=form.querySelector('[data-bc7-ajust-type]')?.value||'baja';
-    const rows=Array.from(form.querySelectorAll('[data-bc7-adjustment-row]'));
-    const isList=type==='baja';
-    if(!isList&&rows.length>1)rows.slice(1).forEach(row=>row.remove());
-    const visibleRows=Array.from(form.querySelectorAll('[data-bc7-adjustment-row]'));
-    visibleRows.forEach(row=>{
-      const remove=row.querySelector('[data-bc7-adjustment-remove]');
-      if(remove)remove.hidden=!isList||visibleRows.length<2;
-    });
-    const add=form.querySelector('[data-bc7-adjustment-add]');
-    if(add)add.hidden=!isList;
-    const hint=form.querySelector('[data-bc7-adjustment-hint]');
-    if(hint)hint.textContent=isList?'Puedes incluir varios productos; Administración recibirá un único expediente para aprobar la lista completa.':'La merma se envía como una sola solicitud y no modifica stock hasta su aprobación.';
-  }
-  function addAdjustmentRow(form){
-    if((form.querySelector('[data-bc7-ajust-type]')?.value||'baja')!=='baja')return;
-    const rows=Array.from(form.querySelectorAll('[data-bc7-adjustment-row]'));
-    if(!rows.length||rows.length>=100){msg(form.querySelector('[data-bc7-ajust-msg]'),'La lista debe contener entre 1 y 100 productos.','error');return;}
-    const clone=rows[0].cloneNode(true);
-    clone.querySelectorAll('[data-jornada-suggestions],input[type="search"]').forEach(node=>node.remove());
-    const select=clone.querySelector('[data-bc7-ajust-product]');
-    if(select){
-      select.value='';
-      // cloneNode copies the enhanced select's "already attached" marker and
-      // its inert trigger button, but not the original button's event handler.
-      // Restore the native select before attaching a fresh searchable picker.
-      const pickerField=select.closest('.bc-product-picker-field');
-      if(pickerField)pickerField.replaceWith(select);
-      ['bcSelectPicker','bcProductPicker','bcPickerKind','bcPickerNoun'].forEach(key=>delete select.dataset[key]);
-      select.classList.remove('bc-product-picker-native-select');
-      select.removeAttribute('aria-hidden');
-      select.removeAttribute('tabindex');
+    const host=form.querySelector('[data-bc7-adjustment-rows]');
+    if(!host)return;
+    const lines=adjustmentDraftLines(form);
+    const count=form.querySelector('[data-bc7-adjustment-count]');
+    if(count)count.textContent=lines.length+' producto(s)';
+    if(!lines.length){
+      host.innerHTML='<p class="bc7-muted">Aún no has agregado productos. Selecciona uno, indica la cantidad y pulsa «Añadir producto a la lista».</p>';
+      return;
     }
-    const quantity=clone.querySelector('[data-bc7-ajust-qty]');if(quantity){quantity.value='';quantity.removeAttribute('max');quantity.setCustomValidity('');}
-    const remove=clone.querySelector('[data-bc7-adjustment-remove]');if(remove)remove.hidden=false;
-    form.querySelector('[data-bc7-adjustment-rows]').appendChild(clone);
-    attachProductSuggestions(form);
-    if(select&&typeof window.__BC_PRODUCT_PICKER_REFRESH__==='function')window.__BC_PRODUCT_PICKER_REFRESH__(select);
-    syncAdjustmentRows(form);
+    host.innerHTML=lines.map((line,index)=>'<article class="bc7-adjustment-list-row" data-bc7-adjustment-line="'+index+'">'+
+      '<div class="bc7-adjustment-list-product"><strong>'+esc(line.nombre)+'</strong><small>'+(line.pending?'Inventario inicial pendiente':'Stock disponible: '+esc(qty(line.stock)))+'</small></div>'+
+      '<label class="bc7-field"><span>Cantidad</span><input type="number" min="0.001" step="0.001" required inputmode="decimal" data-bc7-adjustment-line-qty data-index="'+index+'" data-stock="'+esc(line.stock||0)+'" data-pending-stock="'+(line.pending?'1':'0')+'" value="'+esc(line.cantidad)+'"></label>'+
+      '<button class="bc7-btn" type="button" data-bc7-adjustment-remove="'+index+'" aria-label="Quitar '+esc(line.nombre)+'">Quitar</button></article>').join('');
   }
-  function removeAdjustmentRow(button){
-    const form=button.closest('[data-bc7-adjust-form]');
-    const rows=form?Array.from(form.querySelectorAll('[data-bc7-adjustment-row]')):[];
-    if(!form||rows.length<=1)return;
-    button.closest('[data-bc7-adjustment-row]')?.remove();syncAdjustmentRows(form);
+  function resetAdjustmentDraft(form){
+    if(!form)return;
+    form._bc7AdjustmentLines=[];
+    const select=form.querySelector('[data-bc7-ajust-product]');
+    const quantity=form.querySelector('[data-bc7-ajust-qty]');
+    if(select){select.value='';window.__BC_PRODUCT_PICKER_REFRESH__?.(select);}
+    if(quantity){quantity.value='';quantity.removeAttribute('max');quantity.setCustomValidity('');}
+    renderAdjustmentLines(form);
   }
-  function validateAdjustmentRow(row){
-    const select=row?.querySelector('[data-bc7-ajust-product]');
-    const quantity=row?.querySelector('[data-bc7-ajust-qty]');
+  function validateAdjustmentPicker(form){
+    const select=form?.querySelector('[data-bc7-ajust-product]');
+    const quantity=form?.querySelector('[data-bc7-ajust-qty]');
     if(!select||!quantity)return;
     const option=select.options[select.selectedIndex];
     if(option?.dataset?.pendingStock){quantity.removeAttribute('max');quantity.setCustomValidity('');return;}
     const stock=Number(option?.dataset?.stock||0);
-    if(select.value&&Number.isFinite(stock)&&stock>0)quantity.max=String(stock);else quantity.removeAttribute('max');
+    if(select.value&&stock>0)quantity.max=String(stock);else quantity.removeAttribute('max');
     const amount=Number(quantity.value);
     if(select.value&&quantity.value!==''&&Number.isFinite(amount)&&amount>stock){
       quantity.setCustomValidity('La cantidad supera el stock disponible ('+qty(stock)+').');
     }else quantity.setCustomValidity('');
+  }
+  function addAdjustmentProduct(form){
+    if(!form||(form.querySelector('[data-bc7-ajust-type]')?.value||'baja')!=='baja')return;
+    const select=form.querySelector('[data-bc7-ajust-product]');
+    const quantityInput=form.querySelector('[data-bc7-ajust-qty]');
+    const option=select?.options?.[select.selectedIndex];
+    const amount=Number(quantityInput?.value);
+    const sessionSealed=String(state.detail?.sesion?.estado||'').toUpperCase()==='CERRADA_OPERATIVAMENTE';
+    if(!select?.value||!quantityInput?.value||!Number.isFinite(amount)||amount<=0){
+      msg(form.querySelector('[data-bc7-ajust-msg]'),'Selecciona un producto e introduce una cantidad positiva.','error');return;
+    }
+    const pending=!!option?.dataset?.pendingStock;
+    const stock=Number(option?.dataset?.stock||0);
+    if(!sessionSealed&&!pending&&(!Number.isFinite(stock)||stock<=0||amount>stock)){
+      msg(form.querySelector('[data-bc7-ajust-msg]'),'La cantidad supera el stock disponible ('+qty(stock)+') o el producto está agotado.','error');return;
+    }
+    const lines=adjustmentDraftLines(form);
+    const existing=lines.find(line=>String(line.producto_id)===String(select.value));
+    if(existing){
+      const combined=Number(existing.cantidad)+amount;
+      if(!sessionSealed&&!existing.pending&&combined>Number(existing.stock||0)){
+        msg(form.querySelector('[data-bc7-ajust-msg]'),'La cantidad total de este producto supera el stock disponible ('+qty(existing.stock)+').','error');return;
+      }
+      existing.cantidad=combined;
+    }else{
+      if(lines.length>=100){msg(form.querySelector('[data-bc7-ajust-msg]'),'La lista admite un máximo de 100 productos.','error');return;}
+      lines.push({producto_id:select.value,nombre:String(option.textContent||'').split(' · ')[0],cantidad:amount,stock,pending});
+    }
+    select.value='';quantityInput.value='';quantityInput.removeAttribute('max');quantityInput.setCustomValidity('');
+    window.__BC_PRODUCT_PICKER_REFRESH__?.(select);
+    renderAdjustmentLines(form);
+    msg(form.querySelector('[data-bc7-ajust-msg]'),'Producto añadido a la lista. Puedes seguir buscando en el mismo selector.','ok');
+  }
+  function removeAdjustmentProduct(button){
+    const form=button.closest('[data-bc7-adjust-form]');
+    const index=Number(button.dataset.bc7AdjustmentRemove);
+    const lines=form?adjustmentDraftLines(form):[];
+    if(!form||!Number.isInteger(index)||index<0||index>=lines.length)return;
+    lines.splice(index,1);renderAdjustmentLines(form);
+  }
+  function updateAdjustmentLineQuantity(input){
+    const form=input?.closest('[data-bc7-adjust-form]');
+    const index=Number(input?.dataset?.index);
+    const lines=form?adjustmentDraftLines(form):[];
+    const line=lines[index];
+    if(!line)return;
+    const amount=Number(input.value);
+    if(!Number.isFinite(amount)||amount<=0){
+      line.cantidad=amount;input.setCustomValidity('Introduce una cantidad positiva.');return;
+    }
+    line.cantidad=amount;
+    const stock=Number(line.stock||0);
+    if(!line.pending&&amount>stock)input.setCustomValidity('La cantidad supera el stock disponible ('+qty(stock)+').');
+    else input.setCustomValidity('');
+  }
+  function adjustmentLinesForSubmit(form,storageType){
+    if(storageType==='merma'){
+      const select=form.querySelector('[data-bc7-ajust-product]');
+      const quantityInput=form.querySelector('[data-bc7-ajust-qty]');
+      const option=select?.options?.[select.selectedIndex];
+      if(!select?.value||!quantityInput?.value)return [];
+      return [{producto_id:select.value,nombre:String(option?.textContent||'').split(' · ')[0],cantidad:Number(quantityInput.value),stock:Number(option?.dataset?.stock||0),pending:!!option?.dataset?.pendingStock}];
+    }
+    return adjustmentDraftLines(form).map(line=>({...line}));
   }
   async function submitAdjustment(form){
     const sessionId=form.dataset.bc7AdjustForm;
@@ -4565,31 +4608,33 @@
     const cause=form.querySelector('[data-bc7-ajust-cause]').value.trim();
     const detail=form.querySelector('[data-bc7-ajust-reason]').value.trim();
     const msgEl=form.querySelector('[data-bc7-ajust-msg]');
-    const rows=Array.from(form.querySelectorAll('[data-bc7-adjustment-row]'));
     const sessionSealed=String(state.detail?.sesion?.estado||'').toUpperCase()==='CERRADA_OPERATIVAMENTE';
-    const lines=rows.map(row=>{
-      const select=row.querySelector('[data-bc7-ajust-product]');
-      const quantityInput=row.querySelector('[data-bc7-ajust-qty]');
-      const option=select?.options?.[select.selectedIndex];
-      return {producto_id:select?.value||'',cantidad:Number(quantityInput?.value),stock:Number(option?.dataset?.stock||0),pending:!!option?.dataset?.pendingStock,row};
-    });
-    if(!cause||!lines.length||(cause==='Otra causa'&&!detail)){
+    const lines=adjustmentLinesForSubmit(form,storageType);
+    const pickerSelect=form.querySelector('[data-bc7-ajust-product]');
+    const pickerQuantity=form.querySelector('[data-bc7-ajust-qty]');
+    const hasUnaddedPicker=storageType==='baja'&&!!(pickerSelect?.value||pickerQuantity?.value);
+    if(!cause||(cause==='Otra causa'&&!detail)){
       msg(msgEl,'Selecciona el motivo y completa el detalle cuando elijas «Otra causa».','error');return;
     }
+    if(hasUnaddedPicker){
+      msg(msgEl,'El producto del selector aún no está en la lista. Pulsa «Añadir producto a la lista» antes de enviar.','error');return;
+    }
+    if(!lines.length){
+      msg(msgEl,'Agrega al menos un producto a la lista antes de enviar.','error');return;
+    }
     if(lines.some(line=>!line.producto_id||!Number.isFinite(line.cantidad)||line.cantidad<=0)){
-      msg(msgEl,'Selecciona un producto e introduce una cantidad positiva en cada fila.','error');return;
+      msg(msgEl,'Cada producto de la lista debe tener una cantidad positiva.','error');return;
     }
     if(storageType!=='baja'&&lines.length!==1){
-      msg(msgEl,'Una merma corresponde a un solo producto. Para varios productos, selecciona «Baja de inventario».','error');return;
+      msg(msgEl,'Una merma corresponde a un solo producto.','error');return;
     }
     if(!sessionSealed&&lines.some(line=>!line.pending&&(!Number.isFinite(line.stock)||line.stock<=0||line.cantidad>line.stock))){
       const bad=lines.find(line=>!line.pending&&(!Number.isFinite(line.stock)||line.stock<=0||line.cantidad>line.stock));
-      const selected=bad?.row.querySelector('[data-bc7-ajust-product]');
-      const selectedName=selected?.options?.[selected.selectedIndex]?.textContent||'uno de los productos';
+      const selectedName=bad?.nombre||'uno de los productos';
       msg(msgEl,'Stock insuficiente para '+selectedName+'. La cantidad solicitada debe ser menor o igual al stock disponible.','error');return;
     }
     if(new Set(lines.map(line=>line.producto_id)).size!==lines.length){
-      msg(msgEl,'No repitas un producto en la lista. Suma sus cantidades en una sola fila.','error');return;
+      msg(msgEl,'No repitas un producto en la lista. Si agregas el mismo nuevamente, se sumará a su cantidad.','error');return;
     }
     const reason=cause+(detail?' — '+detail:'');
     const keyField=form.querySelector('[data-bc7-adjust-key]');
@@ -4619,7 +4664,7 @@
         });
       }
       if(result&&result.__bcOfflineQueued){
-        keyField.value='';form.reset();
+        keyField.value='';form.reset();resetAdjustmentDraft(form);
         const queuedMessage=state.detail?.sesion?.inicial_diferido&&!state.detail?.cortes?.INICIAL?'Guardada en este dispositivo. Se enviará tras confirmar el inventario anterior.':'Solicitud guardada localmente para esta Jornada. Sigue pendiente de sincronización y revisión; el stock no se ha modificado. Referencia local: '+(result.queueId||'pendiente');
         msg(msgEl,queuedMessage,'ok');setStatus(queuedMessage,'ok');if(await keepStepAfterSave(form,queuedMessage))return;finishWorkerQuick(queuedMessage);return;
       }
@@ -4633,10 +4678,7 @@
       const keepBajasPanelOpen=checklistModalContext?.key==='bajas'&&!!checklistModalContext.root?.isConnected;
       keyField.value='';
       form.reset();
-      // Clear extra cloned rows after a successful list submission, but keep the
-      // current Bajas modal mounted so the worker can immediately confirm Step 4.
-      Array.from(form.querySelectorAll('[data-bc7-adjustment-row]')).slice(1).forEach(row=>row.remove());
-      syncAdjustmentRows(form);
+      resetAdjustmentDraft(form);
       if(await keepStepAfterSave(form,successMessage))return;
       if(quickPortal?.kind==='worker'){finishWorkerQuick(successMessage+' La sección sigue abierta para registrar más bajas o confirmar que no faltan.');return;}
       if(keepBajasPanelOpen){
@@ -5200,8 +5242,8 @@
       }
       return;
     }
-    if(t.hasAttribute('data-bc7-adjustment-add')){const form=t.closest('[data-bc7-adjust-form]');if(form)addAdjustmentRow(form);return;}
-    if(t.hasAttribute('data-bc7-adjustment-remove')){removeAdjustmentRow(t);return;}
+    if(t.hasAttribute('data-bc7-adjustment-add')){const form=t.closest('[data-bc7-adjust-form]');if(form)addAdjustmentProduct(form);return;}
+    if(t.hasAttribute('data-bc7-adjustment-remove')){removeAdjustmentProduct(t);return;}
     if(t.hasAttribute('data-bc7-current-open')){await openCurrentSession(false);return;}
     if(t.hasAttribute('data-bc7-current-finance')){await openCurrentSession(true);return;}
     if(t.hasAttribute('data-bc7-save-cash-day')){const day=t.closest('[data-bc7-cash-day-row]');const form=day&&day.closest('[data-bc7-close-form]');if(form&&day)await saveCashDaysWorkspace(form,{date:String(day.dataset.bc7CashDate||''),requireComplete:false,button:t});return;}
@@ -5245,8 +5287,7 @@
       const f=t.closest('form[data-bc7-receive-form]'); if(f)syncReceiveFormState(f);
     }
     if(t&&t.matches('[data-bc7-period-start]')){syncPeriodMovePreview(t.closest('form'));return;}
-    if(t&&t.matches('[data-bc7-ajust-type]'))syncAdjustmentRows(t.closest('[data-bc7-adjust-form]'));
-    if(t&&t.matches('[data-bc7-ajust-product]'))validateAdjustmentRow(t.closest('[data-bc7-adjustment-row]'));
+    if(t&&t.matches('[data-bc7-ajust-product]'))validateAdjustmentPicker(t.closest('[data-bc7-adjust-form]'));
   });
   document.addEventListener('input',function(e){
     const t=e.target;
@@ -5258,7 +5299,8 @@
     if(t&&t.matches('[data-bc7-period-reason]')){const form=t.closest('form');if(form)syncPeriodMovePreview(form);return;}
     const reinvestment=t&&t.closest&&t.closest('[data-bc7-finance-form="reinversion"]');
     if(reinvestment&&t.matches('[data-bc7-reinvestment-quantity],[data-bc7-reinvestment-unit-cost]'))updateReinvestmentEstimate(reinvestment);
-    if(t&&t.matches('[data-bc7-ajust-qty]'))validateAdjustmentRow(t.closest('[data-bc7-adjustment-row]'));
+    if(t&&t.matches('[data-bc7-ajust-qty]'))validateAdjustmentPicker(t.closest('[data-bc7-adjust-form]'));
+    if(t&&t.matches('[data-bc7-adjustment-line-qty]'))updateAdjustmentLineQuantity(t);
   });
   document.addEventListener('click',function(e){
     if(Date.now()<Number(state.periodMoveSuppressClickUntil||0)){

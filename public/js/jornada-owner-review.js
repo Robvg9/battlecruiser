@@ -181,6 +181,21 @@
     const l=s.liquidacion||{},lines=Array.isArray(l.lineas)?l.lineas:[];
     const rectifications=Array.isArray(l.rectificaciones_post_cierre)?l.rectificaciones_post_cierre:[];
     const turnClosed=turn.estado_maestro==='CERRADO'||turn.estado==='CERRADO';
+    const inheritedContext=s.inherited_initial_context||{};
+    const inheritedProducts=new Map((Array.isArray(inheritedContext.productos)?inheritedContext.productos:[]).map(item=>[String(item.producto_id),item]));
+    const inheritedInitialAction=x=>{
+      const item=inheritedProducts.get(String(x.producto_id));
+      if(!inheritedContext.heredado||!inheritedContext.corregible||turnClosed||!item||
+        item.cantidad_inicial==null||item.cantidad_final_origen==null||item.cantidad_entregada==null)return '';
+      const initial=Number(item.cantidad_inicial),sourceFinal=Number(item.cantidad_final_origen);
+      const delivered=Number(item.cantidad_entregada),sold=Number(x.unidades_vendidas||0);
+      if(!Number.isFinite(initial)||!Number.isFinite(sourceFinal)||!Number.isFinite(delivered)||delivered!==sourceFinal)return '';
+      if(initial===sourceFinal&&sold>=0)return '';
+      return '<button type="button" class="bcjr-btn small primary" data-bcjr-inherited-initial data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||item.nombre||'Producto')+'" data-initial="'+esc(item.cantidad_inicial)+'" data-source-final="'+esc(item.cantidad_final_origen)+'" data-sold="'+esc(x.unidades_vendidas||0)+'" data-source-session="'+esc(inheritedContext.sesion_origen_id)+'" data-source-date="'+esc(inheritedContext.fecha_origen)+'">Corregir inicio heredado</button>';
+    };
+    const inheritedNotice=inheritedContext.heredado
+      ?'<div class="bcjr-alert"><b>Inicio heredado '+(inheritedContext.fecha_origen?'desde '+esc(fmtDate(inheritedContext.fecha_origen)):'')+'</b><p>'+esc(inheritedContext.motivo||'El inicio procede de un cierre anterior.')+'</p></div>'
+      :'';
     const pending=l.pendientes||{},post=Array.isArray(l.movimientos_posteriores_corte)?l.movimientos_posteriores_corte:[];
     const pendingPostRows=post.filter(m=>!String(m.clasificacion||'').trim());
     const pendingPostCount=countPendingPostMovements(l);
@@ -206,7 +221,7 @@
     const bulkCostsEligible=!turnClosed&&s.estado==='COMPLETADA'&&l.faltan_cortes===false;
     const tableSwitch='<div class="bcjr-table-switch"><button type="button" class="bcjr-btn active" data-bcjr-table-view="stock">Inventario físico</button><button type="button" class="bcjr-btn" data-bcjr-table-view="finance">Ventas y rentabilidad</button>'+(bulkCostsEligible&&missingCosts.length?'<button type="button" class="bcjr-btn primary" data-bcjr-open-bulk-costs data-session="'+esc(s.id)+'">Completar '+esc(missingCosts.length)+' costos en lista</button>':'')+'</div>';
     const table='<div class="bcjr-table-wrap"><table class="bcjr-table" data-bcjr-view="stock"><thead><tr><th>Producto</th><th>Inventario inicial</th><th>Entradas</th><th>Salidas</th><th>Bajas incluidas</th><th>Inventario final</th><th>Unidades vendidas</th><th>Precio venta</th><th>Ingreso est.</th><th>Costo/u est.</th><th>Costo vendido est.</th><th>Ganancia bruta est.</th><th>Margen est.</th><th>Valores</th><th>Conteo</th></tr></thead><tbody>'+
-      lines.map(x=>'<tr><td>'+esc(x.nombre||'Producto')+'</td><td>'+esc(qty(x.inventario_inicial))+'</td><td>'+esc(qty(entries(x)))+'</td><td>'+esc(qty(exits(x)))+'</td><td>'+esc(qty(x.bajas_aprobadas))+'</td><td>'+esc(qty(x.inventario_final))+'</td><td>'+esc(pendingPost?blocked:qty(x.unidades_vendidas))+'</td><td>'+esc(Array.isArray(x.precio_tramos)&&x.precio_tramos.length?x.precio_tramos.map(t=>qty(t.cantidad)+' × '+money(t.precio_unitario)).join(' · '):(x.precio_unitario==null?'Sin precio':money(x.precio_unitario)))+'</td><td>'+esc(pendingPost?blocked:(x.importe_estimado==null?'—':money(x.importe_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.costo_unitario_estimado==null?'Sin costo':money(x.costo_unitario_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.costo_vendido_estimado==null?'—':money(x.costo_vendido_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.ganancia_bruta_estimada==null?'—':money(x.ganancia_bruta_estimada)))+'</td><td>'+esc(pendingPost?blocked:(x.margen_bruto_estimado==null?'—':qty(x.margen_bruto_estimado)+'%'))+'</td><td><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-values data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'" data-cost="'+esc(x.costo_unitario_estimado==null?'':x.costo_unitario_estimado)+'" data-session-state="'+esc(s.estado||'')+'">Editar valores</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-tranches data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-sold="'+esc(x.unidades_vendidas||0)+'">Precios por tramos</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-late-price data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'">Cambio de precio tardío</button></td><td>'+(x.inventario_final_original!=null?'<button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-count data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-final="'+esc(x.inventario_final)+'">Corregir final</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-initial data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'">Conciliar inicial</button>':'<span class="bcjr-muted">Sin línea final</span>')+'</td></tr>').join('')+
+      lines.map(x=>'<tr><td>'+esc(x.nombre||'Producto')+'</td><td>'+esc(qty(x.inventario_inicial))+'</td><td>'+esc(qty(entries(x)))+'</td><td>'+esc(qty(exits(x)))+'</td><td>'+esc(qty(x.bajas_aprobadas))+'</td><td>'+esc(qty(x.inventario_final))+'</td><td>'+esc(pendingPost?blocked:qty(x.unidades_vendidas))+'</td><td>'+esc(Array.isArray(x.precio_tramos)&&x.precio_tramos.length?x.precio_tramos.map(t=>qty(t.cantidad)+' × '+money(t.precio_unitario)).join(' · '):(x.precio_unitario==null?'Sin precio':money(x.precio_unitario)))+'</td><td>'+esc(pendingPost?blocked:(x.importe_estimado==null?'—':money(x.importe_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.costo_unitario_estimado==null?'Sin costo':money(x.costo_unitario_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.costo_vendido_estimado==null?'—':money(x.costo_vendido_estimado)))+'</td><td>'+esc(pendingPost?blocked:(x.ganancia_bruta_estimada==null?'—':money(x.ganancia_bruta_estimada)))+'</td><td>'+esc(pendingPost?blocked:(x.margen_bruto_estimado==null?'—':qty(x.margen_bruto_estimado)+'%'))+'</td><td><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-values data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'" data-cost="'+esc(x.costo_unitario_estimado==null?'':x.costo_unitario_estimado)+'" data-session-state="'+esc(s.estado||'')+'">Editar valores</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-tranches data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-sold="'+esc(x.unidades_vendidas||0)+'">Precios por tramos</button><button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-late-price data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'">Cambio de precio tardío</button></td><td>'+(x.inventario_final_original!=null?'<button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-open-count data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-final="'+esc(x.inventario_final)+'">Corregir final</button>'+(!inheritedContext.heredado?'<button type="button" class="bcjr-btn small" '+(turnClosed?'disabled title="Turno cerrado"':'')+' data-bcjr-initial data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre||'Producto')+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-price="'+esc(x.precio_unitario==null?'':x.precio_unitario)+'">Conciliar inicial</button>':''):'<span class="bcjr-muted">Sin corrección de final</span>')+inheritedInitialAction(x)+'</td></tr>').join('')+
       '</tbody><tfoot><tr><td>TOTALES</td><td>'+esc(qty(sums.initial))+'</td><td>'+esc(qty(sums.entries))+'</td><td>'+esc(qty(sums.exits))+'</td><td>'+esc(qty(lines.reduce((v,x)=>v+Number(x.bajas_aprobadas||0),0)))+'</td><td>'+esc(qty(sums.final))+'</td><td>'+esc(pendingPost?blocked:qty(sums.sold))+'</td><td>—</td><td>'+esc(pendingPost?blocked:(l.ventas_estimadas==null?'No calculable':money(l.ventas_estimadas)))+'</td><td>—</td><td>'+esc(pendingPost?blocked:money(sums.cost)+'*')+'</td><td>'+esc(pendingPost?blocked:money(sums.profit)+'*')+'</td><td>—</td><td>—</td><td>—</td></tr></tfoot></table></div><p class="bcjr-muted">'+(pendingPost?'El inventario físico sí está disponible. Las ventas, costos y ganancias quedan ocultos hasta clasificar los movimientos posteriores al corte.':'* Costos y ganancias son estimaciones parciales cuando faltan costos históricos. No equivalen a un costo FIFO completo.')+'</p>';
     const warnings=[];
     const timing=Array.isArray(l.bajas_por_precio)?l.bajas_por_precio:[];
@@ -232,7 +247,11 @@
     const missingPrices=lines.filter(x=>x.producto_id&&Number(x.unidades_vendidas)>0&&!conflicts.includes(x)&&!(Number(x.precio_unitario)>0)&&!x.precio_tramos?.length);
     const jump=(key,title)=>'<button type="button" class="bcjr-btn small" data-bcjr-action="resolve" data-target="'+key+'" data-session="'+esc(s.id)+'">'+esc(title)+'</button>';
     const itemAction=(x,kind,title)=>'<button type="button" class="bcjr-btn small" data-bcjr-'+kind+' data-session="'+esc(s.id)+'" data-product="'+esc(x.producto_id)+'" data-name="'+esc(x.nombre)+'" data-sold="'+esc(x.unidades_vendidas)+'" data-initial="'+esc(x.inventario_inicial)+'" data-final="'+esc(x.inventario_final)+'" data-price="'+esc(x.precio_unitario??'')+'" '+(turnClosed?'disabled':'')+'>'+esc(title)+'</button>';
-    const checkCounts=x=>x.inventario_final_original!=null?itemAction(x,'open-count','Corregir inventario final')+' '+itemAction(x,'initial','Revisar inventario inicial'):jump('jornada','Revisar inventario');
+    const checkCounts=x=>{
+      const inherited=inheritedInitialAction(x);
+      if(x.inventario_final_original!=null)return itemAction(x,'open-count','Corregir inventario final')+' '+(inherited||(!inheritedContext.heredado?itemAction(x,'initial','Revisar inventario inicial'):''));
+      return inherited||jump('jornada','Revisar inventario');
+    };
     const conflictPanel=conflicts.map(x=>{
       const sold=Number(x.unidades_vendidas), tranches=x.precio_tramos||[], changes=x.precio_cambios||[];
       const recorded=tranches.length?tranches.map(t=>qty(t.cantidad)+' a '+money(t.precio_unitario)+' CUP'):changes.map(t=>qty(t.unidades_vendidas_precio_anterior)+' a '+money(t.precio_anterior)+' CUP antes de cambiar a '+money(t.precio_nuevo)+' CUP');
@@ -341,7 +360,7 @@
     const lossPricePanel=lossPriceRows.length?'<details class="bcjr-detail"'+(l.ganancia_limpia_estado==='BAJAS_PRECIO_NO_CERTIFICADO'?' open':'')+'><summary>Valoración de bajas a precio de venta <small>'+lossPriceRows.length+'</small></summary><div class="bcjr-detail-body"><p class="bcjr-muted">Se conserva el precio vigente al registrar cada baja. Si hubo un registro tardío o un precio incorrecto, certifica el importe unitario real con evidencia antes del cierre. No modifica inventario ni el precio del catálogo.</p><ul>'+lossPriceRows.map(b=>'<li><b>'+esc(b.name)+'</b> · '+esc(qty(b.cantidad))+' × '+esc(b.precio==null?'Pendiente':money(b.precio)+' CUP')+' · '+esc(b.fuente)+(b.motivo?' · '+esc(b.motivo):'')+(!turnClosed&&!timing.some(x=>x.id===b.id)?' <button type="button" class="bcjr-btn" data-bcjr-action="certify-loss-price" data-session="'+esc(s.id)+'" data-loss="'+esc(b.id)+'" data-price="'+esc(b.precio??'')+'">Certificar precio</button>':'')+'</li>').join('')+'</ul></div></details>':'';
     const profitHighlight='<section class="bcjr-profit-highlight" aria-label="Ganancias de la jornada"><div class="bcjr-profit-gross"><small>Ganancia bruta estimada</small><strong>'+esc(grossProfitLabel)+'</strong></div><div class="bcjr-profit-clean"><small>Ganancia limpia</small><b>'+esc(cleanProfitLabel)+'</b></div></section>';
     const financePanel='<details data-bcjr-finance class="bcjr-detail"><summary>Liquidación y desglose financiero</summary><div class="bcjr-detail-body">'+profitHighlight+profitEvidence+lossPricePanel+'<div class="bcjr-cards">'+cards.map(x=>card(x[0],x[1])).join('')+'</div><p class="bcjr-muted">Efectivo esperado (sin salario) = ventas − gastos aprobados − reinversiones aprobadas. El salario se acumula en CuevaCoin y se paga por separado. Convención de caja unificada con la hoja de cuadre: negativo = sobrante; positivo = faltante.</p></div></details>';
-    return '<section class="bcjr-session"><h3>'+esc(periodTitle)+(rectifications.length?' · RECTIFICACIÓN AUDITADA':'')+'</h3><p class="bcjr-muted">Estado de la sesión: '+esc(s.estado)+' · '+esc(isRetail?'efectivo diario aprobado':'efectivo físico')+' '+esc(money(isRetail?l.dinero_recogido_total:s.efectivo?.contado))+' CUP · '+esc((isRetail?l.estado_dinero_final:s.efectivo?.estado)||'sin conteo')+'</p>'+dailyCash+rectificationPanel+financePanel+timingPanel+warningsPanel+correctionPanel+movementPanel+successorPanel+'<details class="bcjr-inventory"><summary><span>Ver inventario y liquidación por producto</span><small>'+('Productos en los cortes · '+(lines.length?esc(lines.length):'Pendiente de cortes de inventario confirmados'))+'</small></summary><div class="bcjr-inventory-body">'+(lines.length?tableSwitch+table:'<p class="bcjr-muted">Todavía no hay líneas físicas de inventario confirmadas. Comprueba los cortes inicial y final para mostrar la tabla por producto.</p>')+'</div></details></section>';
+    return '<section class="bcjr-session"><h3>'+esc(periodTitle)+(rectifications.length?' · RECTIFICACIÓN AUDITADA':'')+'</h3><p class="bcjr-muted">Estado de la sesión: '+esc(s.estado)+' · '+esc(isRetail?'efectivo diario aprobado':'efectivo físico')+' '+esc(money(isRetail?l.dinero_recogido_total:s.efectivo?.contado))+' CUP · '+esc((isRetail?l.estado_dinero_final:s.efectivo?.estado)||'sin conteo')+'</p>'+dailyCash+rectificationPanel+financePanel+timingPanel+warningsPanel+correctionPanel+movementPanel+successorPanel+inheritedNotice+'<details class="bcjr-inventory"><summary><span>Ver inventario y liquidación por producto</span><small>'+('Productos en los cortes · '+(lines.length?esc(lines.length):'Pendiente de cortes de inventario confirmados'))+'</small></summary><div class="bcjr-inventory-body">'+(lines.length?tableSwitch+table:'<p class="bcjr-muted">Todavía no hay líneas físicas de inventario confirmadas. Comprueba los cortes inicial y final para mostrar la tabla por producto.</p>')+'</div></details></section>';
   }
   function render(data){
     report=data;const modal=ensure(),turn=data.turno||{},sessions=Array.isArray(data.sesiones)?data.sesiones:[];
@@ -401,6 +420,11 @@
         catch(error){console.warn('[BattleCruiser] No se pudo revisar la recepción sucesora',error);return null;}
       }));
       sessions.forEach((session,index)=>{session.successor_reconciliation=previews[index];});
+      const inheritedContexts=await Promise.all(sessions.map(async session=>{
+        try{return await rpc('bc7_obtener_contexto_inicio_heredado_jornada',{p_turno_sesion_id:session.id});}
+        catch(error){console.warn('[BattleCruiser] No se pudo consultar el inicio heredado',error);return null;}
+      }));
+      sessions.forEach((session,index)=>{session.inherited_initial_context=inheritedContexts[index];});
       render(data);return true;
     }catch(e){document.getElementById('bcjr-content').innerHTML='<div class="bcjr-alert">'+esc(e.message||e)+' <button type="button" class="bcjr-btn" data-bcjr-action="resolve" data-target="refresh">Reintentar</button></div>';document.getElementById('bcjr-message').textContent='No se pudo cargar el expediente.';return false;}
   }
@@ -666,6 +690,71 @@
     });
     document.body.appendChild(box);
   }
+  function openInheritedInitialEditor(button){
+    document.querySelector('.bcjr-values-modal')?.remove();
+    const d=button.dataset;
+    const initial=Number(d.initial),sourceFinal=Number(d.sourceFinal),sold=Number(d.sold);
+    const sourceDate=fmtDate(d.sourceDate),successorDate=report?.sesiones?.find(s=>String(s.id)===String(d.session))?.fecha;
+    const box=document.createElement('div');box.className='bcjr-values-modal';
+    box.innerHTML='<section class="bcjr-values-dialog" role="dialog" aria-modal="true"><h3>Corregir inicio heredado · '+esc(d.name)+'</h3>'+
+      '<p class="bcjr-muted">Jornada que recibió el inicio: <b>'+esc(fmtDate(successorDate))+'</b>. Cierre del que se heredó: <b>'+esc(sourceDate)+'</b>. Inicio actual: <b>'+esc(qty(initial))+'</b> · Final anterior actual: <b>'+esc(qty(sourceFinal))+'</b>.</p>'+
+      '<p class="bcjr-muted">Al guardar, BattleCruiser sincronizará en una sola operación el inicio de esta jornada, el cierre final anterior y la línea de entrega automática. No modificará los cortes físicos originales, el stock global ni una recepción física. Si hubo movimientos intermedios del producto, el servidor bloqueará toda la operación.</p>'+
+      '<label>Nuevo conteo para ambos lados<input type="number" min="0" step="0.001" data-bcjr-inherited-quantity value="'+esc(initial)+'"></label>'+
+      '<p class="bcjr-muted" data-bcjr-inherited-preview></p>'+
+      '<label>Motivo y evidencia<textarea rows="3" maxlength="500" data-bcjr-inherited-reason placeholder="Ej.: reconteo y comprobación del expediente físico de ambas jornadas"></textarea></label>'+
+      '<p class="bcjr-values-status" data-bcjr-inherited-status role="status" aria-live="polite"></p>'+
+      '<div class="bcjr-values-actions"><button type="button" class="bcjr-btn" data-bcjr-count-cancel>Cancelar</button><button type="button" class="bcjr-btn primary" data-bcjr-inherited-save>Guardar corrección pareada</button></div></section>';
+    const quantityInput=box.querySelector('[data-bcjr-inherited-quantity]');
+    const preview=box.querySelector('[data-bcjr-inherited-preview]');
+    const status=box.querySelector('[data-bcjr-inherited-status]');
+    const save=box.querySelector('[data-bcjr-inherited-save]');
+    const updatePreview=()=>{
+      const raw=quantityInput.value.trim(),next=Number(raw);
+      if(!raw||!Number.isFinite(next)||next<0){preview.textContent='Introduce una cantidad válida para recalcular las ventas.';return;}
+      const soldAfter=sold+(next-initial);
+      preview.textContent='Con '+qty(next)+' unidades, el cierre anterior y el inicio heredado quedarán iguales. Ventas resultantes en esta jornada: '+qty(soldAfter)+' unidades.';
+    };
+    quantityInput.addEventListener('input',updatePreview);updatePreview();
+    save.addEventListener('click',async()=>{
+      if(busy)return;
+      const raw=quantityInput.value.trim(),next=Number(raw),reason=box.querySelector('[data-bcjr-inherited-reason]').value.trim();
+      if(!raw||!Number.isFinite(next)||next<0||next>9999999999.999){status.textContent='Introduce una cantidad válida, igual o mayor que cero.';return;}
+      if(reason.length<5||reason.length>500){status.textContent='Explica el motivo y la evidencia (entre 5 y 500 caracteres).';return;}
+      const confirmation='Se actualizarán juntos el cierre final de la jornada '+sourceDate+' y el inicio heredado de la jornada '+fmtDate(successorDate)+' para '+d.name+'. La entrega automática también quedará alineada. No se modificará el stock global ni los cortes originales. Si existen movimientos intermedios, no se guardará ningún cambio. ¿Confirmas?';
+      if(!confirm(confirmation))return;
+      busy=true;save.disabled=true;save.textContent='Guardando…';status.textContent='Verificando continuidad y guardando ambas correcciones…';
+      try{
+        const result=await rpc('bc7_corregir_inventario_inicial_heredado_jornada',{
+          p_turno_sesion_id:d.session,
+          p_correcciones:[{producto_id:d.product,cantidad:next}],
+          p_comentario:reason
+        });
+        if(!result||result.ok!==true||result.paired!==true||Number(result.productos_corregidos)!==1){
+          const error=new Error('El servidor no confirmó la corrección pareada. Reabre la revisión para comprobar el estado; no repitas el guardado desde esta ventana.');
+          error.name='UnconfirmedInheritedCorrection';
+          throw error;
+        }
+        save.textContent='Guardado';status.textContent='Inicio heredado y cierre anterior corregidos y auditados. Actualizando la liquidación…';
+        const refreshed=await openReview(activeTurnId);
+        if(refreshed)box.remove();
+        else status.textContent='La corrección sí se guardó. No vuelvas a enviarla. Cierra y abre de nuevo la revisión para actualizar los datos.';
+      }catch(error){
+        const message=error?.message||String(error),statusCode=Number(error?.status||error?.statusCode||0);
+        const uncertain=error?.name==='TypeError'||error?.name==='UnconfirmedInheritedCorrection'||statusCode>=500||/network|fetch|timeout|timed out|abort|connection/i.test(message);
+        if(uncertain){
+          save.disabled=true;save.textContent='Resultado incierto';
+          status.textContent='No se pudo confirmar la respuesta del servidor. No repitas la operación. Cierra y vuelve a abrir la revisión para comprobar el estado. Detalle: '+message;
+        }else{
+          save.disabled=false;save.textContent='Reintentar guardado';
+          status.textContent='No se aplicó ningún cambio: '+message;
+        }
+      }finally{
+        busy=false;
+        if(report&&!document.getElementById('bc-jornada-review-modal')?.hidden)render(report);
+      }
+    });
+    document.body.appendChild(box);quantityInput.focus();
+  }
   function openCountEditor(button){
     document.querySelector('.bcjr-values-modal')?.remove();
     const box=document.createElement('div');box.className='bcjr-values-modal';
@@ -689,7 +778,7 @@
     finally{busy=false;if(report&&!document.getElementById('bc-jornada-review-modal')?.hidden)render(report);}
   }
   async function click(e){
-    const t=e.target.closest&&e.target.closest('[data-bcjr-action],[data-bcjr-close],[data-bcjr-table-view],[data-bcjr-open-values],[data-bcjr-open-tranches],[data-bcjr-tranches-save],[data-bcjr-values-save],[data-bcjr-values-cancel],[data-bcjr-open-count],[data-bcjr-initial],[data-bcjr-late-price],[data-bcjr-count-save],[data-bcjr-count-cancel],[data-bcjr-open-bulk-costs],[data-bcjr-bulk-costs-save]');if(!t)return;
+    const t=e.target.closest&&e.target.closest('[data-bcjr-action],[data-bcjr-close],[data-bcjr-table-view],[data-bcjr-open-values],[data-bcjr-open-tranches],[data-bcjr-tranches-save],[data-bcjr-values-save],[data-bcjr-values-cancel],[data-bcjr-open-count],[data-bcjr-initial],[data-bcjr-inherited-initial],[data-bcjr-late-price],[data-bcjr-count-save],[data-bcjr-count-cancel],[data-bcjr-open-bulk-costs],[data-bcjr-bulk-costs-save]');if(!t)return;
     if(t.hasAttribute('data-bcjr-close')){close();return;}
     if(t.hasAttribute('data-bcjr-table-view')){const body=t.closest('.bcjr-inventory-body'),table=body?.querySelector('.bcjr-table'),view=t.dataset.bcjrTableView;if(table){table.dataset.bcjrView=view;body.querySelectorAll('[data-bcjr-table-view]').forEach(b=>b.classList.toggle('active',b===t));}return;}
     if(t.hasAttribute('data-bcjr-open-values')){openValuesEditor(t);return;}
@@ -699,6 +788,7 @@
     if(t.hasAttribute('data-bcjr-tranches-save')){await saveTranchesEditor(t);return;}
     if(t.hasAttribute('data-bcjr-values-cancel')){t.closest('.bcjr-values-modal')?.remove();return;}
     if(t.hasAttribute('data-bcjr-values-save')){await saveValuesEditor(t);return;}
+    if(t.hasAttribute('data-bcjr-inherited-initial')){openInheritedInitialEditor(t);return;}
     if(t.hasAttribute('data-bcjr-initial')){openReconciliationEditor(t,false);return;}
     if(t.hasAttribute('data-bcjr-late-price')){openReconciliationEditor(t,true);return;}
     if(t.hasAttribute('data-bcjr-open-count')){openCountEditor(t);return;}

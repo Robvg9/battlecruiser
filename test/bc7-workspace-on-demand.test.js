@@ -10,12 +10,12 @@ const app = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf
 const serviceWorker = fs.readFileSync(path.join(__dirname, "..", "public", "service-worker.js"), "utf8");
 const index = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
 
-test("release 9.5.238 versions the deferred Jornada UI consistently", () => {
-  assert.match(app, /const VERSION="9\.5\.238"/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.238"/);
-  assert.match(index, /app\.js\?v=9\.5\.238/);
-  assert.ok(app.includes('["bc7-jornada-ui.js","7.99"]'));
-  assert.ok(serviceWorker.includes("./js/bc7-jornada-ui.js?v=7.99"));
+test("release 9.5.239 versions the deferred Jornada UI consistently", () => {
+  assert.match(app, /const VERSION="9.5.239"/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9.5.239"/);
+  assert.match(index, /app.js?v=9.5.239/);
+  assert.ok(app.includes('["bc7-jornada-ui.js","8.00"]'));
+  assert.ok(serviceWorker.includes("./js/bc7-jornada-ui.js?v=8.00"));
 });
 
 test("opening a workspace defers Operation and liquidation data until that tab is active", () => {
