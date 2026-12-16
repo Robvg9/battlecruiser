@@ -8,13 +8,38 @@
 // Offline: cola + ajustePendiente (origen − / destino +).
 
 async function refrescarTransferencias() {
-  setLoading("lista-transferencias", "Cargando transferencias…");
-  const { data } = await client
-    .from("transferencias")
-    .select("id, fecha, estado, origen:almacen_origen_id(nombre), destino:almacen_destino_id(nombre)")
-    .order("fecha", { ascending: false })
-    .limit(20);
-  _cache.transferencias = data || [];
+  const ticket = Symbol();
+  refrescarTransferencias.latest = ticket;
+  const cache = _cache;
+  const previous = cache.transferencias;
+  const current = () => refrescarTransferencias.latest === ticket && cache === _cache && cache.transferencias === previous;
+  const cached = Array.isArray(previous) && previous.length > 0;
+  if (cached) renderTransferenciasLista();
+  else setLoading("lista-transferencias", "Cargando transferencias…");
+  let response;
+  try {
+    response = await client
+      .from("transferencias")
+      .select("id, fecha, estado, origen:almacen_origen_id(nombre), destino:almacen_destino_id(nombre)")
+      .order("fecha", { ascending: false })
+      .limit(20);
+  } catch { response = null; }
+  if (!current()) return;
+  if (response?.error || !Array.isArray(response?.data)) {
+    if (!cached) setEmpty("lista-transferencias", "No se pudo cargar el historial. Vuelve a intentarlo.");
+    else {
+      const list = document.getElementById("lista-transferencias");
+      if (list) {
+        const notice = document.createElement("p");
+        notice.className = "lista-estado";
+        notice.setAttribute("role", "status");
+        notice.textContent = "Sin actualizar. Se muestran los últimos datos disponibles.";
+        list.prepend(notice);
+      }
+    }
+    return;
+  }
+  cache.transferencias = response.data;
   renderResumen();
   renderTransferenciasLista();
 }
