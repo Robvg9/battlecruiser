@@ -194,6 +194,10 @@ begin
   perform set_config('app.test_permissions','auditoria:crear',false);
   perform set_config('app.test_admin','false',false);
 
+  update public.productos
+  set costo_unitario_referencia=3.25
+  where id='00000000-0000-0000-0000-000000000202';
+
   insert into public.lotes_compra(
     producto_id,almacen_id,cantidad_inicial,cantidad_restante,costo_unitario,fecha_compra,origen,usuario_id
   ) values
