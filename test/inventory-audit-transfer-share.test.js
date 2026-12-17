@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 const migration = fs.readFileSync("supabase/migrations/20261121124129_transfer_whatsapp_inventory_count_audit.sql", "utf8");
-const applyMigration = fs.readFileSync("supabase/migrations/20261217134000_inventory_audit_apply_correct_stock.sql", "utf8");
+const applyMigration = fs.readFileSync("supabase/migrations/20261217140852_inventory_audit_apply_correct_stock.sql", "utf8");
 const inventoryUi = fs.readFileSync("public/js/inventario-auditoria.js", "utf8");
 const transferUi = fs.readFileSync("public/js/movimiento-multiple.js", "utf8");
 const offlineUi = fs.readFileSync("public/js/offline.js", "utf8");

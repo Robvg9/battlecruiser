@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20261121124129_transfer_whatsapp_inventory_count_audit.sql'
-      - 'supabase/migrations/20261217134000_inventory_audit_apply_correct_stock.sql'
+      - 'supabase/migrations/20261217140852_inventory_audit_apply_correct_stock.sql'
       - 'test/inventory-audit-transfer-share-fixture.sql'
       - 'test/inventory-audit-transfer-share-contract.sql'
       - 'test/inventory-audit-transfer-share.test.js'
@@ -54,7 +54,7 @@ jobs:
       - name: Apply physical inventory audit and transfer receipt migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261121124129_transfer_whatsapp_inventory_count_audit.sql
       - name: Apply confirmed physical-count stock correction migration
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217134000_inventory_audit_apply_correct_stock.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217140852_inventory_audit_apply_correct_stock.sql
       - name: Verify real PostgreSQL behavior, permission boundaries, and ACLs
         run: psql -v ON_ERROR_STOP=1 -f test/inventory-audit-transfer-share-contract.sql
       - name: Verify WhatsApp multiline formatter and client contract
