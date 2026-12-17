@@ -19,14 +19,31 @@ create table public.productos (
   id uuid primary key, nombre text not null, unidad text not null default 'unidad',
   activo boolean not null default true, archivado_at timestamptz,
   inventario_mixto boolean not null default false,
-  producto_padre_id uuid references public.productos(id)
+  producto_padre_id uuid references public.productos(id),
+  costo_unitario_referencia numeric not null default 0
 );
 create table public.stock (
   id uuid primary key default gen_random_uuid(),
   producto_id uuid not null references public.productos(id),
   almacen_id uuid not null references public.almacenes(id),
   cantidad numeric not null default 0,
+  minimo numeric not null default 0,
+  updated_at timestamptz not null default now(),
   unique (producto_id, almacen_id)
+);
+create table public.lotes_compra (
+  id uuid primary key default gen_random_uuid(),
+  producto_id uuid not null references public.productos(id),
+  almacen_id uuid not null references public.almacenes(id),
+  cantidad_inicial numeric not null check (cantidad_inicial > 0),
+  cantidad_restante numeric not null default 0 check (cantidad_restante >= 0),
+  costo_unitario numeric not null check (costo_unitario >= 0),
+  fecha_compra timestamptz not null default now(),
+  origen text not null default 'compra'
+    constraint lotes_compra_origen_check
+    check (origen = any(array['compra','transferencia','reinversion','conversion_mixta']::text[])),
+  usuario_id uuid references public.usuarios(id),
+  compra_id uuid
 );
 create table public.transferencias (
   id uuid primary key default gen_random_uuid(),
