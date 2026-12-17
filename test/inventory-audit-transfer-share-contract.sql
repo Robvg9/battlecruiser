@@ -180,7 +180,7 @@ end $$;
 
 
 -- Applying the confirmed physical count reconciles both stock and FIFO lots.
-do $
+do $audit_apply_test$
 declare
   v_audit uuid:=current_setting('app.test_audit_id')::uuid;
   v_result jsonb;
@@ -238,6 +238,6 @@ begin
   perform public.test_assert(has_function_privilege('authenticated','public.inventario_auditoria_aplicar(uuid)','EXECUTE'),'authenticated can invoke guarded stock-application RPC');
   perform public.test_assert(not has_table_privilege('authenticated','public.inventario_auditoria_ajustes','SELECT'),'adjustment ledger is not directly readable');
   perform public.test_assert((select relrowsecurity from pg_class where oid='public.inventario_auditoria_ajustes'::regclass),'adjustment ledger RLS is enabled');
-end $;
+end $audit_apply_test$;
 
-select 'PASS inventory audit migration: storage-only, snapshots, stock lock, owner/editor permissions, cancel reason, explicit FIFO application, idempotency,, transfer receiver, share payload, legacy RPC and ACLs' as result;
+select 'PASS inventory audit migration: storage-only, snapshots, stock lock, owner/editor permissions, cancel reason, explicit FIFO application, idempotency, transfer receiver, share payload, legacy RPC and ACLs' as result;
