@@ -5,9 +5,10 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 
 const migration = fs.readFileSync("supabase/migrations/20261121124129_transfer_whatsapp_inventory_count_audit.sql", "utf8");
+const applyMigration = fs.readFileSync("supabase/migrations/20261217134000_inventory_audit_apply_correct_stock.sql", "utf8");
 const inventoryUi = fs.readFileSync("public/js/inventario-auditoria.js", "utf8");
 const transferUi = fs.readFileSync("public/js/movimiento-multiple.js", "utf8");
-const offlineUi = fs.readFileSync('public/js/offline.js','utf8');
+const offlineUi = fs.readFileSync("public/js/offline.js", "utf8");
 const app = fs.readFileSync("public/app.js", "utf8");
 const sw = fs.readFileSync("public/service-worker.js", "utf8");
 const index = fs.readFileSync("public/index.html", "utf8");
@@ -39,17 +40,35 @@ test("physical audit snapshots zero stock and distinguishes not-counted from zer
   assert.match(inventoryUi, /type="number" min="0"/);
 });
 
-test("physical audit never performs stock adjustments automatically", () => {
+test("finishing a physical audit stays separate from applying stock corrections", () => {
   const auditFunctions = migration.match(/create or replace function public\.inventario_auditoria_[\s\S]*?\$function\$;/gi) || [];
-  assert.equal(auditFunctions.length, 6, "the physical-audit API should expose six narrowly scoped RPC functions");
+  assert.equal(auditFunctions.length, 6, "the original audit API remains narrowly scoped");
   for (const fn of auditFunctions) {
     assert.doesNotMatch(fn, /update\s+public\.stock/i);
     assert.doesNotMatch(fn, /insert\s+into\s+public\.stock/i);
     assert.doesNotMatch(fn, /delete\s+from\s+public\.stock/i);
   }
-  assert.match(migration, /Debes explicar cada diferencia/i);
-  assert.match(inventoryUi, /no se aplicaron ajustes autom[aá]ticos/i);
-  assert.match(inventoryUi, /no se modific[oó] el stock/i);
+
+  assert.match(applyMigration, /create or replace function public\.inventario_auditoria_aplicar\(/i);
+  assert.match(applyMigration, /security definer[\s\S]*?set search_path = ''/i);
+  assert.match(applyMigration, /v_auditoria\.creado_por <> v_uid[\s\S]*?public\.bc_actor_is_admin\(\)[\s\S]*?public\.tiene_permiso\('auditoria','editar_any'\)/i);
+  assert.match(applyMigration, /stock_aplicado_en is not null[\s\S]*?ya_aplicado/i);
+  assert.match(applyMigration, /coalesce\(s\.cantidad,0\) is distinct from l\.cantidad_sistema/i);
+  assert.match(applyMigration, /for update of lc nowait/i);
+  assert.match(applyMigration, /for update of s nowait/i);
+  assert.match(applyMigration, /origen[\s\S]*?'ajuste_auditoria'/i);
+  assert.match(applyMigration, /update public\.lotes_compra[\s\S]*?insert into public\.lotes_compra/i);
+  assert.match(applyMigration, /set_config\('app\.bc_purchase_stock_write','on',true\)/i);
+  assert.match(applyMigration, /update public\.inventario_auditorias[\s\S]*?stock_aplicado_por = v_uid/i);
+  assert.match(applyMigration, /create table if not exists public\.inventario_auditoria_ajustes/i);
+  assert.match(applyMigration, /inventario_auditoria_aplicacion_estado/);
+  assert.match(applyMigration, /New active products were not part of the snapshot/);
+  assert.match(inventoryUi, /finalizedWithDifferences && differences > 0/);
+  assert.match(inventoryUi, /id="inv-audit-apply"/);
+  assert.match(inventoryUi, /rpc\('inventario_auditoria_aplicar'/);
+  assert.match(inventoryUi, /currentAudit\.stock_aplicado_en/);
+  assert.match(inventoryUi, /inventario_auditoria_ajustes_detalle/);
+  assert.match(inventoryUi, /Si el stock cambió desde que se hizo el conteo/);
 });
 
 test("transfer receiver is persisted through a backward-compatible atomic RPC extension", () => {
@@ -76,10 +95,9 @@ test("audit log hides idempotency keys and exposes a separate physical-count vie
   assert.doesNotMatch(mando, /idemp \+ /);
   assert.match(index, /mando-auditoria-vista-fisica/);
   assert.match(index, /mando-auditoria-fisica/);
-  assert.match(app, /\["inventario-auditoria\.js","1\.1"\]/);
-  assert.match(sw, /inventario-auditoria\.js\?v=1\.1/);
+  assert.match(app, /\["inventario-auditoria\.js","1\.2"\]/);
+  assert.match(sw, /inventario-auditoria\.js\?v=1\.2/);
 });
-
 
 test("audit history uses readable activity cards instead of raw operation codes", () => {
   assert.match(mando, /function presentarRegistroAuditoria\(fila\)/);
@@ -102,3 +120,5 @@ test("physical count selector is high-contrast and missing LIVE RPC is explained
   assert.match(inventoryUi, /El conteo físico aún no está habilitado en Supabase LIVE/);
   assert.match(inventoryUi, /PGRST202/);
 });
+
+[executed on device: RobVG (7fc1d67d-0831-4090-bf04-864439b0447e)]

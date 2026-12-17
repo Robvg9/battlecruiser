@@ -18,6 +18,9 @@
   let currentAuditId = null;
   let currentAudit = null;
   let currentLines = [];
+  let currentAdjustments = [];
+  let currentUserId = null;
+  let currentIsAdmin = false;
   let busy = false;
 
   function permitted(action) {
@@ -49,13 +52,13 @@
     return !!error && (
       error.code === 'PGRST202' ||
       (/could not find the function|schema cache/i.test(message) &&
-        /inventario_auditoria_(listar|iniciar|detalle|guardar_conteos|finalizar|cancelar)/i.test(message))
+        /inventario_auditoria_(listar|iniciar|detalle|guardar_conteos|finalizar|cancelar|aplicar|aplicacion_estado|ajustes_detalle)/i.test(message))
     );
   }
 
   function auditErrorMessage(error, fallback) {
     if (isMissingAuditRpc(error)) {
-      return 'El conteo físico aún no está habilitado en Supabase LIVE. La migración de esta función todavía no se ha aplicado; no inicies ni guardes un conteo hasta que se complete ese paso.';
+      return 'El conteo físico aún no está habilitado en Supabase LIVE. La migración de esta función todavía no se ha aplicado; no inicies, guardes ni apliques un conteo hasta que se complete ese paso.';
     }
     return error && error.message ? error.message : fallback;
   }
@@ -87,7 +90,7 @@
         '<label>Almacén<select id="inv-audit-warehouse"><option value="">Seleccionar almacén de almacenamiento…</option></select></label>' +
         '<button type="button" id="inv-audit-start-btn">Iniciar conteo físico</button>' +
       '</div>' +
-      '<p class="inv-audit-policy muted">Cada producto se cuenta por separado. Un campo vacío significa «sin contar»; escribe 0 para registrar cero unidades. Las diferencias requieren motivo. Finalizar no modifica existencias automáticamente.</p>' +
+      '<p class="inv-audit-policy muted">Cada producto se cuenta por separado. Un campo vacío significa «sin contar»; escribe 0 para registrar cero unidades. Las diferencias requieren motivo. Finalizar guarda el conteo y desbloquea el almacén; después puedes aplicar las cantidades físicas para corregir el stock.</p>' +
       '<div id="inv-audit-history" class="inv-audit-history" aria-live="polite"></div>' +
       '<div id="inv-audit-detail" class="inv-audit-detail" aria-live="polite"></div>' +
       '<p id="inventario-auditoria-msg" class="msg inv-audit-message" role="status" aria-live="polite"></p>';
@@ -104,9 +107,11 @@
       const save = event.target.closest('#inv-audit-save');
       const finish = event.target.closest('#inv-audit-finish');
       const cancel = event.target.closest('#inv-audit-cancel');
+      const apply = event.target.closest('#inv-audit-apply');
       if (save) await saveCounts(false);
       if (finish) await saveCounts(true);
       if (cancel) await cancelAudit();
+      if (apply) await applyStock();
     });
   }
 
@@ -146,7 +151,8 @@
         '<span><strong>' + esc(row.almacen || 'Almacén') + '</strong><small>' +
           esc(row.creado_en ? new Date(row.creado_en).toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—') +
         '</small></span><span class="inv-audit-history-meta"><b>' + esc(statusLabel(row.estado)) +
-          '</b><small>' + esc(counts) + (diff ? ' · ' + fmt(diff) + ' diferencias' : '') + '</small></span></button>';
+          '</b><small>' + esc(counts) + (diff ? ' · ' + fmt(diff) + ' diferencias' : '') +
+          '</small></span></button>';
     }).join('');
   }
 
@@ -173,8 +179,34 @@
     const history = await rpc('inventario_auditoria_listar', { p_almacen_id: null });
     const row = (Array.isArray(history) ? history : []).find((item) => String(item.id) === String(id));
     const lines = await rpc('inventario_auditoria_detalle', { p_auditoria_id: id });
-    currentAudit = row || null;
+    const applicationState = await rpc('inventario_auditoria_aplicacion_estado', { p_auditoria_id: id });
+    currentAudit = Object.assign({}, row || {}, applicationState || {});
     currentLines = Array.isArray(lines) ? lines : [];
+    currentAdjustments = [];
+    currentUserId = null;
+    currentIsAdmin = false;
+
+    const clientApi = api();
+    if (clientApi && clientApi.auth && typeof clientApi.auth.getSession === 'function') {
+      try {
+        const sessionPack = await clientApi.auth.getSession();
+        currentUserId = sessionPack && sessionPack.data && sessionPack.data.session &&
+          sessionPack.data.session.user ? sessionPack.data.session.user.id : null;
+      } catch (_) { currentUserId = null; }
+    }
+
+    try { currentIsAdmin = !!(await rpc('bc_actor_is_admin', {})); }
+    catch (_) { currentIsAdmin = false; }
+
+    if (currentAudit && currentAudit.stock_aplicado_en) {
+      try {
+        const adjustments = await rpc('inventario_auditoria_ajustes_detalle', { p_auditoria_id: id });
+        currentAdjustments = Array.isArray(adjustments) ? adjustments : [];
+      } catch (error) {
+        console.warn('[InventarioAudit] No se pudo cargar la trazabilidad FIFO:', error);
+      }
+    }
+
     renderDetail();
     showMessage('', true);
   }
@@ -191,21 +223,63 @@
     const host = $('inv-audit-detail');
     if (!host) return;
     if (!currentAudit) { host.innerHTML = ''; return; }
+
     const open = currentAudit.estado === 'ABIERTA';
+    const applied = !!currentAudit.stock_aplicado_en;
     const count = currentLines.filter((line) => line.cantidad_fisica != null).length;
     const differences = currentLines.filter((line) =>
       line.cantidad_fisica != null && Number(line.cantidad_fisica) !== Number(line.cantidad_sistema)).length;
+    const isCreator = currentAudit.creado_por && currentUserId &&
+      String(currentAudit.creado_por) === String(currentUserId);
+    const canApply = currentIsAdmin || permitted('editar_any') || !!isCreator;
+    const finalizedWithDifferences = currentAudit.estado === 'COMPLETADA_CON_DIFERENCIAS';
+    const showApply = finalizedWithDifferences && differences > 0 && !applied && canApply;
+    const appliedDate = applied
+      ? new Date(currentAudit.stock_aplicado_en).toLocaleString('es-ES', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : '';
+    const help = open
+      ? 'Introduce la cantidad física. Para diferencias, explica el motivo antes de finalizar.'
+      : applied
+        ? 'Stock corregido con las cantidades físicas confirmadas. La trazabilidad de los lotes FIFO quedó guardada y este ajuste no puede aplicarse otra vez.'
+        : finalizedWithDifferences
+          ? (canApply
+            ? 'El conteo está cerrado y el almacén desbloqueado. El stock todavía no cambió. Aplica las cantidades físicas para corregirlo. Si hubo movimientos después del conteo, el sistema rechazará la operación para protegerlos.'
+            : 'El conteo está cerrado, pero el stock todavía no cambió. Solo quien inició el conteo o un responsable autorizado puede aplicar la corrección.')
+          : currentAudit.estado === 'CANCELADA'
+            ? 'Este conteo fue cancelado. No se aplican sus diferencias al inventario.'
+            : 'Conteo cerrado sin diferencias. No hay ajustes de stock pendientes.';
+
+    const adjustmentRows = currentAdjustments.map((row) => {
+      const quantity = Number(row.cambio_cantidad || 0);
+      const signed = (quantity > 0 ? '+' : '') + fmt(quantity);
+      const costLabel = row.costo_fuente === 'SIN_COSTO'
+        ? 'sin costo histórico'
+        : 'costo ' + fmt(row.costo_unitario) + ' · ' + String(row.costo_fuente || '');
+      return '<div class="inv-audit-fifo-row"><span><strong>' + esc(row.producto) + '</strong>' +
+        '<small>Lote #' + esc(String(row.lote_id || '').slice(0, 8)) + ' · ' + esc(costLabel) + '</small></span>' +
+        '<b>' + esc(signed) + '</b></div>';
+    }).join('');
+    const trace = applied && currentAdjustments.length
+      ? '<details class="inv-audit-fifo"><summary>Ver trazabilidad FIFO · ' + fmt(currentAdjustments.length) + ' movimientos de lote</summary>' +
+        '<div class="inv-audit-fifo-list">' + adjustmentRows + '</div></details>'
+      : '';
+
     host.innerHTML =
       '<div class="inv-audit-detail-head"><div><h4>' + esc(currentAudit.almacen || 'Conteo físico') + '</h4>' +
-        '<p class="muted">' + esc(statusLabel(currentAudit.estado)) + ' · ' + fmt(count) + ' / ' + fmt(currentLines.length) + ' productos contados' +
-        (differences ? ' · ' + fmt(differences) + ' diferencias' : '') + '</p></div>' +
+        '<p class="muted">' + esc(statusLabel(currentAudit.estado)) + (applied ? ' · Stock aplicado' : '') +
+        ' · ' + fmt(count) + ' / ' + fmt(currentLines.length) + ' productos contados' +
+        (differences ? ' · ' + fmt(differences) + ' diferencias' : '') +
+        (applied ? ' · ' + esc(appliedDate) : '') + '</p></div>' +
         '<span class="inv-audit-lock ' + (open ? 'is-open' : 'is-closed') + '">' + (open ? '🔒 Bloqueado' : 'Desbloqueado') + '</span></div>' +
-      '<p class="muted inv-audit-help">' + (open
-        ? 'Introduce la cantidad física. Para diferencias, explica el motivo antes de finalizar.'
-        : 'Este expediente es histórico. Las cantidades del sistema y del conteo se conservan; no se aplicaron ajustes automáticos.') + '</p>' +
+      '<p class="muted inv-audit-help">' + esc(help) + '</p>' +
       '<div class="inv-audit-lines">' + currentLines.map((line) => {
         const hasCount = line.cantidad_fisica != null;
         const diff = hasCount && Number(line.cantidad_fisica) !== Number(line.cantidad_sistema);
+        const differenceLabel = diff
+          ? (applied ? 'Diferencia auditada: ' : 'Diferencia: ') +
+            esc(fmt(Number(line.cantidad_fisica) - Number(line.cantidad_sistema))) +
+            (applied ? ' · Ajuste aplicado' : '')
+          : 'Sin diferencia';
         return '<article class="inv-audit-line" data-audit-line="' + esc(line.linea_id) + '">' +
           '<div class="inv-audit-line-main"><strong>' + esc(line.producto) + '</strong><small>' +
             esc(line.unidad || 'Unidad') + ' · Sistema: ' + esc(fmt(line.cantidad_sistema)) + '</small></div>' +
@@ -215,13 +289,14 @@
               '<label class="inv-audit-reason">Motivo de diferencia<input type="text" maxlength="300" data-audit-reason value="' +
                 esc(line.motivo || '') + '" placeholder="Obligatorio si no coincide"></label>'
             : '<div class="inv-audit-line-result"><b>' + (hasCount ? esc(fmt(line.cantidad_fisica)) : '—') +
-                '</b><small>' + (diff ? 'Diferencia: ' + esc(fmt(Number(line.cantidad_fisica) - Number(line.cantidad_sistema))) : 'Sin diferencia') +
+                '</b><small>' + differenceLabel +
                 (line.motivo ? ' · ' + esc(line.motivo) : '') + '</small></div>') +
         '</article>';
-      }).join('') + '</div>' +
+      }).join('') + '</div>' + trace +
       (open ? '<div class="inv-audit-actions"><button type="button" class="cc-accion" id="inv-audit-save">Guardar conteos</button>' +
         '<button type="button" id="inv-audit-finish">Finalizar conteo</button>' +
-        '<button type="button" id="inv-audit-cancel">Cancelar conteo</button></div>' : '');
+        '<button type="button" id="inv-audit-cancel">Cancelar conteo</button></div>' :
+        showApply ? '<div class="inv-audit-actions"><button type="button" id="inv-audit-apply">Aplicar stock contado</button></div>' : '');
   }
 
   function collectCounts() {
@@ -256,15 +331,43 @@
         });
       }
       if (andFinish) {
-        if (!window.confirm('¿Finalizar? Debes haber contado todos los productos y explicar cada diferencia. El almacén se desbloqueará; no se cambiarán existencias.')) return;
+        if (!window.confirm('¿Finalizar el conteo? Debes haber contado todos los productos y explicar cada diferencia. El almacén se desbloqueará; el stock no cambiará hasta que apliques explícitamente las cantidades físicas.')) return;
         showMessage('Validando el conteo y liberando el almacén…', true);
         await rpc('inventario_auditoria_finalizar', { p_auditoria_id: currentAuditId });
       }
       await refreshAll();
       await loadAuditDetail(currentAuditId);
-      showMessage(andFinish ? 'Conteo finalizado. Las diferencias quedaron documentadas y no se modificó el stock.' : 'Conteos guardados.', true);
+      showMessage(andFinish ? 'Conteo finalizado. Las diferencias quedaron documentadas. Abre el detalle para aplicar las cantidades físicas al stock.' : 'Conteos guardados.', true);
     } catch (error) {
       showMessage(auditErrorMessage(error, 'No se pudo guardar el conteo.'), false);
+    } finally { busy = false; }
+  }
+
+  async function applyStock() {
+    if (busy || !currentAuditId || !currentAudit || currentAudit.estado !== 'COMPLETADA_CON_DIFERENCIAS' ||
+        currentAudit.stock_aplicado_en) return;
+    const differences = currentLines.filter((line) =>
+      line.cantidad_fisica != null && Number(line.cantidad_fisica) !== Number(line.cantidad_sistema)).length;
+    if (!differences) return showMessage('Esta auditoría no tiene diferencias pendientes.', false);
+    if (!window.confirm(
+      'Se reemplazarán las existencias del almacén por las cantidades físicas de este conteo (' +
+      fmt(differences) + ' productos con diferencias). El ajuste también reconciliará los lotes FIFO. ' +
+      'Si el stock cambió desde que se hizo el conteo, la operación se cancelará sin modificar nada. ¿Aplicar ahora?'
+    )) return;
+
+    busy = true;
+    try {
+      showMessage('Comprobando el stock y aplicando las cantidades físicas…', true);
+      const result = await rpc('inventario_auditoria_aplicar', { p_auditoria_id: currentAuditId });
+      await refreshAll();
+      await loadAuditDetail(currentAuditId);
+      const already = result && result.ya_aplicado;
+      showMessage(already
+        ? 'Esta auditoría ya había sido aplicada. No se repitieron los ajustes.'
+        : 'Stock corregido: ' + fmt(result && result.productos_ajustados || differences) +
+          ' productos actualizados y lotes FIFO reconciliados.', true);
+    } catch (error) {
+      showMessage(auditErrorMessage(error, 'No se pudo aplicar el stock contado.'), false);
     } finally { busy = false; }
   }
 
@@ -338,6 +441,9 @@
       '.inv-audit-line label{display:grid;gap:3px;font-size:.7rem;color:var(--mist)}' +
       '.inv-audit-line .inv-audit-reason{grid-column:1/-1}.inv-audit-line-result{display:grid;gap:3px;align-content:center;text-align:right}' +
       '.inv-audit-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.inv-audit-actions #inv-audit-save{background:var(--stone-2);border:1px solid var(--gold-dim);color:var(--text)}' +
+      '.inv-audit-fifo{margin-top:10px;padding:10px;border:1px solid var(--gold-dim);border-radius:8px}.inv-audit-fifo summary{cursor:pointer;font-size:.76rem;font-weight:700}' +
+      '.inv-audit-fifo-list{display:grid;gap:6px;margin-top:8px}.inv-audit-fifo-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.76rem}' +
+      '.inv-audit-fifo-row span{display:grid;gap:2px}.inv-audit-fifo-row small{font-size:.68rem;color:var(--mist)}.inv-audit-fifo-row b{white-space:nowrap}' +
       '@media(max-width:520px){.inv-audit-start{grid-template-columns:1fr}.inv-audit-line{grid-template-columns:minmax(0,1fr) 105px}.inv-audit-line-main strong{font-size:.78rem}}';
     document.head.appendChild(style);
   }
@@ -362,3 +468,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
+
+[executed on device: RobVG (7fc1d67d-0831-4090-bf04-864439b0447e)]
