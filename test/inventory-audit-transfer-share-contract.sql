@@ -63,7 +63,7 @@ begin
   perform public.test_assert(v_rejected,'un-counted lines prevent completion');
 
   v_saved:=public.inventario_auditoria_guardar_conteos(v_audit,jsonb_build_array(
-    jsonb_build_object('linea_id',current_setting('app.test_line_product_1')::uuid,'cantidad_fisica',8),
+    jsonb_build_object('linea_id',current_setting('app.test_line_product_1')::uuid,'cantidad_fisica',5,'motivo','Diferencia verificada en reconteo'),
     jsonb_build_object('linea_id',current_setting('app.test_line_product_2')::uuid,'cantidad_fisica',2),
     jsonb_build_object('linea_id',current_setting('app.test_line_variant')::uuid,'cantidad_fisica',0)
   ));
@@ -178,4 +178,66 @@ begin
   perform public.test_assert((select relrowsecurity from pg_class where oid='public.inventario_auditoria_lineas'::regclass),'audit line RLS enabled');
 end $$;
 
-select 'PASS inventory audit migration: storage-only, snapshots, stock lock, owner/editor permissions, cancel reason, no auto-adjustment, transfer receiver, share payload, legacy RPC and ACLs' as result;
+
+-- Applying the confirmed physical count reconciles both stock and FIFO lots.
+do $
+declare
+  v_audit uuid:=current_setting('app.test_audit_id')::uuid;
+  v_result jsonb;
+  v_again jsonb;
+  v_state jsonb;
+  v_details integer;
+  v_other_audit uuid:=gen_random_uuid();
+  v_denied boolean:=false;
+begin
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+  perform set_config('app.test_permissions','auditoria:crear',false);
+  perform set_config('app.test_admin','false',false);
+
+  insert into public.lotes_compra(
+    producto_id,almacen_id,cantidad_inicial,cantidad_restante,costo_unitario,fecha_compra,origen,usuario_id
+  ) values
+    ('00000000-0000-0000-0000-000000000201','00000000-0000-0000-0000-000000000101',4,4,2.00,'2026-01-01T00:00:00Z','compra','00000000-0000-0000-0000-000000000001'),
+    ('00000000-0000-0000-0000-000000000201','00000000-0000-0000-0000-000000000101',4,4,3.00,'2026-02-01T00:00:00Z','compra','00000000-0000-0000-0000-000000000001');
+
+  select public.inventario_auditoria_aplicar(v_audit) into v_result;
+  perform public.test_assert((v_result->>'ok')::boolean,'authorized creator can apply completed physical count');
+  perform public.test_assert((v_result->>'productos_ajustados')::integer=2,'only products with physical differences are adjusted');
+  perform public.test_assert((select cantidad=5 from public.stock where producto_id='00000000-0000-0000-0000-000000000201' and almacen_id='00000000-0000-0000-0000-000000000101'),'stock quantity is set to the physical count for FIFO reduction');
+  perform public.test_assert((select sum(cantidad_restante)=5 from public.lotes_compra where producto_id='00000000-0000-0000-0000-000000000201' and almacen_id='00000000-0000-0000-0000-000000000101'),'FIFO lots are reduced to the physical quantity');
+  perform public.test_assert((select cantidad_restante=1 from public.lotes_compra where producto_id='00000000-0000-0000-0000-000000000201' and fecha_compra='2026-01-01T00:00:00Z'),'outbound correction consumes the oldest FIFO lot first');
+  perform public.test_assert((select cantidad=2 from public.stock where producto_id='00000000-0000-0000-0000-000000000202' and almacen_id='00000000-0000-0000-0000-000000000101'),'stock row is created for a positive physical correction');
+  perform public.test_assert((select count(*)=1 and min(origen)='ajuste_auditoria' and min(costo_unitario)=3.25 from public.lotes_compra where producto_id='00000000-0000-0000-0000-000000000202' and almacen_id='00000000-0000-0000-0000-000000000101'),'positive correction creates a costed FIFO adjustment lot');
+  perform public.test_assert((select count(*)=2 from public.inventario_auditoria_ajustes where auditoria_id=v_audit),'both inbound and outbound lot adjustments are traced');
+  perform public.test_assert((select stock_aplicado_en is not null and stock_aplicado_por='00000000-0000-0000-0000-000000000001' from public.inventario_auditorias where id=v_audit),'application timestamp and actor are recorded');
+
+  select public.inventario_auditoria_aplicar(v_audit) into v_again;
+  perform public.test_assert((v_again->>'ya_aplicado')::boolean,'repeated application is idempotent');
+
+  select public.inventario_auditoria_aplicacion_estado(v_audit) into v_state;
+  perform public.test_assert(v_state->>'creado_por'='00000000-0000-0000-0000-000000000001' and v_state->>'stock_aplicado_en' is not null,'application state RPC returns audit owner and marker');
+
+  select count(*) into v_details from public.inventario_auditoria_ajustes_detalle(v_audit);
+  perform public.test_assert(v_details=2,'authorized detail RPC exposes both FIFO adjustment records');
+
+  insert into public.inventario_auditorias(id,almacen_id,estado,creado_por,total_lineas)
+  values(v_other_audit,'00000000-0000-0000-0000-000000000101','COMPLETADA_CON_DIFERENCIAS','00000000-0000-0000-0000-000000000001',1);
+  insert into public.inventario_auditoria_lineas(auditoria_id,producto_id,producto_nombre,unidad,cantidad_sistema,cantidad_fisica,motivo)
+  values(v_other_audit,'00000000-0000-0000-0000-000000000201','Agua 1L','unidad',5,4,'Diferencia validada');
+
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+  v_denied:=false;
+  begin
+    perform public.inventario_auditoria_aplicar(v_other_audit);
+  exception when sqlstate '42501' then
+    v_denied:=true;
+  end;
+  perform public.test_assert(v_denied,'creator-only cross-audit access is denied even with create permission');
+
+  perform public.test_assert(not has_function_privilege('anon','public.inventario_auditoria_aplicar(uuid)','EXECUTE'),'anon cannot execute stock-application RPC');
+  perform public.test_assert(has_function_privilege('authenticated','public.inventario_auditoria_aplicar(uuid)','EXECUTE'),'authenticated can invoke guarded stock-application RPC');
+  perform public.test_assert(not has_table_privilege('authenticated','public.inventario_auditoria_ajustes','SELECT'),'adjustment ledger is not directly readable');
+  perform public.test_assert((select relrowsecurity from pg_class where oid='public.inventario_auditoria_ajustes'::regclass),'adjustment ledger RLS is enabled');
+end $;
+
+select 'PASS inventory audit migration: storage-only, snapshots, stock lock, owner/editor permissions, cancel reason, explicit FIFO application, idempotency,, transfer receiver, share payload, legacy RPC and ACLs' as result;
