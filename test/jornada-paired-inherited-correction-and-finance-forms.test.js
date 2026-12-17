@@ -103,6 +103,19 @@ test('baja form has one persistent searchable picker and one list for one or man
   assert.match(mobileCss, /bc7-adjustment-list-row/);
 });
 
+test('Baja list can submit with its transient product picker cleared while merma keeps required picker fields', () => {
+  assert.match(jornadaUi, /const adjustmentPickerRequired=canCreateBaja\?'':' required';/);
+  assert.match(jornadaUi, /data-bc7-ajust-product'\+adjustmentPickerRequired\+'/);
+  assert.match(jornadaUi, /data-bc7-ajust-qty'\+adjustmentPickerRequired\+'/);
+  assert.match(jornadaUi, /select\.value='';quantityInput\.value=''/);
+  const submitStart = jornadaUi.indexOf('async function submitAdjustment(form)');
+  const submitEnd = jornadaUi.indexOf('function ', submitStart + 30);
+  const submit = jornadaUi.slice(submitStart, submitEnd > submitStart ? submitEnd : submitStart + 7000);
+  assert.match(submit, /hasUnaddedPicker=storageType==='baja'/);
+  assert.match(submit, /if\(!lines\.length\)/);
+  assert.match(submit, /Cada producto de la lista debe tener una cantidad positiva/);
+});
+
 test('owner review exposes the paired correction action and calls the guarded RPC', () => {
   assert.match(ownerReview, /bc7_obtener_contexto_inicio_heredado_jornada/);
   assert.match(ownerReview, /data-bcjr-inherited-initial/);
