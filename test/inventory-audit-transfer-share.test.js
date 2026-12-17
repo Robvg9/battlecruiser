@@ -120,5 +120,3 @@ test("physical count selector is high-contrast and missing LIVE RPC is explained
   assert.match(inventoryUi, /El conteo físico aún no está habilitado en Supabase LIVE/);
   assert.match(inventoryUi, /PGRST202/);
 });
-
-[executed on device: RobVG (7fc1d67d-0831-4090-bf04-864439b0447e)]

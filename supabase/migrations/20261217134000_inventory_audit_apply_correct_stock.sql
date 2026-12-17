@@ -438,5 +438,3 @@ COMMENT ON COLUMN public.inventario_auditorias.stock_aplicado_en IS
 NOTIFY pgrst, 'reload schema';
 
 COMMIT;
-
-[executed on device: RobVG (7fc1d67d-0831-4090-bf04-864439b0447e)]

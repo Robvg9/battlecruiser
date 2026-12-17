@@ -468,5 +468,3 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
-
-[executed on device: RobVG (7fc1d67d-0831-4090-bf04-864439b0447e)]
