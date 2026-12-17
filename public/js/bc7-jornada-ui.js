@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.00 — paired inherited-inventory correction and streamlined jornada forms.
+// v8.01 — allow submitting accumulated baja lists after clearing the picker.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -3503,9 +3503,10 @@
         const stock=Number(p.stock_actual||0),minimum=Number(p.minimo||0),hasStock=stock>0;
         return '<option value="'+esc(p.producto_id)+'" data-stock="'+esc(stock)+'" data-minimo="'+esc(minimum)+'">'+esc(p.nombre)+' · '+(hasStock?'stock '+esc(qty(stock)):'AGOTADO · stock 0')+(minimum>0?' · mínimo '+esc(qty(minimum)):'')+'</option>';
       }).join('');
+      const adjustmentPickerRequired=canCreateBaja?'':' required';
       const adjustmentPicker='<div class="bc7-grid bc7-adjustment-picker-row">'+
-        '<label class="bc7-field">Selecciona un producto<select data-bc7-ajust-product required>'+adjustmentOptions+'</select></label>'+
-        '<label class="bc7-field">Cantidad<input type="number" min="0.001" step="0.001" data-bc7-ajust-qty required inputmode="decimal" placeholder="Cantidad real"></label></div>';
+        '<label class="bc7-field">Selecciona un producto<select data-bc7-ajust-product'+adjustmentPickerRequired+'>'+adjustmentOptions+'</select></label>'+
+        '<label class="bc7-field">Cantidad<input type="number" min="0.001" step="0.001" data-bc7-ajust-qty'+adjustmentPickerRequired+' inputmode="decimal" placeholder="Cantidad real"></label></div>';
       adjustment='<details class="bc7-detail"><summary><span>'+adjustmentTitle+'</span><small>No afecta stock hasta aprobación</small></summary><div class="bc7-detail-body"><form data-bc7-adjust-form="'+esc(s.id)+'"><input type="hidden" data-bc7-ajust-type value="'+adjustmentStorageType+'">'+
         '<label class="bc7-field">Motivo<select data-bc7-ajust-cause required><option value="">Selecciona un motivo</option><option value="Producto vencido">Producto vencido</option><option value="Producto roto o dañado">Producto roto o dañado</option><option value="Consumo del dueño">Consumo del dueño</option><option value="Otra causa">Otra causa</option></select></label>'+
         adjustmentPicker+
