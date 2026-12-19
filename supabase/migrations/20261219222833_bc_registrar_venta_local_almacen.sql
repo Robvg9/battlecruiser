@@ -72,10 +72,10 @@ BEGIN
    WHERE a.id = p_almacen_id
      AND a.activo IS TRUE
      AND a.tipo = 'almacenamiento'
-     AND lower(regexp_replace(
-       translate(trim(a.nombre), 'ÁÉÍÓÚáéíóú', 'AEIOUaeiou'),
+     AND regexp_replace(
+       lower(translate(trim(a.nombre), 'ÁÉÍÓÚáéíóú', 'AEIOUaeiou')),
        '[^a-z0-9]', '', 'g'
-     )) = 'almacencasa'
+     ) = 'almacencasa'
    FOR SHARE;
 
   IF v_warehouse_id IS NULL THEN
