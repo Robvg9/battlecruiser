@@ -24,7 +24,7 @@ function extract(text, pattern, label) {
   return m[1];
 }
 
-const releaseVersion = extract(app, /const VERSION=[\"'](\\d+\\.\\d+\\.\\d+)[\"']/, 'VERSION de app.js');
+const releaseVersion = extract(app, /const VERSION=["'](\d+\.\d+\.\d+)["']/, 'VERSION de app.js');
 
 test('app.js y service-worker.js comparten la misma versión BattleCruiser', () => {
   const appVersion = extract(app, /const VERSION=["'](\d+\.\d+\.\d+)["']/, 'VERSION de app.js');
@@ -346,3 +346,4 @@ test("M75 keeps the account/logout SVG buttons intact while applying accessible 
   assert.ok(app.includes('["m75-productos-ui-compacto.js","75.17"]'));
   assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.17"));
 });
+
