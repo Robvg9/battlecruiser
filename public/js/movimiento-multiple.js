@@ -271,7 +271,13 @@
       window.__BC_TRANSFER_STOCK_CONFIRMED__ = true;
       window.__BC_TRANSFER_STOCK_ERROR__ = null;
       window.__BC_TRANSFER_STOCK_LAST_SYNC__ = Date.now();
-      poblarSelects(); actualizarStockHint();
+      poblarSelects();
+      if (selectors && selectors.origin && selectors.origin.value) {
+        reconciliarSeleccionTransferenciaConStock(selectors.origin.value);
+      }
+      renderTransferProductPicker();
+      render();
+      actualizarStockHint();
       return true;
     } catch (error) {
       window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
@@ -336,21 +342,100 @@
     if (count) count.textContent = fmt(lineas.length);
   }
 
+  function reconciliarSeleccionTransferenciaConStock(source) {
+    if (!source || !navigator.onLine || window.__BC_OFFLINE_AUTH__ === true ||
+        (typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado()) ||
+        window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) return [];
+    const removed = [];
+    Object.keys(selectedProductIds).forEach(id => {
+      if (!selectedProductIds[id]) return;
+      const info = stockDisponible(id, source);
+      if (!info || !(Number(info.cantidad) > 0)) {
+        delete selectedProductIds[id];
+        delete transferDrafts[id];
+        removed.push(id);
+      }
+    });
+    if (removed.length) {
+      const removedSet = new Set(removed);
+      lineas = lineas.filter(item => !removedSet.has(String(item.producto_id)));
+    }
+    return removed;
+  }
+
   function renderTransferProductPicker() {
     const host = document.getElementById('mov-transfer-product-picker');
     const search = document.getElementById('mov-transfer-product-search');
     const next = document.getElementById('mov-transfer-next');
     if (!host) return;
     const query = String(search && search.value || '').trim().toLocaleLowerCase();
-    const rows = productos().filter(p => p.activo !== false && p.estado !== false &&
-      (!query || String(p.nombre || '').toLocaleLowerCase().includes(query)));
+    const source = selectors && selectors.origin ? selectors.origin.value : '';
+    const filterByConfirmedStock = !!(source && navigator.onLine &&
+      window.__BC_OFFLINE_AUTH__ !== true &&
+      !(typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado()) &&
+      window.__BC_TRANSFER_STOCK_CONFIRMED__ === true);
+    const rows = productos().filter(p => {
+      if (p.activo === false || p.estado === false) return false;
+      if (query && !String(p.nombre || '').toLocaleLowerCase().includes(query)) return false;
+      if (!filterByConfirmedStock) return true;
+      const info = stockDisponible(p.id, source);
+      return !!info && Number(info.cantidad) > 0;
+    });
     host.innerHTML = rows.map(p => {
       const id = String(p.id);
+      const info = filterByConfirmedStock ? stockDisponible(p.id, source) : null;
+      const availability = info ? 'Disponible: ' + fmt(info.cantidad) : 'Unidad base';
       return '<label class="mov-transfer-choice"><input type="checkbox" data-mov-select="' + esc(id) + '"' +
-        (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>Unidad base</small></span></label>';
-    }).join('') || '<p class="mov-transfer-empty">No hay productos que coincidan con la búsqueda.</p>';
+        (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>' + esc(availability) + '</small></span></label>';
+    }).join('') || (filterByConfirmedStock
+      ? '<p class="mov-transfer-empty">No hay productos con existencias en el almacén de origen seleccionado.</p>'
+      : '<p class="mov-transfer-empty">No hay productos que coincidan con la búsqueda.</p>');
     const count = Object.keys(selectedProductIds).filter(id => selectedProductIds[id]).length;
     if (next) { next.disabled = count === 0; next.textContent = 'Siguiente · ' + count; }
+  }
+
+  async function refrescarCatalogoPorAlmacenOrigen() {
+    actualizarStockHint();
+    if (!selectors || !selectors.origin.value) {
+      renderTransferProductPicker();
+      return;
+    }
+    const canReadOnline = navigator.onLine && window.__BC_OFFLINE_AUTH__ !== true &&
+      !(typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado());
+    if (!canReadOnline) {
+      // Do not apply a stale online snapshot while in a real offline session.
+      // Keep the full catalogue available and let the canonical queue validate
+      // the transfer when connectivity returns.
+      window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
+      window.__BC_TRANSFER_STOCK_SNAPSHOT__ = null;
+      window.__BC_TRANSFER_STOCK_ERROR__ = 'Sin conexión: la validación se hará al sincronizar.';
+      renderTransferProductPicker();
+      actualizarStockHint();
+      feedback('Sin conexión: se muestra el catálogo completo; el stock se validará al sincronizar.', true);
+      return;
+    }
+    const requestedSource = String(selectors.origin.value);
+    feedback('Actualizando las existencias de ' +
+      (almacenes().find(item => String(item.id) === requestedSource)?.nombre || 'este almacén') + '…', true);
+    const confirmed = await actualizarInventarioConfirmado();
+    if (!selectors || String(selectors.origin.value) !== requestedSource) {
+      renderTransferProductPicker();
+      actualizarStockHint();
+      return;
+    }
+    if (!confirmed) {
+      renderTransferProductPicker();
+      actualizarStockHint();
+      feedback('No se pudieron confirmar las existencias. Se muestra el catálogo completo hasta recuperar la conexión.', false);
+      return;
+    }
+    const removed = reconciliarSeleccionTransferenciaConStock(requestedSource);
+    renderTransferProductPicker();
+    render();
+    actualizarStockHint();
+    feedback(removed.length
+      ? 'Existencias actualizadas. Se quitaron ' + removed.length + ' producto(s) sin stock en este almacén.'
+      : 'Existencias actualizadas. Solo se muestran productos disponibles en este almacén.', true);
   }
 
   function saveTransferDrafts() {
@@ -451,14 +536,28 @@
       const uiSummary={origen:almacenes().find(a=>String(a.id)===source)?.nombre||'',destino:almacenes().find(a=>String(a.id)===dest)?.nombre||'',recibe:transferRecipients.find(u=>u.id===receiver)?.nombre||'',productos:lineas.map(l=>l.nombre)};
       const result = await window.ejecutarOperacion('transferencia', payload, uiSummary);
       if (!result || !result.ok) throw (result && result.error) || new Error('No se pudo registrar la transferencia.');
+
+      // Transfers are durably enqueued first, even when online. Await the
+      // canonical queue drain and inspect this exact row before composing the
+      // WhatsApp receipt; result.offline only describes the initial enqueue.
+      let transferenciaPendiente = !!result.offline;
+      if (transferenciaPendiente && !estaDesconectado && typeof window.bcAutoSyncQueue === 'function') {
+        try {
+          await window.bcAutoSyncQueue('transferencia');
+          const queueState = await window.bcConsultarEstadoOperacionPendiente?.(result.operacion?.id);
+          if (queueState && queueState.found === true && queueState.estado === 'SINCRONIZADA') {
+            transferenciaPendiente = false;
+          }
+        } catch (_) { /* keep the receipt marked pending when sync state is uncertain */ }
+      }
       if(receiverOwner()===operationOwner){
         const localData={fecha:result.operacion?.creado_en||new Date().toISOString(),almacen:uiSummary.destino,recibe:uiSummary.recibe||'Sin asignar',lineas:lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad}))};
-        mostrarComprobante(localData,!!result.offline);
+        mostrarComprobante(localData,transferenciaPendiente);
       }
-      if (result.offline) feedback(
+      if (transferenciaPendiente) feedback(
         receiver
-          ? '✓ Transferencia guardada localmente. Stock y permisos se validarán en Supabase al sincronizar.'
-          : '✓ Transferencia guardada localmente; falta identificar quién recibe. El comprobante indicará «Sin asignar». Stock y permisos se validarán en Supabase al sincronizar.',
+          ? '✓ Transferencia guardada localmente. Queda pendiente de sincronización con BattleCruiser.'
+          : '✓ Transferencia guardada localmente; falta identificar quién recibe. El comprobante indicará «Sin asignar» y la operación queda pendiente de sincronización.',
         true
       );
       else {
@@ -574,7 +673,7 @@
       receiver: panel.querySelector('#mov-multiple-recibido-por'),
       product: panel.querySelector('#mov-multiple-producto'), quantity: panel.querySelector('#mov-multiple-cantidad')
     };
-    selectors.origin.addEventListener('change', function(){ actualizarStockHint(); });
+    selectors.origin.addEventListener('change', refrescarCatalogoPorAlmacenOrigen);
     selectors.product.addEventListener('change', actualizarStockHint);
     selectors.destination.addEventListener('change', function () {
       if (selectors.origin.value && selectors.origin.value === selectors.destination.value) feedback('El origen y el destino deben ser distintos.', false);

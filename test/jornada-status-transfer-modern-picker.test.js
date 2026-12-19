@@ -41,15 +41,15 @@ test("Transferencia keeps only the modern multi-product picker visible", () => {
     "the legacy single-product add editor must stay hidden despite the hidden attribute/CSS cascade");
   assert.match(transfer, /legacyForm\.style\.display = 'none'/,
     "the old one-product transfer form must also remain hidden");
-  assert.ok(app.includes('["bc7-jornada-ui.js","8.00"]'));
-  assert.ok(serviceWorker.includes("./js/bc7-jornada-ui.js?v=8.00"));
+  assert.ok(app.includes('["bc7-jornada-ui.js","8.01"]'));
+  assert.ok(serviceWorker.includes("./js/bc7-jornada-ui.js?v=8.01"));
 });
 
 test("PWA release and offline module cache are aligned for the transfer UI update", () => {
   assertPwaReleaseAligned(assert, { app, serviceWorker, index });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "movimiento-multiple.js" });
 
-  const modernModule = app.indexOf('["movimiento-multiple.js","20261214.1"]');
+  const modernModule = app.indexOf('["movimiento-multiple.js","20261219.1"]');
   const transferModal = app.indexOf('["hotfix-16-5-movimientos-operaciones-flotantes-20260902.js","16.13"]');
   assert.ok(modernModule >= 0 && transferModal > modernModule,
     "the multi-product picker must initialize before the transfer modal moves it");

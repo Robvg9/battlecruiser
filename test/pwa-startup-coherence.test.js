@@ -58,7 +58,7 @@ test("PWA loader: app.js has one authoritative version per module", () => {
 
   const expected = {
     "compra-multiple.js": "27.21",
-    "movimiento-multiple.js": "20261214.1",
+    "movimiento-multiple.js": "20261219.1",
     "inventario-detalle.js": "75",
     "m27-3-fe-cierre-entrega.js": "m27-3b11",
     "turno-cash-handover-ui.js": "1.5",

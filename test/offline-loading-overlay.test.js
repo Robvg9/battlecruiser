@@ -90,7 +90,7 @@ test("release pins the patched offline assets in both the document and Service W
   assert.equal(swVersion, appVersion);
 
   for (const [name, version] of [
-    ["offline.js", "9.5.238"],
+    ["offline.js", "9.5.239"],
     ["usuarios-permisos.js", "9.5.238"],
   ]) {
     assert.ok(indexHtml.includes('src="js/' + name + '?v=' + version + '"'),
