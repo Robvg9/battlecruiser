@@ -73,7 +73,7 @@ test("sealed step 5 is mounted only inside the checklist source container",()=>{
   assert.match(ui,/const op=.*cashDaysManagerShellHtml/);
 });
 test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
-  assert.match(ui,/^\/\/ v8.01 — paired inherited-inventory correction and streamlined jornada forms\./m);
+  assert.match(ui,/^\/\/ v8.01 — allow submitting accumulated baja lists after clearing the picker\./m);
   assert.match(app,/\["bc7-jornada-ui\.js","8.01"\]/);
   assert.match(sw,/bc7-jornada-ui\.js\?v=8.01/);
   assert.match(app,/9\.5\.240/);
