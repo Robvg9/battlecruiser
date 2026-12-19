@@ -90,6 +90,43 @@ async function idbSet(clave, datos) {
   }
 }
 
+const BC_TRANSFER_SYNC_SUCCESS_PREFIX = "__bc_transfer_sync_success_v1::";
+const BC_TRANSFER_SYNC_SUCCESS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+// Store a small, user-scoped proof only after the transfer RPC succeeds.
+// A missing queue row alone is not proof: users can manually delete failed rows.
+async function bcLeerConfirmacionTransferenciaSincronizada(operationId) {
+  const owner = usuarioIdParaCola();
+  if (!owner || !operationId) return null;
+  const record = await idbGet(BC_TRANSFER_SYNC_SUCCESS_PREFIX + String(operationId));
+  if (usuarioIdParaCola() !== owner) return null;
+  const marker = record && record.datos;
+  if (!marker || marker.usuario_id !== owner || marker.operacion_id !== String(operationId)) return null;
+  const syncedAt = Date.parse(marker.sincronizada_en || "");
+  if (!Number.isFinite(syncedAt) || Date.now() - syncedAt > BC_TRANSFER_SYNC_SUCCESS_MAX_AGE_MS) return null;
+  return marker;
+}
+
+async function bcRegistrarConfirmacionTransferenciaSincronizada(operation, responseData) {
+  const owner = usuarioIdParaCola();
+  if (!owner || !operation || operation.tipo !== "transferencia" ||
+      operation.usuario_id !== owner || !operation.id) return false;
+  const remoteId = typeof responseData === "string"
+    ? responseData
+    : String(responseData && responseData.id || "");
+  const marker = {
+    usuario_id: owner,
+    operacion_id: String(operation.id),
+    remote_id: remoteId,
+    sincronizada_en: new Date().toISOString()
+  };
+  await idbSet(BC_TRANSFER_SYNC_SUCCESS_PREFIX + String(operation.id), marker);
+  if (usuarioIdParaCola() !== owner) return false;
+  const saved = await bcLeerConfirmacionTransferenciaSincronizada(operation.id);
+  return !!(saved && saved.usuario_id === owner && saved.operacion_id === String(operation.id));
+}
+window.bcLeerConfirmacionTransferenciaSincronizada = bcLeerConfirmacionTransferenciaSincronizada;
+
 // User-scoped RPC snapshots reuse the existing IndexedDB "lecturas" store.
 // No second database/cache or credential storage is introduced.
 const BC_RPC_SNAPSHOT_PREFIX = "__bc_rpc_snapshot_v1::";
@@ -395,6 +432,36 @@ async function obtenerOperacionPendiente(id) {
     return null;
   }
 }
+
+// Read the exact queue row. An absent row is ambiguous because a user can
+// manually remove failed work; only an explicit success marker proves sync.
+async function bcConsultarEstadoOperacionPendiente(id) {
+  const owner = usuarioIdParaCola();
+  if (!owner || !id) return null;
+  try {
+    const db = await idbAbrir();
+    if (usuarioIdParaCola() !== owner) return null;
+    const op = await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_OPS_STORE, "readonly");
+      const req = tx.objectStore(IDB_OPS_STORE).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error || new Error("Queue status read failed"));
+      tx.onabort = () => reject(tx.error || new Error("Queue status transaction aborted"));
+    });
+    if (usuarioIdParaCola() !== owner) return null;
+    if (op) {
+      if (op.usuario_id !== owner) return null;
+      return { found: true, estado: String(op.estado || "") };
+    }
+    const proof = await bcLeerConfirmacionTransferenciaSincronizada(id);
+    if (usuarioIdParaCola() !== owner || !proof) return null;
+    return { found: true, estado: "SINCRONIZADA", sincronizada_en: proof.sincronizada_en };
+  } catch (error) {
+    console.warn("[BattleCruiser] No se pudo confirmar el estado final de la operación:", id, error);
+    return null;
+  }
+}
+window.bcConsultarEstadoOperacionPendiente = bcConsultarEstadoOperacionPendiente;
 
 // Trae TODAS las operaciones guardadas, ordenadas de la más antigua a la
 async function obtenerTodasLasOperaciones() {
@@ -1711,13 +1778,28 @@ async function procesarColaBajoBloqueo(leaseValid) {
           }, false, true);
           break;
         }
+        let transferSyncProofSaved = true;
+        if (op.tipo === "transferencia") {
+          transferSyncProofSaved = await bcRegistrarConfirmacionTransferenciaSincronizada(op, data);
+          if (usuarioIdParaCola() !== usuarioIdSincronizacion) {
+            await bcMutarOperacionDeUsuario(op.id, usuarioIdSincronizacion, {
+              estado: "PENDIENTE",
+              ultimo_error: errorCambioUsuario,
+            }, false, true);
+            break;
+          }
+        }
         // B4: registrar auditoría de la sincronización exitosa (trazabilidad
         if (tipoAuditableFrontend(op.tipo) && typeof registrarAuditoria === "function") {
           const entidadId = typeof data === "string" ? data : String((data && data.id) || op.id || "");
           registrarAuditoria(op.tipo, "Operación " + (ETIQUETA_TIPO_OP[op.tipo] || op.tipo) + " sincronizada (era offline).", "exito", entidadId, op.idempotency_key, null);
         }
         marcarConectividadReal("online");
-        await eliminarOperacionPendiente(op.id);
+        // Keep the confirmed SINCRONIZADA row if proof persistence failed;
+        // it remains a positive source of truth for the receipt status.
+        if (op.tipo !== "transferencia" || transferSyncProofSaved) {
+          await eliminarOperacionPendiente(op.id);
+        }
         await refrescarOperacionesPendientesCache();
         await reconciliarTrasOperacion(op.tipo, "exito");
         continue;

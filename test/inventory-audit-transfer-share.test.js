@@ -85,10 +85,30 @@ test("WhatsApp receipt is available after durable local enqueue or confirmed onl
   assert.match(offlineUi, /whatsapp:\/\/send\?text=/);
   assert.match(offlineUi, /web\.whatsapp\.com\/send\?text=/);
   assert.match(offlineUi, /bcTransferReceiptText\(bcTransferDisplay\(op\),true\)/);
-  assert.match(transferUi, /mostrarComprobante\(localData,!!result\.offline\)/);
+  assert.match(transferUi, /mostrarComprobante\(localData,transferenciaPendiente\)/);
+  assert.match(transferUi, /await window\.bcAutoSyncQueue\('transferencia'\)/);
+  assert.match(transferUi, /bcConsultarEstadoOperacionPendiente/);
+  assert.doesNotMatch(transferUi, /mostrarComprobante\(localData,!!result\.offline\)/);
   assert.match(transferUi, /if\(receiverOwner\(\)===operationOwner && !result\.offline && result\.data\)/);
   assert.match(transferUi, /if \(receiver\) payload\.p_recibido_por = receiver/);
   assert.match(transferUi, /obtener_transferencia_compartir/);
+  assert.match(offlineUi, /async function bcConsultarEstadoOperacionPendiente\(id\)/);
+  assert.match(offlineUi, /async function bcRegistrarConfirmacionTransferenciaSincronizada\(operation, responseData\)/);
+  assert.match(offlineUi, /transferSyncProofSaved = await bcRegistrarConfirmacionTransferenciaSincronizada\(op, data\)/);
+  assert.match(offlineUi, /if \(op.tipo !== "transferencia" \|\| transferSyncProofSaved\)/);
+  assert.match(offlineUi, /async function bcLeerConfirmacionTransferenciaSincronizada\(operationId\)/);
+});
+
+test("transfer picker filters by confirmed origin stock only while actually online", () => {
+  assert.match(transferUi, /filterByConfirmedStock = !!\(source && navigator\.onLine/);
+  assert.match(transferUi, /__BC_TRANSFER_STOCK_CONFIRMED__ === true/);
+  assert.match(transferUi, /const info = stockDisponible\(p\.id, source\);[\s\S]*?Number\(info\.cantidad\) > 0/);
+  assert.match(transferUi, /async function refrescarCatalogoPorAlmacenOrigen\(\)/);
+  assert.match(transferUi, /Se muestra el catálogo completo hasta recuperar la conexión/);
+  assert.match(transferUi, /Do not apply a stale online snapshot while in a real offline session/);
+  assert.match(transferUi, /__BC_TRANSFER_STOCK_CONFIRMED__ = false/);
+  assert.match(transferUi, /__BC_TRANSFER_STOCK_SNAPSHOT__ = null/);
+  assert.match(transferUi, /reconciliarSeleccionTransferenciaConStock\(requestedSource\)/);
 });
 
 test("audit log hides idempotency keys and exposes a separate physical-count view", () => {
