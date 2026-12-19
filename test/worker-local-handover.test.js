@@ -4,7 +4,8 @@ const ui=fs.readFileSync("public/js/bc7-jornada-ui.js","utf8");
 test("Mantecado can be found by name in worker composers, including with no stock estimate",()=>{
   const source=ui.slice(ui.indexOf("function attachProductSuggestions("),ui.indexOf("function prepareStepRecords("));
   const products=["Mantecado Gil","Mantecado Iskener","Mantecados estrella","Agua"].map((nombre,i)=>({nombre,producto_id:"p"+i}));
-  for(const field of ["ajust-product","reinvestment-product","expense-concept"]){
+  // Bajas uses the shared product picker; this helper owns only the other Jornada composers.
+  for(const field of ["reinvestment-product","expense-concept"]){
     const isExpense=field==="expense-concept";
     const control=isExpense?"<input data-bc7-expense-concept>":'<select data-bc7-'+field+'>'+products.map(p=>'<option value="'+p.producto_id+'">'+p.nombre+'</option>').join("")+'</select>';
     const dom=new JSDOM("<form><label>"+control+"</label></form>");

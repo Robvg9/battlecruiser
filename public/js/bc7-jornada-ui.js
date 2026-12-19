@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.01 — allow submitting accumulated baja lists after clearing the picker.
+// v8.02 — avoid duplicate baja pickers and validate accumulated lines before submit.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -3507,7 +3507,7 @@
       const adjustmentPicker='<div class="bc7-grid bc7-adjustment-picker-row">'+
         '<label class="bc7-field">Selecciona un producto<select data-bc7-ajust-product'+adjustmentPickerRequired+'>'+adjustmentOptions+'</select></label>'+
         '<label class="bc7-field">Cantidad<input type="number" min="0.001" step="0.001" data-bc7-ajust-qty'+adjustmentPickerRequired+' inputmode="decimal" placeholder="Cantidad real"></label></div>';
-      adjustment='<details class="bc7-detail"><summary><span>'+adjustmentTitle+'</span><small>No afecta stock hasta aprobación</small></summary><div class="bc7-detail-body"><form data-bc7-adjust-form="'+esc(s.id)+'"><input type="hidden" data-bc7-ajust-type value="'+adjustmentStorageType+'">'+
+      adjustment='<details class="bc7-detail"><summary><span>'+adjustmentTitle+'</span><small>No afecta stock hasta aprobación</small></summary><div class="bc7-detail-body"><form novalidate data-bc7-adjust-form="'+esc(s.id)+'"><input type="hidden" data-bc7-ajust-type value="'+adjustmentStorageType+'">'+
         '<label class="bc7-field">Motivo<select data-bc7-ajust-cause required><option value="">Selecciona un motivo</option><option value="Producto vencido">Producto vencido</option><option value="Producto roto o dañado">Producto roto o dañado</option><option value="Consumo del dueño">Consumo del dueño</option><option value="Otra causa">Otra causa</option></select></label>'+
         adjustmentPicker+
         (canCreateBaja?'<div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-adjustment-add>+ Añadir producto a la lista</button></div>':'')+
@@ -4231,7 +4231,8 @@
   function attachProductSuggestions(form){
     if(!form)return;
     const concept=form.querySelector('[data-bc7-expense-concept]');
-    const targets=concept?[concept]:Array.from(form.querySelectorAll('[data-bc7-ajust-product],[data-bc7-reinvestment-product]'));
+    // El selector de Bajas ya utiliza product-select-search.js. No inyectar un segundo buscador sobre el mismo select.
+    const targets=concept?[concept]:Array.from(form.querySelectorAll('[data-bc7-reinvestment-product]'));
     for(const target of targets){
       const label=target.closest('label');
       if(!label||label.querySelector('[data-jornada-suggestions]'))continue;
