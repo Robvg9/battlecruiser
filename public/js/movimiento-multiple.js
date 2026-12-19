@@ -556,8 +556,8 @@
       }
       if (transferenciaPendiente) feedback(
         receiver
-          ? '✓ Transferencia guardada en este dispositivo. Queda pendiente de sincronización con BattleCruiser.'
-          : '✓ Transferencia guardada en este dispositivo; falta identificar quién recibe. El comprobante indicará «Sin asignar» y la operación queda pendiente de sincronización.',
+          ? '✓ Transferencia guardada localmente. Queda pendiente de sincronización con BattleCruiser.'
+          : '✓ Transferencia guardada localmente; falta identificar quién recibe. El comprobante indicará «Sin asignar» y la operación queda pendiente de sincronización.',
         true
       );
       else {
