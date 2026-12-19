@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'public', 'service-worker.js'), 'utf8');
+const finalLoaderSource = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'hotfix-17-final-loader-20260903.js'), 'utf8');
 const ORIGIN = 'https://battlecruiser.test';
 
 const RELEASE = source.match(/BC_SW_VERSION = "([^"]+)"/)[1];
@@ -161,6 +162,27 @@ test('install precaches the document shell and essential static assets', async (
   }
 });
 
+test('every deferred hotfix module loaded by the second-round loader is precached and served offline', async () => {
+  const loaderEntries = Array.from(finalLoaderSource.matchAll(/\[\s*['"]([^'"]+\.js)['"]\s*,\s*['"]([^'"]+)['"]\s*\]/g));
+  assert.ok(loaderEntries.length >= 10, 'the second-round loader module inventory must be discoverable');
+  const manifest = source.match(/var PRECACHE_SHELL = (\[[\s\S]*?\]);/);
+  assert.ok(manifest, 'Service Worker precache manifest must remain parseable');
+  const precache = JSON.parse(manifest[1]);
+  for (const [, filename, version] of loaderEntries) {
+    const expectedUrl = './js/' + filename + '?v=' + version;
+    assert.ok(precache.includes(expectedUrl), 'second-round loader module missing from offline precache: ' + expectedUrl);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', 'js', filename)), 'precache module must exist: ' + filename);
+  }
+  const worker = createWorker();
+  await dispatchInstall(worker);
+  simulateOffline(worker);
+  const target = loaderEntries.find(([, filename]) => filename === 'hotfix-17-11-carrito-cantidad-box-20260903.js');
+  assert.ok(target, 'the failing 17.11 module must be in the second-round loader');
+  const request = new Request(ORIGIN + '/js/' + target[1] + '?v=' + target[2]);
+  const response = await dispatchFetch(worker, request);
+  assert.equal(response.status, 200, 'the 17.11 module must load without network after install');
+  assert.equal(await response.text(), 'network:/js/' + target[1]);
+});
 test('a failed core precache rejects installation rather than silently installing an incomplete worker', async () => {
   const worker = createWorker({ precacheError: true });
   await assert.rejects(dispatchInstall(worker), /simulated precache failure/);
