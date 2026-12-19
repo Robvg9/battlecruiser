@@ -59,15 +59,18 @@ test('mínimo: contrato está indexado por producto + almacén', () => {
 });
 
 test('inventario: la vista sin filtro agrega un producto y conserva desglose por almacén', () => {
-  assert.ok(hotfix.includes("fn !== 'inventario_enriquecido' || params?.p_almacen_id")); assert.ok(hotfix.includes('row.almacenes = row._bc_almacenes')); assert.ok(hotfix.includes('almacenes_resumen')); assert.ok(hotfix.includes("Editar mín."));
+  assert.ok(hotfix.includes("fn !== 'inventario_enriquecido' || params?.p_almacen_id")); assert.ok(hotfix.includes('row.almacenes = row._bc_almacenes')); assert.ok(hotfix.includes('almacenes_resumen')); assert.ok((hotfix.includes('function patchMinimum()') && hotfix.includes('[data-bc-set-minimo]') && hotfix.includes('setMinimum(product,store,input.value)')));
 });
 
 test('productos: existen importación Excel y plantillas CSV/XLSX', () => {
   assert.ok(hotfix.includes('bc-importar-excel-hotfix')); assert.ok(hotfix.includes('bc-exportar-plantilla-xlsx')); assert.ok(hotfix.includes('bc-exportar-plantilla-csv')); assert.ok(hotfix.includes('.xlsx,.xls,.csv'));
 });
 
-test('permisos: existe diseñador inteligente con perfiles iniciales', () => {
-  for (const token of ['Solo lectura','Operación','Inventario','Administrador operativo']) assert.ok(hotfix.includes(token));
+test('permisos: el hotfix operativo no reintroduce el diseñador legacy', () => {
+  assert.ok(!hotfix.includes('function patchPermissions()'));
+  assert.ok(!hotfix.includes('bc-perm-designer'));
+  assert.ok(!hotfix.includes('Permisos inteligentes'));
+  assert.ok(hotfix.includes('patchImport();'));
 });
 
 test('UI: Configuración queda visible y Ajustes deja de ser trigger principal', () => {

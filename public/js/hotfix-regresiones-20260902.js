@@ -33,13 +33,12 @@
       .tab-btn[data-tab="config"].bc-reg-config-ready{display:flex!important;visibility:visible!important;opacity:1!important}
       .bc-force-close-turno{margin-left:8px!important;font-weight:700!important}
       .bc-stock-warehouse-row{display:grid;grid-template-columns:1.4fr .7fr .7fr auto;gap:8px;align-items:center}
-      .bc-perm-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px}
       .bc-import-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
       .bc-import-btn{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border-radius:9px;cursor:pointer}
       #tab-comunicacion .com-conversaciones,#tab-comunicacion .com-col-list,#tab-comunicacion .com-col-chat{border-radius:14px!important;overflow:hidden!important}
       #tab-comunicacion .com-header,#tab-comunicacion .com-chat-header{padding:12px 14px!important}
       .bc-minimo-editor{display:flex;gap:8px;align-items:center}
-      @media(max-width:700px){.bc-stock-warehouse-row{grid-template-columns:1fr 1fr}.bc-stock-warehouse-row button{grid-column:1/-1}.bc-perm-groups{grid-template-columns:1fr}}
+      @media(max-width:700px){.bc-stock-warehouse-row{grid-template-columns:1fr 1fr}.bc-stock-warehouse-row button{grid-column:1/-1}}
     `;
     document.head.appendChild(s);
   }
@@ -191,23 +190,8 @@
     };
   }
 
-  function patchPermissions() {
-    const host = document.getElementById('tab-config');
-    if (!host || host.querySelector('.bc-perm-designer')) return;
-    const presets={'Solo lectura':['ver'],'Operación':['ver','crear'],'Inventario':['ver','crear','editar'],'Administrador operativo':['ver','crear','editar','borrar']};
-    const wrap=document.createElement('section'); wrap.className='bc-perm-designer';
-    wrap.innerHTML=`<h3>Permisos inteligentes</h3><div class="bc-perm-presets">${Object.keys(presets).map(n=>`<button type="button" class="bc-perm-preset" data-bc-perm-preset="${esc(n)}">${esc(n)}</button>`).join('')}</div><div class="bc-perm-groups"></div>`;
-    host.appendChild(wrap);
-    wrap.querySelectorAll('[data-bc-perm-preset]').forEach(btn=>btn.addEventListener('click',()=>{
-      const actions=presets[btn.getAttribute('data-bc-perm-preset')] || []; const groups=wrap.querySelector('.bc-perm-groups');
-      groups.innerHTML=['ventas','compras','inventario','turnos','reportes','comunicacion'].map(mod=>`<div class="bc-perm-group"><h4>${esc(mod)}</h4>${['ver','crear','editar','borrar'].map(a=>`<div class="bc-perm-row"><span>${a}</span><strong>${actions.includes(a)?'✓':'—'}</strong></div>`).join('')}</div>`).join('');
-    }));
-    // Editor de mínimo independiente por producto + almacén.
-    wrap.dataset.bcMinimumLabel = 'Editar mín.';
-  }
-
   function boot(){
-    injectCss(); installLogout(); exposeConfig(); patchStockTruth(); patchTurnoDetail(); patchInventory(); patchMinimum(); patchImport(); patchPermissions();
+    injectCss(); installLogout(); exposeConfig(); patchStockTruth(); patchTurnoDetail(); patchInventory(); patchMinimum(); patchImport();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',boot,{once:true}); else boot();
   [250,750,1500,2500].forEach(ms=>setTimeout(boot,ms));

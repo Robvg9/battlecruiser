@@ -151,7 +151,7 @@ test("El arranque restaura los SVG del encabezado después de inicializar módul
   assert.ok(!hotfix.includes("btn.textContent = 'LogOut'"),
     "el hotfix legacy no debe reemplazar el SVG de Salir por texto");
   assert.ok(hotfix.includes("btn.setAttribute('aria-label','Cerrar sesión')"));
-  assert.ok(app.includes('["hotfix-regresiones-20260902.js","20261120.2"]'));
-  assert.ok(sw.includes("./js/hotfix-regresiones-20260902.js?v=20261120.2"),
+  assert.ok(app.includes('["hotfix-regresiones-20260902.js","20261219.2"]'));
+  assert.ok(sw.includes("./js/hotfix-regresiones-20260902.js?v=20261219.2"),
     "el shell offline debe precargar el hotfix corregido");
 });
