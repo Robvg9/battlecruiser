@@ -219,15 +219,15 @@ public final class MainActivity extends Activity {
                 if (!local(uri)) return;
                 view.evaluateJavascript(
                     "(function(){if(window.__BC_NATIVE_UPDATE_GUARD__)return;window.__BC_NATIVE_UPDATE_GUARD__=true;" +
-                    "function mark(e){var t=e.target;if(!t||!t.matches||!t.matches('input,textarea,select,[contenteditable=\\"true\\"]'))return;" +
+                    "function mark(e){var t=e.target;if(!t||!t.matches||!t.matches('input,textarea,select,[contenteditable=\"true\"]'))return;" +
                     "var f=t.closest('form');if(f)f.setAttribute('data-bc-native-update-dirty','1');else t.setAttribute('data-bc-native-update-dirty','1');}" +
                     "document.addEventListener('input',mark,true);document.addEventListener('change',mark,true);" +
                     "document.addEventListener('submit',function(e){var f=e.target;if(f&&f.matches&&f.matches('form')&&f.hasAttribute('data-bc-native-update-dirty'))f.setAttribute('data-bc-native-update-saving','1');},true);" +
                     "document.addEventListener('reset',function(e){var f=e.target;setTimeout(function(){if(f&&f.removeAttribute){f.removeAttribute('data-bc-native-update-dirty');f.removeAttribute('data-bc-native-update-saving');}},0);},true);" +
-                    "window.addEventListener('bc:data-changed',function(){document.querySelectorAll('form[data-bc-native-update-saving=\\"1\\"]').forEach(function(f){f.removeAttribute('data-bc-native-update-dirty');f.removeAttribute('data-bc-native-update-saving');});});" +
+                    "window.addEventListener('bc:data-changed',function(){document.querySelectorAll('form[data-bc-native-update-saving=\"1\"]').forEach(function(f){f.removeAttribute('data-bc-native-update-dirty');f.removeAttribute('data-bc-native-update-saving');});});" +
                     "window.__bcHasUnsavedUpdateForm=function(){var a=document.activeElement;" +
-                    "if(a&&a.matches&&a.matches('input,textarea,select,[contenteditable=\\"true\\"]')&&a.closest('form'))return true;" +
-                    "return !!document.querySelector('form[data-bc-native-update-dirty=\\"1\\"],input[data-bc-native-update-dirty=\\"1\\"],textarea[data-bc-native-update-dirty=\\"1\\"],select[data-bc-native-update-dirty=\\"1\\"],[contenteditable=\\"true\\"][data-bc-native-update-dirty=\\"1\\"]');};})();",
+                    "if(a&&a.matches&&a.matches('input,textarea,select,[contenteditable=\"true\"]')&&a.closest('form'))return true;" +
+                    "return !!document.querySelector('form[data-bc-native-update-dirty=\"1\"],input[data-bc-native-update-dirty=\"1\"],textarea[data-bc-native-update-dirty=\"1\"],select[data-bc-native-update-dirty=\"1\"],[contenteditable=\"true\"][data-bc-native-update-dirty=\"1\"]');};})();",
                     null);
                 maybeShowStagedUpdate();
             }
