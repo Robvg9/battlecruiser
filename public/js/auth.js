@@ -1069,6 +1069,45 @@ safeInit("nuevo-usuario", () => {
   });
 });
 
+// Wait for the exact installing worker to finish. update() only starts/checks
+// the install; returning while it is downloading must not hide the update.
+function esperarServiceWorkerListo(registration, timeoutMs) {
+  return new Promise(function(resolve) {
+    var settled = false;
+    var worker = null;
+    var timer = setTimeout(function() {
+      finish(registration.waiting || null);
+    }, Number(timeoutMs) || 60000);
+
+    function finish(result) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (worker) worker.removeEventListener("statechange", inspect);
+      if (registration.removeEventListener) registration.removeEventListener("updatefound", inspect);
+      resolve(result || null);
+    }
+
+    function inspect() {
+      if (registration.waiting) {
+        finish(registration.waiting);
+        return;
+      }
+      var candidate = registration.installing;
+      if (candidate && candidate !== worker) {
+        if (worker) worker.removeEventListener("statechange", inspect);
+        worker = candidate;
+        worker.addEventListener("statechange", inspect);
+      }
+      if (worker && worker.state === "redundant") finish(registration.waiting || null);
+      else if (worker && worker.state === "installed" && registration.waiting) finish(registration.waiting);
+    }
+
+    registration.addEventListener("updatefound", inspect);
+    inspect();
+  });
+}
+
 // Manual update checks first; a complete waiting worker owns activation.
 // Never unregister a working service worker or delete the only offline shell.
 async function actualizarApp(btn) {
@@ -1082,15 +1121,25 @@ async function actualizarApp(btn) {
     if(!registration){status("Actualización desde la aplicación");return false;}
     status("Comprobando…");
     await registration.update();
-    if(registration.waiting){
+    let waiting = registration.waiting;
+    if(!waiting && registration.installing) {
+      status("Descargando nueva versión…");
+      waiting = await esperarServiceWorkerListo(registration, 60000);
+    }
+    if(waiting) {
       window.dispatchEvent(new CustomEvent("bc:pwa-update-ready",{detail:{registration}}));
       status("Nueva versión lista");
-    }else if(registration.installing)status("Preparando nueva versión…");
-    else status("Versión actual conservada");
+      return true;
+    }
+    if(registration.installing) {
+      status("La descarga continúa; te avisaremos cuando esté lista");
+      return true;
+    }
+    status("Ya tienes la versión más reciente");
     return true;
   } catch(error){
     console.warn("[BattleCruiser] No se pudo comprobar la actualización",error);
-    status("Sin actualización · versión conservada");
+    status("No se pudo comprobar · versión conservada");
     return false;
   } finally {
     if(btn){btn.disabled=false;setTimeout(()=>{if(btn.isConnected)btn.textContent=original;},5000);}
@@ -1241,22 +1290,33 @@ if ("serviceWorker" in navigator && (location.protocol === "http:" || location.p
   function bcRegisterServiceWorker() {
     if (bcServiceWorkerRegistrationPromise) return bcServiceWorkerRegistrationPromise;
     bcServiceWorkerRegistrationPromise = navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).then(function(registration) {
+      var watchedWorkers = new WeakSet();
       function announceWaiting() {
         if (!registration.waiting || !navigator.serviceWorker.controller) return;
         window.dispatchEvent(new CustomEvent("bc:pwa-update-ready", {
           detail: { registration: registration }
         }));
       }
-      registration.addEventListener("updatefound", function() {
-        var installing = registration.installing;
-        if (!installing) return;
-        installing.addEventListener("statechange", function() {
-          if (installing.state === "installed") announceWaiting();
+      function watchInstalling(worker) {
+        if (!worker || watchedWorkers.has(worker)) return;
+        watchedWorkers.add(worker);
+        worker.addEventListener("statechange", function() {
+          if (worker.state === "installed") announceWaiting();
         });
+        // register() may resolve after updatefound already fired. Inspect the
+        // current worker immediately instead of listening only for future events.
+        if (worker.state === "installed") announceWaiting();
+      }
+      registration.addEventListener("updatefound", function() {
+        watchInstalling(registration.installing);
       });
+      watchInstalling(registration.installing);
       announceWaiting();
       // A lightweight, non-blocking check prevents an HTTP-cached SW script hiding a release.
-      registration.update().then(announceWaiting).catch(function() {});
+      registration.update().then(function() {
+        watchInstalling(registration.installing);
+        announceWaiting();
+      }).catch(function() {});
       return registration;
     }).catch(function(error) {
       bcServiceWorkerRegistrationPromise = null;
