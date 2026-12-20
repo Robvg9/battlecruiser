@@ -157,14 +157,38 @@ test("ready update asks permission, offers postponement, and checks unsaved form
   assert.match(mainActivity, /releases\.activateStaged\(\)/);
 });
 
-test("release version and cache keys are aligned at 9.5.242", () => {
-  assert.match(app, /const VERSION="9\.5\.242"/);
-  assert.match(index, /app\.js\?v=9\.5\.242/);
-  assert.match(index, /style\.css\?v=9\.5\.242/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.242"/);
-  assert.match(serviceWorker, /app\.js\?v=9\.5\.242/);
-  assert.match(serviceWorker, /style\.css\?v=9\.5\.242/);
-  assert.match(serviceWorker, /almacenes\.js\?v=20261219\.2/);
+test("release version and cache keys are aligned at 9.5.243", () => {
+  assert.match(app, /const VERSION="9\.5\.243"/);
+  assert.match(index, /app\.js\?v=9\.5\.243/);
+  assert.match(index, /style\.css\?v=9\.5\.243/);
+  assert.match(index, /offline\.js\?v=9\.5\.243/);
+  assert.match(index, /almacenes\.js\?v=20261220\.1/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.243"/);
+  assert.match(serviceWorker, /app\.js\?v=9\.5\.243/);
+  assert.match(serviceWorker, /style\.css\?v=9\.5\.243/);
+  assert.match(serviceWorker, /offline\.js\?v=9\.5\.243/);
+  assert.match(serviceWorker, /almacenes\.js\?v=20261220\.1/);
   assert.match(serviceWorker, /vales\.js\?v=20261219\.1/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8\.02/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8\.03/);
+});
+
+
+test("Jornada hides the redundant baja resend and opens each new record in a floating dialog", () => {
+  const start = jornada.indexOf("function prepareStepRecords");
+  const end = jornada.indexOf("async function keepStepAfterSave", start);
+  const section = jornada.slice(start, end);
+  assert.match(section, /bc7-record-form-modal/);
+  assert.match(section, /modal\.hidden=false/);
+  assert.match(section, /if\(key!=='bajas'\)/);
+  assert.doesNotMatch(section, /Enviar '\+key\+' registrados a Administración/);
+});
+
+test("Almacén Casa restores user-scoped confirmed stock and queues local sales offline", () => {
+  assert.match(almacenes, /bc_almacen_stock_visual_v1/);
+  assert.match(almacenes, /readLocalSnapshot/);
+  assert.match(almacenes, /idbSet\(localSnapshotKey/);
+  assert.match(almacenes, /bcAlmacenCasaPendingQuantity/);
+  assert.match(almacenes, /ejecutarOperacion\("venta_local_almacen"/);
+  assert.match(offline, /venta_local_almacen: "bc_registrar_venta_local_almacen"/);
+  assert.match(offline, /venta_local_almacen: \['stock', 'inventory', 'movements', 'sales'\]/);
 });
