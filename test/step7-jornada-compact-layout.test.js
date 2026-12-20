@@ -4,6 +4,7 @@ const test=require("node:test"),assert=require("node:assert/strict"),fs=require(
 const ui=fs.readFileSync("public/js/bc7-jornada-ui.js","utf8");
 const app=fs.readFileSync("public/app.js","utf8"),sw=fs.readFileSync("public/service-worker.js","utf8"),index=fs.readFileSync("public/index.html","utf8");
 const mobileCss=fs.readFileSync("public/bc7-jornada-inventory-mobile.css","utf8");
+const cashCss=fs.readFileSync("public/style.css","utf8");
 test("Step 7 uses a compact help modal and places the active Jornada before planning",()=>{
  assert.match(ui,/class="bc7-help-icon" data-bc7-help-open/);
  assert.match(ui,/id="bc7-help-modal" class="bc7-help-modal" hidden/);
@@ -50,19 +51,21 @@ test("Step 7 keeps the work checkbox compact on Android mobile",()=>{
 });
 
 test("M33 dependent card release is version aligned",()=>{
- assert.match(app,/\["m33-turnos-final\.js","33\.21"\]/);
- assert.match(sw,/m33-turnos-final\.js\?v=33\.21/);
+ assert.match(app,/\["m33-turnos-final\.js","33\.22"\]/);
+ assert.match(sw,/m33-turnos-final\.js\?v=33\.22/);
 });
 
 test("Jornada workspace title includes the full multi-day period",()=>{
  assert.ok(ui.includes("fmtDateHuman(s.fecha)+(s.fecha_fin&&s.fecha_fin!==s.fecha?' – '+fmtDateHuman(s.fecha_fin):'')"));
 });
 
-test("Operation and finance containers stay full width; only daily cash cards use the compact grid",()=>{
+test("Daily cash cards use the shared full-width responsive component",()=>{
   assert.ok(ui.includes("#tab-jornada .bc7-jornada{display:block;grid-template-columns:minmax(0,1fr);min-width:0;width:100%;max-width:100%;box-sizing:border-box;padding:7px!important}"));
-  assert.ok(ui.includes("#tab-jornada .bc7-jornada[data-bc7-cash-day-row]{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px}"));
-  assert.ok(ui.includes("#tab-jornada .bc7-jornada[data-bc7-cash-day-row] .bc7-jornada-top{display:contents!important}"));
-  assert.ok(!ui.includes("#tab-jornada .bc7-jornada-top{display:contents!important}"));
+  assert.ok(ui.includes("#tab-jornada .bc7-jornada[data-bc7-cash-day-row]{display:block!important;grid-template-columns:minmax(0,1fr)!important;align-items:initial!important;gap:0!important;min-width:0;width:100%;box-sizing:border-box;padding:10px!important}"));
+  assert.ok(ui.includes("#tab-jornada .bc7-jornada[data-bc7-cash-day-row] .bc7-jornada-top{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;flex-wrap:wrap!important;gap:7px 10px!important}"));
+  assert.ok(!ui.includes("data-bc7-cash-day-row]{display:grid;grid-template-columns:minmax(0,1fr) auto auto"));
+  assert.ok(cashCss.includes(".bc-cash-card__head{display:flex!important"));
+  assert.ok(cashCss.includes(".bc-cash-card__metrics{display:grid"));
   assert.ok(ui.includes('data-bc7-cash-day-row'));
   assert.ok(ui.includes('data-bc7-finance-form="gasto"'));
   assert.ok(ui.includes('data-bc7-finance-form="reinversion"'));
