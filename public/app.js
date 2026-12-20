@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.244 — Almacén Casa modal delivery and reliable OTA update detection.
+// v9.5.245 — Audited retroactive Jornada date corrections.
 (function hotfixV9475(){
-  const VERSION="9.5.244";
+  const VERSION="9.5.245";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){
@@ -154,7 +154,7 @@
 (function cargarModulosDinamicos(){
   // index.html owns synchronous boot scripts; this registry owns each remaining module exactly once.
   const modules=[
-    ["turno-api.js","9.4.9"],["turno-runtime-contract-fix.js","9.4.1"],["turnos-maestro.js","9.4.9"],["payroll-bridge.js","1.8"],["payroll-economic.js","1.4"],["bc7-jornada-ui.js","8.03"],["bc7-visual-intelligent-planner.js","1.13"],["bc7-periodo-apertura-ui.js","1.11"],
+    ["turno-api.js","9.4.9"],["turno-runtime-contract-fix.js","9.4.1"],["turnos-maestro.js","9.4.9"],["payroll-bridge.js","1.8"],["payroll-economic.js","1.4"],["bc7-jornada-ui.js","8.04"],["bc7-visual-intelligent-planner.js","1.13"],["bc7-periodo-apertura-ui.js","1.11"],
     ["cache-update-fix.js","1.2"],["usuarios-permisos-rest.js","60.6"],["permisos-navegacion.js","67.12"],["fix-permisos-rol.js","60.2"],["m12-fe5-hide-vales.js","60.1"],
     ["configuracion.js","20261209.1"],["sync-race-fix.js","1.0"],["online-offline-guard.js","1.2"],["operaciones-financieras.js","20261211.1"],["aprobaciones-admin.js","20261213.2"],["jornada-owner-review.js","1.31"],
     ["m26-ui-integridad.js","26.41"],["sesiones-operativas-ui.js","31.1"],["ui-visual-salon.js","54.4"],["roles-en-usuarios.js","33.7"],

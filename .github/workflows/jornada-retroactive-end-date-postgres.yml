@@ -1,0 +1,43 @@
+name: Jornada retroactive end-date correction
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261220140138_jornada_fecha_final_retroactiva_auditada.sql'
+      - 'test/jornada-retroactive-end-date-contract.sql'
+      - '.github/workflows/jornada-retroactive-end-date-postgres.yml'
+  push:
+    branches: [fix/jornada-retroactive-end-date-v2]
+    paths:
+      - 'supabase/migrations/20261220140138_jornada_fecha_final_retroactiva_auditada.sql'
+      - 'test/jornada-retroactive-end-date-contract.sql'
+      - '.github/workflows/jornada-retroactive-end-date-postgres.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-contract:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: isolated-test-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: isolated-test-only
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply disposable Jornada fixture
+        run: psql -X -v ON_ERROR_STOP=1 -f test/operator-nine-fixture.sql
+      - name: Install candidate RPC migration
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261220140138_jornada_fecha_final_retroactiva_auditada.sql
+      - name: Verify retroactive and future extension contracts
+        run: psql -X -v ON_ERROR_STOP=1 -f test/jornada-retroactive-end-date-contract.sql
