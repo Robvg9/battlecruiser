@@ -2458,7 +2458,6 @@ a.bc-pending-share{display:inline-flex;min-height:44px;align-items:center;justif
 .bc7-record-form-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;padding:0 0 12px;border-bottom:1px solid var(--gold-dim)}
 .bc7-record-form-head h3{margin:0;color:var(--text);font-size:1.05rem}
 .bc7-record-form-content,.bc7-record-form-content details,.bc7-record-form-content form{min-width:0;max-width:100%;box-sizing:border-box}
-.bc7-record-form-content details{display:block!important}
 .bc7-record-form-content details>summary{display:none!important}
 .bc7-record-form-content form{width:100%}
 @media(max-width:520px){.bc7-record-form-modal{padding:7px}.bc7-record-form-panel{max-height:94vh;border-radius:11px;padding:13px}}
