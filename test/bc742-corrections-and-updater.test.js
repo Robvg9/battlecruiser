@@ -180,7 +180,8 @@ test("Jornada hides the redundant baja resend and opens each new record in a flo
   const section = jornada.slice(start, end);
   assert.match(section, /bc7-record-form-modal/);
   assert.match(section, /modal\.hidden=false/);
-  assert.match(section, /if\(key!=='bajas'\)/);
+  assert.doesNotMatch(section, /Actualizar lista/);
+  assert.match(section, /composer\.hidden=true;composer\.open=false/);
   assert.doesNotMatch(section, /Enviar '\+key\+' registrados a Administración/);
 });
 
