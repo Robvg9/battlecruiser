@@ -83,6 +83,11 @@ final class WebReleaseStore {
         if(!file.matches("[A-Za-z0-9._-]+"))throw new IOException("Ruta no permitida.");
         return retryDownload(()->downloadOnce(file,limit,expectedBytes,null,null),Thread::sleep);
     }
+    static int adaptiveBufferSize(long bytesPerSecond){
+        if(bytesPerSecond>=512L*1024L)return 65536;
+        if(bytesPerSecond>=128L*1024L)return 32768;
+        return 16384;
+    }
     private static byte[] downloadOnce(String file,int limit,int expectedBytes,File partial,DownloadProgress progress)throws IOException{
         long started=System.nanoTime();
         HttpsURLConnection c=(HttpsURLConnection)new URL(BASE+file).openConnection();
@@ -109,13 +114,22 @@ final class WebReleaseStore {
             try(InputStream in=c.getInputStream();
                 OutputStream out=partial==null?new ByteArrayOutputStream():new FileOutputStream(partial,offset>0)){
                 FileOutputStream durable=out instanceof FileOutputStream?(FileOutputStream)out:null;
-                byte[] buffer=new byte[16384];int count,total=0,lastSync=0;
+                byte[] buffer=new byte[16384];int count,total=0,lastSync=0,sampleBytes=0;
+                long sampleStarted=System.nanoTime();
                 while((count=in.read(buffer))!=-1){
                     if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Descarga cancelada.");
                     if(System.nanoTime()-started>DOWNLOAD_DEADLINE_NANOS)throw new SocketTimeoutException("Tiempo de descarga agotado.");
                     total+=count;
                     if(total>limit||(expectedBytes>0&&total+offset>expectedBytes))throw new IOException("Paquete demasiado grande.");
                     out.write(buffer,0,count);
+                    sampleBytes+=count;
+                    if(sampleBytes>=262144){
+                        long elapsed=Math.max(1L,System.nanoTime()-sampleStarted);
+                        long throughput=(long)sampleBytes*1_000_000_000L/elapsed;
+                        int nextBuffer=adaptiveBufferSize(throughput);
+                        if(nextBuffer!=buffer.length)buffer=new byte[nextBuffer];
+                        sampleBytes=0;sampleStarted=System.nanoTime();
+                    }
                     if(durable!=null&&total-lastSync>=65536){out.flush();durable.getFD().sync();lastSync=total;}
                     if(progress!=null)progress.onProgress(offset+total,expectedBytes);
                 }
