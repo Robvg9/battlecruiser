@@ -102,7 +102,7 @@ function cargarStockVisualAlmacenes(force) {
 
   var pending = (async function () {
     try {
-      if (!navigator.onLine) {
+      if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true) {
         var offlineRows = await readLocalSnapshot();
         if (!offlineRows) throw new Error("Sin conexión y sin una copia confirmada del inventario en este dispositivo. Conéctate una vez para guardarla.");
         if (requestId === _stockVistaRequestId) {
@@ -628,7 +628,8 @@ async function bcAlmacenCasaSubmit(form) {
     if (!Number.isFinite(stock) || stock <= 0) {
       throw new Error("No hay una existencia positiva confirmada para este producto.");
     }
-    const pendingQuantity = navigator.onLine ? 0 : await bcAlmacenCasaPendingQuantity(warehouseId, productId);
+    const offlineMode = !navigator.onLine || window.__BC_OFFLINE_AUTH__ === true;
+    const pendingQuantity = offlineMode ? await bcAlmacenCasaPendingQuantity(warehouseId, productId) : 0;
     const available = Math.max(0, stock - pendingQuantity);
     if (quantity > available) {
       throw new Error("La cantidad supera la existencia disponible después de movimientos pendientes (" + available + ").");
