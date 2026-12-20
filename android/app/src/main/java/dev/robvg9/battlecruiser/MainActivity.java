@@ -54,6 +54,8 @@ public final class MainActivity extends Activity {
     private Runnable updatePromptRunnable;
     private NativePasswordManager passwords;
     private long documentGeneration;
+    private androidx.lifecycle.LiveData<List<WorkInfo>> updateWorkLiveData;
+    private androidx.lifecycle.Observer<List<WorkInfo>> updateWorkObserver;
 
     private boolean trustedLoginDocument() {
         if (web == null || isFinishing() || isDestroyed() || web.getUrl() == null) return false;
@@ -291,9 +293,8 @@ public final class MainActivity extends Activity {
     }
 
     private void observeUpdateWork(){
-        WorkManager.getInstance(getApplicationContext())
-            .getWorkInfosForUniqueWorkLiveData(WebUpdateWorker.UNIQUE_WORK_NAME)
-            .observe(this, infos -> {
+        if(updateWorkObserver!=null)return;
+        updateWorkObserver = infos -> {
                 if(infos==null||infos.isEmpty())return;
                 WorkInfo info=infos.get(infos.size()-1);
                 WorkInfo.State state=info.getState();
@@ -331,7 +332,10 @@ public final class MainActivity extends Activity {
                     updateMenu.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!updateInProgress);
                     updateMenu.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(!updateInProgress&&releases.hasPrevious());
                 }
-            });
+        };
+        updateWorkLiveData = WorkManager.getInstance(getApplicationContext())
+            .getWorkInfosForUniqueWorkLiveData(WebUpdateWorker.UNIQUE_WORK_NAME);
+        updateWorkLiveData.observeForever(updateWorkObserver);
     }
 
     private static String formatBytes(int bytes){
@@ -459,6 +463,11 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() { if(web.canGoBack()) web.goBack(); else super.onBackPressed(); }
     @Override protected void onDestroy() {
         activityResumed=false;
+        if(updateWorkLiveData!=null&&updateWorkObserver!=null){
+            updateWorkLiveData.removeObserver(updateWorkObserver);
+            updateWorkLiveData=null;
+            updateWorkObserver=null;
+        }
         if(updatePromptRunnable!=null)updateHandler.removeCallbacks(updatePromptRunnable);
         if(readyDialog!=null&&readyDialog.isShowing())readyDialog.dismiss();
         if(updateMenu!=null&&updateMenu.isShowing())updateMenu.dismiss();
