@@ -636,6 +636,7 @@ const ETIQUETA_TIPO_OP = {
   compra_multiple: "Compra múltiple",
   venta: "Venta",
   venta_jornada: "Venta de Jornada",
+  venta_local_almacen: "Venta local de Almacén Casa",
   transferencia: "Transferencia",
   gasto_jornada: "Gasto de Jornada",
   reinversion_jornada: "Reinversión de Jornada",
