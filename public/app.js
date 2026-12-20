@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.243 — Bajas validation, Almacén Casa local movements and resumable OTA.
+// v9.5.244 — Almacén Casa modal delivery and reliable OTA update detection.
 (function hotfixV9475(){
-  const VERSION="9.5.243";
+  const VERSION="9.5.244";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){

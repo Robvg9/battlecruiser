@@ -76,8 +76,8 @@ test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
   assert.match(ui,/^\/\/ v8.03 — floating Jornada forms and no redundant baja resend\./m);
   assert.match(app,/\["bc7-jornada-ui\.js","8.03"\]/);
   assert.match(sw,/bc7-jornada-ui\.js\?v=8.03/);
-  assert.match(app,/9\.5\.243/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.243"/);
+  assert.match(app,/9\.5\.244/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.244"/);
 });
 
 
