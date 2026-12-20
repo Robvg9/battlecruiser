@@ -151,20 +151,20 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.ok(app.includes('["aprobaciones-admin.js","20261213.2"]'));
   assert.match(app, /inventario-detalle\.js","75"/);
   assert.match(app, /compra-multiple\.js","27\.21"/);
-  assert.ok(app.includes('["bc7-jornada-ui.js","8.02"]'));
+  assert.ok(app.includes('["bc7-jornada-ui.js","8.03"]'));
   assert.ok(app.includes('["movimiento-multiple.js","20261219.1"]'));
   assert.match(index, /productos\.js\?v=20261207\.1/);
   assert.ok(index.includes("style.css?v=" + appVersion[1]));
-  assert.match(index, /almacenes\.js\?v=20261219\.2/);
+  assert.match(index, /almacenes\.js\?v=20261220\.1/);
   assert.ok(index.includes("app.js?v=" + appVersion[1]));
   assert.ok(index.includes("v" + appVersion[1] + " — BattleCruiser"));
   assert.ok(serviceWorker.includes('BC_SW_VERSION = "' + appVersion[1] + '"'));
   for (const asset of [
     "inventario-detalle.js?v=75",
     "operaciones-financieras.js?v=20261211.1",
-    "bc7-jornada-ui.js?v=8.02",
+    "bc7-jornada-ui.js?v=8.03",
     "ui-operaciones-hub.js?v=43.6",
-    "almacenes.js?v=20261219.2",
+    "almacenes.js?v=20261220.1",
     "m53-inventario-centro.js?v=53.17",
     "movimiento-multiple.js?v=20261219.1",
     "productos.js?v=20261207.1",

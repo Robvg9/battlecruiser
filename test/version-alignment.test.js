@@ -131,7 +131,7 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(app.includes('["bc-owner-quick-actions.js","1.3"]'), 'the Control Center shortcuts must load');
   assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.3"), 'the Control Center shortcuts must be available offline');
   assert.ok(index.includes('js/productos.js?v=20261207.1'), 'the product editor must refresh saved mixed-family state');
-  assert.ok(index.includes('js/almacenes.js?v=20261219.2'), 'the warehouse view must refresh its tab subscriber');
+  assert.ok(index.includes('js/almacenes.js?v=20261220.1'), 'the warehouse view must refresh its tab subscriber');
   assert.ok(sw.includes("./js/productos.js?v=20261207.1"), 'the product view must refresh offline');
   assert.ok(sw.includes("./js/catalogos.js?v=20261106.1"), 'the category editor must refresh offline');
   assert.ok(m68.includes("bc:data-changed"), "the sales POS must subscribe to stock, product and category changes");
@@ -183,7 +183,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(sw.includes("./js/bc-modal-manager.js?v=1.1"), "the modal back handler must be available offline");
   assert.match(index, /<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/);
   assert.ok(index.indexOf("js/bc-modal-manager.js?v=1.1") < index.indexOf("js/mi-cuenta.js?v=1.3"));
-  assert.match(app, /\["bc7-jornada-ui\.js","8.02"\]/, "the Step 7 jornada UI must be loaded dynamically");
+  assert.match(app, /\["bc7-jornada-ui\.js","8.03"\]/, "the Step 7 jornada UI must be loaded dynamically");
   assert.match(app, /\["bc7-visual-intelligent-planner\.js","1.13"\]/, "the planner must load its refreshed responsive/touch implementation");
   assert.match(sw, /\.\/js\/bc7-visual-intelligent-planner\.js\?v=1.13/, "the offline shell must precache the refreshed planner");
   assert.match(app, /\["m26-ui-integridad\.js","26\.41"\]/);
@@ -232,7 +232,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/reportes\.js\?v=20261210\.2"><\/script>/, "Reportes renderer must use a fresh cache key");
   assert.match(sw, /\.\/js\/bc-modal-manager\.js\?v=1\.1/);
   assert.match(sw, /\.\/js\/mi-cuenta\.js\?v=1\.3/);
-  assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=8.02/, "the Step 7 workflow is available in the offline static cache");
+  assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=8.03/, "the Step 7 workflow is available in the offline static cache");
   assert.match(sw, /\.\/js\/hotfix-configuracion-20260902\.js\?v=20261020\.4/);
 
   const networkCore = fs.readFileSync('public/js/network-core.js', 'utf8');

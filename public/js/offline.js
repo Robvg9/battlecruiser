@@ -85,8 +85,10 @@ async function idbSet(clave, datos) {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
+    return true;
   } catch (e) {
-    console.warn("[Battlecruiser] No se pudo guardar en IndexedDB ('" + clave + "'):", e);
+    console.warn("[BattleCruiser] No se pudo guardar en IndexedDB ('" + clave + "'):", e);
+    return false;
   }
 }
 
@@ -634,6 +636,7 @@ const ETIQUETA_TIPO_OP = {
   compra_multiple: "Compra múltiple",
   venta: "Venta",
   venta_jornada: "Venta de Jornada",
+  venta_local_almacen: "Venta local de Almacén Casa",
   transferencia: "Transferencia",
   gasto_jornada: "Gasto de Jornada",
   reinversion_jornada: "Reinversión de Jornada",
@@ -696,6 +699,8 @@ function resumenOperacionPendiente(op) {
     case "vale": {
       return (p.p_tipo || "vale") + " · " + (Number(p.p_cantidad) || 0) + " unidades";
     }
+    case "venta_local_almacen":
+      return "Venta local · " + (Number(p.p_cantidad) || 0) + " unidades";
     case "producto": {
       return "Nuevo producto" + (p.p_nombre ? ": " + p.p_nombre : "");
     }
@@ -1230,6 +1235,7 @@ const RPC_POR_TIPO = {
   baja_jornada: "bc7_registrar_bajas_multiple_jornada",
   ajuste_jornada: "bc7_registrar_ajuste_jornada",
   vale: "registrar_vale_salida",
+  venta_local_almacen: "bc_registrar_venta_local_almacen",
   // que compra/venta/transferencia/vale, en vez de un INSERT directo aparte.
   producto: "crear_producto",
   producto_actualizar: "actualizar_producto",
@@ -1264,6 +1270,7 @@ function tipoAuditableFrontend(tipo) {
     case "venta_jornada":
     case "transferencia":
     case "vale":
+    case "venta_local_almacen":
     case "gasto_jornada":
     case "reinversion_jornada":
     case "baja_jornada":
@@ -1291,6 +1298,7 @@ const BC_DATA_DOMAINS_BY_OPERATION = {
   baja_jornada: ['turnos', 'stock', 'inventory', 'movements'],
   ajuste_jornada: ['turnos', 'stock', 'inventory', 'movements'],
   vale: ['stock', 'inventory', 'movements', 'vales'],
+  venta_local_almacen: ['stock', 'inventory', 'movements', 'sales'],
   almacen: ['warehouses', 'stock', 'inventory'],
   almacen_actualizar: ['warehouses', 'stock', 'inventory'],
   almacen_estado: ['warehouses', 'stock', 'inventory'],

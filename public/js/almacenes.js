@@ -14,6 +14,7 @@ let _stockVistaCargaEstado = "idle";
 let _stockVistaCargaError = null;
 let _stockVistaCargaPromise = null;
 let _stockVistaRequestId = 0;
+let _stockVistaCargaOrigen = "online";
 
 var BC_STOCK_TIMEOUT_MS = 12000;
 
@@ -66,6 +67,7 @@ function invalidarStockVisualAlmacenes() {
   _stockVistaCargaEstado = "idle";
   _stockVistaCargaError = null;
   _stockVistaCargaPromise = null;
+  _stockVistaCargaOrigen = "online";
 }
 
 function cargarStockVisualAlmacenes(force) {
@@ -84,12 +86,66 @@ function cargarStockVisualAlmacenes(force) {
     return Promise.resolve([]);
   }
   var requestId = ++_stockVistaRequestId;
+  var localSnapshotKey = "bc_almacen_stock_visual_v1::" + String(warehouseId);
+  var owner = typeof usuarioIdParaCola === "function" ? usuarioIdParaCola() : null;
+  async function readLocalSnapshot() {
+    if (!owner || typeof idbGet !== "function") return null;
+    var record = await idbGet(localSnapshotKey);
+    var snapshot = record && record.datos;
+    if (!snapshot || String(snapshot.owner) !== String(owner) ||
+        String(snapshot.warehouseId) !== String(warehouseId) || !Array.isArray(snapshot.rows)) return null;
+    return snapshot.rows;
+  }
+  function readConfirmedBasicStock() {
+    var warehouse = (_cache.almacenes || []).find(function (item) { return mismoIdAlmacen(item.id, warehouseId); });
+    if (!warehouse || bcNombreClaveAlmacen(warehouse.nombre) !== "almacencasa" ||
+        _stockCargaEstado !== "ok" || window.__BC_STOCK_CONFIRMED__ !== true) return null;
+    var productsById = new Map();
+    (_cache.productos || []).forEach(function (product) {
+      if (product && product.id) productsById.set(String(product.id), product);
+    });
+    return (_cache.stock || []).filter(function (row) {
+      return row && row.producto_id && mismoIdAlmacen(row.almacen_id, warehouseId);
+    }).map(function (row) {
+      var product = productsById.get(String(row.producto_id));
+      return {
+        producto_id: row.producto_id,
+        almacen_id: row.almacen_id,
+        producto: product && (product.variante_nombre || product.nombre) || "Producto",
+        cantidad: Number(row.cantidad) || 0,
+        minimo: row.minimo == null ? null : row.minimo,
+        unidad: product && product.unidad || "unidad"
+      };
+    });
+  }
+  async function persistLocalSnapshot(rows) {
+    if (!owner || typeof idbSet !== "function" || !Array.isArray(rows)) return false;
+    return idbSet(localSnapshotKey, {
+      owner: String(owner), warehouseId: String(warehouseId),
+      savedAt: new Date().toISOString(), rows: rows
+    });
+  }
   _stockVistaCargaEstado = "loading";
   _stockVistaCargaError = null;
   renderPanelAlmacenSeleccionado();
 
   var pending = (async function () {
     try {
+      if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true) {
+        var offlineRows = await readLocalSnapshot();
+        if (!offlineRows) {
+          offlineRows = readConfirmedBasicStock();
+          if (offlineRows) await persistLocalSnapshot(offlineRows);
+        }
+        if (!offlineRows) throw new Error("Sin conexión y sin una copia confirmada del inventario en este dispositivo. Conéctate una vez para guardarla.");
+        if (requestId === _stockVistaRequestId) {
+          _cache.stock_visual = offlineRows;
+          _stockVistaCargaEstado = "ok";
+          _stockVistaCargaOrigen = "offline";
+          _stockVistaCargaError = null;
+        }
+        return offlineRows;
+      }
       if (!client || typeof client.rpc !== "function") {
         throw new Error("Cliente de inventario no disponible.");
       }
@@ -170,15 +226,30 @@ function cargarStockVisualAlmacenes(force) {
       if (requestId !== _stockVistaRequestId) return _cache.stock_visual || [];
       _cache.stock_visual = projectedRows;
       _stockVistaCargaEstado = "ok";
+      _stockVistaCargaOrigen = "online";
       _stockVistaCargaError = null;
+      await persistLocalSnapshot(projectedRows);
       return projectedRows;
     } catch (error) {
       if (requestId === _stockVistaRequestId) {
-        _cache.stock_visual = [];
-        _stockVistaCargaEstado = "error";
-        _stockVistaCargaError = error && error.message ? error.message : "Error de lectura";
+        var fallbackRows = await readLocalSnapshot();
+        if (!fallbackRows) {
+          fallbackRows = readConfirmedBasicStock();
+          if (fallbackRows) await persistLocalSnapshot(fallbackRows);
+        }
+        if (fallbackRows) {
+          _cache.stock_visual = fallbackRows;
+          _stockVistaCargaEstado = "ok";
+          _stockVistaCargaOrigen = navigator.onLine && window.__BC_OFFLINE_AUTH__ !== true ? "online" : "offline";
+          _stockVistaCargaError = null;
+        } else {
+          _cache.stock_visual = [];
+          _stockVistaCargaEstado = "error";
+          _stockVistaCargaOrigen = "online";
+          _stockVistaCargaError = error && error.message ? error.message : "Error de lectura";
+        }
       }
-      return [];
+      return _cache.stock_visual || [];
     } finally {
       if (requestId === _stockVistaRequestId) {
         _stockVistaCargaPromise = null;
@@ -474,11 +545,13 @@ function bcAlmacenCasaOperationsHtml(warehouse, warehouseId) {
     '</option>'
   ).join("");
   const status = _stockVistaCargaEstado === "loading" || _stockVistaCargaEstado === "idle"
-    ? "Confirmando las existencias del almacén…"
+    ? "Consultando las existencias del almacén…"
     : _stockVistaCargaEstado === "error"
-      ? "No se pueden habilitar movimientos hasta confirmar el inventario."
-      : products.length ? "Solo aparecen productos con existencia positiva en Almacén Casa."
-        : "No hay productos con existencia positiva para mover.";
+      ? "No hay una existencia confirmada guardada en este dispositivo. Conéctate una vez para descargar el inventario."
+      : _stockVistaCargaOrigen === "offline"
+        ? "Sin conexión: se usa la última existencia confirmada guardada en este dispositivo. Los movimientos quedarán pendientes hasta sincronizarse."
+        : products.length ? "Solo aparecen productos con existencia positiva en Almacén Casa."
+          : "No hay productos con existencia positiva para mover.";
   const disabled = !active || _stockVistaCargaEstado !== "ok" || !products.length;
   const consumeDisabled = disabled || !canConsume;
   const saleDisabled = disabled || !canSell;
@@ -507,7 +580,7 @@ function bcAlmacenCasaOperationsHtml(warehouse, warehouseId) {
       '<label>Cantidad<input type="number" min="0.001" step="0.001" inputmode="decimal" data-bc-alm-local-quantity required></label>' +
       '<label>Precio manual por unidad<input type="number" min="0.01" step="0.01" inputmode="decimal" data-bc-alm-local-price required placeholder="Introduce el precio acordado"></label>' +
       '<p class="bc-alm-local-total" data-bc-alm-local-total>Total: —</p>' +
-      '<p class="bc-alm-local-form-hint">Esta venta usa el precio que introduzcas y el costo FIFO del inventario. Requiere conexión para confirmar existencias y guardar.</p>' +
+      '<p class="bc-alm-local-form-hint">Esta venta usa el precio manual y el costo FIFO. Sin conexión quedará pendiente; el servidor validará de nuevo las existencias antes de confirmarla.</p>' +
       '<input type="hidden" data-bc-alm-local-idempotency value="">' +
       '<div class="bc-alm-local-form-actions"><button type="submit" class="cc-accion">Guardar venta local</button><button type="button" class="cc-accion" data-bc-alm-local-cancel>Cancelar</button></div>' +
       '<p class="bc-alm-local-message" data-bc-alm-local-message role="status" aria-live="polite"></p>' +
@@ -545,6 +618,22 @@ function bcAlmacenCasaCloseForms(section) {
   });
 }
 
+async function bcAlmacenCasaPendingQuantity(warehouseId, productId) {
+  if (typeof obtenerOperacionesVisiblesPanel !== "function") {
+    throw new Error("No se pudo consultar la cola local para proteger las existencias.");
+  }
+  const operations = await obtenerOperacionesVisiblesPanel(true);
+  return operations.reduce((total, operation) => {
+    if (!operation || !["PENDIENTE", "SINCRONIZANDO"].includes(operation.estado)) return total;
+    const payload = operation.payload || {};
+    if (String(payload.p_almacen_id) !== String(warehouseId) ||
+        String(payload.p_producto_id) !== String(productId)) return total;
+    const consumes = operation.tipo === "venta_local_almacen" ||
+      (operation.tipo === "vale" && payload.p_tipo === "consumo_personal");
+    return total + (consumes ? Math.max(0, Number(payload.p_cantidad) || 0) : 0);
+  }, 0);
+}
+
 async function bcAlmacenCasaSubmit(form) {
   const operation = form.dataset.bcAlmLocalForm;
   const warehouseId = form.dataset.almacenId;
@@ -564,14 +653,24 @@ async function bcAlmacenCasaSubmit(form) {
     bcAlmacenCasaSetMessage(form, "Selecciona un producto e introduce una cantidad mayor que cero.", true);
     return;
   }
-  if (!Number.isFinite(stock) || stock <= 0 || quantity > stock) {
-    bcAlmacenCasaSetMessage(form, "La cantidad supera la existencia confirmada (" + stock + ").", true);
-    return;
-  }
   const button = form.querySelector('button[type="submit"]');
   const oldText = button && button.textContent;
   if (button) { button.disabled = true; button.textContent = "Guardando…"; }
   try {
+    if (!Number.isFinite(stock) || stock <= 0) {
+      throw new Error("No hay una existencia positiva confirmada para este producto.");
+    }
+    const offlineMode = !navigator.onLine || window.__BC_OFFLINE_AUTH__ === true;
+    let pendingQuantity = 0;
+    try {
+      pendingQuantity = await bcAlmacenCasaPendingQuantity(warehouseId, productId);
+    } catch (queueError) {
+      if (offlineMode) throw queueError;
+    }
+    const available = Math.max(0, stock - pendingQuantity);
+    if (quantity > available) {
+      throw new Error("La cantidad supera la existencia disponible después de movimientos pendientes (" + available + ").");
+    }
     if (operation === "consumo") {
       if (typeof window.tienePermiso !== "function" || !window.tienePermiso("vales_salida", "crear")) {
         throw new Error("Tu perfil no tiene permiso para registrar consumos personales.");
@@ -597,7 +696,6 @@ async function bcAlmacenCasaSubmit(form) {
         seleccionarAlmacen(warehouseId);
       }
     } else if (operation === "venta") {
-      if (!navigator.onLine) throw new Error("La venta local necesita conexión para confirmar el saldo y evitar vender unidades ya comprometidas.");
       if (typeof window.tienePermiso !== "function" || !window.tienePermiso("ventas", "crear")) {
         throw new Error("Tu perfil no tiene permiso para registrar ventas.");
       }
@@ -608,20 +706,25 @@ async function bcAlmacenCasaSubmit(form) {
       }
       const keyInput = form.querySelector("[data-bc-alm-local-idempotency]");
       if (!keyInput.value) keyInput.value = crypto.randomUUID();
-      const result = await client.rpc("bc_registrar_venta_local_almacen", {
+      const result = await ejecutarOperacion("venta_local_almacen", {
         p_almacen_id: warehouseId,
         p_producto_id: productId,
         p_cantidad: quantity,
         p_precio_unitario: price,
         p_idempotency_key: keyInput.value
       });
-      if (!result || result.error) throw (result && result.error) || new Error("No se pudo guardar la venta local.");
-      bcAlmacenCasaSetMessage(form, "Venta local guardada. Precio: " + price.toLocaleString("es") +
-        " · Total: " + (price * quantity).toLocaleString("es") + ". El servidor confirmó el movimiento.", false);
-      if (typeof setMsg === "function") setMsg("msg-almacenes", "Venta local de Almacén Casa registrada correctamente.", true);
-      keyInput.value = "";
-      await cargarStockAlmacenes(true);
-      seleccionarAlmacen(warehouseId);
+      if (!result || !result.ok) throw (result && result.error) || new Error("No se pudo guardar la venta local.");
+      if (result.offline) {
+        bcAlmacenCasaSetMessage(form, "Venta local guardada en la cola sin conexión. Se confirmará cuando vuelva internet; el servidor comprobará nuevamente el saldo y el costo FIFO.", false);
+        keyInput.value = "";
+      } else {
+        bcAlmacenCasaSetMessage(form, "Venta local confirmada. Precio: " + price.toLocaleString("es") +
+          " · Total: " + (price * quantity).toLocaleString("es") + ". El servidor confirmó el movimiento.", false);
+        if (typeof setMsg === "function") setMsg("msg-almacenes", "Venta local de Almacén Casa registrada correctamente.", true);
+        keyInput.value = "";
+        await cargarStockAlmacenes(true);
+        seleccionarAlmacen(warehouseId);
+      }
     } else {
       throw new Error("Tipo de movimiento desconocido.");
     }
@@ -655,8 +758,8 @@ function renderPanelAlmacenSeleccionado() {
   if (_stockVistaCargaEstado !== "ok") {
     const active = a.activo !== false;
     const message = _stockVistaCargaEstado === "error"
-      ? "No se pudo confirmar el saldo actual del almacén."
-      : "Calculando saldo actual de la jornada…";
+      ? "No hay conexión ni una copia local confirmada del saldo. Conéctate una vez para descargar el inventario."
+      : "Consultando el saldo actual de la jornada…";
     panel.innerHTML =
       '<div class="alm-info-grid">' +
         '<div class="alm-info-item"><span class="alm-info-label">Nombre</span><span class="alm-info-valor">' + escHtml(a.nombre) + "</span></div>" +

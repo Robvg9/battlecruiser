@@ -27,6 +27,9 @@ public class WebUpdateSecurityTest {
         try{WebReleaseStore.verifyMetadata(envelope.toString().getBytes(StandardCharsets.UTF_8),pair.getPublic().getEncoded());fail("Unsigned alteration accepted");}catch(SecurityException expected){}
         assertTrue(WebReleaseStore.newer("9.5.202","9.5.201"));
         assertFalse(WebReleaseStore.newer("9.5.200","9.5.201"));
+        assertEquals(16384,WebReleaseStore.adaptiveBufferSize(32L*1024L));
+        assertEquals(32768,WebReleaseStore.adaptiveBufferSize(256L*1024L));
+        assertEquals(65536,WebReleaseStore.adaptiveBufferSize(2L*1024L*1024L));
     }
     @Test public void transientDownloadRetriesAreBoundedAndPermanentFailuresAreNotRetried() throws Exception {
         final int[] calls={0};
