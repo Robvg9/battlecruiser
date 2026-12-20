@@ -1,5 +1,5 @@
 /* BattleCruiser — revisión integral de jornadas, Owner-only · daily approvals are retail cash proof */
-// v1.21 — use audited movement rows as authority for resolved post-cut blockers.
+// v1.32 — shared responsive cash cards across Owner review and daily approvals.
 (function(){
   'use strict';
   const esc=v=>String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
@@ -301,20 +301,20 @@
     const periodDays=Math.max(1,Number(turn?.dias_turno||1));
     const periodTitle=periodDays>1?'Periodo del turno · '+fmtDate(s.fecha)+' – '+fmtDate(s.fecha_fin||s.fecha)+' · '+periodDays+' días':'Periodo del turno · '+fmtDate(s.fecha);
     const isRetail=s.es_minorista===true;
-    const cashRows=daily.map(e=>'<li>'+esc(fmtDate(e.fecha))+' · Entrega diaria'+(String(e.estado||'').toUpperCase()==='APROBADA'?' aprobada':' · '+esc(e.estado||'pendiente'))+': <b>'+esc(money(e.monto))+' CUP</b></li>');
+    const cashRows=daily.map(e=>{const state=String(e.estado||'PENDIENTE').toUpperCase();return '<li class="bc-cash-card"><div class="bc-cash-card__head"><strong class="bc-cash-card__title">'+esc(fmtDate(e.fecha))+' · Entrega diaria</strong><span class="bc-cash-card__status">'+esc(state==='APROBADA'?'Aprobada':state)+'</span></div><p class="bc-cash-card__amount"><b>'+esc(money(e.monto))+' CUP</b></p></li>';});
     const finalCashDate=s.fecha_fin||s.fecha;
     const finalCashState=String(s.efectivo?.estado||'').toUpperCase();
     const finalCashPending=!isRetail&&s.efectivo?.declarado!=null&&s.efectivo?.contado==null;
     const ownerPhysicalCash=isRetail?null:s.efectivo?.contado;
     const ownerCashState=isRetail?null:s.efectivo?.estado;
-    if(!isRetail&&s.efectivo?.declarado!=null)cashRows.push('<li>'+esc(fmtDate(finalCashDate))+' · Declaración final'+(finalCashState==='DECLARACION_APROBADA'?' aprobada':'')+': <b>'+esc(money(s.efectivo.declarado))+' CUP</b>'+(finalCashPending?' · Conteo físico del Dueño pendiente':'')+'</li>');
-    if(ownerPhysicalCash!=null)cashRows.push('<li>'+esc(fmtDate(isRetail?finalCashDate:(s.efectivo?.contado_at||'').slice(0,10)||finalCashDate))+' · Conteo físico del Dueño: <b>'+esc(money(ownerPhysicalCash))+' CUP</b> · '+esc(ownerCashState||'sin estado')+'</li>');
+    if(!isRetail&&s.efectivo?.declarado!=null)cashRows.push('<li class="bc-cash-card"><div class="bc-cash-card__head"><strong class="bc-cash-card__title">'+esc(fmtDate(finalCashDate))+' · Declaración final</strong><span class="bc-cash-card__status">'+(finalCashState==='DECLARACION_APROBADA'?'Aprobada':'Pendiente de revisión')+'</span></div><p class="bc-cash-card__amount"><b>'+esc(money(s.efectivo.declarado))+' CUP</b></p>'+(finalCashPending?'<p class="bc-cash-card__meta">Conteo físico del Dueño pendiente.</p>':'')+'</li>');
+    if(ownerPhysicalCash!=null)cashRows.push('<li class="bc-cash-card"><div class="bc-cash-card__head"><strong class="bc-cash-card__title">'+esc(fmtDate(isRetail?finalCashDate:(s.efectivo?.contado_at||'').slice(0,10)||finalCashDate))+' · Conteo físico del Dueño</strong><span class="bc-cash-card__status">'+esc(ownerCashState||'Sin estado')+'</span></div><p class="bc-cash-card__amount"><b>'+esc(money(ownerPhysicalCash))+' CUP</b></p></li>');
     const countedDate=(s.efectivo?.contado_at||'').slice(0,10);
     const lateCount=!isRetail&&countedDate&&countedDate>(s.fecha_fin||s.fecha);
     const cashNote=isRetail
       ?'En almacenes minoristas, cada aprobación del Dueño verifica el efectivo declarado de esa fecha. La suma de las entregas diarias aprobadas es el efectivo reconocido en la liquidación; no se exige un segundo conteo.'
       :finalCashPending?'La declaración final está registrada, pero todavía no tiene conteo físico del Dueño. No se suma al efectivo total recogido hasta registrar el importe contado.':lateCount?'El conteo final se registró el '+esc(fmtDate(countedDate))+', después de terminar el período ('+esc(fmtDate(s.fecha_fin||s.fecha))+'). Se conserva la fecha real del registro.':'El conteo final se muestra separado de las entregas diarias para no duplicarlo.';
-    const dailyCash='<details class="bcjr-detail"><summary>Entregas diarias de efectivo <small>'+esc(money(l.dinero_recogido_total))+' CUP</small></summary><div class="bcjr-detail-body">'+(cashRows.length?'<ul>'+cashRows.join('')+'</ul>':'<p class="bcjr-muted">No hay entregas diarias ni conteo físico registrados.</p>')+'<p class="bcjr-muted">'+cashNote+'</p></div></details>';
+    const dailyCash='<details class="bcjr-detail"><summary>Entregas diarias de efectivo <small>'+esc(money(l.dinero_recogido_total))+' CUP</small></summary><div class="bcjr-detail-body">'+(cashRows.length?'<ul class="bc-cash-list">'+cashRows.join('')+'</ul>':'<p class="bcjr-muted">No hay entregas diarias ni conteo físico registrados.</p>')+'<p class="bcjr-muted">'+cashNote+'</p></div></details>';
     const rectificationPanel=rectifications.length?'<details class="bcjr-detail" open><summary>Rectificaciones posteriores al cierre <small>'+rectifications.length+' producto(s) · solo lectura</small></summary><div class="bcjr-detail-body"><p class="bcjr-muted">El Turno y sus registros originales permanecen cerrados e intactos. Estos valores se aplican únicamente a la vista de revisión histórica y tienen trazabilidad separada.</p><ul>'+rectifications.map(r=>'<li><b>'+esc(r.producto||'Producto')+'</b> · versión '+esc(r.version)+' · '+esc(qty(r.cantidad_vendida))+' unidades · '+(Array.isArray(r.tramos)?esc(r.tramos.map(t=>qty(t.cantidad)+' × '+money(t.precio_unitario)).join(' + ')):'')+' = <b>'+esc(money(r.importe_total))+' CUP</b><br><small>Valor anterior: '+esc(money(r.estado_anterior?.importe_estimado))+' CUP · Registrado por '+esc(r.creado_nombre||'ADMIN')+' · '+esc(r.creado_en?new Date(r.creado_en).toLocaleString():'—')+'<br>Fuente: '+esc(r.fuente_documental)+' · Dropbox content hash: '+esc(r.fuente_content_hash)+'<br>Motivo: '+esc(r.comentario||'—')+'</small></li>').join('')+'</ul></div></details>':'';
     const remedies=[];
     const route=(why,key,how)=>remedies.push('<p>'+esc(why)+' '+jump(key,how)+'</p>');

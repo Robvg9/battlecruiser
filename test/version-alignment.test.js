@@ -89,7 +89,7 @@ test('M74 keeps Ventas navigable and applies the session guard inside the panel'
   assert.ok(sw.includes("./js/hotfix-turno-forceclose-20260902.js?v=20261030.1"), 'the recovery control must be available in the offline shell');
   assert.ok(app.includes('["m74-pos-archive-retail.js","74.6"]'), 'M74 must load after the existing modules');
   assert.ok(app.includes('["turno-api.js","9.4.9"]'), 'the turn API cache key must invalidate the new recovery RPC wrapper');
-  assert.ok(app.includes('["m33-turnos-final.js","33.21"]'), 'the turn detail modal cache key must load the audited recovery action');
+  assert.ok(app.includes('["m33-turnos-final.js","33.22"]'), 'the turn detail modal cache key must load the audited recovery action');
   assert.ok(app.includes('["m29-turnos-organizacion.js","29.23"]'), 'M29 full-day default flow must be loaded dynamically');
   assert.ok(sw.includes("./js/m29-turnos-organizacion.js?v=29.23"), 'M29 full-day default flow must be available offline');
   assert.equal((app.match(/\["hotfix-turno-forceclose-20260902\.js","20261030\.1"\]/g) || []).length, 1, 'the audited recovery module must load exactly once');
@@ -183,7 +183,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(sw.includes("./js/bc-modal-manager.js?v=1.1"), "the modal back handler must be available offline");
   assert.match(index, /<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/);
   assert.ok(index.indexOf("js/bc-modal-manager.js?v=1.1") < index.indexOf("js/mi-cuenta.js?v=1.3"));
-  assert.match(app, /\["bc7-jornada-ui\.js","8.04"\]/, "the Step 7 jornada UI must be loaded dynamically");
+  assert.match(app, /\["bc7-jornada-ui\.js","8.05"\]/, "the Step 7 jornada UI must be loaded dynamically");
   assert.match(app, /\["bc7-visual-intelligent-planner\.js","1.13"\]/, "the planner must load its refreshed responsive/touch implementation");
   assert.match(sw, /\.\/js\/bc7-visual-intelligent-planner\.js\?v=1.13/, "the offline shell must precache the refreshed planner");
   assert.match(app, /\["m26-ui-integridad\.js","26\.41"\]/);
@@ -232,7 +232,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/reportes\.js\?v=20261210\.2"><\/script>/, "Reportes renderer must use a fresh cache key");
   assert.match(sw, /\.\/js\/bc-modal-manager\.js\?v=1\.1/);
   assert.match(sw, /\.\/js\/mi-cuenta\.js\?v=1\.3/);
-  assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=8.04/, "the Step 7 workflow is available in the offline static cache");
+  assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=8.05/, "the Step 7 workflow is available in the offline static cache");
   assert.match(sw, /\.\/js\/hotfix-configuracion-20260902\.js\?v=20261020\.4/);
 
   const networkCore = fs.readFileSync('public/js/network-core.js', 'utf8');
@@ -266,10 +266,10 @@ test("Paso 4 Turnos: el archivo y sus dependencias críticas están en el precac
     "./js/turno-api.js?v=9.4.9",
     "./js/turnos-maestro.js?v=9.4.9",
     "./js/m29-turnos-organizacion.js?v=29.23",
-    "./js/m33-turnos-final.js?v=33.21",
+    "./js/m33-turnos-final.js?v=33.22",
     "./js/bc7-legacy-history.js?v=1.0",
-    "./js/m22-sesiones-en-m21.js?v=25.5",
-    "./js/m49-turnos-layout-definitivo.js?v=49.6",
+    "./js/m22-sesiones-en-m21.js?v=25.6",
+    "./js/m49-turnos-layout-definitivo.js?v=49.7",
     "./js/hotfix-regresiones-20260902.js?v=20261219.2",
     "./js/hotfix-17-4-turnos-tarde-visible-20260903.js?v=17.5",
     "./js/m54-movimientos-client-bridge.js?v=54.1",
@@ -281,10 +281,10 @@ test("Paso 4 Turnos: el archivo y sus dependencias críticas están en el precac
     '["turno-api.js","9.4.9"]',
     '["turnos-maestro.js","9.4.9"]',
     '["m29-turnos-organizacion.js","29.23"]',
-    '["m33-turnos-final.js","33.21"]',
+    '["m33-turnos-final.js","33.22"]',
     '["bc7-legacy-history.js","1.0"]',
-    '["m22-sesiones-en-m21.js","25.5"]',
-    '["m49-turnos-layout-definitivo.js","49.6"]',
+    '["m22-sesiones-en-m21.js","25.6"]',
+    '["m49-turnos-layout-definitivo.js","49.7"]',
     '["hotfix-regresiones-20260902.js","20261219.2"]',
     '["hotfix-17-4-turnos-tarde-visible-20260903.js","17.5"]',
     '["m54-movimientos-client-bridge.js","54.1"]',
@@ -297,7 +297,7 @@ test("Paso 4 Turnos: el archivo y sus dependencias críticas están en el precac
 test('Step 4 modal and Turnos layout invalidate their production cache keys', () => {
   assert.match(app, /\["hotfix-16-5-movimientos-operaciones-flotantes-20260902\.js","16\.13"\]/);
   assert.match(sw, /hotfix-16-5-movimientos-operaciones-flotantes-20260902\.js\?v=16\.13/);
-  assert.match(app, /\["m49-turnos-layout-definitivo\.js","49\.6"\]/);
+  assert.match(app, /\["m49-turnos-layout-definitivo\.js","49\.7"\]/);
   assert.ok(app.includes('const VERSION="' + releaseVersion + '"'));
   assert.ok(sw.includes('BC_SW_VERSION = "' + releaseVersion + '"'));
 });

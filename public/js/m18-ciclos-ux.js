@@ -14,9 +14,9 @@
   const label=s=>({PLANIFICADO:'Planificado',ACTIVO:'Abierto',EN_VALIDACION:'En validación',VALIDADO:'Validado',ARCHIVADO:'Archivado',PENDIENTE:'Pendiente',EN_CURSO:'En curso',COMPLETADA:'Completada',CANCELADA:'Cancelada',DECLARADA:'Pendiente',CONTADA:'Recibida',APROBADA:'Aprobada',RECHAZADA:'Rechazada'})[s]||s||'—';
   function authReady(){const guard=window.__BC_AUTH_REQUEST_GUARD__;return !!(guard&&guard.isAuthenticated())}
   function authRequired(){setHtml(`${step(1,'Apertura del turno')}<div class="m21-empty">Inicia sesión para consultar tus turnos.</div>`)}
-  function root(){return document.getElementById('ciclos-m18-root')}
+  function root(){const doc=window.document;return doc&&typeof doc.getElementById==='function'?doc.getElementById('ciclos-m18-root'):null}
   function setHtml(h){const r=root();if(r)r.innerHTML=h}
-  function message(t,ok){const e=document.getElementById('m21-msg');if(e){e.textContent=t||'';e.className='m21-msg '+(ok?'ok':'error')}}
+  function message(t,ok){const doc=window.document;if(!doc||typeof doc.getElementById!=='function')return;const e=doc.getElementById('m21-msg');if(e){e.textContent=t||'';e.className='m21-msg '+(ok?'ok':'error')}}
   function can(r,a){return typeof tienePermiso==='function'?tienePermiso(r,a):true}
   function currentUserId(){return(typeof _usuarioActual!=='undefined'&&_usuarioActual)?_usuarioActual.id:null}
   const readRpcs=new Set([RPC.listar,RPC.sesiones,RPC.entregas,RPC.inventarioDetalle,RPC.cuadre]);

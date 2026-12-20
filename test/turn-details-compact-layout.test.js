@@ -136,3 +136,9 @@ test("M49 restores M33 daily cards and removes stale Mañana/Tarde DOM at runtim
   assert.doesNotMatch(body.textContent, /Mañana|Tarde/);
   dom.window.close();
 });
+
+
+test("M49 observer safely ignores callbacks after its document is closed", () => {
+  assert.ok(legacyLayout.includes("var doc = window.document;"));
+  assert.ok(legacyLayout.includes("if (!doc || typeof doc.getElementById !== 'function') return;"));
+});

@@ -313,8 +313,43 @@ async function awaitNavigation(cdp, url, previousTimeOrigin) {
     coreDegraded: core.degraded,
     backgroundReadyMs: background.elapsedMs,
     moduleStatus: background.status,
+    moduleState: background.state || null,
     navigationFallbacks,
     metrics,
+  };
+}
+
+function summarizeModuleGroup(group) {
+  if (!group || typeof group !== "object") return null;
+  const results = Array.isArray(group.results) ? group.results : [];
+  const problems = results
+    .filter((item) => item && (item.status === "failed" || item.status === "timed_out"))
+    .map((item) => ({
+      name: item.name || null,
+      status: item.status || null,
+      url: item.url || null,
+      reason: item.reason || item.error || null,
+    }));
+  return {
+    total: Number.isFinite(group.total) ? group.total : results.length,
+    loaded: Number.isFinite(group.loaded) ? group.loaded : null,
+    failed: Number.isFinite(group.failed) ? group.failed : problems.filter((item) => item.status === "failed").length,
+    timedOut: Number.isFinite(group.timedOut) ? group.timedOut : problems.filter((item) => item.status === "timed_out").length,
+    problems,
+  };
+}
+
+function summarizeModuleState(state) {
+  if (!state || typeof state !== "object") return null;
+  return {
+    status: state.status || null,
+    total: Number.isFinite(state.total) ? state.total : null,
+    loaded: Number.isFinite(state.loaded) ? state.loaded : null,
+    failed: Number.isFinite(state.failed) ? state.failed : null,
+    timedOut: Number.isFinite(state.timedOut) ? state.timedOut : null,
+    core: summarizeModuleGroup(state.core),
+    background: summarizeModuleGroup(state.background),
+    headerActions: state.headerActions || null,
   };
 }
 
@@ -458,14 +493,25 @@ async function runSample(kind, index, browserPath) {
     });
     assert(rootResponse, "No HTTP 200 document response observed for the measured navigation.");
 
-    const healthy = snapshot.moduleStatus === "ready" && !measured.coreDegraded &&
-      (kind !== "warm" || Boolean(snapshot.serviceWorker && snapshot.serviceWorker.controlled)) &&
-      duplicateScriptParsedPathnames.length === 0;
+    const healthReasons = [];
+    if (snapshot.moduleStatus !== "ready") healthReasons.push("module_status:" + String(snapshot.moduleStatus || "missing"));
+    if (measured.coreDegraded) healthReasons.push("core_degraded");
+    if (kind === "warm" && !(snapshot.serviceWorker && snapshot.serviceWorker.controlled)) healthReasons.push("warm_service_worker_not_controlling");
+    if (duplicateScriptParsedPathnames.length) healthReasons.push("duplicate_parsed_scripts:" + duplicateScriptParsedPathnames.length);
+    const moduleDiagnostics = summarizeModuleState(measured.moduleState);
+    const healthy = healthReasons.length === 0;
+    if (!healthy) {
+      console.warn("[STARTUP BENCHMARK] degraded sample diagnostics", JSON.stringify({
+        kind, index, healthReasons, moduleDiagnostics,
+      }));
+    }
     return {
       kind,
       index,
       status: healthy ? "PASS" : "FAIL",
       health: healthy ? "ready" : "degraded",
+      healthReasons,
+      moduleDiagnostics,
       browser: path.basename(browserPath),
       profile: "independent temporary Chromium user-data-dir",
       cache: kind === "cold" ? "HTTP cache disabled; Service Worker enabled" : "HTTP cache enabled; warm-up navigation in same isolated profile; Service Worker enabled",

@@ -78,7 +78,9 @@
   }
 
   function cicloIdDesdeUi() {
-    var p = document.getElementById(PANEL_ID);
+    var doc = window.document;
+    if (!doc || typeof doc.getElementById !== 'function') return null;
+    var p = doc.getElementById(PANEL_ID);
     if (p && p.dataset.cicloId) return p.dataset.cicloId;
     return window.__BC_M22_CICLO_ID || null;
   }
@@ -452,41 +454,68 @@
   }
 
   function observe() {
-    var root = document.getElementById('ciclos-m18-root');
+    var doc = window.document;
+    if (!doc || typeof doc.getElementById !== 'function') return;
+    var root = doc.getElementById('ciclos-m18-root');
     if (!root || root.dataset.m22Obs === '1') return;
     root.dataset.m22Obs = '1';
-    var t = null;
-    new MutationObserver(function (mutations) {
+    var view = doc.defaultView;
+    var timer = null;
+    var observer = new MutationObserver(function (mutations) {
+      if (!view || view.closed || window.document !== doc) {
+        observer.disconnect();
+        if (timer) clearTimeout(timer);
+        return;
+      }
       if (suppressObs || busy) return;
       if (mutacionSoloPanelesInternos(mutations)) return;
-      if (t) clearTimeout(t);
-      t = setTimeout(function () {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(function () {
+        if (!view || view.closed || window.document !== doc || !root.isConnected) {
+          observer.disconnect();
+          return;
+        }
         if (suppressObs || busy) return;
-        var hasSurface = !!(root.querySelector('[data-m21-start], [data-m21-step2]'));
+        var hasSurface = !!root.querySelector('[data-m21-start], [data-m21-step2]');
         if (!hasSurface) {
           lastRefreshKey = '';
           return;
         }
         bind();
         var cid = cicloIdDesdeUi();
-        var panel = document.getElementById(PANEL_ID);
+        var panel = doc.getElementById(PANEL_ID);
         if (panel && cid && String(cid) === lastRefreshKey) return;
         if (!cid) return;
         refresh(false);
       }, 250);
-    }).observe(root, { childList: true, subtree: true });
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    view.addEventListener('unload', function () {
+      observer.disconnect();
+      if (timer) clearTimeout(timer);
+    }, { once: true });
   }
 
   function init() {
+    var doc = window.document;
+    if (!doc || !doc.body || !doc.defaultView || doc.defaultView.closed) return;
     trackCicloFromClicks();
     bind();
     observe();
-    setTimeout(function () { refresh(false); }, 600);
+    setTimeout(function () {
+      if (window.document !== doc || doc.defaultView.closed) return;
+      refresh(false);
+    }, 600);
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 500); });
+  var initialDocument = window.document;
+  if (initialDocument && initialDocument.readyState === 'loading') {
+    initialDocument.addEventListener('DOMContentLoaded', function () {
+      if (window.document === initialDocument) setTimeout(init, 500);
+    }, { once: true });
   } else {
-    setTimeout(init, 500);
+    setTimeout(function () {
+      if (window.document === initialDocument) init();
+    }, 500);
   }
 })();

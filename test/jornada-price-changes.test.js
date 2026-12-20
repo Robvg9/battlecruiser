@@ -157,7 +157,7 @@ test("Owner review accepts one real price tranche and rejects invalid quantities
 test("Owner review and offline precache use the same new tranche editor cache key", () => {
   const appVersion = app.match(/\["jornada-owner-review\.js","([^"]+)"\]/)?.[1];
   const swVersion = sw.match(/\.\/js\/jornada-owner-review\.js\?v=([^"]+)/)?.[1];
-  assert.equal(appVersion, "1.31");
+  assert.equal(appVersion, "1.32");
   assert.equal(swVersion, appVersion);
 });
 
