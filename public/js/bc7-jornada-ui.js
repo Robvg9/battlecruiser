@@ -2427,8 +2427,9 @@
     const concept=String(expense&&expense.concepto||'');
     const category=String(expense&&expense.categoria||'').toUpperCase();
     const isSalary=category==='SALARIOS'||/retiro de salario acumulado/i.test(concept);
-    const hasCuevaDebit=/d[eé]bito\\s+confirmado\\s+en\\s+cuevacoin/i.test(comment)||
-      (/cuevacoin/i.test(comment)&&(/transacci[oó]n/i.test(comment)||/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(comment)))||
+    const normalizedComment=comment.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+    const hasCuevaDebit=normalizedComment.includes('debito confirmado en cuevacoin')||
+      (normalizedComment.includes('cuevacoin')&&(normalizedComment.includes('transaccion')||/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(comment)))||
       (expense&&expense.cuevacoin_transaccion_id&&expense.cuevacoin_pago_estado==='APLICADO');
     if(!isSalary||!hasCuevaDebit)return comment;
     const beneficiary=String(expense.beneficiario_nombre||expense.creado_nombre||'la dependienta').trim();
