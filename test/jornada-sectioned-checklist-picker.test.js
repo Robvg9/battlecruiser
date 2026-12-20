@@ -79,7 +79,24 @@ test("PWA release versions stay aligned after the jornada UX update", () => {
   const sw = read("public/service-worker.js");
   const html = read("public/index.html");
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index:html});
-  assert.match(app, /bc7-jornada-ui\.js","8.05"/);
-  assert.match(sw, /bc7-jornada-ui\.js\?v=8.05/);
+  assert.match(app, /bc7-jornada-ui\.js","8.06"/);
+  assert.match(sw, /bc7-jornada-ui\.js\?v=8.06/);
   assertModuleCacheAligned(assert,{app,serviceWorker:sw,moduleName:"aprobaciones-admin.js"});
+});
+
+test("Jornada finance editor starts closed and list refresh is automatic after save", () => {
+  const ui = read("public/js/bc7-jornada-ui.js");
+  const start = ui.indexOf("function prepareStepRecords(root,key,completed)");
+  const end = ui.indexOf("async function keepStepAfterSave", start);
+  assert.ok(start >= 0 && end > start);
+  const section = ui.slice(start, end);
+  assert.match(section, /composer\.hidden=true;composer\.open=false/);
+  assert.doesNotMatch(section, /Actualizar lista/);
+  assert.match(ui, /context\.refreshRecords\(\)/);
+});
+
+test("salary withdrawals show the CuevaCoin beneficiary instead of transaction UUIDs", () => {
+  const ui = read("public/js/bc7-jornada-ui.js");
+  assert.match(ui, /Débito confirmado en CuevaCoin para/);
+  assert.match(ui, /g\.cuevacoin_transaccion_id&&g\.beneficiario_nombre/);
 });

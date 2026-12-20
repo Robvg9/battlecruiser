@@ -22,7 +22,7 @@ test("cash editor always stacks header, fields, and full-width save",()=>{
 });
 test("header X cancels a new record without a redundant confirmation, preserves uncertain writes",()=>{
  const start=ui.indexOf("function prepareStepRecords"),end=ui.indexOf("async function toggleChecklistBlock",start),body=ui.slice(start,end);
- assert.match(body,/if\(checklistModalContext\?\.composer\?\.open\)\{checklistModalContext.cancelComposer\?\.\(\);return;\}/);
+ assert.match(body,/if\(checklistModalContext\?\.composerModal&&!checklistModalContext\.composerModal\.hidden\)\{checklistModalContext.cancelComposer\?\.\(\);return;\}/);
  assert.match(body,/ref\?\.value&&form.dataset.bc7AttemptSent==='1'/);
  assert.doesNotMatch(body,/confirm\('¿Descartar los datos todavía no guardados\?'/);
 });

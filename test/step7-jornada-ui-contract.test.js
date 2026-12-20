@@ -80,7 +80,8 @@ test("Step 7 interface uses the canonical jornada RPCs and explicit safe-write c
   const modalStart=ui.indexOf("function openChecklistSection(key){");
   const modalEnd=ui.indexOf("document.addEventListener('keydown'",modalStart);
   const modal=ui.slice(modalStart,modalEnd);
-  assert.match(modal,/if\(checklistModalContext\?\.saving\|\|checklistModalContext\?\.composer\?\.open\)\{[\s\S]*?return;\}/,"a pending or open editor blocks closing the step");
+  assert.match(modal,/const composerEditorVisible=!!\(checklistModalContext\?\.composerModal&&!checklistModalContext\.composerModal\.hidden\)/,"the editor visibility, not its details.open flag, controls the close guard");
+  assert.match(modal,/if\(checklistModalContext\?\.saving\|\|composerEditorVisible\)\{[\s\S]*?return;\}/,"a pending or visibly open editor blocks closing the step");
   const unsent=modal.indexOf("if(hasUnsentInput){");
   const finish=modal.indexOf("await rpc('bc7_confirmar_bloque_jornada'");
   assert.ok(unsent>=0&&finish>unsent,"unsent Baja guard precedes the server closure");
@@ -182,7 +183,7 @@ test("The Step 7 bundle is version aligned and available in the offline shell",(
   const valueStart = start + marker.length;
   const end = app.indexOf('"', valueStart);
   const moduleVersion = app.slice(valueStart, end);
-  assert.equal(moduleVersion,"8.05");
+  assert.equal(moduleVersion,"8.06");
   assert.match(ui,/data-bc7-save-cash-day/);
   assert.match(ui,/Enviar este día a Administración/);
   assert.ok(sw.includes("./js/bc7-jornada-ui.js?v=" + moduleVersion));

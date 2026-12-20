@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.05 — shared responsive cash cards and stable daily handover UI.
+// v8.06 — reliable jornada checklist, finance readback and close controls.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -2419,7 +2419,9 @@
         '<article class="bc7-jornada"><div class="bc7-jornada-top"><div><strong>'+esc(g.concepto||'Gasto')+' · '+esc(money(g.monto))+'</strong><p>'+esc(fmtDateHuman(g.creado_en))+' · '+esc(g.creado_nombre||'Responsable')+'</p></div><span class="bc7-pill '+(g.estado==='APROBADO'?'ok':g.estado==='RECHAZADO'?'warn':'')+'">'+esc(humanStatus(g.estado||'PENDIENTE'))+'</span></div>'+
         (g.categoria&&g.categoria!=='LEGACY'?'<p class="bc7-muted">'+esc(g.categoria==='SALARIOS'?'Salarios':g.categoria==='UTILES_DE_LA_CAFETERIA'?'Útiles de la cafetería':'Otros gastos')+(g.beneficiario_nombre?' · '+esc(g.beneficiario_nombre):'')+(g.cuevacoin_pago_estado&&g.cuevacoin_pago_estado!=='NO_APLICA'?' · CuevaCoin '+esc(g.cuevacoin_pago_estado==='RESERVADO'?'saldo reservado':g.cuevacoin_pago_estado):'')+'</p>':'')+
         (g.descripcion?'<p>'+esc(g.descripcion)+'</p>':'')+
-        (g.comentario_revision?'<p class="bc7-muted">Revisión: '+esc(g.comentario_revision)+'</p>':'')+'</article>'
+        (g.categoria==='SALARIOS'&&(/d[eé]bito confirmado en cuevacoin|transacci[oó]n\\s+[0-9a-f-]{36}/i.test(g.comentario_revision||'')||g.cuevacoin_pago_estado==='APLICADO')?
+          '<p class="bc7-muted">Descuento aplicado en CuevaCoin a '+esc(g.beneficiario_nombre||'dependienta no identificada')+'</p>':
+          (g.cuevacoin_transaccion_id&&g.beneficiario_nombre?'<p class="bc7-muted">Débito confirmado en CuevaCoin para '+esc(g.beneficiario_nombre)+'</p>':(g.comentario_revision?'<p class="bc7-muted">Revisión: '+esc(g.comentario_revision)+'</p>':'')))+'</article>'
       ).join('')+'</div>';
     }else{
       host.innerHTML='<h4>Reinversiones</h4><div class="bc7-list">'+rows.map(r=>
@@ -2559,7 +2561,7 @@
         form.reset();keyField.value='';
         msg(message,'Guardado en este dispositivo para esta Jornada. Queda pendiente de sincronización; todavía no se ha aplicado al stock ni a caja. Referencia local: '+(createdId.queueId||'pendiente'),'ok');
         setStatus('Gasto/reinversión pendiente de sincronización. No se confirmó ningún efecto real.','ok');
-        if(await keepStepAfterSave(form,'Guardado localmente, pendiente de sincronización. No se confirmó ningún efecto real.'))return;
+        if(await keepStepAfterSave(form,'Guardado localmente, pendiente de sincronización. No se confirmó ningún efecto real.',{refresh:false}))return;
         finishWorkerQuick('Guardado localmente; pendiente de sincronización. Sin efecto real confirmado.');
         return;
       }
@@ -4291,7 +4293,7 @@
       header.append(title,close);
       const content=document.createElement('div');content.className='bc7-record-form-content';
       panel.append(header,content);modal.append(backdrop,panel);root.appendChild(modal);content.appendChild(composer);
-      composer.hidden=false;composer.open=true;
+      composer.hidden=true;composer.open=false;
       form.appendChild(cancel);
       const closeComposer=()=>{
         if(context.saving)return false;
@@ -4338,20 +4340,10 @@
     };
     context.refreshRecords=refresh;
     const close=root.querySelector('[data-bc7-checklist-modal-action]');
-    if(key!=='bajas'){
-      const review=document.createElement('button');review.type='button';review.className='bc7-btn';
-      review.textContent='Actualizar lista';
-      close.before(review);review.style.width='100%';
-      review.onclick=async()=>{
-        if(context.composer?.open){setStatus('Guarda o cancela primero el formulario.','error');return;}
-        review.disabled=true;
-        try{if(await refresh()){const note=root.querySelector('[data-bc7-checklist-modal-state]');note.textContent='Lista actualizada desde el servidor.';}}finally{review.disabled=false;}
-      };
-    }
     close.style.width='100%';
     refresh();
   }
-  async function keepStepAfterSave(form,message){
+  async function keepStepAfterSave(form,message,options){
     const context=checklistModalContext;
     if(!context||context.composerForm!==form||!context.root?.isConnected)return false;
     delete form.dataset.bc7AttemptSent;
@@ -4359,8 +4351,19 @@
     if(context.composerModal)context.composerModal.hidden=true;
     if(context.cancelRecord)context.cancelRecord.hidden=true;
     if(context.addRecord)context.addRecord.hidden=false;
-    const note=context.root.querySelector('[data-bc7-checklist-modal-state]');if(note)note.textContent=message;
-    if(context.refreshRecords)await context.refreshRecords();
+    let refreshed=options?.refresh===false;
+    if(!refreshed&&context.refreshRecords){
+      for(let attempt=0;attempt<2&&!refreshed;attempt++){
+        refreshed=await context.refreshRecords();
+        if(!refreshed&&attempt===0)await new Promise(resolve=>setTimeout(resolve,300));
+      }
+    }
+    const note=context.root.querySelector('[data-bc7-checklist-modal-state]');
+    if(note)note.textContent=options?.refresh===false
+      ?message
+      :refreshed
+        ?message+' La lista se actualizó automáticamente desde el servidor.'
+        :message+' El registro quedó guardado, pero no pudimos verificar la actualización del listado. No lo envíes otra vez; vuelve a abrir la jornada para consultar su estado.';
     context.addRecord?.focus();
     return true;
   }
@@ -4422,7 +4425,7 @@
     });
     checklistModalContext={root,key,entries,previousBodyOverflow:document.body.style.overflow};
     document.body.style.overflow='hidden';
-    const closeFromUser=()=>{if(checklistModalContext?.saving)return;if(checklistModalContext?.composer?.open){checklistModalContext.cancelComposer?.();return;}if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});};
+    const closeFromUser=()=>{if(checklistModalContext?.saving)return;if(checklistModalContext?.composerModal&&!checklistModalContext.composerModal.hidden){checklistModalContext.cancelComposer?.();return;}if(quickPortal?.kind==='worker')finishWorkerQuick();else closeChecklistModal({restore:true});};
     checklistModalContext.closeFromUser=closeFromUser;
     if(['gastos','reinversiones','bajas'].includes(key))prepareStepRecords(root,key,completed);
     root.querySelector('[data-bc7-checklist-modal-close]').addEventListener('click',closeFromUser);
@@ -4431,7 +4434,8 @@
       const button=root.querySelector('[data-bc7-checklist-modal-action]');
       if(!checklistModalContext||!navigator.onLine){setStatus('La subsección requiere conexión para enviar evidencia.','error');return;}
       if(completed)return;
-      if(checklistModalContext?.saving||checklistModalContext?.composer?.open){setStatus('Guarda o cancela el formulario abierto antes de cerrar el paso.','error');return;}
+      const composerEditorVisible=!!(checklistModalContext?.composerModal&&!checklistModalContext.composerModal.hidden);
+      if(checklistModalContext?.saving||composerEditorVisible){setStatus('Guarda o cancela el formulario abierto antes de cerrar el paso.','error');return;}
       if(key==='declaracion_dinero'){
         const cashForm=root.querySelector('[data-bc7-close-form]');
         if(!cashForm){setStatus('No se encontró el formulario de dinero del período. No se envió nada.','error');return;}
@@ -4469,14 +4473,23 @@
           form.requestSubmit();
           return;
         }
-        await rpc('bc7_confirmar_bloque_jornada',{
-          p_turno_sesion_id:state.selected,
+        const sessionId=String(state.selected||'');
+        const confirmation=await rpc('bc7_confirmar_bloque_jornada',{
+          p_turno_sesion_id:sessionId,
           p_bloque:key,
           p_completado:true
         });
-        closeChecklistModal({restore:false});
-        const ok=await openWorkspace(state.selected);
-        if(ok){setStatus('Evidencia enviada y bloque cerrado. No se admitirán nuevas altas hasta reabrirlo explícitamente.','ok');finishWorkerQuick('Evidencia enviada y bloque confirmado.');}
+        if(confirmation?.[key]?.completado!==true)throw new Error('El servidor no devolvió la confirmación del apartado.');
+        const persisted=await boundedWorkspaceRead(rpc('bc7_estado_confirmaciones_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true}),12000);
+        if(persisted?.[key]?.completado!==true)throw new Error('El servidor recibió la solicitud, pero el apartado todavía no aparece confirmado. No vuelvas a enviarlo hasta comprobar su estado.');
+        const ok=await openWorkspace(sessionId);
+        if(ok&&state.detail?.checklist?.[key]?.completado===true){
+          setStatus('Apartado confirmado por el servidor y verificado al actualizar la jornada.','ok');
+          finishWorkerQuick('Apartado confirmado y comprobado por el servidor.');
+        }else{
+          setStatus('El servidor confirmó el apartado, pero no se pudo verificar su estado en la pantalla actual. Vuelve a abrir la jornada para comprobarlo; no repitas el envío.','error');
+          finishWorkerQuick('Confirmación del servidor recibida; falta refrescar la vista.');
+        }
       }catch(error){
         button.disabled=false;
         setStatus('No se pudo enviar la evidencia. '+friendlyError(error,'create'),'error');

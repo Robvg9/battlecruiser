@@ -51,8 +51,8 @@ test("Jornada UI supports responsible physical count with audited ADMIN CSV fall
 });
 
 test("PWA loader and offline shell request the current Jornada module",()=>{
-  assert.match(app,/\["bc7-jornada-ui\.js","8.05"\]/);
-  assert.match(sw,/bc7-jornada-ui\.js\?v=8.05/);
+  assert.match(app,/\["bc7-jornada-ui\.js","8.06"\]/);
+  assert.match(sw,/bc7-jornada-ui\.js\?v=8.06/);
 });
 
 test("PostgreSQL 17 runner exercises sealed admin capture and its real database contract",()=>{
