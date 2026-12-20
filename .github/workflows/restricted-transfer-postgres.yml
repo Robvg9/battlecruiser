@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'supabase/migrations/20261220030000_restrict_age_restricted_transfer_lines.sql'
+      - 'supabase/migrations/20261220073050_restrict_age_restricted_transfer_lines.sql'
       - 'test/restricted-transfer-postgres-fixture.sql'
       - 'test/restricted-transfer-postgres-contract.sql'
       - '.github/workflows/restricted-transfer-postgres.yml'
@@ -51,7 +51,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f test/restricted-transfer-postgres-fixture.sql
 
       - name: Apply migration
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220030000_restrict_age_restricted_transfer_lines.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220073050_restrict_age_restricted_transfer_lines.sql
 
       - name: Verify classification, sticky flags, grants and insert/update guard
         run: psql -v ON_ERROR_STOP=1 -f test/restricted-transfer-postgres-contract.sql

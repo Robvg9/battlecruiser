@@ -27,7 +27,7 @@ test("multiproduct transfer picker excludes age-restricted products", () => {
 });
 
 test("database guard tags restricted products and blocks transfer lines independently of UI", () => {
-  const migration = read("supabase/migrations/20261220030000_restrict_age_restricted_transfer_lines.sql");
+  const migration = read("supabase/migrations/20261220073050_restrict_age_restricted_transfer_lines.sql");
   assert.ok(migration.includes("ALTER TABLE public.categorias"));
   assert.ok(migration.includes("ALTER TABLE public.productos"));
   assert.ok(migration.includes("ADD COLUMN IF NOT EXISTS restringida_por_edad boolean NOT NULL DEFAULT false;"));
