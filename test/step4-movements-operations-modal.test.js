@@ -354,7 +354,7 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
   assert.match(layout, /restoreBody/);
   assert.match(layout, /m33-session-grid/);
   assert.doesNotMatch(layout, /Mañana|Tarde|grid-template-columns/);
-  assert.match(app, /\["m49-turnos-layout-definitivo\.js","49\.6"\]/);
+  assert.match(app, /\["m49-turnos-layout-definitivo\.js","49\.7"\]/);
 });
 
 const settle = async (predicate) => {
