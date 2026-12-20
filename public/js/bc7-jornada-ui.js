@@ -2423,14 +2423,13 @@
   }
   function financeReviewText(expense){
     const comment=String(expense&&expense.comentario_revision||'');
-    if(!comment)return '';
     const concept=String(expense&&expense.concepto||'');
     const category=String(expense&&expense.categoria||'').toUpperCase();
     const isSalary=category==='SALARIOS'||/retiro de salario acumulado/i.test(concept);
     const lowered=comment.toLowerCase();
     const hasCuevaDebit=lowered.includes('débito confirmado en cuevacoin')||
       lowered.includes('debito confirmado en cuevacoin')||
-      (expense&&expense.cuevacoin_transaccion_id&&expense.cuevacoin_pago_estado==='APLICADO');
+      (expense&&expense.cuevacoin_pago_estado==='APLICADO');
     if(!isSalary||!hasCuevaDebit)return comment;
     const beneficiary=String(expense.beneficiario_nombre||expense.creado_nombre||'la dependienta').trim();
     return 'Débito confirmado en CuevaCoin para '+beneficiary;

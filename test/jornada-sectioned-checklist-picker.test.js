@@ -127,6 +127,13 @@ test("salary debit review replaces CuevaCoin transaction UUID with the beneficia
     comentario_revision:"Débito confirmado en CuevaCoin · transacción "+transactionId
   }),"Débito confirmado en CuevaCoin para Sheyla Leyva");
   assert.equal(formatter({
+    categoria:"SALARIOS",
+    concepto:"Retiro de salario acumulado",
+    beneficiario_nombre:"Sheyla Leyva",
+    cuevacoin_pago_estado:"APLICADO",
+    cuevacoin_transaccion_id:transactionId
+  }),"Débito confirmado en CuevaCoin para Sheyla Leyva");
+  assert.equal(formatter({
     categoria:"OTROS",
     concepto:"Compra de útiles",
     comentario_revision:"Revisión administrativa sin movimiento CuevaCoin"
