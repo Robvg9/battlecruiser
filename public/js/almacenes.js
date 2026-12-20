@@ -908,6 +908,19 @@ function renderProductosDelAlmacen(almacen_id) {
       '<span data-bc-alm-stock-page-label>Página 1 de 1</span>' +
       '<button type="button" class="bc-alm-stock-page-btn" data-bc-alm-stock-page="next" disabled>Siguiente</button>' +
     '</div>';
+  const warehouseForBajaList = (_cache.almacenes || []).find(item => mismoIdAlmacen(item.id, almacen_id));
+  if (warehouseForBajaList && warehouseForBajaList.activo !== false &&
+      typeof window.tienePermiso === 'function' && window.tienePermiso('bajas', 'ver') && window.tienePermiso('bajas', 'crear')) {
+    const toolbar = lista.querySelector('.bc-alm-stock-toolbar');
+    if (toolbar) {
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'cc-accion bc-alm-stock-baja-list-btn';
+      action.dataset.bcAlmStockBajaLista = String(almacen_id);
+      action.textContent = 'Registrar baja en lista';
+      toolbar.appendChild(action);
+    }
+  }
   aplicarPaginacionStockAlmacen(lista, 0);
 }
 
@@ -1326,6 +1339,26 @@ safeInit("almacenes-ui", () => {
       aplicarPaginacionStockAlmacen(stockList, 0);
     });
     stockList.addEventListener("click", function (event) {
+      const listButton = event.target && event.target.closest ? event.target.closest("[data-bc-alm-stock-baja-lista]") : null;
+      if (listButton) {
+        event.preventDefault();
+        if (listButton.disabled) return;
+        const warehouseId = String(listButton.dataset.bcAlmStockBajaLista || '');
+        if (typeof window.abrirBajasMultiple !== 'function') {
+          if (typeof setMsg === 'function') setMsg("msg-almacenes", "El formulario de bajas en lista todav\u00eda est\u00e1 cargando. Vuelve a pulsar el bot\u00f3n en unos segundos.", false);
+          return;
+        }
+        listButton.disabled = true;
+        Promise.resolve(window.abrirBajasMultiple({ almacenId: warehouseId }))
+          .then(function (opened) {
+            if (!opened && typeof setMsg === 'function') setMsg("msg-almacenes", "No se pudo abrir la lista de bajas. Revisa tu permiso y vuelve a intentarlo.", false);
+          })
+          .catch(function (error) {
+            if (typeof setMsg === 'function') setMsg("msg-almacenes", "No se pudo abrir la lista de bajas: " + String(error && (error.message || error) || "error desconocido"), false);
+          })
+          .finally(function () { if (listButton.isConnected) listButton.disabled = false; });
+        return;
+      }
       const button = event.target && event.target.closest ? event.target.closest("[data-bc-alm-stock-page]") : null;
       if (!button || button.disabled) return;
       const current = Number(stockList.dataset.pageIndex || 0);

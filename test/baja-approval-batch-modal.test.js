@@ -151,7 +151,7 @@ test("approval queue visibility matches backend permissions and does not query o
   assert.match(UI, /if\(canViewOperationalQueue\(\)\)\s*\{[\s\S]*?jobs\.push\(\{k:'o',label:'Aprobaciones operativas',promise:rpc\('listar_aprobaciones_admin'\)\}\);[\s\S]*?jobs\.push\(\{k:'pw',label:'Retiros de salario CuevaCoin',promise:rpc\('bc7_payroll_list_pending_withdrawals'\)\}\);/);
 });
 
-test("the loaded multi-Baja module guard matches the 1.7 cache version", () => {
-  assert.match(BAJAS, /__BC_BAJAS_MULTIPLE__ === '1\.7'/);
-  assert.match(BAJAS, /__BC_BAJAS_MULTIPLE__ = '1\.7'/);
+test("the loaded multi-Baja module guard matches the 1.9 cache version", () => {
+  assert.match(BAJAS, /__BC_BAJAS_MULTIPLE__ === '1.9'/);
+  assert.match(BAJAS, /__BC_BAJAS_MULTIPLE__ = '1.9'/);
 });
