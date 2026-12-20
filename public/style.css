@@ -2442,9 +2442,15 @@ a.bc-pending-share{display:inline-flex;min-height:44px;align-items:center;justif
 .bc-alm-local-actions,.bc-alm-local-form-actions{display:flex;gap:8px;flex-wrap:wrap}
 .bc-alm-local-actions .cc-accion,.bc-alm-local-form-actions .cc-accion{min-height:40px;flex:1 1 175px}
 .bc-alm-local-actions .cc-accion:disabled,.bc-alm-local-form-actions .cc-accion:disabled{opacity:.48;cursor:not-allowed}
-.bc-alm-local-form{display:grid;gap:10px;padding:12px;border-radius:10px;background:var(--void);border:1px solid var(--gold-dim)}
+.bc-alm-local-modal:not([open]){display:none!important}
+.bc-alm-local-modal[open]{display:grid;gap:12px;width:min(540px,calc(100vw - 28px));max-width:none;max-height:min(88vh,760px);overflow:auto;overscroll-behavior:contain;margin:auto;padding:clamp(14px,3vw,22px);border:1px solid var(--gold-dim);border-radius:16px;background:var(--stone-1,var(--stone));color:var(--text);box-shadow:0 24px 80px rgba(0,0,0,.5)}
+.bc-alm-local-modal::backdrop{background:rgba(5,12,10,.76);backdrop-filter:blur(4px)}
+.bc-alm-local-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 0 12px;border-bottom:1px solid var(--gold-dim)}
+.bc-alm-local-dialog-head h3{margin:0;color:var(--text);font-size:1.05rem}
+.bc-alm-local-close{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border:1px solid var(--gold-dim);border-radius:9px;background:var(--stone-2);color:var(--text);font-size:1.25rem;cursor:pointer}
+.bc-alm-local-form{display:grid;gap:10px;margin:0;padding:0;border:0;background:transparent}
 .bc-alm-local-form[hidden]{display:none!important}
-.bc-alm-local-form h5{margin:0;color:var(--text);font-size:.9rem}
+.bc-alm-local-form h5{display:none}
 .bc-alm-local-form label{display:grid;gap:5px;color:var(--mist);font-size:.78rem;font-weight:600}
 .bc-alm-local-form input,.bc-alm-local-form select{width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid var(--gold-dim);border-radius:8px;background:var(--stone-2);color:var(--text);font:inherit}
 .bc-alm-local-total{margin:0;color:var(--gold);font-weight:750;font-variant-numeric:tabular-nums}
@@ -2453,7 +2459,7 @@ a.bc-pending-share{display:inline-flex;min-height:44px;align-items:center;justif
 .bc-alm-local-message.is-error{color:var(--wine)}
 .bc-alm-local-message.is-ok{color:var(--sage)}
 .bc-alm-local-permission{margin:0;color:var(--mist);font-size:.76rem;line-height:1.4}
-@media(max-width:480px){.bc-alm-local-operations{padding:11px}.bc-alm-local-actions,.bc-alm-local-form-actions{display:grid;grid-template-columns:1fr}.bc-alm-local-actions .cc-accion,.bc-alm-local-form-actions .cc-accion{width:100%}}
+@media(max-width:480px){.bc-alm-local-operations{padding:11px}.bc-alm-local-modal[open]{width:calc(100vw - 16px);max-height:92vh;padding:14px}.bc-alm-local-actions,.bc-alm-local-form-actions{display:grid;grid-template-columns:1fr}.bc-alm-local-actions .cc-accion,.bc-alm-local-form-actions .cc-accion{width:100%}}
 
 
 /* 9.5.243 — Los formularios de Jornada se abren en un diálogo flotante propio. */

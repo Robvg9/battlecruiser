@@ -79,8 +79,8 @@ test("warehouse detail loads only the selected warehouse projection without chan
   assert.match(warehouses, /client\.from\("stock"\)\.select\("producto_id, almacen_id, cantidad, minimo"\)/);
   assert.match(warehouses, /_cache\.stock = Array\.isArray\(stock\)/);
   assert.match(warehouses, /return \(_cache\.stock \|\| \[\]\)\.filter/);
-  assert.match(index, /js\/almacenes\.js\?v=20261220\.2/);
-  assert.match(sw, /js\/almacenes\.js\?v=20261220\.2/);
+  assert.match(index, /js\/almacenes\.js\?v=20261220\.3/);
+  assert.match(sw, /js\/almacenes\.js\?v=20261220\.3/);
 });;
 
 test("inventory RPC stalls finish in a retryable error instead of an endless loading state", () => {

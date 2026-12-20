@@ -567,7 +567,9 @@ function bcAlmacenCasaOperationsHtml(warehouse, warehouseId) {
       '<button type="button" class="cc-accion" data-bc-alm-local-open="venta" ' + (saleDisabled ? 'disabled' : '') + '>Venta rápida local</button>' +
     '</div>' +
     '<p class="bc-alm-local-status" role="status">' + escHtml(status) + '</p>' + permissionNotice +
-    '<form class="bc-alm-local-form" data-bc-alm-local-form="consumo" data-almacen-id="' + escHtml(warehouseId) + '" hidden novalidate>' +
+    '<dialog class="bc-alm-local-modal" data-bc-alm-local-modal aria-labelledby="bc-alm-local-modal-title-' + escHtml(warehouseId) + '" aria-modal="true">' +
+      '<div class="bc-alm-local-dialog-head"><h3 id="bc-alm-local-modal-title-' + escHtml(warehouseId) + '" data-bc-alm-local-modal-title></h3><button type="button" class="bc-alm-local-close" data-bc-alm-local-close aria-label="Cerrar ventana">×</button></div>' +
+      '<form class="bc-alm-local-form" data-bc-alm-local-form="consumo" data-almacen-id="' + escHtml(warehouseId) + '" hidden novalidate>' +
       '<h5>Consumo personal</h5><label>Producto<select data-bc-alm-local-product required>' + options + '</select></label>' +
       '<label>Cantidad<input type="number" min="0.001" step="0.001" inputmode="decimal" data-bc-alm-local-quantity required></label>' +
       '<input type="hidden" data-bc-alm-local-idempotency value="">' +
@@ -585,6 +587,7 @@ function bcAlmacenCasaOperationsHtml(warehouse, warehouseId) {
       '<div class="bc-alm-local-form-actions"><button type="submit" class="cc-accion">Guardar venta local</button><button type="button" class="cc-accion" data-bc-alm-local-cancel>Cancelar</button></div>' +
       '<p class="bc-alm-local-message" data-bc-alm-local-message role="status" aria-live="polite"></p>' +
     '</form>' +
+    '</dialog>' +
   '</section>';
 }
 
@@ -609,6 +612,9 @@ function bcAlmacenCasaSetMessage(form, message, isError) {
 
 function bcAlmacenCasaCloseForms(section) {
   if (!section) return;
+  const modal = section.querySelector("[data-bc-alm-local-modal]");
+  if (modal && typeof modal.close === "function" && modal.open) modal.close();
+  else if (modal) modal.removeAttribute("open");
   section.querySelectorAll("[data-bc-alm-local-form]").forEach(form => {
     form.hidden = true;
     form.reset();
@@ -616,6 +622,9 @@ function bcAlmacenCasaCloseForms(section) {
     if (key) key.value = "";
     bcAlmacenCasaSetMessage(form, "", false);
   });
+  const trigger = section._bcAlmLocalLastTrigger;
+  section._bcAlmLocalLastTrigger = null;
+  if (trigger && trigger.isConnected && typeof trigger.focus === "function") trigger.focus();
 }
 
 async function bcAlmacenCasaPendingQuantity(warehouseId, productId) {
@@ -1291,18 +1300,34 @@ safeInit("almacenes-ui", () => {
       const open = event.target.closest("[data-bc-alm-local-open]");
       if (open) {
         if (open.disabled) return;
-        section.querySelectorAll("[data-bc-alm-local-form]").forEach(form => { form.hidden = true; });
+        const modal = section.querySelector("[data-bc-alm-local-modal]");
         const form = section.querySelector('[data-bc-alm-local-form="' + open.dataset.bcAlmLocalOpen + '"]');
-        if (form) {
-          form.hidden = false;
-          form.querySelector("[data-bc-alm-local-product]")?.focus();
+        section.querySelectorAll("[data-bc-alm-local-form]").forEach(item => { item.hidden = true; });
+        if (!form || !modal) return;
+        const title = modal.querySelector("[data-bc-alm-local-modal-title]");
+        const heading = form.querySelector("h5");
+        if (title) title.textContent = heading ? heading.textContent : "Movimiento de almacén";
+        form.hidden = false;
+        section._bcAlmLocalLastTrigger = open;
+        if (typeof modal.showModal === "function") {
+          if (!modal.open) modal.showModal();
+        } else {
+          modal.setAttribute("open", "");
         }
+        form.querySelector("[data-bc-alm-local-product]")?.focus();
         return;
       }
-      if (event.target.closest("[data-bc-alm-local-cancel]")) {
+      if (event.target.closest("[data-bc-alm-local-cancel],[data-bc-alm-local-close]")) {
         bcAlmacenCasaCloseForms(section);
       }
     });
+    equipoPanel.addEventListener("cancel", function (event) {
+      const modal = event.target && event.target.closest ? event.target.closest("[data-bc-alm-local-modal]") : null;
+      if (!modal) return;
+      event.preventDefault();
+      const section = modal.closest("[data-bc-alm-local-operations]");
+      bcAlmacenCasaCloseForms(section);
+    }, true);
     equipoPanel.addEventListener("submit", function (event) {
       const form = event.target && event.target.closest ? event.target.closest("form[data-bc-alm-local-form]") : null;
       if (!form) return;

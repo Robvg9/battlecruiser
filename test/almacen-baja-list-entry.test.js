@@ -136,6 +136,6 @@ test("warehouse and batch Baja modules are cache-busted in the app shell", () =>
 
   assert.ok(app.includes('["bajas-multiple.js","1.9"]'));
   assert.ok(sw.includes("./js/bajas-multiple.js?v=1.9"));
-  assert.ok(index.includes("js/almacenes.js?v=20261220.2"));
-  assert.ok(sw.includes("./js/almacenes.js?v=20261220.2"));
+  assert.ok(index.includes("js/almacenes.js?v=20261220.3"));
+  assert.ok(sw.includes("./js/almacenes.js?v=20261220.3"));
 });
