@@ -3580,7 +3580,9 @@
   }
   async function readWorkspacePair(sessionId){
     const args={p_turno_sesion_id:sessionId};
-    const read=(fresh)=>Promise.all([
+    const prefetch=state.workspaceOperationPrefetch;
+    const reusePrefetch=!!(prefetch&&prefetch.sessionId===String(sessionId)&&prefetch.viewerId===String(currentUser()?.id||'')&&prefetch.section===quickPortal?.section&&prefetch.workspaceReads);
+    const read=(fresh)=>reusePrefetch&&fresh?prefetch.workspaceReads:Promise.all([
       rpc('bc7_obtener_inventario_jornada',args,{requireFresh:fresh}),
       rpc('bc7_estado_entrega_inventario_jornada',args,{requireFresh:fresh})
     ]);
@@ -4198,6 +4200,11 @@
     state.workspaceOperationPrefetch=null;
     if(!navigator.onLine||window.__BC_OFFLINE_AUTH__===true)return;
     const args={p_turno_sesion_id:sessionId},reads={};
+    const workspaceReads=Promise.all([
+      Promise.resolve().then(()=>rpc('bc7_obtener_inventario_jornada',args,{requireFresh:true})),
+      Promise.resolve().then(()=>rpc('bc7_estado_entrega_inventario_jornada',args,{requireFresh:true}))
+    ]);
+    workspaceReads.catch(()=>{});
     const enqueue=name=>{
       const task=Promise.resolve().then(()=>rpc(name,args,{requireFresh:true}));
       task.catch(()=>{});
@@ -4205,7 +4212,7 @@
     };
     enqueue('bc7_estado_confirmaciones_jornada');
     if(section==='bajas'||section==='reinversiones')enqueue('bc7_productos_ajuste_jornada');
-    state.workspaceOperationPrefetch={sessionId:String(sessionId),viewerId:String(viewerId||''),section,reads};
+    state.workspaceOperationPrefetch={sessionId:String(sessionId),viewerId:String(viewerId||''),section,reads,workspaceReads};
   }
   async function openWorkerShortcut(sessionId,section){
     const editableSections=['gastos','reinversiones','bajas'];
