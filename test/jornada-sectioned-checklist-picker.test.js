@@ -83,3 +83,14 @@ test("PWA release versions stay aligned after the jornada UX update", () => {
   assert.match(sw, /bc7-jornada-ui\.js\?v=8.05/);
   assertModuleCacheAligned(assert,{app,serviceWorker:sw,moduleName:"aprobaciones-admin.js"});
 });
+
+test("Jornada finance editor starts closed and list refresh is automatic after save", () => {
+  const ui = read("public/js/bc7-jornada-ui.js");
+  const start = ui.indexOf("function prepareStepRecords(root,key,completed)");
+  const end = ui.indexOf("async function keepStepAfterSave", start);
+  assert.ok(start >= 0 && end > start);
+  const section = ui.slice(start, end);
+  assert.match(section, /composer\.hidden=true;composer\.open=false/);
+  assert.doesNotMatch(section, /Actualizar lista/);
+  assert.match(ui, /context\.refreshRecords\(\)/);
+});
