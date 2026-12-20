@@ -163,12 +163,12 @@ test("release version and cache keys are aligned at 9.5.243", () => {
   assert.match(index, /app\.js\?v=9\.5\.243/);
   assert.match(index, /style\.css\?v=9\.5\.243/);
   assert.match(index, /offline\.js\?v=9\.5\.243/);
-  assert.match(index, /almacenes\.js\?v=20261220\.1/);
+  assert.match(index, /almacenes\.js\?v=20261220\.2/);
   assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.243"/);
   assert.match(serviceWorker, /app\.js\?v=9\.5\.243/);
   assert.match(serviceWorker, /style\.css\?v=9\.5\.243/);
   assert.match(serviceWorker, /offline\.js\?v=9\.5\.243/);
-  assert.match(serviceWorker, /almacenes\.js\?v=20261220\.1/);
+  assert.match(serviceWorker, /almacenes\.js\?v=20261220\.2/);
   assert.match(serviceWorker, /vales\.js\?v=20261219\.1/);
   assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8\.03/);
 });
