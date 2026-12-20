@@ -4304,7 +4304,7 @@
         if(key==='bajas')resetAdjustmentDraft(form);
         composer.open=false;composer.hidden=true;modal.hidden=true;cancel.hidden=true;add.hidden=false;add.focus();return true;
       };
-      add.onclick=()=>{composer.hidden=true;composer.open=false;modal.hidden=false;add.hidden=true;cancel.hidden=false;window.__BC_PRODUCT_PICKER_REFRESH__?.(composer);form.querySelector('input:not([type=hidden]),.bc-product-picker-trigger,select')?.focus();};
+      add.onclick=()=>{composer.hidden=false;composer.open=true;modal.hidden=false;add.hidden=true;cancel.hidden=false;window.__BC_PRODUCT_PICKER_REFRESH__?.(composer);form.querySelector('input:not([type=hidden]),.bc-product-picker-trigger,select')?.focus();};
       cancel.onclick=closeComposer;backdrop.onclick=closeComposer;close.onclick=closeComposer;
       context.cancelComposer=closeComposer;context.composerModal=modal;
     }
