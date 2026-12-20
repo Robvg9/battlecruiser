@@ -62,7 +62,7 @@ test("finance and operation refresh recognize the authenticated active jornada a
   assert.match(UI,/activeSessionId===sessionId/);
   assert.match(UI,/if\(tab==='operacion'&&state\.detail\)\{\s*ensureWorkspaceOperationData\(state\.detail\);\s*if\(state\.workspaceOperationLoaded&&quickPortal\?\.kind!=='worker'\)\{\s*loadCashDaysWorkspace\(state\.detail\);\s*loadFinances\(state\.detail\);\s*\}else if/);
   assert.match(UI,/const sessionId=String\(detail\.sesion\.id\)/);
-  assert.match(UI,/state\.workspaceOperationLoaded=true;\s*state\.workspaceOperationPromise=null;\s*renderWorkspace\(detail\)/);
+  assert.match(UI,/state\.workspaceOperationLoaded=true;\s*state\.workspaceOperationVerifiedAt=Date\.now\(\);\s*state\.workspaceOperationViewerId=String\(currentUser\(\)\?\.id\|\|''\);\s*state\.workspaceOperationPromise=null;if\(prefetchMatches\)state\.workspaceOperationPrefetch=null;renderWorkspace\(detail\)/);
   assert.match(UI,/activateWorkspaceTab\(state\.workspaceTab\)/);
   assert.match(UI,/detail\.server_responsible_access=!!accessResult\.ok/);
   assert.match(UI,/Promise\.allSettled\(/);
