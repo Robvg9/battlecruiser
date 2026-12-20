@@ -158,19 +158,19 @@ test("ready update asks permission, offers postponement, and checks unsaved form
   assert.match(mainActivity, /releases\.activateStaged\(\)/);
 });
 
-test("release version and cache keys are aligned at 9.5.244", () => {
-  assert.match(app, /const VERSION="9\.5\.244"/);
-  assert.match(index, /app\.js\?v=9\.5\.244/);
-  assert.match(index, /style\.css\?v=9\.5\.244/);
-  assert.match(index, /offline\.js\?v=9\.5\.244/);
+test("release version and cache keys are aligned at 9.5.245", () => {
+  assert.match(app, /const VERSION="9\.5\.245"/);
+  assert.match(index, /app\.js\?v=9\.5\.245/);
+  assert.match(index, /style\.css\?v=9\.5\.245/);
+  assert.match(index, /offline\.js\?v=9\.5\.245/);
   assert.match(index, /almacenes\.js\?v=20261220\.3/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.244"/);
-  assert.match(serviceWorker, /app\.js\?v=9\.5\.244/);
-  assert.match(serviceWorker, /style\.css\?v=9\.5\.244/);
-  assert.match(serviceWorker, /offline\.js\?v=9\.5\.244/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.245"/);
+  assert.match(serviceWorker, /app\.js\?v=9\.5\.245/);
+  assert.match(serviceWorker, /style\.css\?v=9\.5\.245/);
+  assert.match(serviceWorker, /offline\.js\?v=9\.5\.245/);
   assert.match(serviceWorker, /almacenes\.js\?v=20261220\.3/);
   assert.match(serviceWorker, /vales\.js\?v=20261219\.1/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8\.03/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8\.04/);
 });
 
 
