@@ -57,6 +57,7 @@ final class WebReleaseStore {
     private static final long DOWNLOAD_DEADLINE_NANOS=120_000_000_000L;
     interface DownloadAttempt { byte[] run() throws IOException; }
     interface RetryDelay { void waitFor(long millis) throws InterruptedException; }
+    interface DownloadProgress { void onProgress(int downloadedBytes, int totalBytes); }
     static final class DownloadUnavailableException extends IOException {
         DownloadUnavailableException(IOException cause){super("Descarga interrumpida.",cause);}
     }
@@ -80,41 +81,48 @@ final class WebReleaseStore {
     }
     private static byte[] download(String file,int limit,int expectedBytes)throws IOException{
         if(!file.matches("[A-Za-z0-9._-]+"))throw new IOException("Ruta no permitida.");
-        return retryDownload(()->downloadOnce(file,limit,expectedBytes,null),Thread::sleep);
+        return retryDownload(()->downloadOnce(file,limit,expectedBytes,null,null),Thread::sleep);
     }
-    private static byte[] downloadOnce(String file,int limit,int expectedBytes,File partial)throws IOException{
+    private static byte[] downloadOnce(String file,int limit,int expectedBytes,File partial,DownloadProgress progress)throws IOException{
         long started=System.nanoTime();
         HttpsURLConnection c=(HttpsURLConnection)new URL(BASE+file).openConnection();
         c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setInstanceFollowRedirects(false);
         c.setUseCaches(false);c.setRequestProperty("Cache-Control","no-cache");
         c.setRequestProperty("Accept-Encoding","identity");
         try{
-            int offset=partial!=null&&partial.length()<expectedBytes?(int)partial.length():0;
+            long savedLength=partial!=null&&partial.isFile()?partial.length():0L;
+            if(savedLength>expectedBytes&&expectedBytes>0){partial.delete();savedLength=0L;}
+            int offset=partial!=null&&savedLength>0&&savedLength<expectedBytes?(int)savedLength:0;
+            if(progress!=null)progress.onProgress(offset,expectedBytes);
             if(offset>0)c.setRequestProperty("Range","bytes="+offset+"-");
             int status=c.getResponseCode();
-            if(status==416&&offset>0){partial.delete();throw new EOFException("Reiniciando descarga.");}
+            if(status==416&&offset>0){partial.delete();throw new EOFException("El servidor rechazó el rango; se reanudará desde un archivo limpio.");}
             if(status==206&&offset>0){
                 String range="bytes "+offset+"-"+(expectedBytes-1)+"/"+expectedBytes;
-                if(!range.equals(c.getHeaderField("Content-Range"))){partial.delete();throw new IOException("Rango incorrecto.");}
+                if(!range.equals(c.getHeaderField("Content-Range"))){partial.delete();throw new IOException("Rango de descarga incorrecto.");}
             }else offset=0;
-            if(status==408||status==500||status==502||status==503||status==504)throw new TransientHttpException(status);
+            if(status==408||status==429||status==500||status==502||status==503||status==504)throw new TransientHttpException(status);
             if(status!=200&&!(status==206&&offset>0))throw new IOException("Servidor de actualizaciones no disponible: "+status);
             int declared=c.getContentLength();
             if(declared>limit||(expectedBytes>0&&declared>expectedBytes))throw new IOException("Paquete demasiado grande.");
             if(expectedBytes>0&&declared>=0&&declared+offset<expectedBytes)throw new EOFException("Descarga incompleta.");
             try(InputStream in=c.getInputStream();
                 OutputStream out=partial==null?new ByteArrayOutputStream():new FileOutputStream(partial,offset>0)){
-                byte[] buffer=new byte[16384];int count,total=0;
+                FileOutputStream durable=out instanceof FileOutputStream?(FileOutputStream)out:null;
+                byte[] buffer=new byte[16384];int count,total=0,lastSync=0;
                 while((count=in.read(buffer))!=-1){
                     if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Descarga cancelada.");
                     if(System.nanoTime()-started>DOWNLOAD_DEADLINE_NANOS)throw new SocketTimeoutException("Tiempo de descarga agotado.");
                     total+=count;
                     if(total>limit||(expectedBytes>0&&total+offset>expectedBytes))throw new IOException("Paquete demasiado grande.");
                     out.write(buffer,0,count);
+                    if(durable!=null&&total-lastSync>=65536){out.flush();durable.getFD().sync();lastSync=total;}
+                    if(progress!=null)progress.onProgress(offset+total,expectedBytes);
                 }
                 if((declared>=0&&total!=declared)||(expectedBytes>0&&total+offset!=expectedBytes))throw new EOFException("Descarga incompleta.");
                 if(partial==null)return ((ByteArrayOutputStream)out).toByteArray();
                 out.flush();
+                if(durable!=null)durable.getFD().sync();
                 try(InputStream saved=new FileInputStream(partial)){return readLimited(saved,expectedBytes);}
             }
         }finally{c.disconnect();}
@@ -152,7 +160,10 @@ final class WebReleaseStore {
         return f;
     }
     private static void deleteTree(File f){if(f.isDirectory()){File[] files=f.listFiles();if(files!=null)for(File child:files)deleteTree(child);}f.delete();}
-    synchronized String stageLatest()throws Exception{
+    synchronized String stageLatest()throws Exception{return stageLatest(null);}
+    synchronized String stageLatest(DownloadProgress progress)throws Exception{
+        String alreadyStaged=stagedVersion();
+        if(alreadyStaged!=null)return alreadyStaged;
         byte[] key;
         try(InputStream in=context.getAssets().open("update-public-key.der")){key=readLimited(in,8192);}
         byte[] envelope=download("latest.json",65536,0);
@@ -162,10 +173,26 @@ final class WebReleaseStore {
         String path=metadata.getString("file");
         int size=metadata.getInt("bytes");
         if(size<1||size>MAX_PACKAGE||!hash.matches("[0-9a-f]{64}")||!path.matches("[A-Za-z0-9._-]+"))throw new SecurityException("Paquete no válido.");
-        File partial=new File(context.getCacheDir(),"bc-"+hash+".part");
-        byte[] packed=retryDownload(()->downloadOnce(path,MAX_PACKAGE,size,partial),Thread::sleep);
+        File incoming=new File(root,"incoming");
+        if(!incoming.isDirectory()&&!incoming.mkdirs())throw new IOException("No hay espacio persistente para preparar la actualización.");
+        File partial=new File(incoming,"bc-"+hash+".part");
+        byte[] packed=null;
+        if(partial.isFile()&&partial.length()==size){
+            try(InputStream saved=new FileInputStream(partial)){packed=readLimited(saved,MAX_PACKAGE);}
+            if(!sha(packed).equals(hash)){partial.delete();packed=null;}
+        }
+        if(packed==null)packed=retryDownload(()->downloadOnce(path,MAX_PACKAGE,size,partial,progress),Thread::sleep);
+        if(!sha(packed).equals(hash)){partial.delete();throw new SecurityException("La descarga no coincide con la huella SHA-256 firmada.");}
+        String staged=stageSignedBundle(envelope,key,packed);
         partial.delete();
-        return stageSignedBundle(envelope,key,packed);
+        return staged;
+    }
+    synchronized String stagedVersion(){
+        String name=prefs.getString("staged_dir","");
+        String version=prefs.getString("staged_version","");
+        if(!name.matches("release-[0-9a-f]{64}")||!version.matches("[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}"))return null;
+        File staged=new File(new File(root,name),"index.html");
+        return staged.isFile()&&newer(version,currentVersion())?version:null;
     }
     synchronized String stageSignedBundle(byte[] envelope,byte[] trustedKey,byte[] packed)throws Exception{
         JSONObject metadata=verifyMetadata(envelope,trustedKey);

@@ -1,0 +1,61 @@
+name: BattleCruiser Almacen Casa Local Operations — PostgreSQL 17
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261219222833_bc_registrar_venta_local_almacen.sql'
+      - 'supabase/migrations/20261219235620_bc_almacen_casa_name_normalization.sql'
+      - 'test/almacen-casa-local-operations-fixture.sql'
+      - 'test/almacen-casa-local-operations-contract.sql'
+      - '.github/workflows/almacen-casa-local-operations-postgres.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  almacen-casa-contract:
+    name: Manual-price sale, FIFO, stock, idempotency and permissions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: battlecruiser_almacen_casa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d battlecruiser_almacen_casa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: battlecruiser_almacen_casa_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Build isolated Almacen Casa operations fixture
+        run: psql -v ON_ERROR_STOP=1 -f test/almacen-casa-local-operations-fixture.sql
+
+      - name: Apply Almacen Casa local operations migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261219222833_bc_registrar_venta_local_almacen.sql
+
+      - name: Apply Almacen Casa name normalization repair
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261219235620_bc_almacen_casa_name_normalization.sql
+
+      - name: Verify manual price, permissions, stock deduction, FIFO, idempotency and consumption type
+        run: psql -v ON_ERROR_STOP=1 -f test/almacen-casa-local-operations-contract.sql

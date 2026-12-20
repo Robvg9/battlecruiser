@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
@@ -16,11 +18,15 @@ import androidx.webkit.ServiceWorkerClientCompat;
 import androidx.webkit.WebViewFeature;
 import android.widget.Toast;
 import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.ProgressBar;
 
 import android.app.AlertDialog;
 import java.io.File;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ExecutorService;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
 import android.view.View;
 import android.view.autofill.AutofillManager;
 import org.json.JSONObject;
@@ -37,9 +43,15 @@ public final class MainActivity extends Activity {
     private WebView web;
     private WebReleaseStore releases;
     private volatile WebViewAssetLoader loader;
-    private final ExecutorService updater=Executors.newSingleThreadExecutor();
+    private final Handler updateHandler = new Handler(Looper.getMainLooper());
     private boolean updateInProgress;
+    private boolean activityResumed;
     private AlertDialog updateMenu;
+    private AlertDialog readyDialog;
+    private LinearLayout updateBanner;
+    private TextView updateBannerText;
+    private ProgressBar updateBannerProgress;
+    private Runnable updatePromptRunnable;
     private NativePasswordManager passwords;
     private long documentGeneration;
 
@@ -94,6 +106,26 @@ public final class MainActivity extends Activity {
         web.setBackgroundColor(Color.rgb(12,28,24));
         releases=new WebReleaseStore(this);
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);
+        updateBanner = new LinearLayout(this);
+        updateBanner.setOrientation(LinearLayout.VERTICAL);
+        updateBanner.setPadding(16, 7, 16, 7);
+        updateBanner.setBackgroundColor(Color.rgb(28, 47, 41));
+        updateBannerText = new TextView(this);
+        updateBannerText.setTextColor(Color.WHITE);
+        updateBannerText.setTextSize(12);
+        updateBannerText.setText("Comprobando actualizaciones de BattleCruiser...");
+        updateBannerProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        updateBannerProgress.setMax(100);
+        updateBannerProgress.setIndeterminate(true);
+        updateBanner.addView(updateBannerText, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams progressParams = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 5);
+        progressParams.topMargin = 5;
+        updateBanner.addView(updateBannerProgress, progressParams);
+        updateBanner.setVisibility(View.GONE);
+        layout.addView(updateBanner, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         layout.addView(web,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,0,1));
         layout.setOnApplyWindowInsetsListener((view,insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
@@ -101,6 +133,9 @@ public final class MainActivity extends Activity {
             return insets.consumeSystemWindowInsets();
         });
         setContentView(layout);
+        observeUpdateWork();
+        restoreUpdateBanner();
+        WebUpdateWorker.enqueue(getApplicationContext());
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings settings=web.getSettings();
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
@@ -178,6 +213,24 @@ public final class MainActivity extends Activity {
                 }
                 return true;
             }
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                Uri uri = Uri.parse(url);
+                if (!local(uri)) return;
+                view.evaluateJavascript(
+                    "(function(){if(window.__BC_NATIVE_UPDATE_GUARD__)return;window.__BC_NATIVE_UPDATE_GUARD__=true;" +
+                    "function mark(e){var t=e.target;if(!t||!t.matches||!t.matches('input,textarea,select,[contenteditable=\\"true\\"]'))return;" +
+                    "var f=t.closest('form');if(f)f.setAttribute('data-bc-native-update-dirty','1');else t.setAttribute('data-bc-native-update-dirty','1');}" +
+                    "document.addEventListener('input',mark,true);document.addEventListener('change',mark,true);" +
+                    "document.addEventListener('submit',function(e){var f=e.target;if(f&&f.matches&&f.matches('form')&&f.hasAttribute('data-bc-native-update-dirty'))f.setAttribute('data-bc-native-update-saving','1');},true);" +
+                    "document.addEventListener('reset',function(e){var f=e.target;setTimeout(function(){if(f&&f.removeAttribute){f.removeAttribute('data-bc-native-update-dirty');f.removeAttribute('data-bc-native-update-saving');}},0);},true);" +
+                    "window.addEventListener('bc:data-changed',function(){document.querySelectorAll('form[data-bc-native-update-saving=\\"1\\"]').forEach(function(f){f.removeAttribute('data-bc-native-update-dirty');f.removeAttribute('data-bc-native-update-saving');});});" +
+                    "window.__bcHasUnsavedUpdateForm=function(){var a=document.activeElement;" +
+                    "if(a&&a.matches&&a.matches('input,textarea,select,[contenteditable=\\"true\\"]')&&a.closest('form'))return true;" +
+                    "return !!document.querySelector('form[data-bc-native-update-dirty=\\"1\\"],input[data-bc-native-update-dirty=\\"1\\"],textarea[data-bc-native-update-dirty=\\"1\\"],select[data-bc-native-update-dirty=\\"1\\"],[contenteditable=\\"true\\"][data-bc-native-update-dirty=\\"1\\"]');};})();",
+                    null);
+                maybeShowStagedUpdate();
+            }
         });
         web.setWebChromeClient(new WebChromeClient());
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)
@@ -205,7 +258,7 @@ public final class MainActivity extends Activity {
     private void showUpdateMenu(){
         if(isFinishing()||isDestroyed()||(updateMenu!=null&&updateMenu.isShowing()))return;
         updateMenu=new AlertDialog.Builder(this)
-            .setTitle("Actualizaciones de Battlecruiser")
+            .setTitle("Actualizaciones de BattleCruiser")
             .setMessage("Versi\u00f3n instalada: "+releases.currentVersion())
             .setPositiveButton("Buscar actualizaci\u00f3n",(d,w)->checkUpdate())
             .setNeutralButton("Versi\u00f3n anterior",(d,w)->confirmRollback())
@@ -227,32 +280,164 @@ public final class MainActivity extends Activity {
 
     private void checkUpdate(){
         if(updateInProgress)return;
-        if(!releases.configured()){Toast.makeText(this,"Canal firmado de actualizaciones todav\u00eda no configurado.",Toast.LENGTH_LONG).show();return;}
+        if(!releases.configured()){
+            Toast.makeText(this,"El canal de actualizaciones firmadas no esta configurado.",Toast.LENGTH_LONG).show();
+            return;
+        }
         updateInProgress=true;
-        Toast.makeText(this,"Comprobando actualizaciones...",Toast.LENGTH_SHORT).show();
-        updater.submit(()->{
-            try{
-                String next=releases.stageLatest();
-                runOnUiThread(()->{
-                    if(isFinishing()||isDestroyed())return;
+        renderUpdateBanner("Comprobando si existe una version nueva...",0,0);
+        WebUpdateWorker.enqueue(getApplicationContext());
+        Toast.makeText(this,"Comprobacion automatica iniciada. Puedes seguir usando BattleCruiser.",Toast.LENGTH_SHORT).show();
+    }
+
+    private void observeUpdateWork(){
+        WorkManager.getInstance(getApplicationContext())
+            .getWorkInfosForUniqueWorkLiveData(WebUpdateWorker.UNIQUE_WORK_NAME)
+            .observe(this, infos -> {
+                if(infos==null||infos.isEmpty())return;
+                WorkInfo info=infos.get(infos.size()-1);
+                WorkInfo.State state=info.getState();
+                android.content.SharedPreferences prefs=getSharedPreferences("bc_web_release",MODE_PRIVATE);
+                int saved=prefs.getInt("auto_update_downloaded_bytes",0);
+                int totalSaved=prefs.getInt("auto_update_total_bytes",0);
+                if(state==WorkInfo.State.RUNNING){
+                    updateInProgress=true;
+                    int downloaded=info.getProgress().getInt("downloadedBytes",saved);
+                    int total=info.getProgress().getInt("totalBytes",totalSaved);
+                    renderUpdateBanner(total>0?"Descargando actualizacion. El progreso se guarda y se reanuda al volver internet.":"Comprobando el canal de actualizaciones...",downloaded,total);
+                }else if(state==WorkInfo.State.ENQUEUED||state==WorkInfo.State.BLOCKED){
+                    updateInProgress=true;
+                    renderUpdateBanner(saved>0&&totalSaved>0
+                        ?"Esperando conexión. Descarga conservada: "+formatBytes(saved)+" de "+formatBytes(totalSaved)+"."
+                        :"Esperando una conexion para comprobar o continuar la actualizacion...",saved,totalSaved);
+                }else if(state==WorkInfo.State.SUCCEEDED){
                     updateInProgress=false;
-                    if(next==null){Toast.makeText(this,"No hay versi\u00f3n nueva disponible.",Toast.LENGTH_SHORT).show();return;}
-                    new AlertDialog.Builder(this).setTitle("Versi\u00f3n "+next+" lista")
-                        .setMessage("Guarda cualquier formulario abierto antes de aplicar. La sesi\u00f3n, datos locales y cola persistente no se borran.")
-                        .setNegativeButton("M\u00e1s tarde",null).setPositiveButton("Aplicar y recargar",(d,w)->{
-                            if(releases.activateStaged())reloadLocal();
-                            else Toast.makeText(this,"No se pudo activar. Se conserva la versi\u00f3n actual.",Toast.LENGTH_LONG).show();
-                        }).show();
-                });
-            }catch(Exception error){runOnUiThread(()->{
-                if(isFinishing()||isDestroyed())return;
-                updateInProgress=false;
-                String message=error instanceof WebReleaseStore.DownloadUnavailableException
-                    ?"Conexión interrumpida. Pulsa Buscar actualización para reintentar y recuperar el progreso disponible."
-                    :"No se pudo actualizar. Se conserva la versi\u00f3n actual.";
-                Toast.makeText(this,message,Toast.LENGTH_LONG).show();
-            });}
+                    String result=prefs.getString("auto_update_state","");
+                    if("failed".equals(result)){
+                        renderUpdateBanner("No se pudo verificar la actualizacion. La version instalada sigue intacta.",0,0);
+                    }else{
+                        hideUpdateBanner();
+                        maybeShowStagedUpdate();
+                    }
+                }else if(state==WorkInfo.State.FAILED){
+                    updateInProgress=false;
+                    String error=prefs.getString("auto_update_error","Error al comprobar la actualizacion.");
+                    renderUpdateBanner("No se pudo completar la actualizacion: "+error,0,0);
+                }else if(state==WorkInfo.State.CANCELLED){
+                    updateInProgress=false;
+                    hideUpdateBanner();
+                }
+                if(updateMenu!=null&&updateMenu.isShowing()){
+                    updateMenu.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!updateInProgress);
+                    updateMenu.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(!updateInProgress&&releases.hasPrevious());
+                }
+            });
+    }
+
+    private static String formatBytes(int bytes){
+        if(bytes<1024)return bytes+" B";
+        if(bytes<1024*1024)return String.format(java.util.Locale.ROOT,"%.0f KB",bytes/1024.0);
+        return String.format(java.util.Locale.ROOT,"%.1f MB",bytes/(1024.0*1024.0));
+    }
+
+    private void renderUpdateBanner(String message,int downloaded,int total){
+        if(updateBanner==null||isFinishing()||isDestroyed())return;
+        updateBannerText.setText(message);
+        updateBanner.setVisibility(View.VISIBLE);
+        if(total>0){
+            int percent=Math.max(0,Math.min(100,(int)(downloaded*100L/total)));
+            updateBannerProgress.setIndeterminate(false);
+            updateBannerProgress.setProgress(percent);
+            updateBannerText.setText(message+" "+percent+"% ("+formatBytes(downloaded)+" de "+formatBytes(total)+").");
+        }else{
+            updateBannerProgress.setIndeterminate(true);
+        }
+    }
+
+    private void hideUpdateBanner(){
+        if(updateBanner!=null)updateBanner.setVisibility(View.GONE);
+    }
+
+    private void restoreUpdateBanner(){
+        android.content.SharedPreferences prefs=getSharedPreferences("bc_web_release",MODE_PRIVATE);
+        String state=prefs.getString("auto_update_state","");
+        int downloaded=prefs.getInt("auto_update_downloaded_bytes",0);
+        int total=prefs.getInt("auto_update_total_bytes",0);
+        if("downloading".equals(state)||"waiting_for_network".equals(state)){
+            renderUpdateBanner("Descarga guardada. Esperando para continuar...",downloaded,total);
+        }else if("ready".equals(state)){
+            maybeShowStagedUpdate();
+        }
+    }
+
+    private void maybeShowStagedUpdate(){
+        if(!activityResumed||isFinishing()||isDestroyed()||web==null||(readyDialog!=null&&readyDialog.isShowing()))return;
+        if(web.getUrl()==null||!local(Uri.parse(web.getUrl())))return;
+        String version=releases.stagedVersion();
+        if(version==null)return;
+        android.content.SharedPreferences prefs=getSharedPreferences("bc_web_release",MODE_PRIVATE);
+        long until=prefs.getLong("update_prompt_snooze_until",0L);
+        long remaining=until-System.currentTimeMillis();
+        if(remaining>0){
+            if(updatePromptRunnable!=null)updateHandler.removeCallbacks(updatePromptRunnable);
+            updatePromptRunnable=()->maybeShowStagedUpdate();
+            updateHandler.postDelayed(updatePromptRunnable,Math.max(1000L,remaining));
+            return;
+        }
+        if(updatePromptRunnable!=null){updateHandler.removeCallbacks(updatePromptRunnable);updatePromptRunnable=null;}
+        readyDialog=new AlertDialog.Builder(this)
+            .setTitle("Actualizacion "+version+" lista")
+            .setMessage("La descarga termino y la firma y los archivos fueron verificados. Quieres aplicar la actualizacion ahora? Los datos guardados se conservan.")
+            .setPositiveButton("Aplicar ahora",(dialog,which)->applyStagedUpdate(version))
+            .setNeutralButton("En 10 segundos",(dialog,which)->deferUpdate(10_000L))
+            .setNegativeButton("En 1 minuto",(dialog,which)->deferUpdate(60_000L))
+            .create();
+        readyDialog.setCancelable(false);
+        readyDialog.show();
+    }
+
+    private void deferUpdate(long milliseconds){
+        getSharedPreferences("bc_web_release",MODE_PRIVATE).edit()
+            .putLong("update_prompt_snooze_until",System.currentTimeMillis()+milliseconds).apply();
+        readyDialog=null;
+        if(updatePromptRunnable!=null)updateHandler.removeCallbacks(updatePromptRunnable);
+        updatePromptRunnable=()->maybeShowStagedUpdate();
+        updateHandler.postDelayed(updatePromptRunnable,milliseconds);
+    }
+
+    private void applyStagedUpdate(String expectedVersion){
+        if(web==null||isFinishing()||isDestroyed())return;
+        web.evaluateJavascript("(function(){return !!(window.__bcHasUnsavedUpdateForm&&window.__bcHasUnsavedUpdateForm());})()",value->{
+            if(isFinishing()||isDestroyed())return;
+            if("true".equals(value)){
+                new AlertDialog.Builder(this)
+                    .setTitle("Hay un formulario en edicion")
+                    .setMessage("BattleCruiser detecto un formulario activo o modificado. Guardalo o cancelalo primero. La actualizacion descargada permanecera guardada.")
+                    .setPositiveButton("Revisar en 10 segundos",(d,w)->deferUpdate(10_000L))
+                    .setNegativeButton("En 1 minuto",(d,w)->deferUpdate(60_000L))
+                    .show();
+                return;
+            }
+            String staged=releases.stagedVersion();
+            if(staged==null||!staged.equals(expectedVersion)||!releases.activateStaged()){
+                Toast.makeText(this,"No se pudo activar la actualizacion. La version instalada sigue intacta.",Toast.LENGTH_LONG).show();
+                return;
+            }
+            getSharedPreferences("bc_web_release",MODE_PRIVATE).edit()
+                .remove("update_prompt_snooze_until").putString("auto_update_state","applied").apply();
+            reloadLocal();
         });
+    }
+
+    @Override protected void onResume(){
+        super.onResume();
+        activityResumed=true;
+        maybeShowStagedUpdate();
+    }
+
+    @Override protected void onPause(){
+        activityResumed=false;
+        super.onPause();
     }
 
     private static WebResourceResponse resolve(WebViewAssetLoader loader, WebResourceRequest request) {
@@ -272,5 +457,13 @@ public final class MainActivity extends Activity {
     WebView webForTest() { return web; }
     @Override protected void onSaveInstanceState(Bundle out) { web.saveState(out); super.onSaveInstanceState(out); }
     @Override public void onBackPressed() { if(web.canGoBack()) web.goBack(); else super.onBackPressed(); }
-    @Override protected void onDestroy() { if(passwords!=null) passwords.cancel(); updater.shutdownNow(); if(web!=null){ web.destroy(); web=null; } super.onDestroy(); }
+    @Override protected void onDestroy() {
+        activityResumed=false;
+        if(updatePromptRunnable!=null)updateHandler.removeCallbacks(updatePromptRunnable);
+        if(readyDialog!=null&&readyDialog.isShowing())readyDialog.dismiss();
+        if(updateMenu!=null&&updateMenu.isShowing())updateMenu.dismiss();
+        if(passwords!=null)passwords.cancel();
+        if(web!=null){web.destroy();web=null;}
+        super.onDestroy();
+    }
 }
