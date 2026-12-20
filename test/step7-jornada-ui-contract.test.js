@@ -80,7 +80,8 @@ test("Step 7 interface uses the canonical jornada RPCs and explicit safe-write c
   const modalStart=ui.indexOf("function openChecklistSection(key){");
   const modalEnd=ui.indexOf("document.addEventListener('keydown'",modalStart);
   const modal=ui.slice(modalStart,modalEnd);
-  assert.match(modal,/if\(checklistModalContext\?\.saving\|\|checklistModalContext\?\.composer\?\.open\)\{[\s\S]*?return;\}/,"a pending or open editor blocks closing the step");
+  assert.match(modal,/const composerEditorVisible=!!\(checklistModalContext\?\.composerModal&&!checklistModalContext\.composerModal\.hidden\)/,"the editor visibility, not its details.open flag, controls the close guard");
+  assert.match(modal,/if\(checklistModalContext\?\.saving\|\|composerEditorVisible\)\{[\s\S]*?return;\}/,"a pending or visibly open editor blocks closing the step");
   const unsent=modal.indexOf("if(hasUnsentInput){");
   const finish=modal.indexOf("await rpc('bc7_confirmar_bloque_jornada'");
   assert.ok(unsent>=0&&finish>unsent,"unsent Baja guard precedes the server closure");
