@@ -96,6 +96,35 @@ function cargarStockVisualAlmacenes(force) {
         String(snapshot.warehouseId) !== String(warehouseId) || !Array.isArray(snapshot.rows)) return null;
     return snapshot.rows;
   }
+  function readConfirmedBasicStock() {
+    var warehouse = (_cache.almacenes || []).find(function (item) { return mismoIdAlmacen(item.id, warehouseId); });
+    if (!warehouse || bcNombreClaveAlmacen(warehouse.nombre) !== "almacencasa" ||
+        _stockCargaEstado !== "ok" || window.__BC_STOCK_CONFIRMED__ !== true) return null;
+    var productsById = new Map();
+    (_cache.productos || []).forEach(function (product) {
+      if (product && product.id) productsById.set(String(product.id), product);
+    });
+    return (_cache.stock || []).filter(function (row) {
+      return row && row.producto_id && mismoIdAlmacen(row.almacen_id, warehouseId);
+    }).map(function (row) {
+      var product = productsById.get(String(row.producto_id));
+      return {
+        producto_id: row.producto_id,
+        almacen_id: row.almacen_id,
+        producto: product && (product.variante_nombre || product.nombre) || "Producto",
+        cantidad: Number(row.cantidad) || 0,
+        minimo: row.minimo == null ? null : row.minimo,
+        unidad: product && product.unidad || "unidad"
+      };
+    });
+  }
+  async function persistLocalSnapshot(rows) {
+    if (!owner || typeof idbSet !== "function" || !Array.isArray(rows)) return false;
+    return idbSet(localSnapshotKey, {
+      owner: String(owner), warehouseId: String(warehouseId),
+      savedAt: new Date().toISOString(), rows: rows
+    });
+  }
   _stockVistaCargaEstado = "loading";
   _stockVistaCargaError = null;
   renderPanelAlmacenSeleccionado();
@@ -104,6 +133,10 @@ function cargarStockVisualAlmacenes(force) {
     try {
       if (!navigator.onLine || window.__BC_OFFLINE_AUTH__ === true) {
         var offlineRows = await readLocalSnapshot();
+        if (!offlineRows) {
+          offlineRows = readConfirmedBasicStock();
+          if (offlineRows) await persistLocalSnapshot(offlineRows);
+        }
         if (!offlineRows) throw new Error("Sin conexión y sin una copia confirmada del inventario en este dispositivo. Conéctate una vez para guardarla.");
         if (requestId === _stockVistaRequestId) {
           _cache.stock_visual = offlineRows;
@@ -195,20 +228,19 @@ function cargarStockVisualAlmacenes(force) {
       _stockVistaCargaEstado = "ok";
       _stockVistaCargaOrigen = "online";
       _stockVistaCargaError = null;
-      if (owner && typeof idbSet === "function") {
-        await idbSet(localSnapshotKey, {
-          owner: String(owner), warehouseId: String(warehouseId),
-          savedAt: new Date().toISOString(), rows: projectedRows
-        });
-      }
+      await persistLocalSnapshot(projectedRows);
       return projectedRows;
     } catch (error) {
       if (requestId === _stockVistaRequestId) {
         var fallbackRows = await readLocalSnapshot();
+        if (!fallbackRows) {
+          fallbackRows = readConfirmedBasicStock();
+          if (fallbackRows) await persistLocalSnapshot(fallbackRows);
+        }
         if (fallbackRows) {
           _cache.stock_visual = fallbackRows;
           _stockVistaCargaEstado = "ok";
-          _stockVistaCargaOrigen = "offline";
+          _stockVistaCargaOrigen = navigator.onLine && window.__BC_OFFLINE_AUTH__ !== true ? "online" : "offline";
           _stockVistaCargaError = null;
         } else {
           _cache.stock_visual = [];
