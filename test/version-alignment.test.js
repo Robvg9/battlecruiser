@@ -108,11 +108,11 @@ test('M74 keeps Ventas navigable and applies the session guard inside the panel'
 
 
 test('movement operations load multi-product transfer before the compact modal', () => {
-  const multiAt = app.indexOf('["movimiento-multiple.js","20261219.1"]');
+  const multiAt = app.indexOf('["movimiento-multiple.js","20261220.1"]');
   const modalAt = app.indexOf('["hotfix-16-5-movimientos-operaciones-flotantes-20260902.js","16.13"]');
   assert.notEqual(multiAt, -1, 'the multi-transfer module must load dynamically');
   assert.ok(multiAt < modalAt, 'the multi-transfer module must load before the modal');
-  assert.ok(sw.includes('./js/movimiento-multiple.js?v=20261219.1'));
+  assert.ok(sw.includes('./js/movimiento-multiple.js?v=20261220.1'));
   assert.ok(sw.includes('./js/hotfix-16-5-movimientos-operaciones-flotantes-20260902.js?v=16.13'));
   assert.ok(app.includes('["m51-movimientos-centro.js","51.12"]'), 'M51 must load the refreshed data-change listener');
   assert.ok(sw.includes("./js/m51-movimientos-centro.js?v=51.12"), 'the offline shell must precache the refreshed movement listener');
@@ -130,9 +130,9 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(sw.includes("./js/inventario-detalle.js?v=75"), 'the offline shell must precache the mixed minimum editor');
   assert.ok(app.includes('["bc-owner-quick-actions.js","1.3"]'), 'the Control Center shortcuts must load');
   assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.3"), 'the Control Center shortcuts must be available offline');
-  assert.ok(index.includes('js/productos.js?v=20261207.1'), 'the product editor must refresh saved mixed-family state');
+  assert.ok(index.includes('js/productos.js?v=20261220.1'), 'the product editor must refresh saved mixed-family state');
   assert.ok(index.includes('js/almacenes.js?v=20261220.1'), 'the warehouse view must refresh its tab subscriber');
-  assert.ok(sw.includes("./js/productos.js?v=20261207.1"), 'the product view must refresh offline');
+  assert.ok(sw.includes("./js/productos.js?v=20261220.1"), 'the product view must refresh offline');
   assert.ok(sw.includes("./js/catalogos.js?v=20261106.1"), 'the category editor must refresh offline');
   assert.ok(m68.includes("bc:data-changed"), "the sales POS must subscribe to stock, product and category changes");
   assert.ok(m68.includes("__BC_M68_DATA_CHANGE_BOUND__"), "the sales POS listener must initialize only once");
@@ -200,8 +200,8 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(sw.includes("./js/m76-movimientos-operaciones.js?v=76.5"), "M76 must be precached for offline use");
   assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.17"));
   assert.match(m26, /function fijarNomenclaturaSoloProductos\(\) \{ return false; \}/, "M26 must leave the single presentations panel in Administration");
-  assert.match(index, /<script src="js\/productos\.js\?v=20261207.1"><\/script>/);
-  assert.match(sw, /\.\/js\/productos\.js\?v=20261207.1/, "the offline shell must precache the updated product module version");
+  assert.match(index, /<script src="js\/productos\.js\?v=20261220.1"><\/script>/);
+  assert.match(sw, /\.\/js\/productos\.js\?v=20261220.1/, "the offline shell must precache the updated product module version");
   assert.match(index, /<script src="js\/ventas\.js\?v=20261105\.2"><\/script>/);
   assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.238-auth-remember-access"><\/script>/);
   assert.match(index, /<script src="js\/catalogos\.js\?v=20261106\.1"><\/script>/);
