@@ -153,7 +153,8 @@ test("Jornada quick shortcuts prefetch their workspace and section reads togethe
   assert.match(shortcut,/Date\.now\(\)-state\.workspaceOperationVerifiedAt<=15000/);
   assert.match(shortcut,/if\(!cacheFresh\)/);
   assert.match(reader,/prefetch\.workspaceReads/);
-  assert.match(operation,/prefetchedReads\?\?pendingPrefetch\.reads/);
+  assert.match(operation,/const prefetchedReads=prefetchMatches\?pendingPrefetch\.reads:null/);
+  assert.match(operation,/prefetchedReads&&prefetchedReads\[name\]/);
   assert.match(operation,/quickPortal\.section==='bajas'\?canAdjust:quickPortal\.section==='reinversiones'\?canCreateReinvestment:false/);
   assert.match(ui,/quickPortalStyleSignature/);
   assert.match(ui,/quickPortalStyleCache/);
