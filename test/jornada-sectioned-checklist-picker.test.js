@@ -133,7 +133,7 @@ test("salary debit review replaces CuevaCoin transaction UUID with the beneficia
 test("Jornada quick shortcuts prefetch their workspace and section reads together and reuse only fresh verified state",()=>{
   const prefetchStart=ui.indexOf("function beginWorkerShortcutPrefetch(sessionId,section,viewerId)");
   const shortcutStart=ui.indexOf("async function openWorkerShortcut(sessionId,section)");
-  const shortcutEnd=ui.indexOf("function attachProductSuggestions",shortcutStart);
+  const shortcutEnd=ui.indexOf("function openChecklistSection(key)",shortcutStart);
   const readerStart=ui.indexOf("async function readWorkspacePair(sessionId)");
   const readerEnd=ui.indexOf("async function openWorkspace(sessionId)",readerStart);
   const operationStart=ui.indexOf("function ensureWorkspaceOperationData(detail)");
