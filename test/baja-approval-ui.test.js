@@ -72,8 +72,8 @@ test("PWA release and cache manifest stay aligned", () => {
   assert.ok(index.includes('style.css?v=' + appVersion), "the primary stylesheet must use the app release cache key");
   assert.match(sw, /inventario-detalle\.js\?v=75/);
   assert.match(sw, /\.\/js\/aprobaciones-admin\.js\?v=20261213\.2/);
-  assert.ok(app.includes('["bajas-multiple.js","1.8"]'));
-  assert.ok(sw.includes('./js/bajas-multiple.js?v=1.8'));
+  assert.ok(app.includes('["bajas-multiple.js","1.9"]'));
+  assert.ok(sw.includes('./js/bajas-multiple.js?v=1.9'));
   assert.match(sw, /productos\.js\?v=20261220\.1/);
 });
 

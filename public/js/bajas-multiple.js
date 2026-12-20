@@ -1,8 +1,8 @@
 // BattleCruiser — one atomic multi-product Baja request.
 (function () {
   'use strict';
-  if (window.__BC_BAJAS_MULTIPLE__ === '1.7') return;
-  window.__BC_BAJAS_MULTIPLE__ = '1.7';
+  if (window.__BC_BAJAS_MULTIPLE__ === '1.9') return;
+  window.__BC_BAJAS_MULTIPLE__ = '1.9';
   const REASONS = ['Rotura','Hechado a perder','El Jefe lo cogió','Vencimiento','Daño o deterioro','Pérdida','Consumo interno','Otro'];
   let products = [], warehouses = [], draftLines = [], loading = false, submitting = false, pendingKey = null, catalogLoadPromise = null;
   let selectedProductIds = Object.create(null), bajaStep = 1;
@@ -564,14 +564,29 @@
       });
     }
   } catch (_) { /* activating the Operations tab retries catalog loading */ }
-  window.abrirBajasMultiple = async function () {
+  window.abrirBajasMultiple = async function (options) {
     if (!canCreate()) return false;
     const host = ensureUI();
     if (!host) return false;
+    const requestedWarehouseId = String(options && options.almacenId || '').trim();
     const modal = ensureModal();
     modal.hidden = false;
     document.body.classList.add('bc-bajas-modal-open');
-    await loadCatalogs(true);
+    const loaded = await loadCatalogs(true);
+    if (!loaded) return false;
+    if (requestedWarehouseId) {
+      const selectedWarehouse = warehouses.find(item => String(item.id) === requestedWarehouseId);
+      if (!selectedWarehouse) {
+        message('El almacén desde el que abriste la lista ya no está activo. Selecciona otro almacén.', 'error');
+        return false;
+      }
+      const warehouseSelect = document.getElementById('bc-bajas-warehouse');
+      if (warehouseSelect) {
+        warehouseSelect.value = requestedWarehouseId;
+        refreshPicker(warehouseSelect);
+      }
+      message('Almacén seleccionado: ' + selectedWarehouse.nombre + '. Marca varios productos para incluirlos en una sola baja.', 'success');
+    }
     updateModalViewportHeight(modal);
     const dialog = modal.querySelector('.bc-bajas-modal-dialog');
     if (dialog) dialog.focus({ preventScroll: true });

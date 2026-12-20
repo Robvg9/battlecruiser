@@ -125,13 +125,13 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(sw.includes(`"./js/aprobaciones-admin.js?v=${approvalVersion}"`), 'offline approvals must match the loader');
   assert.ok(app.includes('["bc7-periodo-apertura-ui.js","1.11"]'), 'the retroactive Jornada opening form must load');
   assert.ok(sw.includes('./js/bc7-periodo-apertura-ui.js?v=1.11'), 'the retroactive Jornada opening form must be precached');
-  assert.ok(app.includes('["bajas-multiple.js","1.8"]'), 'Bajas list payload must be refreshed');
-  assert.ok(sw.includes('./js/bajas-multiple.js?v=1.8'), 'the updated Bajas list module must be precached');
+  assert.ok(app.includes('["bajas-multiple.js","1.9"]'), 'Bajas list payload must be refreshed');
+  assert.ok(sw.includes('./js/bajas-multiple.js?v=1.9'), 'the updated Bajas list module must be precached');
   assert.ok(sw.includes("./js/inventario-detalle.js?v=75"), 'the offline shell must precache the mixed minimum editor');
   assert.ok(app.includes('["bc-owner-quick-actions.js","1.3"]'), 'the Control Center shortcuts must load');
   assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.3"), 'the Control Center shortcuts must be available offline');
   assert.ok(index.includes('js/productos.js?v=20261220.1'), 'the product editor must refresh saved mixed-family state');
-  assert.ok(index.includes('js/almacenes.js?v=20261220.1'), 'the warehouse view must refresh its tab subscriber');
+  assert.ok(index.includes('js/almacenes.js?v=20261220.2'), 'the warehouse view must refresh its tab subscriber');
   assert.ok(sw.includes("./js/productos.js?v=20261220.1"), 'the product view must refresh offline');
   assert.ok(sw.includes("./js/catalogos.js?v=20261106.1"), 'the category editor must refresh offline');
   assert.ok(m68.includes("bc:data-changed"), "the sales POS must subscribe to stock, product and category changes");

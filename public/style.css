@@ -2289,8 +2289,14 @@ html[data-bc-theme="light"] select optgroup {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin: 0 0 7px;
+}
+.bc-alm-stock-baja-list-btn {
+  min-height: 30px;
+  padding: 5px 10px;
+  white-space: nowrap;
 }
 .bc-alm-stock-count { color: var(--mist); font-size: 10px; white-space: nowrap; }
 .bc-alm-stock-filter {
