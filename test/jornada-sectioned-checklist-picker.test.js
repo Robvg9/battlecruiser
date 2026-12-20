@@ -94,3 +94,9 @@ test("Jornada finance editor starts closed and list refresh is automatic after s
   assert.doesNotMatch(section, /Actualizar lista/);
   assert.match(ui, /context\.refreshRecords\(\)/);
 });
+
+test("salary withdrawals show the CuevaCoin beneficiary instead of transaction UUIDs", () => {
+  const ui = read("public/js/bc7-jornada-ui.js");
+  assert.match(ui, /Débito confirmado en CuevaCoin para/);
+  assert.match(ui, /g\.cuevacoin_transaccion_id&&g\.beneficiario_nombre/);
+});
