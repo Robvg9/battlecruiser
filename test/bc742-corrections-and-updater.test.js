@@ -187,6 +187,8 @@ test("Jornada hides the redundant baja resend and opens each new record in a flo
 test("Almacén Casa restores user-scoped confirmed stock and queues local sales offline", () => {
   assert.match(almacenes, /bc_almacen_stock_visual_v1/);
   assert.match(almacenes, /readLocalSnapshot/);
+  assert.match(almacenes, /readConfirmedBasicStock/);
+  assert.match(almacenes, /persistLocalSnapshot/);
   assert.match(almacenes, /idbSet\(localSnapshotKey/);
   assert.match(almacenes, /bcAlmacenCasaPendingQuantity/);
   assert.match(almacenes, /ejecutarOperacion\("venta_local_almacen"/);
