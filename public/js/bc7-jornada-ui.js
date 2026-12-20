@@ -2421,7 +2421,7 @@
         (g.descripcion?'<p>'+esc(g.descripcion)+'</p>':'')+
         (g.categoria==='SALARIOS'&&(/d[eé]bito confirmado en cuevacoin|transacci[oó]n\\s+[0-9a-f-]{36}/i.test(g.comentario_revision||'')||g.cuevacoin_pago_estado==='APLICADO')?
           '<p class="bc7-muted">Descuento aplicado en CuevaCoin a '+esc(g.beneficiario_nombre||'dependienta no identificada')+'</p>':
-          (g.comentario_revision?'<p class="bc7-muted">Revisión: '+esc(g.comentario_revision)+'</p>':''))+'</article>'
+          (g.cuevacoin_transaccion_id&&g.beneficiario_nombre?'<p class="bc7-muted">Débito confirmado en CuevaCoin para '+esc(g.beneficiario_nombre)+'</p>':(g.comentario_revision?'<p class="bc7-muted">Revisión: '+esc(g.comentario_revision)+'</p>':'')))+'</article>'
       ).join('')+'</div>';
     }else{
       host.innerHTML='<h4>Reinversiones</h4><div class="bc7-list">'+rows.map(r=>
