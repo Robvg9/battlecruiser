@@ -661,7 +661,12 @@ async function bcAlmacenCasaSubmit(form) {
       throw new Error("No hay una existencia positiva confirmada para este producto.");
     }
     const offlineMode = !navigator.onLine || window.__BC_OFFLINE_AUTH__ === true;
-    const pendingQuantity = offlineMode ? await bcAlmacenCasaPendingQuantity(warehouseId, productId) : 0;
+    let pendingQuantity = 0;
+    try {
+      pendingQuantity = await bcAlmacenCasaPendingQuantity(warehouseId, productId);
+    } catch (queueError) {
+      if (offlineMode) throw queueError;
+    }
     const available = Math.max(0, stock - pendingQuantity);
     if (quantity > available) {
       throw new Error("La cantidad supera la existencia disponible después de movimientos pendientes (" + available + ").");
