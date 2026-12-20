@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.join(__dirname, "..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const ui = read("public/js/bc7-jornada-ui.js");
 
 test("one persistent searchable Baja picker feeds a single editable list for one or many products", () => {
   const ui = read("public/js/bc7-jornada-ui.js");
@@ -98,7 +99,9 @@ test("Jornada finance editor starts closed and list refresh is automatic after s
 test("salary withdrawals show the CuevaCoin beneficiary instead of transaction UUIDs", () => {
   const ui = read("public/js/bc7-jornada-ui.js");
   assert.match(ui, /Débito confirmado en CuevaCoin para/);
-  assert.match(ui, /g\.cuevacoin_transaccion_id&&g\.beneficiario_nombre/);
+  assert.match(ui, /function financeReviewText\(expense\)/);
+  assert.match(ui, /const isSalary=category==='SALARIOS'\|\|\/retiro de salario acumulado\/i\.test\(concept\)/);
+  assert.match(ui, /return 'Débito confirmado en CuevaCoin para '\+beneficiary/);
 });
 
 test("salary debit review replaces CuevaCoin transaction UUID with the beneficiary even when category metadata is absent",()=>{
