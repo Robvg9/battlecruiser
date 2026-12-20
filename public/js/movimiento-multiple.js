@@ -4,9 +4,30 @@
   if (window.__BC_MOVIMIENTO_MULTIPLE__) return;
   window.__BC_MOVIMIENTO_MULTIPLE__ = true;
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  // Never offer age-restricted items in the internal transfer picker. The database
+  // trigger applies the same restriction at write time, so this UI filter is not
+  // the security boundary.
+  function normalizarClaveRestriccion(value) {
+    return String(value == null ? '' : value).normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
+  }
+  function productoRestringidoParaTransferencia(product) {
+    if (!product) return true;
+    if (product.restringida_por_edad === true) return true;
+    const categories = Array.isArray(product.categorias) ? product.categorias : [product.categorias];
+    if (categories.some(category => category && category.restringida_por_edad === true)) return true;
+    const labels = [product.nombre, product.categoria_nombre]
+      .concat(categories.map(category => category && category.nombre))
+      .filter(Boolean);
+    const blocked = /(^|[^a-z0-9])(tabaco|cigarros?|cigarrillos?|nicotina|vapes?|vapers?|vapeadores?|alcohol|cervezas?|licores?|ron|vodka|whisk(y|ey)|vinos?|aguardiente)([^a-z0-9]|$)/;
+    return labels.some(label => blocked.test(normalizarClaveRestriccion(label)));
+  }
   function productos() {
     const rows = (typeof _cache !== 'undefined' && Array.isArray(_cache.productos)) ? _cache.productos : [];
-    return typeof productosOperativos === 'function' ? productosOperativos(rows) : rows.filter(p => !p.inventario_mixto || !!p.producto_padre_id);
+    const operational = typeof productosOperativos === 'function'
+      ? productosOperativos(rows)
+      : rows.filter(p => !p.inventario_mixto || !!p.producto_padre_id);
+    return operational.filter(product => !productoRestringidoParaTransferencia(product));
   }
   function almacenes() { return (typeof _cache !== 'undefined' && Array.isArray(_cache.almacenes)) ? _cache.almacenes : []; }
   function stockDisponible(productId, warehouseId) {
@@ -645,6 +666,7 @@
     panel.className = 'movimiento-vale-panel'; panel.setAttribute('aria-label', 'Nueva transferencia con varios productos');
     panel.innerHTML =
       '<p class="mov-transfer-intro">Agrupa varios productos del mismo origen al mismo destino. Se registra una sola transferencia.</p>' +
+      '<p class="mov-transfer-intro">El selector excluye artículos de categorías restringidas por edad.</p>' +
       '<div class="mov-transfer-warehouses"><label><span>Origen</span><select id="mov-multiple-origen" aria-label="Almacén de origen"><option value="" disabled selected hidden>Seleccionar origen</option></select></label>' +
       '<label><span>Destino</span><select id="mov-multiple-destino" aria-label="Almacén de destino"><option value="" disabled selected hidden>Seleccionar destino</option></select></label></div>' +
       '<label class="mov-transfer-receiver"><span>Recibe</span><select id="mov-multiple-recibido-por" aria-label="Persona que recibe la transferencia" aria-describedby="mov-transfer-receiver-status" disabled><option value="">Cargando responsables…</option></select><small class="muted" id="mov-transfer-receiver-status" role="status"></small></label>' +
