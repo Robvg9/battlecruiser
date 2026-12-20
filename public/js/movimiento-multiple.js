@@ -22,6 +22,19 @@
     const blocked = /(^|[^a-z0-9])(tabaco|cigarros?|cigarrillos?|nicotina|vapes?|vapers?|vapeadores?|alcohol|cervezas?|licores?|ron|vodka|whisk(y|ey)|vinos?|aguardiente)([^a-z0-9]|$)/;
     return labels.some(label => blocked.test(normalizarClaveRestriccion(label)));
   }
+  function productoRestringidoCoincideConBusqueda(query) {
+    const needle = normalizarClaveRestriccion(query).trim();
+    if (!needle) return false;
+    const rows = (typeof _cache !== 'undefined' && Array.isArray(_cache.productos)) ? _cache.productos : [];
+    return rows.some(product => {
+      if (!productoRestringidoParaTransferencia(product)) return false;
+      const categories = Array.isArray(product.categorias) ? product.categorias : [product.categorias];
+      const labels = [product.nombre, product.categoria_nombre]
+        .concat(categories.map(category => category && category.nombre))
+        .filter(Boolean);
+      return labels.some(label => normalizarClaveRestriccion(label).includes(needle));
+    });
+  }
   function productos() {
     const rows = (typeof _cache !== 'undefined' && Array.isArray(_cache.productos)) ? _cache.productos : [];
     const operational = typeof productosOperativos === 'function'
@@ -402,15 +415,18 @@
       const info = stockDisponible(p.id, source);
       return !!info && Number(info.cantidad) > 0;
     });
+    const emptyState = productoRestringidoCoincideConBusqueda(query)
+      ? '<p class="mov-transfer-empty">La búsqueda coincide con uno o más artículos restringidos por edad. No se pueden incluir en transferencias internas.</p>'
+      : (filterByConfirmedStock
+        ? '<p class="mov-transfer-empty">No hay productos con existencias en el almacén de origen seleccionado.</p>'
+        : '<p class="mov-transfer-empty">No hay productos que coincidan con la búsqueda.</p>');
     host.innerHTML = rows.map(p => {
       const id = String(p.id);
       const info = filterByConfirmedStock ? stockDisponible(p.id, source) : null;
       const availability = info ? 'Disponible: ' + fmt(info.cantidad) : 'Unidad base';
       return '<label class="mov-transfer-choice"><input type="checkbox" data-mov-select="' + esc(id) + '"' +
         (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>' + esc(availability) + '</small></span></label>';
-    }).join('') || (filterByConfirmedStock
-      ? '<p class="mov-transfer-empty">No hay productos con existencias en el almacén de origen seleccionado.</p>'
-      : '<p class="mov-transfer-empty">No hay productos que coincidan con la búsqueda.</p>');
+    }).join('') || emptyState;
     const count = Object.keys(selectedProductIds).filter(id => selectedProductIds[id]).length;
     if (next) { next.disabled = count === 0; next.textContent = 'Siguiente · ' + count; }
   }

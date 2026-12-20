@@ -21,6 +21,11 @@ test("multiproduct transfer picker excludes age-restricted products", () => {
   const uiNote = "El selector excluye art" + String.fromCharCode(237) +
     "culos de categor" + String.fromCharCode(237) + "as restringidas por edad";
   assert.ok(module.includes(uiNote));
+  assert.ok(module.includes("function productoRestringidoCoincideConBusqueda(query)"));
+  assert.match(module, /productoRestringidoCoincideConBusqueda\\(query\\)\\s*\\?/);
+  assert.ok(module.includes("La búsqueda coincide con uno o más artículos restringidos por edad."));
+  assert.ok(module.includes("No se pueden incluir en transferencias internas."));
+  assert.ok(module.includes("operational.filter(product => !productoRestringidoParaTransferencia(product))"));
 
   const products = read("public/js/productos.js");
   assert.ok(products.includes("motivo_archivo, restringida_por_edad, categorias(nombre, restringida_por_edad), presentaciones(nombre)"));
