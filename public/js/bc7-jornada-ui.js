@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.02 — avoid duplicate baja pickers and validate accumulated lines before submit.
+// v8.03 — floating Jornada forms and no redundant baja resend.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
