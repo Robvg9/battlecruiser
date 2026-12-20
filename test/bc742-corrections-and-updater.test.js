@@ -9,6 +9,7 @@ const root = path.resolve(__dirname, "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
 
 const jornada = read("public/js/bc7-jornada-ui.js");
+const offline = read("public/js/offline.js");
 const almacenes = read("public/js/almacenes.js");
 const vales = read("public/js/vales.js");
 const app = read("public/app.js");
@@ -103,7 +104,7 @@ test("Almacén Casa consumption is an idempotent server-side vale, not a client 
 
 test("quick local sale uses a manual price and the secured transactional RPC", () => {
   assert.match(almacenes, /data-bc-alm-local-price/);
-  assert.match(almacenes, /bc_registrar_venta_local_almacen/);
+  assert.match(offline, /bc_registrar_venta_local_almacen/);
   assert.match(almacenes, /p_precio_unitario: price/);
   assert.match(migration, /CREATE OR REPLACE FUNCTION public\.bc_registrar_venta_local_almacen/);
   assert.match(migration, /SECURITY DEFINER/);
