@@ -2,6 +2,9 @@
 DO $test$
 DECLARE
   admin_id uuid := gen_random_uuid(); worker_id uuid := gen_random_uuid(); warehouse_id uuid := gen_random_uuid();
+  future_worker_id uuid := gen_random_uuid(); future_warehouse_id uuid := gen_random_uuid();
+  manual_worker_id uuid := gen_random_uuid(); manual_warehouse_id uuid := gen_random_uuid();
+  final_worker_id uuid := gen_random_uuid(); final_warehouse_id uuid := gen_random_uuid();
   tid uuid := gen_random_uuid(); sid uuid := gen_random_uuid(); pid uuid := gen_random_uuid(); trid uuid := gen_random_uuid();
   ftid uuid := gen_random_uuid(); fsid uuid := gen_random_uuid(); fpid uuid := gen_random_uuid(); ftrid uuid := gen_random_uuid();
   mtid uuid := gen_random_uuid(); msid uuid := gen_random_uuid(); mpid uuid := gen_random_uuid(); mtrid uuid := gen_random_uuid();
@@ -17,8 +20,15 @@ DECLARE
 BEGIN
   PERFORM set_config('test.uid', admin_id::text, false);
   PERFORM set_config('test.admin', 'yes', false);
-  INSERT INTO public.usuarios(id, nombre) VALUES (admin_id, 'Synthetic admin'), (worker_id, 'Synthetic worker');
-  INSERT INTO public.almacenes(id, nombre, tipo) VALUES (warehouse_id, 'Synthetic warehouse', 'minorista');
+  INSERT INTO public.usuarios(id, nombre) VALUES
+    (admin_id, 'Synthetic admin'), (worker_id, 'Retro worker'),
+    (future_worker_id, 'Future worker'), (manual_worker_id, 'Manual-close worker'),
+    (final_worker_id, 'Final-cut worker');
+  INSERT INTO public.almacenes(id, nombre, tipo) VALUES
+    (warehouse_id, 'Retro warehouse', 'minorista'),
+    (future_warehouse_id, 'Future warehouse', 'minorista'),
+    (manual_warehouse_id, 'Manual-close warehouse', 'minorista'),
+    (final_warehouse_id, 'Final-cut warehouse', 'minorista');
 
   -- Backdated correction preserves the real operational close and inventory.
   close_at := (old_end + time '23:00') AT TIME ZONE 'America/Havana';
@@ -76,16 +86,16 @@ BEGIN
   INSERT INTO public.turno_jornada_programacion(
     id, turno_id, almacen_id, numero_dia, fecha, fecha_fin, trabaja, responsable_id,
     hora_fin_prevista, zona_horaria, estado, actualizado_en, actualizado_por
-  ) VALUES (fpid, ftid, warehouse_id, 1, future_start, future_old_end, true, worker_id,
+  ) VALUES (fpid, ftid, future_warehouse_id, 1, future_start, future_old_end, true, future_worker_id,
     time '23:00', 'America/Havana', 'PROGRAMADA', now(), admin_id);
   INSERT INTO public.turno_sesiones(
     id, turno_id, almacen_id, numero_dia, bloque, fecha, estado, jornada_programacion_id,
     cierre_forzado, cierre_operativo_at, corte_operativo_at, cierre_operativo_origen, updated_at
-  ) VALUES (fsid, ftid, warehouse_id, 1, 'JORNADA', future_start, 'CERRADA_OPERATIVAMENTE', fpid,
+  ) VALUES (fsid, ftid, future_warehouse_id, 1, 'JORNADA', future_start, 'CERRADA_OPERATIVAMENTE', fpid,
     false, close_at, close_at, 'AUTO_HORA_FIN', now());
-  INSERT INTO public.turno_asignaciones(turno_sesion_id, usuario_id, retirado_at) VALUES (fsid, worker_id, NULL);
+  INSERT INTO public.turno_asignaciones(turno_sesion_id, usuario_id, retirado_at) VALUES (fsid, future_worker_id, NULL);
   INSERT INTO public.turno_tramos(id, turno_sesion_id, turno_id, usuario_id, estado, inicio_at, fin_at)
-  VALUES (ftrid, fsid, ftid, worker_id, 'COMPLETADO',
+  VALUES (ftrid, fsid, ftid, future_worker_id, 'COMPLETADO',
     (future_start + time '07:00') AT TIME ZONE 'America/Havana', close_at);
   INSERT INTO public.turno_jornada_inventario_cortes(turno_sesion_id, tipo, estado)
   VALUES (fsid, 'INICIAL', 'CONFIRMADO');
@@ -104,16 +114,16 @@ BEGIN
   INSERT INTO public.turno_jornada_programacion(
     id, turno_id, almacen_id, numero_dia, fecha, fecha_fin, trabaja, responsable_id,
     hora_fin_prevista, zona_horaria, estado, actualizado_en, actualizado_por
-  ) VALUES (mpid, mtid, warehouse_id, 1, start_day, old_end, true, worker_id,
+  ) VALUES (mpid, mtid, manual_warehouse_id, 1, start_day, old_end, true, manual_worker_id,
     time '23:00', 'America/Havana', 'PROGRAMADA', now(), admin_id);
   INSERT INTO public.turno_sesiones(
     id, turno_id, almacen_id, numero_dia, bloque, fecha, estado, jornada_programacion_id,
     cierre_forzado, cierre_operativo_at, corte_operativo_at, cierre_operativo_origen, updated_at
-  ) VALUES (msid, mtid, warehouse_id, 1, 'JORNADA', start_day, 'CERRADA_OPERATIVAMENTE', mpid,
+  ) VALUES (msid, mtid, manual_warehouse_id, 1, 'JORNADA', start_day, 'CERRADA_OPERATIVAMENTE', mpid,
     false, close_at, close_at, 'MANUAL', now());
-  INSERT INTO public.turno_asignaciones(turno_sesion_id, usuario_id, retirado_at) VALUES (msid, worker_id, NULL);
+  INSERT INTO public.turno_asignaciones(turno_sesion_id, usuario_id, retirado_at) VALUES (msid, manual_worker_id, NULL);
   INSERT INTO public.turno_tramos(id, turno_sesion_id, turno_id, usuario_id, estado, inicio_at, fin_at)
-  VALUES (mtrid, msid, mtid, worker_id, 'COMPLETADO',
+  VALUES (mtrid, msid, mtid, manual_worker_id, 'COMPLETADO',
     (start_day + time '07:00') AT TIME ZONE 'America/Havana', close_at);
   INSERT INTO public.turno_jornada_inventario_cortes(turno_sesion_id, tipo, estado)
   VALUES (msid, 'INICIAL', 'CONFIRMADO');
@@ -129,16 +139,16 @@ BEGIN
   INSERT INTO public.turno_jornada_programacion(
     id, turno_id, almacen_id, numero_dia, fecha, fecha_fin, trabaja, responsable_id,
     hora_fin_prevista, zona_horaria, estado, actualizado_en, actualizado_por
-  ) VALUES (xpid, xid, warehouse_id, 1, start_day, old_end, true, worker_id,
+  ) VALUES (xpid, xid, final_warehouse_id, 1, start_day, old_end, true, final_worker_id,
     time '23:00', 'America/Havana', 'PROGRAMADA', now(), admin_id);
   INSERT INTO public.turno_sesiones(
     id, turno_id, almacen_id, numero_dia, bloque, fecha, estado, jornada_programacion_id,
     cierre_forzado, cierre_operativo_at, corte_operativo_at, cierre_operativo_origen, updated_at
-  ) VALUES (xsid, xid, warehouse_id, 1, 'JORNADA', start_day, 'CERRADA_OPERATIVAMENTE', xpid,
+  ) VALUES (xsid, xid, final_warehouse_id, 1, 'JORNADA', start_day, 'CERRADA_OPERATIVAMENTE', xpid,
     false, close_at, close_at, 'AUTO_HORA_FIN', now());
-  INSERT INTO public.turno_asignaciones(turno_sesion_id, usuario_id, retirado_at) VALUES (xsid, worker_id, NULL);
+  INSERT INTO public.turno_asignaciones(turno_sesion_id, usuario_id, retirado_at) VALUES (xsid, final_worker_id, NULL);
   INSERT INTO public.turno_tramos(id, turno_sesion_id, turno_id, usuario_id, estado, inicio_at, fin_at)
-  VALUES (xtrid, xsid, xid, worker_id, 'COMPLETADO',
+  VALUES (xtrid, xsid, xid, final_worker_id, 'COMPLETADO',
     (start_day + time '07:00') AT TIME ZONE 'America/Havana', close_at);
   INSERT INTO public.turno_jornada_inventario_cortes(turno_sesion_id, tipo, estado)
   VALUES (xsid, 'INICIAL', 'CONFIRMADO'), (xsid, 'FINAL', 'CONFIRMADO');
