@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.join(__dirname, "..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const ui = read("public/js/bc7-jornada-ui.js");
 
 test("one persistent searchable Baja picker feeds a single editable list for one or many products", () => {
   const ui = read("public/js/bc7-jornada-ui.js");
@@ -79,8 +80,8 @@ test("PWA release versions stay aligned after the jornada UX update", () => {
   const sw = read("public/service-worker.js");
   const html = read("public/index.html");
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index:html});
-  assert.match(app, /bc7-jornada-ui\.js","8.06"/);
-  assert.match(sw, /bc7-jornada-ui\.js\?v=8.06/);
+  assert.match(app, /bc7-jornada-ui\.js","8.07"/);
+  assert.match(sw, /bc7-jornada-ui\.js\?v=8.07/);
   assertModuleCacheAligned(assert,{app,serviceWorker:sw,moduleName:"aprobaciones-admin.js"});
 });
 
@@ -98,5 +99,73 @@ test("Jornada finance editor starts closed and list refresh is automatic after s
 test("salary withdrawals show the CuevaCoin beneficiary instead of transaction UUIDs", () => {
   const ui = read("public/js/bc7-jornada-ui.js");
   assert.match(ui, /Débito confirmado en CuevaCoin para/);
-  assert.match(ui, /g\.cuevacoin_transaccion_id&&g\.beneficiario_nombre/);
+  assert.match(ui, /function financeReviewText\(expense\)/);
+  assert.match(ui, /const isSalary=category==='SALARIOS'\|\|\/retiro de salario acumulado\/i\.test\(concept\)/);
+  assert.match(ui, /return 'Débito confirmado en CuevaCoin para '\+beneficiary/);
+});
+
+test("salary debit review replaces CuevaCoin transaction UUID with the beneficiary even when category metadata is absent",()=>{
+  const start=ui.indexOf("function financeReviewText(expense){");
+  const end=ui.indexOf("function renderFinanceList(host,rows,type){",start);
+  assert.ok(start>=0&&end>start,"salary review formatter must be available");
+  const formatter=new Function(ui.slice(start,end)+";return financeReviewText;")();
+  const transactionId="f755e4e6-71aa-457c-92dc-2783c9135bb8";
+  const result=formatter({
+    concepto:"Retiro de salario acumulado",
+    creado_nombre:"Sheyla",
+    comentario_revision:"Débito confirmado en CuevaCoin · transacción "+transactionId
+  });
+  assert.equal(result,"Débito confirmado en CuevaCoin para Sheyla");
+  assert.equal(result.includes(transactionId),false);
+  assert.equal(formatter({
+    categoria:"SALARIOS",
+    concepto:"Retiro de salario acumulado",
+    beneficiario_nombre:"Sheyla Leyva",
+    creado_nombre:"Sheyla",
+    cuevacoin_pago_estado:"APLICADO",
+    cuevacoin_transaccion_id:transactionId,
+    comentario_revision:"Débito confirmado en CuevaCoin · transacción "+transactionId
+  }),"Débito confirmado en CuevaCoin para Sheyla Leyva");
+  assert.equal(formatter({
+    categoria:"SALARIOS",
+    concepto:"Retiro de salario acumulado",
+    beneficiario_nombre:"Sheyla Leyva",
+    cuevacoin_pago_estado:"APLICADO",
+    cuevacoin_transaccion_id:transactionId
+  }),"Débito confirmado en CuevaCoin para Sheyla Leyva");
+  assert.equal(formatter({
+    categoria:"OTROS",
+    concepto:"Compra de útiles",
+    comentario_revision:"Revisión administrativa sin movimiento CuevaCoin"
+  }),"Revisión administrativa sin movimiento CuevaCoin");
+});
+
+test("Jornada quick shortcuts prefetch their workspace and section reads together and reuse only fresh verified state",()=>{
+  const prefetchStart=ui.indexOf("function beginWorkerShortcutPrefetch(sessionId,section,viewerId)");
+  const shortcutStart=ui.indexOf("async function openWorkerShortcut(sessionId,section)");
+  const shortcutEnd=ui.indexOf("function openChecklistSection(key)",shortcutStart);
+  const readerStart=ui.indexOf("async function readWorkspacePair(sessionId)");
+  const readerEnd=ui.indexOf("async function openWorkspace(sessionId)",readerStart);
+  const operationStart=ui.indexOf("function ensureWorkspaceOperationData(detail)");
+  const operationEnd=ui.indexOf("function activateWorkspaceTab",operationStart);
+  assert.ok(prefetchStart>=0&&shortcutStart>prefetchStart&&shortcutEnd>shortcutStart);
+  assert.ok(readerStart>=0&&readerEnd>readerStart);
+  assert.ok(operationStart>=0&&operationEnd>operationStart);
+  const prefetch=ui.slice(prefetchStart,shortcutStart);
+  const shortcut=ui.slice(shortcutStart,shortcutEnd);
+  const reader=ui.slice(readerStart,readerEnd);
+  const operation=ui.slice(operationStart,operationEnd);
+  assert.match(prefetch,/bc7_estado_confirmaciones_jornada/);
+  assert.match(prefetch,/bc7_obtener_inventario_jornada/);
+  assert.match(prefetch,/bc7_estado_entrega_inventario_jornada/);
+  assert.match(prefetch,/section==='bajas'\|\|section==='reinversiones'/);
+  assert.match(shortcut,/beginWorkerShortcutPrefetch\(sessionId,section,context\.viewer\)/);
+  assert.match(shortcut,/Date\.now\(\)-state\.workspaceOperationVerifiedAt<=15000/);
+  assert.match(shortcut,/if\(!cacheFresh\)/);
+  assert.match(reader,/prefetch\.workspaceReads/);
+  assert.match(operation,/const prefetchedReads=prefetchMatches\?pendingPrefetch\.reads:null/);
+  assert.match(operation,/prefetchedReads&&prefetchedReads\[name\]/);
+  assert.match(operation,/quickPortal\.section==='bajas'\?canAdjust:quickPortal\.section==='reinversiones'\?canCreateReinvestment:false/);
+  assert.match(ui,/quickPortalStyleSignature/);
+  assert.match(ui,/quickPortalStyleCache/);
 });

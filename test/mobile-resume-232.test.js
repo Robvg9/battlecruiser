@@ -18,9 +18,10 @@ test('automatic entry uses only matching credentials and stops after logout or u
  }
 });
 test('stalled Jornada reads terminate and only complete matching snapshots are shown',async()=>{
- const load=new Function('rpc','readJornadaSnapshot','offlineReadAvailable','setTimeout','clearTimeout',
+ const state={workspaceOperationPrefetch:null},currentUser=()=>null;
+ const load=new Function('rpc','readJornadaSnapshot','offlineReadAvailable','setTimeout','clearTimeout','state','quickPortal','currentUser',
  ui.slice(ui.indexOf('function boundedWorkspaceRead'),ui.indexOf('async function openWorkspace(sessionId)'))+';return readWorkspacePair;');
- const read=id=>load(()=>new Promise(()=>{}),async()=>({data:{sesion:{id}}}),()=>false,(f)=>setTimeout(f,10),clearTimeout)('current');
+ const read=id=>load(()=>new Promise(()=>{}),async()=>({data:{sesion:{id}}}),()=>false,(f)=>setTimeout(f,10),clearTimeout,state,null,currentUser)('current');
  assert.equal((await read('current')).local,true);
  await assert.rejects(read('other'),e=>e.bcTimeout);
 });

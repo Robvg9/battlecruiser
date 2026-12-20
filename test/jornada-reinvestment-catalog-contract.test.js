@@ -23,8 +23,10 @@ test("reinvestment picker loads the full active product catalogue independently 
     "operationally sealed jornadas still accept permitted late operations");
   assert.match(load, /const canCreateReinvestment=sessionAcceptsPendingOps&&assigned&&can\('reinversiones','crear'\)/,
     "the assigned worker's reinvestment permission triggers catalogue loading");
-  assert.match(load, /const needsProductCatalog=canAdjust\|\|canCreateReinvestment/,
-    "the catalogue loads for either adjustments or reinvestments");
+  assert.ok(load.includes("quickPortal.section==='reinversiones'?canCreateReinvestment:false"),
+    "the assigned worker's reinvestment quick form loads the catalogue");
+  assert.match(load, /verifyWithCatalog=shortcut&&\['bajas','reinversiones'\]\.includes\(quickPortal\.section\)/,
+    "Bajas and Reinversiones keep the server-side catalogue assignment check");
   assert.match(load, /read\('bc7_productos_ajuste_jornada'/,
     "the selector uses the server's active-product catalogue RPC");
 

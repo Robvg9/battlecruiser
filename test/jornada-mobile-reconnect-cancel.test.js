@@ -4,8 +4,9 @@ const ui=fs.readFileSync(path.join(__dirname,"../public/js/bc7-jornada-ui.js"),"
 const css=fs.readFileSync(path.join(__dirname,"../public/bc7-jornada-inventory-mobile.css"),"utf8");
 test("workspace prefers live status even when the local connectivity probe is stale",()=>{
  const start=ui.indexOf("function boundedWorkspaceRead"),end=ui.indexOf("async function openWorkspace",start);
- const factory=new Function("rpc","offlineReadAvailable","esErrorDeRed",ui.slice(start,end)+";return readWorkspacePair");
- const calls=[];const read=factory(async(name,args,options)=>{calls.push(options.requireFresh);return {name}},()=>true,()=>true);
+ const state={workspaceOperationPrefetch:null},currentUser=()=>null;
+ const factory=new Function("rpc","offlineReadAvailable","esErrorDeRed","state","quickPortal","currentUser",ui.slice(start,end)+";return readWorkspacePair");
+ const calls=[];const read=factory(async(name,args,options)=>{calls.push(options.requireFresh);return {name}},()=>true,()=>true,state,null,currentUser);
  return read("session").then(result=>{assert.equal(result.local,false);assert.deepEqual(calls,[true,true]);});
 });
 test("offline fallback cannot authorize an opening, and start checks server before writing",()=>{

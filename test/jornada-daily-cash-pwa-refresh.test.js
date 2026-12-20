@@ -17,12 +17,12 @@ const CSS = read("public/style.css");
 
 test("PWA shell, Jornada UI and approvals stay aligned with the current release", () => {
   assertPwaReleaseAligned(assert,{app:APP,serviceWorker:SW,index:INDEX});
-  assert.ok(INDEX.includes('js/offline.js?v=9.5.247'));
-  assert.ok(SW.includes('./js/offline.js?v=9.5.247'));
+  assert.ok(INDEX.includes('js/offline.js?v=9.5.248'));
+  assert.ok(SW.includes('./js/offline.js?v=9.5.248'));
   assert.ok(INDEX.includes('js/m18-ciclos-ux.js?v=18.3'));
   assert.ok(SW.includes('./js/m18-ciclos-ux.js?v=18.3'));
-  assert.ok(INDEX.includes('style.css?v=9.5.247'));
-  assert.ok(SW.includes('./style.css?v=9.5.247'));
+  assert.ok(INDEX.includes('style.css?v=9.5.248'));
+  assert.ok(SW.includes('./style.css?v=9.5.248'));
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"bc7-jornada-ui.js"});
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"aprobaciones-admin.js"});
 });
@@ -62,7 +62,7 @@ test("finance and operation refresh recognize the authenticated active jornada a
   assert.match(UI,/activeSessionId===sessionId/);
   assert.match(UI,/if\(tab==='operacion'&&state\.detail\)\{\s*ensureWorkspaceOperationData\(state\.detail\);\s*if\(state\.workspaceOperationLoaded&&quickPortal\?\.kind!=='worker'\)\{\s*loadCashDaysWorkspace\(state\.detail\);\s*loadFinances\(state\.detail\);\s*\}else if/);
   assert.match(UI,/const sessionId=String\(detail\.sesion\.id\)/);
-  assert.match(UI,/state\.workspaceOperationLoaded=true;\s*state\.workspaceOperationPromise=null;\s*renderWorkspace\(detail\)/);
+  assert.match(UI,/state\.workspaceOperationLoaded=true;\s*state\.workspaceOperationVerifiedAt=Date\.now\(\);\s*state\.workspaceOperationViewerId=String\(currentUser\(\)\?\.id\|\|''\);\s*state\.workspaceOperationPromise=null;if\(prefetchMatches\)state\.workspaceOperationPrefetch=null;renderWorkspace\(detail\)/);
   assert.match(UI,/activateWorkspaceTab\(state\.workspaceTab\)/);
   assert.match(UI,/detail\.server_responsible_access=!!accessResult\.ok/);
   assert.match(UI,/Promise\.allSettled\(/);
