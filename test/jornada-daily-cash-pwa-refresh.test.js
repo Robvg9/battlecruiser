@@ -11,14 +11,34 @@ const APP = read("public/app.js");
 const INDEX = read("public/index.html");
 const SW = read("public/service-worker.js");
 const UI = read("public/js/bc7-jornada-ui.js");
+const M33 = read("public/js/m33-turnos-final.js");
+const OWNER_REVIEW = read("public/js/jornada-owner-review.js");
 const CSS = read("public/style.css");
 
 test("PWA shell, Jornada UI and approvals stay aligned with the current release", () => {
   assertPwaReleaseAligned(assert,{app:APP,serviceWorker:SW,index:INDEX});
-  assert.ok(INDEX.includes('js/offline.js?v=9.5.245'));
-  assert.ok(SW.includes('./js/offline.js?v=9.5.245'));
+  assert.ok(INDEX.includes('js/offline.js?v=9.5.246'));
+  assert.ok(SW.includes('./js/offline.js?v=9.5.246'));
+  assert.ok(INDEX.includes('js/m18-ciclos-ux.js?v=18.3'));
+  assert.ok(SW.includes('./js/m18-ciclos-ux.js?v=18.3'));
+  assert.ok(INDEX.includes('style.css?v=9.5.246'));
+  assert.ok(SW.includes('./style.css?v=9.5.246'));
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"bc7-jornada-ui.js"});
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"aprobaciones-admin.js"});
+});
+
+test("daily cash cards use one responsive component across Jornada, Turnos history and Owner review", () => {
+  assert.ok(UI.includes("function cashDayCardHeaderHtml(index,date,status,statusClass)"));
+  assert.ok(UI.includes("bc7-jornada bc-cash-card bc7-cash-day-card"));
+  assert.ok(UI.includes("bc-cash-card__metrics"));
+  assert.equal(UI.includes("data-bc7-cash-day-row]{display:grid;grid-template-columns:minmax(0,1fr) auto auto"),false);
+  assert.ok(M33.includes("m33-dependent-cash-row bc-cash-card"));
+  assert.ok(M33.includes("m33-dependent-cash-grid bc-cash-card__metrics"));
+  assert.ok(OWNER_REVIEW.includes('ul class="bc-cash-list"'));
+  assert.ok(OWNER_REVIEW.includes("bc-cash-card__head"));
+  assert.ok(CSS.includes(".bc-cash-card{display:block;box-sizing:border-box"));
+  assert.ok(CSS.includes(".bc-cash-card__head{display:flex!important"));
+  assert.ok(CSS.includes(".bc-cash-card__metrics{display:grid"));
 });
 
 test("PWA update banner waits for the user-approved worker activation before reloading", () => {

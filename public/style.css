@@ -2473,3 +2473,36 @@ a.bc-pending-share{display:inline-flex;min-height:44px;align-items:center;justif
 .bc7-record-form-content details>summary{display:none!important}
 .bc7-record-form-content form{width:100%}
 @media(max-width:520px){.bc7-record-form-modal{padding:7px}.bc7-record-form-panel{max-height:94vh;border-radius:11px;padding:13px}}
+
+
+/* Shared cash card component — declarations, handovers and review reuse one presentation. */
+.bc-cash-list{display:grid;gap:8px;margin:8px 0;padding:0;list-style:none;min-width:0}
+.bc-cash-card{display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;overflow-wrap:anywhere;padding:10px 12px;border:1px solid rgba(201,162,77,.3);border-radius:9px;background:rgba(255,255,255,.025)}
+.bc-cash-card__head{display:flex!important;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:7px 10px;min-width:0}
+.bc-cash-card__title{display:block;flex:1 1 220px;min-width:0;margin:0;font-size:13px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.bc-cash-card__status{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.25;text-align:center}
+.bc-cash-card__amount{margin:8px 0 0;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bc-cash-card__meta{margin:7px 0 0;color:var(--mist);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.bc-cash-card__metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px;margin:9px 0 0;min-width:0}
+.bc-cash-card__metric{box-sizing:border-box;min-width:0;padding:8px 9px;border:1px solid rgba(201,162,77,.2);border-radius:7px;background:rgba(0,0,0,.1)}
+.bc-cash-card__metric small{display:block;font-size:10px;line-height:1.3;color:var(--mist)}
+.bc-cash-card__metric b{display:block;margin-top:4px;font-size:13px;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.bc-cash-card__note{margin:9px 0 0!important;padding:8px 9px;border-radius:7px;background:rgba(255,255,255,.025);font-size:11px;line-height:1.45}
+.bc-cash-card__fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px;min-width:0}
+.bc-cash-card__fields .bc7-field{min-width:0}
+.bc-cash-card__fields input{box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+.bc-cash-day-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;margin:9px 0 0;min-width:0}
+.m33-dependent-cash-row.bc-cash-card{display:grid;gap:8px;min-width:0}
+.m33-dependent-cash-row .bc-cash-card__head{align-items:flex-start}
+.m33-dependent-cash-row .bc-cash-card__metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr))}
+.m33-dependent-cash-row .bc-cash-card__metric{min-width:0}
+.m33-dependent-cash-row .bc-cash-card__metric b{overflow-wrap:anywhere}
+@media(max-width:520px){
+ .bc-cash-card{padding:10px}
+ .bc-cash-card__title{flex-basis:180px;font-size:12px}
+ .bc-cash-card__status{font-size:10px}
+ .bc-cash-card__amount{font-size:12px}
+ .bc-cash-card__metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .bc-cash-card__fields{grid-template-columns:minmax(0,1fr)}
+ .m33-dependent-cash-row .bc-cash-card__metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

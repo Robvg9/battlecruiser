@@ -1,6 +1,6 @@
 // BattleCruiser - M33 Turnos expediente (sin competencia HOME)
 // HOME listado = solo M29. Este módulo solo abre expediente / detalle.
-// v33.20 — libro de jornada adaptable, sin desplazamiento horizontal
+// v33.22 — shared responsive daily cash cards across Turnos views
 (function () {
   'use strict';
   const fmtNumM33 = v => typeof window.numberFmt === 'function' ? window.numberFmt(v) : String(v == null ? 0 : v);
@@ -1479,15 +1479,15 @@
       var currency = session.dinero_moneda || 'CUP';
       var status = String(session.dinero_estado_aprobacion || 'DECLARADO').toUpperCase();
       var statusClass = /APROBAD/.test(status) ? 'm33-ok' : '';
-      return '<article class="m33-dependent-cash-row" data-m33-cash-session="' + esc(session.id) + '">' +
-        '<div class="m33-dependent-cash-head"><b>Día ' + esc(session.numero_dia || session.dia_n || '—') +
-        ' · ' + esc(date(session.fecha || session.dinero_declarado_at)) + '</b><span class="m33-pill ' + statusClass + '">' +
-        esc(dependentStatusLabel(status)) + '</span></div><div class="m33-dependent-cash-grid">' +
-        '<div class="m33-dependent-cash-metric"><small>Declarado</small><b>' +
+      return '<article class="m33-dependent-cash-row bc-cash-card" data-m33-cash-session="' + esc(session.id) + '">' +
+        '<div class="m33-dependent-cash-head bc-cash-card__head"><b class="bc-cash-card__title">Día ' + esc(session.numero_dia || session.dia_n || '—') +
+        ' · ' + esc(date(session.fecha || session.dinero_declarado_at)) + '</b><span class="m33-pill bc-cash-card__status ' + statusClass + '">' +
+        esc(dependentStatusLabel(status)) + '</span></div><div class="m33-dependent-cash-grid bc-cash-card__metrics">' +
+        '<div class="m33-dependent-cash-metric bc-cash-card__metric"><small>Declarado</small><b>' +
         esc(dependentMoney(session.dinero_monto, currency)) + '</b></div>' +
-        '<div class="m33-dependent-cash-metric"><small>Contado por el dueño</small><b>' +
+        '<div class="m33-dependent-cash-metric bc-cash-card__metric"><small>Contado por el dueño</small><b>' +
         esc(session.dinero_monto_contado == null ? 'Pendiente' : dependentMoney(session.dinero_monto_contado, currency)) + '</b></div>' +
-        '<div class="m33-dependent-cash-metric"><small>Diferencia</small><b>' +
+        '<div class="m33-dependent-cash-metric bc-cash-card__metric"><small>Diferencia</small><b>' +
         esc(session.dinero_diferencia == null ? 'Pendiente' : dependentMoney(session.dinero_diferencia, currency)) + '</b></div>' +
         '</div></article>';
     }).join('');

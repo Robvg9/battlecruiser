@@ -1,9 +1,9 @@
-// BattleCruiser — M49.6: compatibilidad visual del expediente de jornadas diarias.
+// BattleCruiser — M49.7: compatibilidad visual del expediente de jornadas diarias.
 // La presentación M33 es la fuente única; este módulo solo restaura markup de cachés antiguas.
 (function () {
   'use strict';
-  if (window.__BC_M49_DAILY_LAYOUT_V496) return;
-  window.__BC_M49_DAILY_LAYOUT_V496 = true;
+  if (window.__BC_M49_DAILY_LAYOUT_V497) return;
+  window.__BC_M49_DAILY_LAYOUT_V497 = true;
 
   function removeObsoletePanels(root) {
     if (!root || !root.querySelectorAll) return;
@@ -37,7 +37,9 @@
   }
 
   function clean() {
-    var overlay = document.getElementById('m33-bg');
+    var doc = window.document;
+    if (!doc || typeof doc.getElementById !== 'function') return;
+    var overlay = doc.getElementById('m33-bg');
     if (!overlay) return;
     overlay.querySelectorAll('.m33-body').forEach(restoreBody);
     removeObsoletePanels(overlay);

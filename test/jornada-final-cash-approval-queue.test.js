@@ -128,9 +128,9 @@ test("Owner review reports the approved daily sum for retail without a second ph
   assert.match(OWNER_REVIEW,/l\.dinero_recogido_total/);
   assert.match(OWNER_REVIEW,/cada aprobación del Dueño verifica el efectivo declarado de esa fecha/);
   assert.doesNotMatch(OWNER_REVIEW,/l\.dinero_final_contado/);
-  assert.match(APP,/jornada-owner-review\.js","1.31"/);
-  assert.match(SW,/jornada-owner-review\.js\?v=1.31/);
-  assert.match(APP,/9\.5\.245/);
+  assert.match(APP,/jornada-owner-review\.js","1.32"/);
+  assert.match(SW,/jornada-owner-review\.js\?v=1.32/);
+  assert.match(APP,/9\.5\.246/);
   assert.match(DAILY_APPROVALS,/CERRADA_OPERATIVAMENTE/);
   assert.match(DAILY_APPROVALS,/v_daily_cash/);
   assert.doesNotMatch(DAILY_APPROVALS,/turno_jornada_conteos_caja/);
