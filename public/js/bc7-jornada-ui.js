@@ -4276,20 +4276,31 @@
     root.querySelector('.bc7-checklist-modal-head').appendChild(tools);
     const cancel=document.createElement('button');cancel.type='button';cancel.className='bc7-btn';cancel.textContent='Cancelar';cancel.hidden=true;
     if(composer){
-      composer.hidden=true;composer.open=false;
       const summary=composer.querySelector('summary');if(summary){context.composerSummary=summary;context.composerSummaryHidden=summary.hidden;summary.hidden=true;}
+      const modal=document.createElement('div');modal.className='bc7-record-form-modal';modal.hidden=true;
+      modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label',labels[key]);
+      const backdrop=document.createElement('button');backdrop.type='button';backdrop.className='bc7-record-form-backdrop';backdrop.setAttribute('aria-label','Cerrar formulario');
+      const panel=document.createElement('section');panel.className='bc7-record-form-panel';
+      const header=document.createElement('header');header.className='bc7-record-form-head';
+      const title=document.createElement('h3');title.textContent=labels[key];
+      const close=document.createElement('button');close.type='button';close.className='bc7-btn';close.textContent='Cerrar ✕';
+      header.append(title,close);
+      const content=document.createElement('div');content.className='bc7-record-form-content';
+      panel.append(header,content);modal.append(backdrop,panel);root.appendChild(modal);content.appendChild(composer);
+      composer.hidden=false;composer.open=true;
       form.appendChild(cancel);
-      add.onclick=()=>{composer.hidden=false;composer.open=true;add.hidden=true;cancel.hidden=false;window.__BC_PRODUCT_PICKER_REFRESH__?.(composer);form.querySelector('input:not([type=hidden]),.bc-product-picker-trigger,select')?.focus();};
-      cancel.onclick=()=>{
-        if(context.saving)return;
+      const closeComposer=()=>{
+        if(context.saving)return false;
         const ref=form.querySelector('[data-bc7-op-key],[data-bc7-adjust-key]');
         if(ref?.value&&form.dataset.bc7AttemptSent==='1'){const note=root.querySelector('[data-bc7-checklist-modal-state]');if(note)note.textContent='Hay un envío sin confirmar. Reintenta con la misma referencia antes de cancelar.';return false;}
         if(ref)ref.value='';delete form.dataset.bc7AttemptSent;
         form.reset();form.querySelectorAll('select').forEach(select=>select.dispatchEvent(new Event('change',{bubbles:true})));
         if(key==='bajas')resetAdjustmentDraft(form);
-        composer.open=false;composer.hidden=true;cancel.hidden=true;add.hidden=false;add.focus();return true;
+        composer.open=false;composer.hidden=true;modal.hidden=true;cancel.hidden=true;add.hidden=false;add.focus();return true;
       };
-      context.cancelComposer=cancel.onclick;
+      add.onclick=()=>{composer.hidden=false;composer.open=true;modal.hidden=false;add.hidden=true;cancel.hidden=false;window.__BC_PRODUCT_PICKER_REFRESH__?.(composer);form.querySelector('input:not([type=hidden]),.bc-product-picker-trigger,select')?.focus();};
+      cancel.onclick=closeComposer;backdrop.onclick=closeComposer;close.onclick=closeComposer;
+      context.cancelComposer=closeComposer;context.composerModal=modal;
     }
     context.composer=composer;context.composerForm=form;context.addRecord=add;context.cancelRecord=cancel;
     if(!composer&&!completed){
@@ -4322,14 +4333,18 @@
       }
     };
     context.refreshRecords=refresh;
-    const review=document.createElement('button');review.type='button';review.className='bc7-btn';
-    review.textContent='Enviar '+key+' registrados a Administración';
-    const close=root.querySelector('[data-bc7-checklist-modal-action]');close.before(review);review.style.width='100%';close.style.width='100%';
-    review.onclick=async()=>{
-      if(context.composer?.open){setStatus('Guarda o cancela primero el formulario.','error');return;}
-      review.disabled=true;
-      try{if(await refresh()){const note=root.querySelector('[data-bc7-checklist-modal-state]');note.textContent=key==='reinversiones'?'Reinversiones verificadas en el servidor. Las ya aprobadas no requieren otra aprobación.':'Registros verificados. Los pendientes ya están disponibles para revisión administrativa.';}}finally{review.disabled=false;}
-    };
+    const close=root.querySelector('[data-bc7-checklist-modal-action]');
+    if(key!=='bajas'){
+      const review=document.createElement('button');review.type='button';review.className='bc7-btn';
+      review.textContent='Actualizar lista';
+      close.before(review);review.style.width='100%';
+      review.onclick=async()=>{
+        if(context.composer?.open){setStatus('Guarda o cancela primero el formulario.','error');return;}
+        review.disabled=true;
+        try{if(await refresh()){const note=root.querySelector('[data-bc7-checklist-modal-state]');note.textContent='Lista actualizada desde el servidor.';}}finally{review.disabled=false;}
+      };
+    }
+    close.style.width='100%';
     refresh();
   }
   async function keepStepAfterSave(form,message){
@@ -4337,6 +4352,7 @@
     if(!context||context.composerForm!==form||!context.root?.isConnected)return false;
     delete form.dataset.bc7AttemptSent;
     if(context.composer){context.composer.open=false;context.composer.hidden=true;}
+    if(context.composerModal)context.composerModal.hidden=true;
     if(context.cancelRecord)context.cancelRecord.hidden=true;
     if(context.addRecord)context.addRecord.hidden=false;
     const note=context.root.querySelector('[data-bc7-checklist-modal-state]');if(note)note.textContent=message;
