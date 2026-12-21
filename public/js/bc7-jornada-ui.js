@@ -2435,6 +2435,8 @@
     if(Number(pending.gastos||0)>0)blockers.push(Number(pending.gastos)+' gastos pendientes de aprobación.');
     if(Number(pending.reinversiones||0)>0)blockers.push(Number(pending.reinversiones)+' reinversiones pendientes de aprobación.');
     if(Number(pending.ajustes||0)>0)blockers.push(Number(pending.ajustes)+' bajas pendientes de aprobación.');
+    const pendingInboundTransfers=Number(pending.transferencias_entrada_periodo||result.entradas_transferencia_periodo_pendientes||0);
+    if(pendingInboundTransfers>0)blockers.push(pendingInboundTransfers+' líneas de transferencias recibidas dentro del período siguen sin atribuir. En Movimientos, abre «Entradas pendientes de atribución» y Administración debe vincular las líneas exactas antes de cerrar la liquidación.');
     host.innerHTML='<div class="bc7-jornada" id="bc7-inventory-settlement-summary"><h4>Liquidación por diferencia de inventario</h4>'+
       '<p class="bc7-muted">Inicial + entradas − salidas aprobadas − final = unidades vendidas. Precio normal de la familia o precio uniforme de sus variantes. El salario usa el porcentaje individual configurado para esta dependienta en Almacenes.</p>'+
       '<p class="bc7-muted">El salario se acumula en CuevaCoin y se paga después; no se descuenta del efectivo de esta jornada.</p>'+
