@@ -66,6 +66,7 @@ test("PWA loader: app.js has one authoritative version per module", () => {
     "hotfix-pulido-20260903.js": "20261105.5",
     "m73-reportes-ux-modal.js": "73.7",
     "jornada-price-changes.js": "1.0.15",
+    "bc7-jornada-ui.js": "8.09",
     "m29-turnos-organizacion.js": "29.23",
   };
   for (const [name, version] of Object.entries(expected)) {
