@@ -47,3 +47,27 @@ test("responsible catalog refreshes after staff changes and when Jornada calenda
   assert.match(SOURCE,/async function openVisualCalendar\(\)[\s\S]*?ensureResponsibleCatalog\(true\)/);
   assert.match(SOURCE,/localStaffRows=null/);
 });
+
+
+const vm=require("node:vm");
+test("fresh Jornada responsible catalog includes Rosalba without requiring salary-warehouse config and refreshes stale selectors",()=>{
+  const rowsStart=SOURCE.indexOf("  function staffRowsFrom(value){");
+  const rowsEnd=SOURCE.indexOf("  function staffOptions(",rowsStart);
+  const minimalStart=SOURCE.indexOf("  function minimalStaff(rows){");
+  const minimalEnd=SOURCE.indexOf("  function staffNetworkError(",minimalStart);
+  assert.ok(rowsStart>=0&&rowsEnd>rowsStart&&minimalStart>=0&&minimalEnd>minimalStart);
+  const harness=[
+    SOURCE.slice(rowsStart,rowsEnd),
+    SOURCE.slice(minimalStart,minimalEnd),
+    "globalThis.result=minimalStaff([{id:'7e00c1d4-e22e-4cd6-beeb-5648837dcde1',nombre:'Rosalba',activo:true,archivado:false,rol:'Dependienta'}]);"
+  ].join("\n");
+  const context={};
+  vm.runInNewContext(harness,context);
+  assert.deepEqual(JSON.parse(JSON.stringify(context.result)),[
+    {id:"7e00c1d4-e22e-4cd6-beeb-5648837dcde1",nombre:"Rosalba"}
+  ]);
+  assert.match(SOURCE,/client\.rpc\('listar_usuarios_admin',\{p_incluir_archivados:false\}\)/);
+  assert.match(SOURCE,/document\.addEventListener\('focusin',function\(e\)[\s\S]*?bc7-period-responsible[\s\S]*?ensureResponsibleCatalog\(true\)/);
+  assert.match(SOURCE,/localStaffVerifiedAt=fromSnapshot\?0:Date\.now\(\)/);
+  assert.doesNotMatch(SOURCE,/almacen_dependienta_configuracion|salario_porcentaje_permanente/);
+});

@@ -36,9 +36,12 @@ test("Android picker tracks VisualViewport and Bajas focuses the visible dialog"
 
 test("origin selector refreshes product catalog before confirming source stock",()=>{
  const source=read("public/js/movimiento-multiple.js");
- assert.match(source,/async function refrescarCatalogoPorAlmacenOrigen\(\)[\s\S]*?await window\.refrescarProductos\(\)/);
+ assert.match(source,/async function refrescarCatalogoProductosDesdeSupabase\(\)[\s\S]*?await api\.from\('productos'\)/);
+ assert.match(source,/window\.__BC_TRANSFER_PRODUCT_CATALOG_REFRESH__ = refrescarCatalogoProductosDesdeSupabase/);
+ assert.match(source,/async function refrescarCatalogoPorAlmacenOrigen\(\)[\s\S]*?await refrescarCatalogoProductosDesdeSupabase\(\)/);
+ assert.match(source,/__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__/);
  assert.match(source,/catalogoActualizado = false/);
- assert.match(source,/no se pudo refrescar el cat/);
+ assert.match(source,/No se pudo confirmar el cat\u00e1logo actualizado desde Supabase/);
  assert.match(source,/await actualizarInventarioConfirmado\(\)/);
 });
 

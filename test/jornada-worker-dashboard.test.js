@@ -88,13 +88,13 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
 test("worker dashboard and owner review release versions are aligned with the precache", () => {
   assert.match(app, /\["permisos-navegacion\.js","67\.12"\]/);
   assert.match(serviceWorker, /permisos-navegacion\.js\?v=67\.12/);
-  assert.match(app, /\["bc7-jornada-ui\.js","8.08"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","8.10"\]/);
   assert.match(app, /\["jornada-owner-review\.js","1.32"\]/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.250"/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8.08/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.251"/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8.10/);
   assert.match(serviceWorker, /jornada-owner-review\.js\?v=1.32/);
-  assert.match(index, /style\.css\?v=9\.5\.249/);
-  assert.match(index, /app\.js\?v=9\.5\.250/);
+  assert.match(index, /style\.css\?v=9\.5\.251/);
+  assert.match(index, /app\.js\?v=9\.5\.251/);
 });
 
 test("Mis jornadas shows an explicit state while session and calendar startup are pending or failing", () => {

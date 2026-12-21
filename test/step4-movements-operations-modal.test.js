@@ -46,10 +46,23 @@ function setup(t, opts = {}) {
   // These transfer fixtures model an owner already signed in with a
   // freshly confirmed inventory snapshot. Separate recovery tests explicitly
   // clear this flag before exercising the retry path.
+  window.__directProductCatalogReads = 0;
   window.client = {
     auth: {
       getSession: async () => ({ data: { session: opts.offline ? null : { user: { id: window._usuarioActualId }, access_token: "test-access-token" } }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
+    },
+    from: (table) => {
+      assert.equal(table, "productos");
+      const query = {
+        select() { return query; },
+        order: async (column) => {
+          assert.equal(column, "nombre");
+          window.__directProductCatalogReads++;
+          return { data: window.__supabaseProductRows, error: null };
+        }
+      };
+      return query;
     },
     rpc: async (name) => {
       if (name === "listar_receptores_transferencia") {
@@ -93,6 +106,9 @@ function setup(t, opts = {}) {
       { producto_id: "p2", almacen_id: "a", cantidad: 25 }
     ]
   };
+  // The direct Supabase catalog is independent from the local cache. Tests
+  // can empty _cache to simulate an incomplete offline snapshot.
+  window.__supabaseProductRows = window._cache.productos.map((product) => ({ ...product }));
   window.productosOperativos = (rows) => rows;
   window.stockDisponibleOrigen = (productId, warehouseId) => {
     const row = window._cache.stock.find((item) => String(item.producto_id) === String(productId) && String(item.almacen_id) === String(warehouseId));
@@ -204,7 +220,7 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.notEqual(multiple, -1, "app.js debe cargar el módulo de transferencias múltiples");
   assert.ok(multiple < modal, "el panel múltiple debe existir antes de inicializar el modal");
   assert.ok(modal < purchaseRepair, "el módulo del modal debe cargarse antes de su reparador");
-  assert.match(sw, /movimiento-multiple\.js\?v=20261221\.4/);
+  assert.match(sw, /movimiento-multiple\.js\?v=20261221\.5/);
 });test("Transferencias: seleccionar primero y definir cantidades después registra una sola operación", async (t) => {
   const { window } = setup(t);
   window.document.querySelector('[data-bc165="transferencias"]').click();
@@ -338,6 +354,7 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
 });test("Transferencias: sin catálogos presenta el panel y explica el bloqueo sin habilitar el formulario individual", async (t) => {
   const { window } = setup(t);
   window._cache.productos = []; window._cache.almacenes = [];
+  window.__supabaseProductRows = [];
   window.refrescarAlmacenes = undefined; window.refrescarStockYSelects = undefined; window.refrescarProductos = undefined;
   ["mov-multiple-origen", "mov-multiple-destino", "mov-multiple-producto"].forEach((id) => {
     window.document.getElementById(id).innerHTML = '<option value="">Selecciona…</option>';
