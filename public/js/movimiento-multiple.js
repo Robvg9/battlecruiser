@@ -1,5 +1,5 @@
 // BattleCruiser · Transferencias múltiples en una sola operación.
-// v20261221.3 - accent-insensitive search and fresh source catalog validation.
+// v20261221.4 - parent restriction inheritance and verified source catalog refresh.
 (function () {
   'use strict';
   if (window.__BC_MOVIMIENTO_MULTIPLE__) return;
@@ -14,11 +14,19 @@
   }
   function productoRestringidoParaTransferencia(product) {
     if (!product) return true;
-    if (product.restringida_por_edad === true) return true;
-    const categories = Array.isArray(product.categorias) ? product.categorias : [product.categorias];
-    if (categories.some(category => category && category.restringida_por_edad === true)) return true;
-    const labels = [product.nombre, product.categoria_nombre]
-      .concat(categories.map(category => category && category.nombre))
+    const rows = (typeof _cache !== 'undefined' && Array.isArray(_cache.productos)) ? _cache.productos : [];
+    const parentId = String(product.producto_padre_id || '').trim();
+    const parent = parentId ? rows.find(row => String(row.id) === parentId) : null;
+    // A variant with a missing parent record is not safe to offer until its
+    // complete catalog is refreshed; never assume that missing means allowed.
+    if (parentId && !parent) return true;
+    if (product.restringida_por_edad === true || (parent && parent.restringida_por_edad === true)) return true;
+    const categoryRows = [product.categorias, parent && parent.categorias]
+      .flatMap(value => Array.isArray(value) ? value : [value])
+      .filter(Boolean);
+    if (categoryRows.some(category => category.restringida_por_edad === true)) return true;
+    const labels = [product.nombre, product.categoria_nombre, parent && parent.nombre, parent && parent.categoria_nombre]
+      .concat(categoryRows.map(category => category && category.nombre))
       .filter(Boolean);
     const blocked = /(^|[^a-z0-9])(tabaco|cigarros?|cigarrillos?|nicotina|vapes?|vapers?|vapeadores?|alcohol|cervezas?|licores?|ron|vodka|whisk(y|ey)|vinos?|aguardiente)([^a-z0-9]|$)/;
     return labels.some(label => blocked.test(normalizarClaveRestriccion(label)));

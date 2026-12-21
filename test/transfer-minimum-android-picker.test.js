@@ -56,5 +56,9 @@ test("transfer picker explains age-filtered search results without allowing rest
   assert.match(source,/function hasRestrictedStockMatch\(query,warehouseId\)/);
   assert.match(source,/productoRestringidoParaTransferencia\(product\)/);
   assert.match(source,/ocultos por restricciones de edad/);
+  assert.match(source,/const parentId = String\(product\.producto_padre_id \|\| ''\)\.trim\(\)/);
+  assert.match(source,/if \(parentId && !parent\) return true/);
+  assert.match(source,/parent && parent\.restringida_por_edad === true/);
+  assert.match(source,/parent && parent\.categorias/);
   assert.match(source,/return operational\.filter\(product => !productoRestringidoParaTransferencia\(product\)\)/);
 });
