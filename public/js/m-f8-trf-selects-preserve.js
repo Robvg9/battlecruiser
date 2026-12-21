@@ -1,8 +1,8 @@
-// BattleCruiser F8.2 — Preservar selects y respetar el catálogo operativo permitido.
+// BattleCruiser F8.3 — Confirmar catálogo directo antes de llenar el selector.
 (function () {
   "use strict";
-  if (window.__BC_F8_TRF_SELECTS__ === "F8.2") return;
-  window.__BC_F8_TRF_SELECTS__ = "F8.2";
+  if (window.__BC_F8_TRF_SELECTS__ === "F8.3") return;
+  window.__BC_F8_TRF_SELECTS__ = "F8.3";
 
   function activos(list) {
     return (list || []).filter(function (a) {
@@ -55,7 +55,7 @@
     return operational.filter(function (p) { return filaPermitidaParaTransferir(p, byId); });
   }
 
-  function replaceTransferProducts(items, previousValue) {
+  function replaceTransferProducts(items, previousValue, placeholderText) {
     var el = document.getElementById("trf-producto");
     if (!el) return;
     var previous = previousValue || el.value;
@@ -63,7 +63,7 @@
     var placeholder = document.createElement("option");
     placeholder.value = "";
     placeholder.disabled = true;
-    placeholder.textContent = items.length ? "Elegir producto…" : "No hay productos disponibles.";
+    placeholder.textContent = placeholderText || (items.length ? "Elegir producto…" : "No hay productos disponibles.");
     el.appendChild(placeholder);
     items.forEach(function (product) {
       var option = document.createElement("option");
@@ -75,6 +75,33 @@
       el.value = previous;
     } else {
       el.value = "";
+    }
+  }
+
+  async function refrescarCatalogoTransferenciasOnline() {
+    var online = navigator.onLine &&
+      !(typeof window.estaRealmenteDesconectado === "function" && window.estaRealmenteDesconectado());
+    if (!online) return false;
+    try {
+      if (typeof window.__BC_TRANSFER_PRODUCT_CATALOG_REFRESH__ === "function") {
+        await window.__BC_TRANSFER_PRODUCT_CATALOG_REFRESH__();
+      } else {
+        var api = window.client || (typeof client !== "undefined" ? client : null);
+        if (!api || typeof api.from !== "function") throw new Error("Cliente Supabase no disponible para actualizar el catálogo.");
+        var result = await api.from("productos")
+          .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, restringida_por_edad, categorias(nombre, restringida_por_edad), presentaciones(nombre)")
+          .order("nombre");
+        if (result && result.error) throw result.error;
+        if (!result || !Array.isArray(result.data)) throw new Error("Supabase no devolvió un catálogo de productos válido.");
+        _cache.productos = result.data;
+        window.__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__ = true;
+        window.__BC_TRANSFER_PRODUCT_CATALOG_ERROR__ = null;
+      }
+      return true;
+    } catch (error) {
+      window.__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__ = false;
+      window.__BC_TRANSFER_PRODUCT_CATALOG_ERROR__ = error && error.message ? error.message : "No se pudo confirmar el catálogo actualizado.";
+      throw error;
     }
   }
 
@@ -101,10 +128,19 @@
       var prevProd = (document.getElementById("trf-producto") || {}).value;
       var r = await orig.apply(this, arguments);
       try {
+        await refrescarCatalogoTransferenciasOnline();
+        var online = navigator.onLine &&
+          !(typeof window.estaRealmenteDesconectado === "function" && window.estaRealmenteDesconectado());
+        if (online && window.__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__ !== true) {
+          throw new Error(window.__BC_TRANSFER_PRODUCT_CATALOG_ERROR__ || "No se pudo confirmar el catálogo actualizado desde Supabase.");
+        }
         replaceTransferProducts(productosTransferibles(), prevProd);
         if (typeof actualizarStockTransferenciaUI === "function") actualizarStockTransferenciaUI();
       } catch (e) {
-        console.warn("[BattleCruiser] No se pudo actualizar el selector operativo de transferencias.", e);
+        replaceTransferProducts([], "", "No se pudo confirmar el catálogo. Vuelve a intentarlo.");
+        if (typeof setMsg === "function") setMsg("msg-transferencias", "No se pudo confirmar el catálogo actualizado desde Supabase. No se utilizará una lista local antigua.", false);
+        if (typeof actualizarStockTransferenciaUI === "function") actualizarStockTransferenciaUI();
+        console.warn("[BattleCruiser] No se pudo confirmar el catálogo operativo de transferencias.", e);
       }
       return r;
     };

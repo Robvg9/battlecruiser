@@ -124,6 +124,10 @@ test("transfer picker keeps operational eligibility, preserves the current choic
         select.appendChild(option);
       });
     };
+    win.__BC_TRANSFER_PRODUCT_CATALOG_REFRESH__ = async function () {
+      win.__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__ = true;
+      return win._cache.productos;
+    };
     win.actualizarStockTransferenciaUI = function () {};
     win.refrescarStockYSelects = async function () {
       win.fillSelect(
@@ -142,7 +146,59 @@ test("transfer picker keeps operational eligibility, preserves the current choic
     const values = Array.from(select.options).map(option => option.value);
     assert.deepEqual(values, ["", "safe", "safe-variant"]);
     assert.equal(select.value, "safe", "a still-valid previous choice must be retained");
-    assert.equal(win.__BC_F8_TRF_SELECTS__, "F8.2");
+    assert.equal(win.__BC_F8_TRF_SELECTS__, "F8.3");
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("online transfer picker clears stale options when direct catalog confirmation fails", async () => {
+  const dom = new JSDOM(
+    '<!doctype html><body><select id="trf-producto"><option value="stale" selected>Stale item</option></select></body>',
+    { runScripts: "outside-only", url: "https://battlecruiser.test/" }
+  );
+  try {
+    const win = dom.window;
+    win._cache = {
+      productos: [{
+        id: "stale",
+        nombre: "Stale item",
+        activo: true,
+        restringida_por_edad: false,
+        categorias: { nombre: "General", restringida_por_edad: false }
+      }],
+      almacenes: []
+    };
+    win.productosOperativos = rows => rows;
+    win.fillSelect = function (select, rows, valueKey, labelFn, keepFirst) {
+      const first = keepFirst ? select.querySelector("option") : null;
+      select.innerHTML = "";
+      if (first) select.appendChild(first);
+      rows.forEach(row => {
+        const option = win.document.createElement("option");
+        option.value = row[valueKey];
+        option.textContent = labelFn(row);
+        select.appendChild(option);
+      });
+    };
+    win.__BC_TRANSFER_PRODUCT_CATALOG_REFRESH__ = async function () {
+      throw new Error("catalog offline");
+    };
+    win.setMsg = function (id, message, success) {
+      win.__BC_LAST_TRANSFER_CATALOG_MESSAGE__ = { id, message, success };
+    };
+    win.actualizarStockTransferenciaUI = function () {};
+    win.refrescarStockYSelects = async function () {
+      win.fillSelect(win.document.getElementById("trf-producto"), win._cache.productos, "id", p => p.nombre);
+    };
+    win.eval(source);
+    await win.refrescarStockYSelects();
+    const select = win.document.getElementById("trf-producto");
+    assert.equal(select.options.length, 1);
+    assert.equal(select.options[0].textContent, "No se pudo confirmar el catálogo. Vuelve a intentarlo.");
+    assert.equal(select.value, "");
+    assert.match(win.__BC_LAST_TRANSFER_CATALOG_MESSAGE__.message, /No se utilizará una lista local antigua/);
+    assert.equal(win.__BC_LAST_TRANSFER_CATALOG_MESSAGE__.success, false);
   } finally {
     dom.window.close();
   }
