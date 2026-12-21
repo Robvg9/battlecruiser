@@ -50,7 +50,7 @@ test("PWA release and offline module cache are aligned for the transfer UI updat
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "movimiento-multiple.js" });
 
   const modernModule = app.indexOf('["movimiento-multiple.js","20261221.5"]');
-  const transferModal = app.indexOf('["hotfix-16-5-movimientos-operaciones-flotantes-20260902.js","16.13"]');
+  const transferModal = app.indexOf('["hotfix-16-5-movimientos-operaciones-flotantes-20260902.js","16.14"]');
   assert.ok(modernModule >= 0 && transferModal > modernModule,
     "the multi-product picker must initialize before the transfer modal moves it");
 });

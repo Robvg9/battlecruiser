@@ -181,9 +181,13 @@
     if (needsProducts && typeof window.refrescarStockYSelects === 'function') {
       tasks.push(Promise.resolve().then(() => window.refrescarStockYSelects()));
     }
-    return Promise.allSettled(tasks).then(() => {
+    return Promise.allSettled(tasks).then(async () => {
       if (typeof window.__BC_MOVIMIENTO_MULTIPLE_REFRESH__ === 'function') {
-        try { window.__BC_MOVIMIENTO_MULTIPLE_REFRESH__(); } catch (error) { console.warn(error); }
+        try {
+          // The multi-picker now confirms its catalog directly with Supabase.
+          // Wait for that async refresh before deciding the picker is empty.
+          await window.__BC_MOVIMIENTO_MULTIPLE_REFRESH__();
+        } catch (error) { console.warn(error); }
       }
       const missing = [];
       if (!hasSelectableOption('mov-multiple-origen') || !hasSelectableOption('mov-multiple-destino')) missing.push('almacenes');

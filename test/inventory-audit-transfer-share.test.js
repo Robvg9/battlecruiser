@@ -100,7 +100,8 @@ test("WhatsApp receipt is available after durable local enqueue or confirmed onl
 });
 
 test("transfer picker filters by confirmed origin stock only while actually online", () => {
-  assert.match(transferUi, /filterByConfirmedStock = !!\(source && navigator\.onLine/);
+  assert.match(transferUi, /const canReadOnline = navigator\.onLine && window\.__BC_OFFLINE_AUTH__ !== true/);
+  assert.match(transferUi, /filterByConfirmedStock = !!\(source && canReadOnline && window\.__BC_TRANSFER_STOCK_CONFIRMED__ === true\)/);
   assert.match(transferUi, /__BC_TRANSFER_STOCK_CONFIRMED__ === true/);
   assert.match(transferUi, /const info = stockDisponible\(p\.id, source\);[\s\S]*?Number\(info\.cantidad\) > 0/);
   assert.match(transferUi, /async function refrescarCatalogoPorAlmacenOrigen\(\)/);
