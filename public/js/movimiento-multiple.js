@@ -20,7 +20,8 @@
     // A variant with a missing parent record is not safe to offer until its
     // complete catalog is refreshed; never assume that missing means allowed.
     if (parentId && !parent) return true;
-    if (product.restringida_por_edad === true || (parent && parent.restringida_por_edad === true)) return true;
+    if (product.restringida_por_edad === true) return true;
+    if (parent && parent.restringida_por_edad === true) return true;
     const categoryRows = [product.categorias, parent && parent.categorias]
       .flatMap(value => Array.isArray(value) ? value : [value])
       .filter(Boolean);
