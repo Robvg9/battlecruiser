@@ -119,7 +119,7 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(app.includes('["inventario-detalle.js","75"]'), 'the mixed minimum editor must refresh');
   assert.ok(app.includes('["m53-inventario-centro.js","53.17"]'), 'M53 must resolve warehouse IDs for mixed variants');
   assert.ok(app.includes('["ui-operaciones-hub.js","43.6"]'), 'the Operations hub must refresh');
-  assert.ok(app.includes('["operaciones-financieras.js","20261211.1"]'), 'the finance operations form must refresh');
+  assert.ok(app.includes('["operaciones-financieras.js","20261220.2"]'), 'the finance operations form must refresh');
   const approvalVersion = '20261213.2';
   assert.ok(app.includes(`["aprobaciones-admin.js","${approvalVersion}"]`), 'the approval form must refresh');
   assert.ok(sw.includes(`"./js/aprobaciones-admin.js?v=${approvalVersion}"`), 'offline approvals must match the loader');

@@ -1594,6 +1594,48 @@ async function main() {
   report.evidence.offlineIndexProbe = indexProbe;
   assert(indexProbe.status === 200 && indexProbe.ok && indexProbe.containsTitle, "index.html no se pudo recuperar desde la caché mientras la red estaba desconectada.");
 
+  // Chromium can finish reporting a small tail of Script/Stylesheet responses
+  // just after the document shell reaches its ready state. Drain those CDP events
+  // before taking the offline response snapshot; otherwise valid Service Worker
+  // responses are omitted from the evidence and create a false negative.
+  const sameOrigin = new URL(BASE_URL).origin;
+  const onlineSameOriginAssetUrls = Array.from(new Set(
+    responses.slice(initialResponseStart)
+      .filter((item) => item.phase === "online_initial" && (item.type === "Script" || item.type === "Stylesheet"))
+      .map((item) => {
+        try {
+          const url = new URL(item.url);
+          return url.origin === sameOrigin ? url.href : null;
+        } catch (_) {
+          return null;
+        }
+      })
+      .filter(Boolean)
+  )).sort();
+  assert(onlineSameOriginAssetUrls.length > 0, "No se registraron recursos Script/Stylesheet locales durante la navegación online inicial.");
+
+  const offlineAssetDrainStartedAt = Date.now();
+  const offlineAssetDrainTimeoutMs = 10000;
+  let pendingOfflineAssetUrls = onlineSameOriginAssetUrls.slice();
+  while (pendingOfflineAssetUrls.length > 0 && Date.now() - offlineAssetDrainStartedAt < offlineAssetDrainTimeoutMs) {
+    const observedOfflineUrls = new Set(
+      responses.slice(offlineResponseStart)
+        .filter((item) => item.phase === "offline_reload")
+        .map((item) => {
+          try { return new URL(item.url).href; } catch (_) { return null; }
+        })
+        .filter(Boolean)
+    );
+    pendingOfflineAssetUrls = onlineSameOriginAssetUrls.filter((assetUrl) => !observedOfflineUrls.has(assetUrl));
+    if (pendingOfflineAssetUrls.length > 0) await delay(200);
+  }
+  report.evidence.offlineAssetResponseDrain = {
+    expected: onlineSameOriginAssetUrls.length,
+    observed: onlineSameOriginAssetUrls.length - pendingOfflineAssetUrls.length,
+    pending: pendingOfflineAssetUrls,
+    elapsedMs: Date.now() - offlineAssetDrainStartedAt,
+  };
+
   const offlineResponses = responses.slice(offlineResponseStart);
   const offlineCoreEvidence = {};
   for (const assetPath of CORE_PATHS) {
@@ -1612,22 +1654,6 @@ async function main() {
   // Protect the dynamic runtime cache, not only the four static shell paths.
   // Every same-origin script/stylesheet requested during the online journey
   // must be available from this release's Service Worker after an offline reload.
-  const sameOrigin = new URL(BASE_URL).origin;
-  const onlineSameOriginAssetUrls = Array.from(new Set(
-    responses.slice(initialResponseStart)
-      .filter((item) => item.phase === "online_initial" && (item.type === "Script" || item.type === "Stylesheet"))
-      .map((item) => {
-        try {
-          const url = new URL(item.url);
-          return url.origin === sameOrigin ? url.href : null;
-        } catch (_) {
-          return null;
-        }
-      })
-      .filter(Boolean)
-  )).sort();
-  assert(onlineSameOriginAssetUrls.length > 0, "No se registraron recursos Script/Stylesheet locales durante la navegaci├│n online inicial.");
-
   const offlineSameOriginAssetResponses = onlineSameOriginAssetUrls.map((assetUrl) => {
     const matching = offlineResponses.filter((item) => {
       try { return new URL(item.url).href === assetUrl; } catch (_) { return false; }
