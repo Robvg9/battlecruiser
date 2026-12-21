@@ -168,7 +168,7 @@
     ["sesion-navegacion-reset.js","26.11"],["m27-3-fe-cierre-entrega.js","m27-3b11"],["m27-4-restriccion-turnos-asignados.js","27.4"],
     ["m27-5-ventas-precio-politica.js","27.5b7"],["m27-6-ventas-presentaciones.js","27.6g"],
     ["m27-6b-venta-payload-pres.js","27.6b3"],["mision-c-tipos-almacen.js","C.1"],["mision-c-editar-tipo-almacen-modal.js","C.2b"],["m27-7-almacenes-modal.js","27.7f"],
-    ["mision-d-stock-reposicion.js","D.11"],["m-f8-trf-selects-preserve.js","F8.1"],["m-f9-turnos-integrity.js","F9.1"],["m-f12-f17-ui-layout.js","F12.1"],
+    ["mision-d-stock-reposicion.js","D.11"],["m-f8-trf-selects-preserve.js","F8.2"],["m-f9-turnos-integrity.js","F9.1"],["m-f12-f17-ui-layout.js","F12.1"],
     ["inventario-detalle.js","75"],["compra-multiple.js","27.21"],["m28-usuarios-archivado.js","28.3"],["m28-ajustes-archivados.js","28.2"],
     ["m29-turnos-organizacion.js","29.23"],["m31-turno-asignaciones.js","31.2"],["m33-turnos-final.js","33.22"],["bc7-legacy-history.js","1.0"],["turno-cash-handover-ui.js","1.5"],["hotfix-turno-forceclose-20260902.js","20261030.1"],["m34-turnos-filter-final.js","34.3"],
     ["m35-turnos-asignaciones-fix.js","35.3"],["m36-turnos-asignaciones-offline.js","36.2"],["m38-productos-cards.js","38.2"],["m42-reportes-dashboard.js","42.5"],
