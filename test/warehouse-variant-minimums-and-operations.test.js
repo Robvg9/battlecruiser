@@ -141,6 +141,7 @@ test("Release cache keys and Service Worker precache match the modified inventor
   const appVersion = app.match(/const VERSION="([^"]+)"/);
   const swVersion = serviceWorker.match(/BC_SW_VERSION = "([^"]+)"/);
   const approvalVersion = app.match(/\["aprobaciones-admin\.js","([^"]+)"\]/);
+  const styleVersion = index.match(/style\.css\?v=([^"&]+)/)?.[1];
   assert.ok(appVersion, "app.js must expose its release version");
   assert.ok(swVersion, "Service Worker must expose its release version");
   assert.ok(approvalVersion, "admin approvals module must expose its cache version");
@@ -154,7 +155,9 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.ok(app.includes('["bc7-jornada-ui.js","8.08"]'));
   assert.ok(app.includes('["movimiento-multiple.js","20261221.4"]'));
   assert.match(index, /productos\.js\?v=20261220\.1/);
-  assert.ok(index.includes("style.css?v=" + appVersion[1]));
+  assert.ok(styleVersion, "index must expose its independent stylesheet version");
+  assert.ok(index.includes("style.css?v=" + styleVersion));
+  assert.ok(serviceWorker.includes("./style.css?v=" + styleVersion));
   assert.ok(index.includes('js/almacenes.js?v=20261220.3'));
   assert.ok(index.includes("app.js?v=" + appVersion[1]));
   assert.ok(index.includes("v" + appVersion[1] + " — BattleCruiser"));
