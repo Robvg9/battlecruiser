@@ -32,3 +32,29 @@ test("Android picker tracks VisualViewport and Bajas focuses the visible dialog"
  assert.match(css,/max-height:min\(calc\(var\(--bc-picker-viewport-height,100dvh\) - 28px\),720px\)/);
  assert.match(bajas,/dialog\.focus\(\{ preventScroll: true \}\)/);
 });
+
+
+test("origin selector refreshes product catalog before confirming source stock",()=>{
+ const source=read("public/js/movimiento-multiple.js");
+ assert.match(source,/async function refrescarCatalogoPorAlmacenOrigen\(\)[\s\S]*?await window\.refrescarProductos\(\)/);
+ assert.match(source,/catalogoActualizado = false/);
+ assert.match(source,/no se pudo refrescar el cat/);
+ assert.match(source,/await actualizarInventarioConfirmado\(\)/);
+});
+
+test("transfer picker search ignores accents and matches variant parent names",()=>{
+ const source=read("public/js/movimiento-multiple.js");
+ assert.match(source,/function normalizarBusquedaTransferencia\(value\)/);
+ assert.ok(source.includes('replace(/[\\u0300-\\u036f]/g'));
+ assert.ok(source.includes('replace(/\\s+/g'))
+ assert.match(source,/function productoCoincideBusquedaTransferencia\(product,query\)/);
+ assert.match(source,/parent&&parent\.nombre/);
+ assert.match(source,/productoCoincideBusquedaTransferencia\(p,query\)/);
+});
+test("transfer picker explains age-filtered search results without allowing restricted products",()=>{
+  const source=fs.readFileSync("public/js/movimiento-multiple.js","utf8");
+  assert.match(source,/function hasRestrictedStockMatch\(query,warehouseId\)/);
+  assert.match(source,/productoRestringidoParaTransferencia\(product\)/);
+  assert.match(source,/ocultos por restricciones de edad/);
+  assert.match(source,/return operational\.filter\(product => !productoRestringidoParaTransferencia\(product\)\)/);
+});

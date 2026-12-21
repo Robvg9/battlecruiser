@@ -26,7 +26,7 @@ test("No UI path can still invoke whole-transfer retroactive attribution", () =>
 test("Jornada module, loader and Service Worker share the line-attribution release key", () => {
   const app = fs.readFileSync("public/app.js", "utf8");
   const sw = fs.readFileSync("public/service-worker.js", "utf8");
-  assert.match(ui, /^\/\/ v8.07/m);
-  assert.match(app, /\["bc7-jornada-ui\.js","8.07"\]/);
-  assert.match(sw, /bc7-jornada-ui\.js\?v=8.07/);
+  assert.match(ui, /^\/\/ v8.08/m);
+  assert.match(app, /\["bc7-jornada-ui\.js","8.08"\]/);
+  assert.match(sw, /bc7-jornada-ui\.js\?v=8.08/);
 });

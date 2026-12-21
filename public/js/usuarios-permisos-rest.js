@@ -1,5 +1,5 @@
 // Continuación B3 admin — se carga tras usuarios-permisos.js
-// v9.2.61 — authenticated boundary for admin roles and users
+// v9.2.62 — authenticated boundary for admin roles and users
 function authReadyForAdminReads() { var guard = window.__BC_AUTH_REQUEST_GUARD__; return !!(guard && guard.isAuthenticated()); }
 
 async function usuarioPuedeOperar(options) {
@@ -108,6 +108,12 @@ async function refrescarRoles(incluirInactivos) {
   } catch (e) { _rolesCache = []; }
 }
 
+function notificarCatalogoPersonalActualizado() {
+  const domains = ['users', 'roles', 'permissions', 'staff'];
+  if (typeof window.bcNotificarCambioDatos === 'function') { window.bcNotificarCambioDatos(domains); return; }
+  window.dispatchEvent(new CustomEvent('bc:data-changed', { detail: { domains, offline: false, timestamp: Date.now() } }));
+}
+window.bcNotificarCatalogoPersonalActualizado = notificarCatalogoPersonalActualizado;
 async function cambiarRolDesdeSelect(usuarioId, roleId, selectEl) {
   if (!tienePermiso("usuarios", "editar")) return;
   const rol = _rolesCache.find((r) => r.id === roleId);
@@ -122,6 +128,7 @@ async function cambiarRolDesdeSelect(usuarioId, roleId, selectEl) {
     registrarAuditoria("usuario_rol", "Rol de usuario cambiado a '" + (rol ? rol.nombre : roleId) + "'.", "exito", usuarioId, null, null);
   }
   await refrescarUsuarios();
+  notificarCatalogoPersonalActualizado();
 }
 
 async function cambiarEstadoUsuario(usuarioId, activoActual) {
@@ -137,6 +144,7 @@ async function cambiarEstadoUsuario(usuarioId, activoActual) {
     registrarAuditoria("usuario_estado", nuevo ? "Usuario activado." : "Usuario desactivado.", "exito", usuarioId, null, null);
   }
   await refrescarUsuarios();
+  notificarCatalogoPersonalActualizado();
 }
 
 safeInit("admin-usuarios", () => {

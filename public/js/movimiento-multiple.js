@@ -1,4 +1,5 @@
 // BattleCruiser · Transferencias múltiples en una sola operación.
+// v20261221.3 - accent-insensitive search and fresh source catalog validation.
 (function () {
   'use strict';
   if (window.__BC_MOVIMIENTO_MULTIPLE__) return;
@@ -384,12 +385,35 @@
     return removed;
   }
 
+  function normalizarBusquedaTransferencia(value) {
+    const text=String(value||'').toLocaleLowerCase().trim();
+    return (typeof text.normalize==='function'?text.normalize('NFD').replace(/[\u0300-\u036f]/g,''):text).replace(/\s+/g,' ');
+  }
+  function productoCoincideBusquedaTransferencia(product,query) {
+    if(!query)return true;
+    const rows=(typeof _cache!=='undefined'&&Array.isArray(_cache.productos))?_cache.productos:productos();
+    const parent=product&&product.producto_padre_id?rows.find(row=>String(row.id)===String(product.producto_padre_id)):null;
+    const searchable=normalizarBusquedaTransferencia([product&&product.nombre,parent&&parent.nombre,product&&product.codigo,product&&product.codigo_barras].filter(Boolean).join(' '));
+    return searchable.includes(query);
+  }
+  function hasRestrictedStockMatch(query,warehouseId) {
+    if(!query||!warehouseId||window.__BC_TRANSFER_STOCK_CONFIRMED__!==true)return false;
+    const rows=(typeof _cache!=='undefined'&&Array.isArray(_cache.productos))?_cache.productos:[];
+    const operational=typeof productosOperativos==='function'?productosOperativos(rows):rows.filter(p=>!p.inventario_mixto||!!p.producto_padre_id);
+    return operational.some(product=>{
+      if(!product||product.activo===false||product.estado===false||!productoRestringidoParaTransferencia(product))return false;
+      if(!productoCoincideBusquedaTransferencia(product,query))return false;
+      const info=stockDisponible(product.id,warehouseId);
+      return !!info&&Number(info.cantidad)>0;
+    });
+  }
+
   function renderTransferProductPicker() {
     const host = document.getElementById('mov-transfer-product-picker');
     const search = document.getElementById('mov-transfer-product-search');
     const next = document.getElementById('mov-transfer-next');
     if (!host) return;
-    const query = String(search && search.value || '').trim().toLocaleLowerCase();
+    const query = normalizarBusquedaTransferencia(search && search.value || '');
     const source = selectors && selectors.origin ? selectors.origin.value : '';
     const filterByConfirmedStock = !!(source && navigator.onLine &&
       window.__BC_OFFLINE_AUTH__ !== true &&
@@ -397,7 +421,7 @@
       window.__BC_TRANSFER_STOCK_CONFIRMED__ === true);
     const rows = productos().filter(p => {
       if (p.activo === false || p.estado === false) return false;
-      if (query && !String(p.nombre || '').toLocaleLowerCase().includes(query)) return false;
+      if (query && !productoCoincideBusquedaTransferencia(p,query)) return false;
       if (!filterByConfirmedStock) return true;
       const info = stockDisponible(p.id, source);
       return !!info && Number(info.cantidad) > 0;
@@ -409,8 +433,10 @@
       return '<label class="mov-transfer-choice"><input type="checkbox" data-mov-select="' + esc(id) + '"' +
         (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>' + esc(availability) + '</small></span></label>';
     }).join('') || (filterByConfirmedStock
-      ? '<p class="mov-transfer-empty">No hay productos con existencias en el almacén de origen seleccionado.</p>'
-      : '<p class="mov-transfer-empty">No hay productos que coincidan con la búsqueda.</p>');
+      ? (hasRestrictedStockMatch(query,source)
+        ? '<p class="mov-transfer-empty">No hay resultados disponibles para transferir con esta b\u00fasqueda. Algunos art\u00edculos coincidentes pueden estar ocultos por restricciones de edad.</p>'
+        : '<p class="mov-transfer-empty">No hay productos disponibles con existencias en el almac\u00e9n de origen que coincidan con esta b\u00fasqueda.</p>')
+      : '<p class="mov-transfer-empty">No hay productos que coincidan con esta b\u00fasqueda.</p>');
     const count = Object.keys(selectedProductIds).filter(id => selectedProductIds[id]).length;
     if (next) { next.disabled = count === 0; next.textContent = 'Siguiente · ' + count; }
   }
@@ -436,6 +462,16 @@
       return;
     }
     const requestedSource = String(selectors.origin.value);
+    let catalogoActualizado = true;
+    if (typeof window.refrescarProductos === 'function') {
+      try { await window.refrescarProductos(); }
+      catch (error) {
+        catalogoActualizado = false;
+        console.warn('[BattleCruiser] No se pudo actualizar el cat\u00e1logo de productos antes de transferir:', error);
+        feedback('No se pudo actualizar el cat\u00e1logo de productos. No se utilizar\u00e1 una lista anterior; comprueba la conexi\u00f3n y vuelve a intentarlo.', false);
+        return;
+      }
+    }
     feedback('Actualizando las existencias de ' +
       (almacenes().find(item => String(item.id) === requestedSource)?.nombre || 'este almacén') + '…', true);
     const confirmed = await actualizarInventarioConfirmado();
@@ -454,9 +490,11 @@
     renderTransferProductPicker();
     render();
     actualizarStockHint();
-    feedback(removed.length
-      ? 'Existencias actualizadas. Se quitaron ' + removed.length + ' producto(s) sin stock en este almacén.'
-      : 'Existencias actualizadas. Solo se muestran productos disponibles en este almacén.', true);
+    feedback(!catalogoActualizado
+      ? 'Existencias actualizadas, pero no se pudo refrescar el cat\u00e1logo de productos. Comprueba la conexi\u00f3n y vuelve a intentarlo.'
+      : (removed.length
+        ? 'Cat\u00e1logo y existencias actualizados. Se quitaron ' + removed.length + ' producto(s) sin stock en este almac\u00e9n.'
+        : 'Cat\u00e1logo y existencias actualizados. Solo se muestran productos permitidos y disponibles en este almac\u00e9n.'), catalogoActualizado);
   }
 
   function saveTransferDrafts() {
