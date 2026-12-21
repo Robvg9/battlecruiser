@@ -77,11 +77,12 @@ async function cargarAsociacionesProducto(producto_id) {
 }
 
 function renderCatalogoPresentaciones() {
+  const cont = document.getElementById("lista-presentaciones-catalogo");
+  if (!cont) return;
   if (_presentacionesCache.length === 0) {
     setEmpty("lista-presentaciones-catalogo", mensajeListaVacia("presentaciones", "Todavía no hay presentaciones creadas."));
     return;
   }
-  const cont = document.getElementById("lista-presentaciones-catalogo");
   cont.innerHTML = "";
   _presentacionesCache.forEach((p) => {
     const div = document.createElement("div");

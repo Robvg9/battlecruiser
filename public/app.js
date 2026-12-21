@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.249 — Shared responsive cash cards and corrected daily handover layout.
+// v9.5.250 — Guard the retired Presentaciones panel during startup.
 (function hotfixV9475(){
-  const VERSION="9.5.249";
+  const VERSION="9.5.250";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){
