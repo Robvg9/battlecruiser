@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.09 - explain pending in-period transfers before inventory settlement.
+// v8.10 - refresh responsible catalog when the Jornada selector opens.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -9,7 +9,7 @@
   const state={admin:false,rows:[],calendarRows:[],personalRows:[],personalLoaded:false,personalLoading:false,personalLoadError:'',personalPromise:null,personalRequestVersion:0,personalRefreshQueued:false,selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,workspaceOperationVerifiedAt:0,workspaceOperationViewerId:'',workspaceOperationPrefetch:null,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0};
   let warehouseLoadPromise=null,staffLoadPromise=null;
   let quickPortalStyleCache='',quickPortalStyleSignature='';
-  let localStaffOwner='',localStaffRows=null,localStaffFromSnapshot=false;
+  let localStaffOwner='',localStaffRows=null,localStaffFromSnapshot=false,localStaffVerifiedAt=0;
   const $=id=>document.getElementById(id);
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const arr=v=>Array.isArray(v)?v:(v==null?[]:[v]);
@@ -532,13 +532,13 @@
   async function ensureResponsibleCatalog(forceRefresh){
     const owner=staffOwner();
     if(!owner||!state.admin)throw new Error('No hay sesión administrativa validada.');
-    if(localStaffOwner!==owner){localStaffOwner=owner;localStaffRows=null;localStaffFromSnapshot=false;}
+    if(localStaffOwner!==owner){localStaffOwner=owner;localStaffRows=null;localStaffFromSnapshot=false;localStaffVerifiedAt=0;}
     if(localStaffRows!==null&&!forceRefresh&&!localStaffFromSnapshot){state.staffLoaded=true;refreshResponsibleSelectors();return localStaffRows;}
     if(staffLoadPromise)return staffLoadPromise;
     state.staffLoading=true;state.staffError='';refreshResponsibleSelectors();
     const install=(rows,fromSnapshot)=>{
       if(staffOwner()!==owner||!state.admin)throw new Error('La sesión cambió durante la consulta.');
-      localStaffOwner=owner;localStaffRows=rows;localStaffFromSnapshot=fromSnapshot;state.staffLoaded=true;
+      localStaffOwner=owner;localStaffRows=rows;localStaffFromSnapshot=fromSnapshot;localStaffVerifiedAt=fromSnapshot?0:Date.now();state.staffLoaded=true;
       state.staffError=fromSnapshot?'Lista local: requiere verificación online antes de confirmar.':'';
       return rows;
     };
@@ -581,6 +581,7 @@
       const refresh=()=>{
         localStaffRows=null;
         localStaffFromSnapshot=false;
+        localStaffVerifiedAt=0;
         state.staffLoaded=false;
         if(!state.admin||!staffOwner()||!navigator.onLine){refreshResponsibleSelectors();return;}
         ensureResponsibleCatalog(true).catch(error=>{
@@ -5192,6 +5193,17 @@
     }
   };
   if(typeof window.__BC7_VISUAL_PLANNER_ATTACH__==='function')window.__BC7_VISUAL_PLANNER_ATTACH__();
+  document.addEventListener('focusin',function(e){
+    if(!e.target||e.target.id!=='bc7-period-responsible')return;
+    const owner=staffOwner();
+    if(!state.admin||!owner||!navigator.onLine||offlineReadAvailable())return;
+    if(localStaffOwner===owner&&localStaffRows!==null&&!localStaffFromSnapshot&&Date.now()-localStaffVerifiedAt<15000)return;
+    ensureResponsibleCatalog(true).catch(error=>{
+      state.staffLoaded=false;
+      state.staffError=String(error?.message||error||'No se pudo actualizar el catálogo de responsables.');
+      refreshResponsibleSelectors();
+    });
+  });
   document.addEventListener('change',function(e){
     if(!e.target||e.target.id!=='bc7-visual-warehouse')return;
     const id=String(e.target.value||'');
