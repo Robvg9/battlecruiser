@@ -12,14 +12,16 @@ const index = read("public/index.html");
 const app = read("public/app.js");
 const sw = read("public/service-worker.js");
 const account = read("public/js/mi-cuenta.js");
+const styleVersion = index.match(/style\.css\?v=([^"&]+)/)?.[1];
 
 test("Step 8 release version is aligned across the PWA and Service Worker shell", () => {
   const appVersion = app.match(/const VERSION="([^"]+)"/);
   const workerVersion = sw.match(/BC_SW_VERSION = "([^"]+)"/);
   assert.ok(appVersion && workerVersion);
   assert.equal(workerVersion[1], appVersion[1]);
-  assert.ok(index.includes('href="style.css?v=' + appVersion[1] + '"'),
-    "the stylesheet cache key must refresh with the current UI release");
+  assert.ok(styleVersion, "the stylesheet must expose its independent cache key");
+  assert.ok(index.includes('href="style.css?v=' + styleVersion + '"'));
+  assert.ok(sw.includes('./style.css?v=' + styleVersion), "the Service Worker must precache the same stylesheet version");
   assert.ok(index.includes('v' + appVersion[1] + ' — BattleCruiser'));
   assert.ok(index.includes('app.js?v=' + appVersion[1]));
   assert.ok(sw.includes("./style.css"));

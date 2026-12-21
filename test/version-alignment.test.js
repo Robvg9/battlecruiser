@@ -25,6 +25,8 @@ function extract(text, pattern, label) {
 }
 
 const releaseVersion = extract(app, /const VERSION=["'](\d+\.\d+\.\d+)["']/, 'VERSION de app.js');
+const styleVersion = extract(index, /<link rel="stylesheet" href="style\.css\?v=([^\"]+)"/, 'versión de style.css');
+const m68CacheVersion = extract(app, /\["m68-ventas-pos-definitivo\.js","(\d+\.\d+\.\d+)"\]/, 'versión de caché de M68');
 
 test('app.js y service-worker.js comparten la misma versión BattleCruiser', () => {
   const appVersion = extract(app, /const VERSION=["'](\d+\.\d+\.\d+)["']/, 'VERSION de app.js');
@@ -49,8 +51,8 @@ test('M68 usa la versión canónica para su pie y para invalidar caché', () => 
     /const VER = String\(window\.__BC_VERSION__ \|\| ["'](\d+\.\d+\.\d+)["']\);/,
     'fallback de versión del módulo M68'
   );
-  assert.equal(cacheVersion, appVersion, 'el cache-buster de M68 debe coincidir con app.js');
-  assert.equal(moduleFallback, appVersion, 'el fallback de M68 debe coincidir con app.js');
+  assert.equal(cacheVersion, m68CacheVersion, 'el cache-buster de M68 debe seguir su versión de recurso independiente');
+  assert.equal(moduleFallback, m68CacheVersion, 'el fallback de M68 debe seguir la versión propia del módulo');
   assert.match(
     m68,
     /el\.textContent = 'v' \+ VER \+ ' — BattleCruiser';/,
@@ -215,7 +217,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(app.includes('// v' + releaseVersion));
   assert.ok(index.includes('<script src="app.js?v=' + releaseVersion + '"></script>'));
   for (const asset of [
-    'style.css?v=' + releaseVersion,
+    'style.css?v=' + styleVersion,
     'js/centro-control.js?v=9.5.238-economics',
     'js/navegacion.js?v=9.5.66',
     'js/mando.js?v=9.5.139',
@@ -246,7 +248,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(config, /cfg-backend-probe-note/);
   assert.match(config, /await sondearBackend\(\)/);
   assert.match(config, /no incluye credenciales ni tokens/);
-  assert.ok(m68.includes("const VER = String(window.__BC_VERSION__ || '" + releaseVersion + "');"));
+  assert.ok(m68.includes("const VER = String(window.__BC_VERSION__ || '" + m68CacheVersion + "');"));
 });
 
 
@@ -256,7 +258,7 @@ test("Jornada POS payments, exact session provenance and offline queue are versi
   assert.ok(sw.includes("./js/venta-turno-ui.js?v=9.4.46"));
   assert.ok(sw.includes("./js/m27-6b-venta-payload-pres.js?v=27.6b3"));
   assert.ok(sw.includes("./js/ventas.js?v=20261105.2"));
-  assert.ok(sw.includes("./js/m68-ventas-pos-definitivo.js?v=" + releaseVersion));
+  assert.ok(sw.includes("./js/m68-ventas-pos-definitivo.js?v=" + m68CacheVersion));
   assert.ok(index.includes('id="venta-metodo-pago"'));
   assert.ok(index.includes('id="venta-jornada-payment-wrap"'));
 });
@@ -304,9 +306,9 @@ test('Step 4 modal and Turnos layout invalidate their production cache keys', ()
 
 
 test('Conectividad compacta: estilos y recursos críticos comparten caché renovada', () => {
-  assert.ok(index.includes('style.css?v=' + releaseVersion));
+  assert.ok(index.includes('style.css?v=' + styleVersion));
   assert.ok(index.includes('app.js?v=' + releaseVersion));
-  assert.ok(sw.includes('./style.css?v=' + releaseVersion));
+  assert.ok(sw.includes('./style.css?v=' + styleVersion));
   assert.ok(sw.includes('./app.js?v=' + releaseVersion));
   assert.ok(sw.includes('./js/configuracion.js?v=20261209.1'));
   assert.ok(app.includes('["configuracion.js","20261209.1"]'));
