@@ -13,6 +13,8 @@ test("multiproduct transfer picker excludes age-restricted products", () => {
   assert.ok(module.includes("function normalizarClaveRestriccion"));
   assert.ok(module.includes("function productoRestringidoParaTransferencia"));
   assert.ok(module.includes("if (product.restringida_por_edad === true) return true;"));
+  assert.ok(module.includes("if (parent && parent.restringida_por_edad === true) return true;"));
+  assert.ok(module.includes("if (parentId && !parent) return true;"));
   assert.ok(module.includes("category.restringida_por_edad === true"));
   assert.match(module, /tabaco\|cigarros\?/);
   assert.match(module, /nicotina/);
