@@ -1654,6 +1654,15 @@ async function main() {
   // Protect the dynamic runtime cache, not only the four static shell paths.
   // Every same-origin script/stylesheet requested during the online journey
   // must be available from this release's Service Worker after an offline reload.
+  const offlineSameOriginAssetResponses = onlineSameOriginAssetUrls.map((assetUrl) => {
+    const matching = offlineResponses.filter((item) => {
+      try { return new URL(item.url).href === assetUrl; } catch (_) { return false; }
+    });
+    return {
+      url: assetUrl,
+      response: matching.length ? matching[matching.length - 1] : null,
+    };
+  });
   report.evidence.offlineSameOriginAssetResponses = offlineSameOriginAssetResponses;
   report.evidence.offlineSameOriginAssetSummary = {
     expected: onlineSameOriginAssetUrls.length,
