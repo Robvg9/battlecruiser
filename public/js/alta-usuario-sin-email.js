@@ -1,4 +1,4 @@
-// BattleCruiser — Alta de usuarios SIN correo (v9.2.46)
+// BattleCruiser — Alta de usuarios SIN correo (v9.2.47)
 // Un solo flujo: Usuario + Contraseña + Rol → Edge Function crear-usuario-sin-email
 // Sustituye el handler legacy de auth.js (signUp con email).
 (function () {
@@ -252,6 +252,8 @@
         if (usernameEl) delete usernameEl.dataset.manual;
         poblarRoles();
         if (typeof refrescarUsuarios === 'function') await refrescarUsuarios();
+        if (typeof window.bcNotificarCatalogoPersonalActualizado === 'function') window.bcNotificarCatalogoPersonalActualizado();
+        else if (typeof window.bcNotificarCambioDatos === 'function') window.bcNotificarCambioDatos(['users', 'roles', 'permissions', 'staff']);
         setTimeout(function () {
           var modal = document.getElementById('ud-modal-crear');
           if (modal) modal.classList.remove('open');

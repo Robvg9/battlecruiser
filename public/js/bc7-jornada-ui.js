@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.07 — beneficiary-safe CuevaCoin review and faster Jornada shortcuts.
+// v8.08 - refresh responsible catalog after user and role changes.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -571,6 +571,28 @@
       state.staffLoading=false;staffLoadPromise=null;refreshResponsibleSelectors();notifyVisualCalendarUpdated();
     });
     return staffLoadPromise;
+  }
+  if(!window.__BC7_RESPONSIBLE_DATA_EVENTS__){
+    window.__BC7_RESPONSIBLE_DATA_EVENTS__=true;
+    window.addEventListener('bc:data-changed',function(event){
+      const detail=event&&event.detail||{};
+      const domains=Array.isArray(detail.domains)?detail.domains:[];
+      if(detail.offline||!['users','roles','permissions','staff'].some(domain=>domains.includes(domain)))return;
+      const refresh=()=>{
+        localStaffRows=null;
+        localStaffFromSnapshot=false;
+        state.staffLoaded=false;
+        if(!state.admin||!staffOwner()||!navigator.onLine){refreshResponsibleSelectors();return;}
+        ensureResponsibleCatalog(true).catch(error=>{
+          state.staffLoaded=false;
+          state.staffError=String(error?.message||error||'No se pudo actualizar el catálogo de responsables.');
+          refreshResponsibleSelectors();
+        });
+      };
+      const current=staffLoadPromise;
+      if(current)current.catch(()=>{}).then(refresh);
+      else refresh();
+    });
   }
   function warehouseName(id){const w=warehouses().find(x=>String(x.id)===String(id));return w?(w.nombre||'Almacén'):'Almacén no disponible';}
   function userName(id){if(id==null||String(id)==='')return 'Sin asignar';const key=String(id);const sources=[staffRowsFrom(window.__BC_M29_STAFF_CACHE__),users(),eligibleStaff()];for(const source of sources){const u=source.find(person=>person&&String(person.id)===key);if(u){const name=u.nombre||u.nombre_completo||u.nombre_usuario||u.full_name||u.fullName||u.name||u.email||u.email_usuario;return String(name||'Asignada').trim()||'Asignada';}}return 'Asignada';}
@@ -3002,7 +3024,7 @@
       if(!groups.has(id))groups.set(id,{id,fecha:item.fecha_registro,origen:item.almacen_origen||'Origen no identificado',destino:item.almacen_destino||'Destino no identificado',lineas:[]});
       groups.get(id).lineas.push(item);
     });
-    if(!groups.size)return '<section class="bc7-pending-inbound"><h4>Entradas pendientes de atribución</h4><p class="bc7-empty">No hay entradas tardías completadas pendientes de vincular a esta jornada.</p></section>';
+    if(!groups.size)return '<section class="bc7-pending-inbound"><h4>Entradas pendientes de atribución</h4><p class="bc7-empty">No hay entradas posteriores al corte operativo pendientes de vincular a esta jornada.</p></section>';
     const cards=Array.from(groups.values()).map(group=>{
       const units=group.lineas.reduce((sum,line)=>sum+Number(line.cantidad||0),0);
       const stamp=String(group.fecha||'').replace('T',' ').slice(0,16);
@@ -3396,7 +3418,7 @@
         '<p class="bc7-note">La transferencia agrupada no se incluye automáticamente. Selecciona solo las líneas que pertenecen a este período; las demás quedan fuera.</p>'+
         (state.admin?'<button type="button" class="bc7-btn primary" data-bc7-link-transfer="'+esc(group.id)+'">Atribuir líneas seleccionadas</button>':'<span class="bc7-muted">Solo ADMIN puede atribuir líneas históricas.</span>')+
         '</article>'
-      ).join(''):'<div class="bc7-empty">No hay transferencias completadas fuera del período pendientes de atribución.</div>';
+      ).join(''):'<div class="bc7-empty">No hay transferencias posteriores al corte operativo pendientes de atribución.</div>';
       const declaration=detail.declaracion_dinero;
       const session=detail.sesion;
       const complete=String(session.estado||'').toUpperCase()==='COMPLETADA';
@@ -5180,7 +5202,7 @@
   document.addEventListener('click',function(e){
     const t=e.target&&e.target.closest?e.target.closest('button,.tab-btn[data-tab="jornada"]'):null;if(!t)return;
     if(t.id==='bc7-warehouse-retry'){e.preventDefault();ensureWarehouseCatalog();return;}
-    if(t.matches&&t.matches('.tab-btn[data-tab="jornada"]')){setTimeout(()=>{ensureWarehouseCatalog();},0);}
+    if(t.matches&&t.matches('.tab-btn[data-tab="jornada"]')){setTimeout(()=>{ensureWarehouseCatalog();if(state.admin)ensureResponsibleCatalog(true).catch(()=>{});},0);}
   });
   async function openVisualCalendar(){
     const modal=$('bc7-visual-calendar-modal');
@@ -5189,7 +5211,13 @@
     modal.hidden=false;document.body.classList.add('bc7-visual-calendar-open');
     if(trigger)trigger.setAttribute('aria-expanded','true');
     modal.querySelector('.bc7-visual-calendar-close')?.focus();
-    await ensureWarehouseCatalog();renderVisualWarehouseSelector();await loadCalendar();notifyVisualCalendarUpdated();
+    const refreshes=[ensureWarehouseCatalog()];
+    if(state.admin)refreshes.push(ensureResponsibleCatalog(true).catch(error=>{
+      state.staffError=String(error?.message||error||'No se pudo actualizar el catálogo de responsables.');
+      refreshResponsibleSelectors();
+    }));
+    await Promise.all(refreshes);
+    renderVisualWarehouseSelector();await loadCalendar();notifyVisualCalendarUpdated();
   }
   function closeVisualCalendar(){
     const modal=$('bc7-visual-calendar-modal');if(!modal)return;

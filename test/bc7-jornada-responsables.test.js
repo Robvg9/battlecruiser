@@ -26,3 +26,24 @@ test("responsible catalog refresh targets the one period selector, not daily con
   assert.match(SOURCE,/document\.querySelectorAll\('#bc7-period-responsible,#bc7-schedule-list/);
   assert.match(SOURCE,/sel\.disabled=state\.staffLoading\|\|!state\.staffLoaded\|\|!people\.length/);
 });
+
+
+test("responsible catalog keeps BC7 minimal staff independent of legacy M29 cache",()=>{
+  assert.doesNotMatch(SOURCE,/window\.__BC_M29_STAFF_CACHE__=rows/);
+  const jornada=fs.readFileSync(path.join(__dirname,"..","public","js","m29-turnos-organizacion.js"),"utf8");
+  assert.match(SOURCE,/function minimalStaff\(rows\)/);
+  assert.match(SOURCE,/client\.rpc\('listar_usuarios_admin'/);
+  assert.match(jornada,/var LEGACY_CREATION_ENABLED = false/);
+  const create=fs.readFileSync(path.join(__dirname,"..","public","js","alta-usuario-sin-email.js"),"utf8");
+  const admin=fs.readFileSync(path.join(__dirname,"..","public","js","usuarios-permisos-rest.js"),"utf8");
+  assert.match(create,/bcNotificarCatalogoPersonalActualizado\(\)/);
+  assert.match(admin,/function notificarCatalogoPersonalActualizado\(\)/);
+  assert.equal((admin.match(/notificarCatalogoPersonalActualizado\(\);/g)||[]).length,2);
+});
+test("responsible catalog refreshes after staff changes and when Jornada calendar opens",()=>{
+  assert.match(SOURCE,/window\.addEventListener\('bc:data-changed'/);
+  assert.match(SOURCE,/\['users','roles','permissions','staff'\]/);
+  assert.match(SOURCE,/ensureResponsibleCatalog\(true\)/);
+  assert.match(SOURCE,/async function openVisualCalendar\(\)[\s\S]*?ensureResponsibleCatalog\(true\)/);
+  assert.match(SOURCE,/localStaffRows=null/);
+});

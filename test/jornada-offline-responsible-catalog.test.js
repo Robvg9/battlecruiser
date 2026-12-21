@@ -9,7 +9,7 @@ function fixture({storage=new Map(),uid="owner",online=true,reply={data:[{id:"st
   const env={uid,online,reply,calls:0,storage,state};
   const getKey=()=>env.uid+"::bc7_responsables_minimos_v1";
   const window={bcOfflineReadRpcSnapshot:async()=>storage.has(getKey())?{found:true,data:storage.get(getKey())}:null,
-    bcOfflineRememberRpcSnapshot:async(_n,_p,rows)=>{storage.set(getKey(),JSON.parse(JSON.stringify(rows)));return true;}};
+    bcOfflineRememberRpcSnapshot:async(_n,_p,rows)=>{storage.set(getKey(),JSON.parse(JSON.stringify(rows)));return true;},addEventListener:()=>{}};
   const navigator={get onLine(){return env.online;}};
   const client={rpc:async()=>{env.calls++;return env.reply;}};
   const fn=new Function("env","window","navigator","client","state", "let localStaffOwner='',localStaffRows=null,localStaffFromSnapshot=false,staffLoadPromise=null;"+
