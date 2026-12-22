@@ -220,7 +220,9 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.notEqual(multiple, -1, "app.js debe cargar el módulo de transferencias múltiples");
   assert.ok(multiple < modal, "el panel múltiple debe existir antes de inicializar el modal");
   assert.ok(modal < purchaseRepair, "el módulo del modal debe cargarse antes de su reparador");
-  assert.match(sw, /movimiento-multiple\.js\?v=20261221\.5/);
+  const movementVersion = app.match(/\[\"movimiento-multiple\.js\",\"([^\"]+)\"\]/)?.[1];
+  assert.ok(movementVersion, "app.js debe declarar la versión del módulo múltiple");
+  assert.ok(sw.includes(`./js/movimiento-multiple.js?v=${movementVersion}`), "el Service Worker debe precargar exactamente la versión que carga app.js");
 });
 test("Transferencias: el selector de almacenes se llena desde caché sin esperar productos ni existencias", async (t) => {
   const { window } = setup(t);
