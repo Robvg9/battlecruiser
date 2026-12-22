@@ -42,6 +42,6 @@ test("the requested example changes a 2,000 CUP shortage into a 500 CUP surplus"
 
 test("discount decision still occurs before payout and keeps idempotency",()=>{
   assert.match(integration,/v_salary\.estado <> 'LISTO_PARA_PAGO'/);
-  assert.match(integration,/v_existing\.idempotency_key/);
+  assert.match(integration,/d\.idempotency_key=p_idempotency_key/);
   assert.match(integration,/NOMINA_DESCUENTO_ADICIONAL_APLICADO/);
 });
