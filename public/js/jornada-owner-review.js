@@ -1,11 +1,11 @@
 /* BattleCruiser — revisión integral de jornadas, Owner-only · daily approvals are retail cash proof */
-// v1.32 — shared responsive cash cards across Owner review and daily approvals.
+// v1.33 — label retail cash balances as pending collection, not an employee shortage.
 (function(){
   'use strict';
   const esc=v=>String(v??'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
   const money=v=>v==null?'—':Number(v||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
   const qty=v=>v==null?'—':Number(v||0).toLocaleString('es-ES',{maximumFractionDigits:3});
-  const differenceStatus=value=>{
+  const differenceStatus=(value,isRetail=false)=>{
     if(value==null||!Number.isFinite(Number(value)))return 'No calculable';
     const n=Number(value);
     if(n < -0.005){
@@ -13,7 +13,8 @@
       return 'Sobrante '+(Number.isInteger(amount)?amount.toLocaleString('es-ES',{maximumFractionDigits:0}):money(amount))+' CUP';
     }
     if(n > 0.005){
-      return 'Faltante '+(Number.isInteger(n)?n.toLocaleString('es-ES',{maximumFractionDigits:0}):money(n))+' CUP';
+      const amount=Number.isInteger(n)?n.toLocaleString('es-ES',{maximumFractionDigits:0}):money(n);
+      return (isRetail?'Por recoger ':'Faltante ')+amount+' CUP';
     }
     return 'Cuadrada 0 CUP';
   };
@@ -210,7 +211,7 @@
       ['Gastos aprobados',money(l.gastos_aprobados)+' CUP'],
       ['Reinversiones',money(l.reinversiones_aprobadas)+' CUP'],
       ['Efectivo esperado (sin salario)',pendingPost?blocked:((l.efectivo_esperado_despues_de_gastos_reinversiones??l.efectivo_esperado_despues_de_gastos_reinversiones_salario)==null?'No calculable':money(l.efectivo_esperado_despues_de_gastos_reinversiones??l.efectivo_esperado_despues_de_gastos_reinversiones_salario)+' CUP')],
-      ['Resultado de caja',pendingPost?blocked:differenceStatus(l.diferencia)],
+      ['Resultado de caja',pendingPost?blocked:differenceStatus(l.diferencia,isRetail)],
       ['Costo documentado',pendingPost?blocked:(qty(l.costos_con_cobertura)+' / '+qty(l.familias_total_costo)+' familias')]
     ];
     const entries=x=>Number(x.transferencias_entrada||0)+Number(x.compras||0)+Number(x.reinversiones_entrada||0);
@@ -359,7 +360,10 @@
     const lossPriceRows=lines.flatMap(x=>(Array.isArray(x.bajas_evidencia)?x.bajas_evidencia:[]).map(b=>({name:x.nombre,...b})));
     const lossPricePanel=lossPriceRows.length?'<details class="bcjr-detail"'+(l.ganancia_limpia_estado==='BAJAS_PRECIO_NO_CERTIFICADO'?' open':'')+'><summary>Valoración de bajas a precio de venta <small>'+lossPriceRows.length+'</small></summary><div class="bcjr-detail-body"><p class="bcjr-muted">Se conserva el precio vigente al registrar cada baja. Si hubo un registro tardío o un precio incorrecto, certifica el importe unitario real con evidencia antes del cierre. No modifica inventario ni el precio del catálogo.</p><ul>'+lossPriceRows.map(b=>'<li><b>'+esc(b.name)+'</b> · '+esc(qty(b.cantidad))+' × '+esc(b.precio==null?'Pendiente':money(b.precio)+' CUP')+' · '+esc(b.fuente)+(b.motivo?' · '+esc(b.motivo):'')+(!turnClosed&&!timing.some(x=>x.id===b.id)?' <button type="button" class="bcjr-btn" data-bcjr-action="certify-loss-price" data-session="'+esc(s.id)+'" data-loss="'+esc(b.id)+'" data-price="'+esc(b.precio??'')+'">Certificar precio</button>':'')+'</li>').join('')+'</ul></div></details>':'';
     const profitHighlight='<section class="bcjr-profit-highlight" aria-label="Ganancias de la jornada"><div class="bcjr-profit-gross"><small>Ganancia bruta estimada</small><strong>'+esc(grossProfitLabel)+'</strong></div><div class="bcjr-profit-clean"><small>Ganancia limpia</small><b>'+esc(cleanProfitLabel)+'</b></div></section>';
-    const financePanel='<details data-bcjr-finance class="bcjr-detail"><summary>Liquidación y desglose financiero</summary><div class="bcjr-detail-body">'+profitHighlight+profitEvidence+lossPricePanel+'<div class="bcjr-cards">'+cards.map(x=>card(x[0],x[1])).join('')+'</div><p class="bcjr-muted">Efectivo esperado (sin salario) = ventas − gastos aprobados − reinversiones aprobadas. El salario se acumula en CuevaCoin y se paga por separado. Convención de caja unificada con la hoja de cuadre: negativo = sobrante; positivo = faltante.</p></div></details>';
+    const cashReconciliationNote=isRetail
+      ?'Por recoger = efectivo esperado − entregas diarias aprobadas. Es un saldo pendiente de recogida, no dinero ya recibido; solo disminuye cuando se registra y aprueba una entrega. El salario se calcula aparte y no se descuenta de la caja diaria.'
+      :'Efectivo esperado (sin salario) = ventas − gastos aprobados − reinversiones aprobadas. El salario se calcula y paga por separado. En caja: negativo = sobrante; positivo = faltante.';
+    const financePanel='<details data-bcjr-finance class="bcjr-detail"><summary>Liquidación y desglose financiero</summary><div class="bcjr-detail-body">'+profitHighlight+profitEvidence+lossPricePanel+'<div class="bcjr-cards">'+cards.map(x=>card(x[0],x[1])).join('')+'</div><p class="bcjr-muted">'+esc(cashReconciliationNote)+'</p></div></details>';
     return '<section class="bcjr-session"><h3>'+esc(periodTitle)+(rectifications.length?' · RECTIFICACIÓN AUDITADA':'')+'</h3><p class="bcjr-muted">Estado de la sesión: '+esc(s.estado)+' · '+esc(isRetail?'efectivo diario aprobado':'efectivo físico')+' '+esc(money(isRetail?l.dinero_recogido_total:s.efectivo?.contado))+' CUP · '+esc((isRetail?l.estado_dinero_final:s.efectivo?.estado)||'sin conteo')+'</p>'+dailyCash+rectificationPanel+financePanel+timingPanel+warningsPanel+correctionPanel+movementPanel+successorPanel+inheritedNotice+'<details class="bcjr-inventory"><summary><span>Ver inventario y liquidación por producto</span><small>'+('Productos en los cortes · '+(lines.length?esc(lines.length):'Pendiente de cortes de inventario confirmados'))+'</small></summary><div class="bcjr-inventory-body">'+(lines.length?tableSwitch+table:'<p class="bcjr-muted">Todavía no hay líneas físicas de inventario confirmadas. Comprueba los cortes inicial y final para mostrar la tabla por producto.</p>')+'</div></details></section>';
   }
   function render(data){
@@ -381,7 +385,7 @@
       card('Estado',turn.estado_maestro==='CERRADO'||turn.estado==='CERRADO'?'APROBADO':'PENDIENTE DE REVISIÓN'),
       card('Ventas estimadas',sessions.length&&sessions.every(s=>s.liquidacion?.ventas_estimadas!=null)?money(totalSales)+' CUP':'Pendiente'),
       card('Efectivo total recogido',cashLabel),
-      card('Resultado de caja',sessions.length&&sessions.every(s=>s.liquidacion?.diferencia!=null)?differenceStatus(totalDifference):'Pendiente')
+      card('Resultado de caja',sessions.length&&sessions.every(s=>s.liquidacion?.diferencia!=null)?differenceStatus(totalDifference,sessions.every(s=>s.es_minorista===true)):'Pendiente')
     ].join('')+'</div>'+sessions.map(s=>sessionHtml(s,turn)).join('');
     const blockers=[];
     sessions.forEach(s=>{
