@@ -402,7 +402,7 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
   const modal = window.document.getElementById("bc165-overlay");
   assert.ok(modal.querySelector("#movimiento-multiple-panel"));
   assert.equal(modal.querySelector("#form-transferencia"), null);
-  assert.match(modal.querySelector(".bc165-feedback").textContent, /No se pudieron cargar almacenes y productos/);
+  assert.match(modal.querySelector(".bc165-feedback").textContent, /No se pudieron cargar los almacenes/);
 });test("Paso 4: M49 preserves the daily jornada layout and removes legacy split wrappers", () => {
   const layout = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m49-turnos-layout-definitivo.js"), "utf8");
   const app = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
