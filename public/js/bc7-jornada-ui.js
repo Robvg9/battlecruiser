@@ -1835,37 +1835,78 @@
     try{
       const rows=arr(await rpc('bc7_list_transfer_receipts',{},{requireFresh:true}));
       if(!host.isConnected||String(currentUser()?.id||'')!==actor)return;
-      host.innerHTML=rows.length?'<h4>Transferencias recibidas · '+rows.length+'</h4>'+rows.map(r=>
-        '<form class="bc-worker-jornada-card" style="display:block;margin:8px 0;padding:12px" data-receipt-id="'+esc(r.link_id)+'"><b>'+esc(r.origin)+' → '+esc(r.destination)+'</b><p>'+esc(new Date(r.transfer_at).toLocaleString('es-CU',{timeZone:'America/Havana'}))+' · Envió: '+esc(r.sender)+' · Recibió: '+esc(r.receiver)+'</p>'+
-        arr(r.lines).map(l=>'<div style="padding:6px 0"><b>'+esc(l.product)+'</b> · '+esc(qty(l.expected))+'<label hidden data-receipt-correction style="display:none">Cantidad recibida<input type="number" inputmode="decimal" min="0" step="0.001" data-receipt-line="'+esc(l.id)+'" data-expected="'+esc(l.expected)+'" value="'+esc(l.expected)+'" style="width:100%;box-sizing:border-box"></label></div>').join('')+
-        '<div class="bc7-actions" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="bc7-btn primary" data-receipt-confirm>Todo coincide</button><button type="button" class="bc7-btn" data-receipt-diff>No coincide · corregir</button><button type="button" hidden class="bc7-btn primary" data-receipt-send>Enviar diferencias</button><button type="button" hidden class="bc7-btn" data-receipt-cancel>Cancelar</button></div><p role="status" data-receipt-status></p></form>').join(''):'';
+      if(!rows.length){
+        host.dataset.receiptSignature='';
+        host.innerHTML='';
+        return;
+      }
+      const signature=rows.map(r=>String(r.link_id||'')).sort().join('|');
+      if(host.dataset.receiptSignature===signature&&host.querySelector('[data-bc7-transfer-receipt-dialog]'))return;
+      host.dataset.receiptSignature=signature;
+      host.innerHTML='<div class="bc7-transfer-receipt-backdrop" data-bc7-transfer-receipt-backdrop>'+
+        '<section class="bc7-transfer-receipt-dialog" role="dialog" aria-modal="true" aria-labelledby="bc7-transfer-receipt-title" aria-describedby="bc7-transfer-receipt-description" tabindex="-1" data-bc7-transfer-receipt-dialog>'+
+        '<div class="bc7-transfer-receipt-required">ACCIÓN REQUERIDA</div>'+
+        '<h3 id="bc7-transfer-receipt-title">Confirma la transferencia recibida</h3>'+
+        '<p id="bc7-transfer-receipt-description">Hay '+rows.length+' transferencia'+(rows.length===1?'':'s')+' pendiente'+(rows.length===1?'':'s')+' de revisar. Comprueba las cantidades y confirma si todo coincide o informa las diferencias. Este aviso permanecerá visible hasta registrar cada respuesta.</p>'+
+        '<div class="bc7-transfer-receipt-items">'+rows.map(r=>
+          '<form class="bc-worker-jornada-card" style="display:block;margin:10px 0;padding:12px" data-receipt-id="'+esc(r.link_id)+'"><b>'+esc(r.origin)+' → '+esc(r.destination)+'</b><p>'+esc(new Date(r.transfer_at).toLocaleString('es-CU',{timeZone:'America/Havana'}))+' · Envió: '+esc(r.sender)+' · Recibió: '+esc(r.receiver)+'</p>'+
+          arr(r.lines).map(l=>'<div style="padding:6px 0"><b>'+esc(l.product)+'</b> · '+esc(qty(l.expected))+'<label hidden data-receipt-correction style="display:none">Cantidad recibida<input type="number" inputmode="decimal" min="0" step="0.001" data-receipt-line="'+esc(l.id)+'" data-expected="'+esc(l.expected)+'" value="'+esc(l.expected)+'" style="width:100%;box-sizing:border-box"></label></div>').join('')+
+          '<div class="bc7-actions" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="bc7-btn primary" data-receipt-confirm>Todo coincide</button><button type="button" class="bc7-btn" data-receipt-diff>No coincide · corregir</button><button type="button" hidden class="bc7-btn primary" data-receipt-send>Enviar diferencias</button><button type="button" hidden class="bc7-btn" data-receipt-cancel>Cancelar</button></div><p role="status" data-receipt-status></p></form>'
+        ).join('')+'</div>'+
+        '<p class="bc7-transfer-receipt-footnote">No puedes cerrar este aviso sin responder. Si algo no coincide, introduce las cantidades recibidas y envía la corrección a Administración.</p>'+
+        '</section></div>';
+      const overlay=host.querySelector('[data-bc7-transfer-receipt-backdrop]');
+      const dialog=host.querySelector('[data-bc7-transfer-receipt-dialog]');
+      overlay.addEventListener('click',event=>{if(event.target===overlay){event.preventDefault();event.stopPropagation();}});
+      overlay.addEventListener('keydown',event=>{
+        if(event.key==='Escape'){event.preventDefault();event.stopPropagation();return;}
+        if(event.key!=='Tab')return;
+        const focusable=Array.from(dialog.querySelectorAll('button:not([disabled]),input:not([disabled])')).filter(el=>!el.hidden&&el.getClientRects().length);
+        if(!focusable.length){event.preventDefault();dialog.focus();return;}
+        const first=focusable[0],last=focusable[focusable.length-1];
+        if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+        else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+      });
       host.querySelectorAll('form').forEach(form=>{
-        const toggle=(editing)=>{form.dataset.editing=editing?'1':'0';form.querySelectorAll('[data-receipt-correction]').forEach(el=>{el.hidden=!editing;el.style.display=editing?'block':'none';});form.querySelector('[data-receipt-confirm]').hidden=editing;form.querySelector('[data-receipt-diff]').hidden=editing;form.querySelector('[data-receipt-send]').hidden=!editing;form.querySelector('[data-receipt-cancel]').hidden=!editing;};
+        const toggle=(editing)=>{
+          form.dataset.editing=editing?'1':'0';
+          form.querySelectorAll('[data-receipt-correction]').forEach(el=>{el.hidden=!editing;el.style.display=editing?'block':'none';});
+          form.querySelector('[data-receipt-confirm]').hidden=editing;
+          form.querySelector('[data-receipt-diff]').hidden=editing;
+          form.querySelector('[data-receipt-send]').hidden=!editing;
+          form.querySelector('[data-receipt-cancel]').hidden=!editing;
+        };
         const send=async(correcting)=>{
           if(form.dataset.busy==='1'||String(currentUser()?.id||'')!==actor||!form.isConnected)return;
           const inputs=Array.from(form.querySelectorAll('[data-receipt-line]'));
           const status=form.querySelector('[data-receipt-status]');
-          if(correcting&&inputs.some(i=>i.value.trim()===''||!/^\d+(?:\.\d{1,3})?$/.test(i.value)||Number(i.value)<0||!Number.isFinite(Number(i.value)))){status.textContent='Completa cantidades válidas, incluso cero.';return;}
+          if(correcting&&inputs.some(i=>i.value.trim()===''||!/^\\d+(?:\\.\\d{1,3})?$/.test(i.value)||Number(i.value)<0||!Number.isFinite(Number(i.value)))){status.textContent='Completa cantidades válidas, incluso cero.';return;}
           const payload=inputs.map(i=>({id:i.dataset.receiptLine,expected:Number(i.dataset.expected),actual:correcting?Number(i.value):Number(i.dataset.expected)}));
           if(correcting&&!payload.some(x=>x.actual!==x.expected)){status.textContent='Indica una diferencia o confirma que todo coincide.';return;}
           form.dataset.busy='1';form.querySelectorAll('button').forEach(b=>b.disabled=true);
+          let saved=false;
           try{
             const result=await rpc('bc7_respond_transfer_receipt',{p_link_id:form.dataset.receiptId,p_received:payload},{requireFresh:true});
             if(result?.ok!==true)throw Error('No se confirmó la respuesta.');
             form.innerHTML='<p role="status">'+(result.discrepancy?'Diferencias enviadas a Administración. No se modificó el inventario.':'Recepción confirmada.')+'</p>';
-            form.dataset.editing='0';
+            form.dataset.editing='0';saved=true;
           }catch(e){status.textContent='No se confirmó: '+friendlyError(e,'create');}
           finally{form.dataset.busy='0';form.querySelectorAll('button').forEach(b=>b.disabled=false);}
+          if(saved)await refreshTransferReceiptNotices();
         };
         form.querySelector('[data-receipt-confirm]').onclick=()=>send(false);
         form.querySelector('[data-receipt-diff]').onclick=()=>toggle(true);
         form.querySelector('[data-receipt-send]').onclick=()=>send(true);
         form.querySelector('[data-receipt-cancel]').onclick=()=>toggle(false);
       });
-    }catch(e){if(host.isConnected&&String(currentUser()?.id||'')===actor&&!host.querySelector('form'))host.innerHTML='<p role="status">No se pudieron consultar las transferencias recibidas. Actualiza para reintentar.</p>';}
-    finally{host.dataset.loading='0';}
+      const first=dialog.querySelector('[data-receipt-confirm]');
+      if(first)first.focus({preventScroll:true});else dialog.focus({preventScroll:true});
+    }catch(e){
+      if(host.isConnected&&String(currentUser()?.id||'')===actor&&!host.querySelector('[data-bc7-transfer-receipt-dialog]'))host.innerHTML='<p role="status">No se pudieron consultar las transferencias recibidas. Actualiza para reintentar.</p>';
+    }finally{host.dataset.loading='0';}
   }
   window.setInterval(()=>{const host=document.querySelector('[data-bc7-transfer-receipts]');if(host&&host.getClientRects().length&&document.visibilityState!=='hidden')refreshTransferReceiptNotices();},30000);
+
   function renderWorkerDashboard(){
     const host=$('bc-worker-dashboard');if(!host)return;
     const user=currentUser()||{},role=roleOf(user);
