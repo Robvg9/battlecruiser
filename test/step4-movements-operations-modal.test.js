@@ -244,7 +244,7 @@ test("Transferencias: el selector de almacenes se llena desde caché sin esperar
 
   assert.deepEqual(
     Array.from(origin.options).filter(option => option.value).map(option => option.value),
-    ["a"],
+    ["a", "b"],
     "el almacén de origen debe estar disponible sin esperar la red"
   );
   assert.deepEqual(
