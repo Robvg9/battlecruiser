@@ -15,11 +15,11 @@ const approvals = read("public/js/turnos-maestro.js");
 const migrationPath = "supabase/migrations/20261126012430_jornada_calendar_realtime.sql";
 const migration = read(migrationPath);
 
-test("PWA 9.5.251 keeps shell, app and service-worker versions aligned", () => {
-  assert.match(app, /const VERSION="9.5.251"/);
+test("PWA 9.5.252 keeps shell, app and service-worker versions aligned", () => {
+  assert.match(app, /const VERSION="9.5.252"/);
   assert.match(index, /app\.js\?v=9\.5\.251/);
   assert.match(index, /style\.css\?v=9\.5\.251/);
-  assert.match(sw, /BC_SW_VERSION = "9.5.251"/);
+  assert.match(sw, /BC_SW_VERSION = "9.5.252"/);
   assert.match(sw, /app\.js\?v=9\.5\.251/);
   assert.match(sw, /style\.css\?v=9\.5\.251/);
 });
