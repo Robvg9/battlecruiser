@@ -188,7 +188,7 @@ test("The Step 7 bundle is version aligned and available in the offline shell",(
   assert.match(ui,/Enviar este día a Administración/);
   assert.ok(sw.includes("./js/bc7-jornada-ui.js?v=" + moduleVersion));
   assertModuleCacheAligned(assert,{app,serviceWorker:sw,moduleName:"aprobaciones-admin.js"});
-  assert.ok(sw.includes("./bc7-jornada-inventory-mobile.css?v=20261215.1"));
+  assert.ok(sw.includes("./bc7-jornada-inventory-mobile.css?v=20261222.1"));
 });
 
 
