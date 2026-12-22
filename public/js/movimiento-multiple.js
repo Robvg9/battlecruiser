@@ -1,5 +1,5 @@
 // BattleCruiser · Transferencias múltiples en una sola operación.
-// v20261221.5 - force confirmed product catalog reads for transfer pickers.
+// v20261221.6 - hydrate warehouse pickers from IndexedDB before remote catalogue/stock reads.
 (function () {
   'use strict';
   if (window.__BC_MOVIMIENTO_MULTIPLE__) return;
@@ -73,6 +73,7 @@
   }
   function fmt(v) { return typeof window.numberFmt === 'function' ? window.numberFmt(v) : String(v == null ? 0 : v); }
   let lineas = [], enviando = false, selectors = null, catalogosRefreshPromise = null, stockRefreshPromise = null;
+  let warehouseCacheLoadPromise = null, warehouseCacheLoaded = false;
   let transferRecipients = [];
   let selectedProductIds = Object.create(null), transferDrafts = Object.create(null), transferStep = 1;
   if (!Array.isArray(window.__BC_TRANSFER_STOCK_SNAPSHOT__)) window.__BC_TRANSFER_STOCK_SNAPSHOT__ = null;
@@ -224,15 +225,54 @@
     if (!selectors) return;
     const old = { o: selectors.origin.value, d: selectors.destination.value, p: selectors.product.value };
     const as = almacenes(), ps = productos().filter(p => p.activo !== false && p.estado !== false);
-    selectors.origin.innerHTML = '<option value="" disabled selected hidden>Origen</option>' + as.map(a => '<option value="' + esc(a.id) + '">' + esc(a.nombre) + '</option>').join('');
-    selectors.destination.innerHTML = '<option value="" disabled selected hidden>Destino</option>' + as.map(a => '<option value="' + esc(a.id) + '">' + esc(a.nombre) + '</option>').join('');
+    if (as.length) warehouseCacheLoaded = true;
+    const emptyWarehouseLabel = warehouseCacheLoaded ? 'No hay almacenes disponibles.' : 'Cargando almacenes…';
+    selectors.origin.innerHTML = '<option value="" disabled selected hidden>' + (as.length ? 'Origen' : emptyWarehouseLabel) + '</option>' + as.map(a => '<option value="' + esc(a.id) + '">' + esc(a.nombre) + '</option>').join('');
+    selectors.destination.innerHTML = '<option value="" disabled selected hidden>' + (as.length ? 'Destino' : emptyWarehouseLabel) + '</option>' + as.map(a => '<option value="' + esc(a.id) + '">' + esc(a.nombre) + '</option>').join('');
     selectors.product.innerHTML = '<option value="" disabled selected hidden>Producto</option>' + ps.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nombre) + '</option>').join('');
     if (as.some(a => String(a.id) === old.o)) selectors.origin.value = old.o;
     if (as.some(a => String(a.id) === old.d)) selectors.destination.value = old.d;
     if (ps.some(p => String(p.id) === old.p)) selectors.product.value = old.p;
   }
+
+  // Hydrate warehouse choices from the device's IndexedDB snapshot first.
+  // The searchable chooser reads these native <select> options synchronously;
+  // its contents must not depend on the product catalogue or stock RPC finishing.
+  function precargarAlmacenesDesdeCacheLocal() {
+    if (almacenes().length) {
+      warehouseCacheLoaded = true;
+      poblarSelects();
+      const ready = Promise.resolve(almacenes());
+      window.__BC_TRANSFER_WAREHOUSES_LOCAL_READY__ = ready;
+      return ready;
+    }
+    if (warehouseCacheLoadPromise) return warehouseCacheLoadPromise;
+    const pending = (async function () {
+      try {
+        if (typeof leerDeCache === 'function') {
+          const cached = await leerDeCache('almacenes');
+          // A newer in-memory result wins over the IndexedDB snapshot if it
+          // arrived while the local read was in flight.
+          if (Array.isArray(cached) && cached.length && !almacenes().length && typeof _cache !== 'undefined') {
+            _cache.almacenes = cached;
+          }
+        }
+      } catch (error) {
+        console.warn('[BattleCruiser] No se pudo leer la caché local de almacenes:', error);
+      }
+      warehouseCacheLoaded = true;
+      poblarSelects();
+      return almacenes();
+    })();
+    let wrapped;
+    wrapped = pending.finally(function () {
+      if (warehouseCacheLoadPromise === wrapped) warehouseCacheLoadPromise = null;
+    });
+    warehouseCacheLoadPromise = wrapped;
+    window.__BC_TRANSFER_WAREHOUSES_LOCAL_READY__ = wrapped;
+    return wrapped;
+  }
   function asegurarCatalogos() {
-    // The personnel list is independent of stock/auth refresh; local reads must not wait for network.
     const receiverLoad = cargarReceptores();
     if (typeof window.tienePermiso === 'function' && !window.tienePermiso('transferencias','crear')) {
       window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
@@ -241,9 +281,16 @@
       window.__BC_TRANSFER_STOCK_ERROR__ = 'Tu usuario no tiene permiso para crear transferencias.';
       return receiverLoad;
     }
-    if (catalogosRefreshPromise) return Promise.all([catalogosRefreshPromise,receiverLoad]);
+
+    // Fill warehouse selectors from local memory/IndexedDB before waiting
+    // for Auth, the product catalogue or the authoritative stock RPC.
+    poblarSelects();
+    const warehouseCacheLoad = precargarAlmacenesDesdeCacheLocal();
+    if (catalogosRefreshPromise) return Promise.all([catalogosRefreshPromise, receiverLoad, warehouseCacheLoad]);
     catalogosRefreshPromise = (async function () {
+      await warehouseCacheLoad;
       poblarSelects();
+
       const api = window.client || (typeof client !== 'undefined' ? client : null);
       if (!api || !api.auth || typeof api.auth.getSession !== 'function') {
         window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
@@ -270,18 +317,41 @@
         window.__BC_TRANSFER_STOCK_USER_ID__ = null;
         return;
       }
+
+      const canReadOnline = navigator.onLine && window.__BC_OFFLINE_AUTH__ !== true &&
+        !(typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado());
+
+      // If this device has no warehouse snapshot yet, refresh only that small
+      // catalogue in the background. Do not call refrescarAlmacenes(), which
+      // also starts unrelated inventory-panel loading as a side effect.
+      const warehouseRefresh = !almacenes().length && canReadOnline && typeof cargarAlmacenes === 'function'
+        ? Promise.resolve().then(() => cargarAlmacenes()).then(rows => {
+            if (Array.isArray(rows) && !almacenes().length && typeof _cache !== 'undefined') _cache.almacenes = rows;
+            warehouseCacheLoaded = true;
+            poblarSelects();
+            return rows;
+          }).catch(error => {
+            warehouseCacheLoaded = true;
+            poblarSelects();
+            console.warn('[BattleCruiser] No se pudo actualizar el catálogo de almacenes para transferencias:', error);
+            return [];
+          })
+        : Promise.resolve(almacenes());
+
       try {
-        if (!almacenes().length && typeof window.refrescarAlmacenes === 'function') await window.refrescarAlmacenes();
-        const canReadOnline = navigator.onLine && window.__BC_OFFLINE_AUTH__ !== true &&
-          !(typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado());
-        if (canReadOnline) await refrescarCatalogoProductosDesdeSupabase();
-        else if (!productos().length && typeof window.refrescarProductos === 'function') await window.refrescarProductos();
-        if (canReadOnline && window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) await actualizarInventarioConfirmado();
+        if (canReadOnline) {
+          await refrescarCatalogoProductosDesdeSupabase();
+          if (window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) await actualizarInventarioConfirmado();
+        } else if (!productos().length && typeof window.refrescarProductos === 'function') {
+          await window.refrescarProductos();
+        }
       } catch (error) {
         window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
         window.__BC_TRANSFER_STOCK_ERROR__ = error && error.message ? error.message : 'No se pudieron cargar los catálogos de transferencia.';
         console.warn('[BattleCruiser] No se pudieron cargar catálogos de transferencia:', error);
       }
+
+      await warehouseRefresh;
       poblarSelects(); renderTransferProductPicker(); actualizarStockHint();
       await receiverLoad;
     })();
