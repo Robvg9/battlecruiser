@@ -27,7 +27,7 @@ test("RWHT navigation contract: 21 logical routes, 17 role-gated destinations, h
   const routeIds = [...index.matchAll(/<button\b[^>]*\bdata-tab="([^"]+)"/g)].map(match => match[1]);
   const panelIds = [...index.matchAll(/<section\b[^>]*\bid="tab-([^"]+)"/g)].map(match => match[1]);
   const expectedVisible = [
-    "resumen", "mi-jornada", "jornada", "productos", "ventas", "almacenes", "pendientes", "reportes",
+    "resumen", "mi-jornada", "jornada", "productos", "ventas", "almacenes", "reportes",
     "inventario", "movimientos", "precios", "comunicacion",
     "mando", "usuarios", "config", "conectividad", "preferencias",
   ];
@@ -174,7 +174,7 @@ test("la Dependienta ve solo módulos concedidos y conserva las excepciones pers
   window.eval(permissions);
   window.aplicarPermisosAInterfaz();
 
-  const allowed = ["jornada", "precios", "comunicacion", "conectividad", "preferencias"];
+  const allowed = ["jornada", "precios", "pendientes", "comunicacion", "conectividad", "preferencias"];
   const denied = ["resumen", "productos", "ventas", "almacenes", "pendientes", "reportes", "inventario", "movimientos", "mando", "usuarios", "config", "transferencias", "turnos", "ciclos"];
   for (const name of allowed) {
     const btn = document.querySelector('#tabs .tab-btn[data-tab="' + name + '"]');
@@ -186,6 +186,7 @@ test("la Dependienta ve solo módulos concedidos y conserva las excepciones pers
     const panel = document.getElementById("tab-" + name);
     assert.equal(panel.getAttribute("data-bc-permiso"), "0", "panel cerrado: " + name);
   }
+  assert.equal(window.tienePermiso("auditoria", "ver"), false, "Pendientes no concede acceso a Auditoría");
   assert.equal(window.tienePermiso("ventas", "ver"), true, "la política POS no altera el permiso backend");
   assert.equal(window.__BC_ROUTE_CAN_VIEW__("ventas"), false, "la Dependienta no entra al POS legado");
 

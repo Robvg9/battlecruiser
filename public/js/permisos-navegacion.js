@@ -127,6 +127,8 @@
     if (RUTAS_SIEMPRE_OCULTAS[tab]) return false;
     if (RUTAS_PERSONALES[tab]) return true;
     if (tab === "mi-jornada") return esDependienta() && tienePermiso("turnos", "ver");
+    // Pendientes is the signed-in user's offline queue, not the audit module.
+    if (tab === "pendientes") return esDependienta() || tienePermiso("auditoria", "ver");
     if (tab === "operacion") return false;
     if (tab === "precios") return esDependienta() && tienePermiso("turnos", "ver");
     if (tab === "productos" && esDependienta()) return false;
