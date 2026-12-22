@@ -352,7 +352,8 @@ test("Transferencias: el comprobante conserva todas las líneas cuando el servid
   assert.match(sharedText, /2 Producto 1/);
   assert.match(sharedText, /3 Producto 2/);
 });
-\ntest("Transferencias: permisos y disponibilidad de stock se validan antes de enviar", (t) => {
+
+test("Transferencias: permisos y disponibilidad de stock se validan antes de enviar", (t) => {
   const { window } = setup(t);
   window.document.querySelector('[data-bc165="transferencias"]').click();
   const panel = window.document.querySelector("#bc165-overlay #movimiento-multiple-panel");
