@@ -171,31 +171,74 @@
     ensureTransferField(form, 'trf-cantidad', 'Cantidad a transferir', 'Escribe la cantidad…');
   }
 
-  function activateTransferCatalogs(overlay) {
-    const needsWarehouses = !hasSelectableOption('mov-multiple-origen') || !hasSelectableOption('mov-multiple-destino');
-    const needsProducts = !hasSelectableOption('mov-multiple-producto');
-    const tasks = [];
-    if (needsWarehouses && typeof window.refrescarAlmacenes === 'function') {
-      tasks.push(Promise.resolve().then(() => window.refrescarAlmacenes()));
-    }
-    if (needsProducts && typeof window.refrescarStockYSelects === 'function') {
-      tasks.push(Promise.resolve().then(() => window.refrescarStockYSelects()));
-    }
-    return Promise.allSettled(tasks).then(async () => {
-      if (typeof window.__BC_MOVIMIENTO_MULTIPLE_REFRESH__ === 'function') {
-        try {
-          // The multi-picker now confirms its catalog directly with Supabase.
-          // Wait for that async refresh before deciding the picker is empty.
-          await window.__BC_MOVIMIENTO_MULTIPLE_REFRESH__();
-        } catch (error) { console.warn(error); }
-      }
-      const missing = [];
-      if (!hasSelectableOption('mov-multiple-origen') || !hasSelectableOption('mov-multiple-destino')) missing.push('almacenes');
-      if (!hasSelectableOption('mov-multiple-producto')) missing.push('productos');
-      setModalStatus(overlay, missing.length
-        ? 'No se pudieron cargar ' + missing.join(' y ') + '. Comprueba la conexión e inténtalo de nuevo. No se ha registrado ninguna transferencia.'
-        : '');
+  function fillCachedTransferWarehouses() {
+    const rows = typeof _cache !== 'undefined' && Array.isArray(_cache.almacenes)
+      ? _cache.almacenes.filter(row => row && row.activo !== false)
+      : [];
+    ['mov-multiple-origen', 'mov-multiple-destino'].forEach(id => {
+      const select = document.getElementById(id);
+      if (!select) return;
+      const previous = select.value;
+      const placeholder = Array.from(select.options).find(option => option.value === '');
+      const label = placeholder ? placeholder.textContent : (id.endsWith('origen') ? 'Seleccionar origen' : 'Seleccionar destino');
+      select.innerHTML = '';
+      const empty = document.createElement('option');
+      empty.value = '';
+      empty.disabled = true;
+      empty.selected = true;
+      empty.hidden = true;
+      empty.textContent = label;
+      select.appendChild(empty);
+      rows.forEach(warehouse => {
+        const option = document.createElement('option');
+        option.value = String(warehouse.id);
+        option.textContent = String(warehouse.nombre || 'Almacén');
+        select.appendChild(option);
+      });
+      if (rows.some(warehouse => String(warehouse.id) === previous)) select.value = previous;
+      else select.value = '';
     });
+    return rows.length;
+  }
+
+  function activateTransferCatalogs(overlay) {
+    // Warehouse names are a local navigation dependency, not a stock dependency.
+    // Fill both selects from the warm cache synchronously before any network read.
+    const cachedCount = fillCachedTransferWarehouses();
+    if (cachedCount) setModalStatus(overlay, '');
+    else setModalStatus(overlay, 'Cargando almacenes…');
+
+    let warehouseLoad = Promise.resolve(cachedCount > 0);
+    if (!cachedCount && typeof window.refrescarAlmacenes === 'function') {
+      warehouseLoad = Promise.resolve()
+        .then(() => window.refrescarAlmacenes())
+        .then(() => {
+          const loadedCount = fillCachedTransferWarehouses();
+          setModalStatus(overlay, loadedCount
+            ? ''
+            : 'No se pudieron cargar los almacenes. Comprueba la conexión e inténtalo de nuevo. No se ha registrado ninguna transferencia.');
+          return loadedCount > 0;
+        })
+        .catch(error => {
+          console.warn('[BattleCruiser] No se pudo cargar el catálogo de almacenes para transferencias:', error);
+          const loadedCount = fillCachedTransferWarehouses();
+          setModalStatus(overlay, loadedCount
+            ? ''
+            : 'No se pudieron cargar los almacenes. Comprueba la conexión e inténtalo de nuevo. No se ha registrado ninguna transferencia.');
+          return loadedCount > 0;
+        });
+    }
+
+    // Product classification and confirmed stock remain mandatory, but neither
+    // is allowed to hold the warehouse chooser open. The multi-picker owns these
+    // reads; do not also refresh the hidden legacy product selector here.
+    warehouseLoad.then(ready => {
+      if (!ready || typeof window.__BC_MOVIMIENTO_MULTIPLE_REFRESH__ !== 'function') return;
+      Promise.resolve()
+        .then(() => window.__BC_MOVIMIENTO_MULTIPLE_REFRESH__())
+        .catch(error => console.warn('[BattleCruiser] No se pudo refrescar el catálogo de transferencia en segundo plano:', error));
+    });
+    return warehouseLoad;
   }
 
   function style() {
