@@ -297,8 +297,8 @@ test("Paso 4 Turnos: el archivo y sus dependencias críticas están en el precac
 
 
 test('Step 4 modal and Turnos layout invalidate their production cache keys', () => {
-  assert.match(app, /\["hotfix-16-5-movimientos-operaciones-flotantes-20260902\.js","16\.14"\]/);
-  assert.match(sw, /hotfix-16-5-movimientos-operaciones-flotantes-20260902\.js\?v=16\.14/);
+  assert.match(app, /\["hotfix-16-5-movimientos-operaciones-flotantes-20260902\.js","16\.15"\]/);
+  assert.match(sw, /hotfix-16-5-movimientos-operaciones-flotantes-20260902\.js\?v=16\.15/);
   assert.match(app, /\["m49-turnos-layout-definitivo\.js","49\.7"\]/);
   assert.ok(app.includes('const VERSION="' + releaseVersion + '"'));
   assert.ok(sw.includes('BC_SW_VERSION = "' + releaseVersion + '"'));
