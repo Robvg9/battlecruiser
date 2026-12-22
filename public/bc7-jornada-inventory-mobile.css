@@ -732,3 +732,39 @@
     padding:7px;
   }
 }
+
+/* Prominent, blocking receipt confirmation for the responsible employee. */
+.bc7-transfer-receipt-backdrop{
+  position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;
+  box-sizing:border-box;padding:12px;background:rgba(4,10,8,.78);backdrop-filter:blur(5px);
+}
+.bc7-transfer-receipt-dialog{
+  width:min(700px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;
+  box-sizing:border-box;padding:18px;border:1px solid var(--gold-dim,rgba(214,178,96,.65));
+  border-radius:16px;background:var(--panel,#13241e);color:var(--text,#f5f2e9);
+  box-shadow:0 22px 90px rgba(0,0,0,.6);outline:none;
+}
+.bc7-transfer-receipt-required{
+  display:inline-flex;align-items:center;margin:0 0 8px;padding:5px 9px;border-radius:999px;
+  background:rgba(220,154,61,.16);color:var(--gold-bright,#f1c56c);
+  font-size:11px;font-weight:850;letter-spacing:.08em;
+}
+.bc7-transfer-receipt-dialog h3{margin:0 0 8px;font-size:clamp(19px,4vw,25px);line-height:1.2}
+.bc7-transfer-receipt-dialog>p{margin:7px 0 12px;line-height:1.45;font-size:14px}
+.bc7-transfer-receipt-items{display:grid;gap:8px}
+.bc7-transfer-receipt-dialog .bc-worker-jornada-card{
+  border:1px solid var(--gold-dim,rgba(214,178,96,.35));border-radius:10px;
+  background:var(--stone,#1c2c26);color:var(--text,#f5f2e9);
+}
+.bc7-transfer-receipt-dialog [data-receipt-correction]:not([hidden]){display:block;margin-top:8px;font-size:13px}
+.bc7-transfer-receipt-dialog [data-receipt-line]{
+  display:block;min-height:44px;margin-top:5px;padding:8px 10px;border-radius:8px;
+  border:1px solid var(--gold-dim,rgba(214,178,96,.4));background:var(--void,#0c1c18);color:var(--text,#f5f2e9);
+}
+.bc7-transfer-receipt-footnote{padding-top:9px;border-top:1px solid var(--gold-dim,rgba(214,178,96,.28));font-size:12px!important;opacity:.9}
+@media(max-width:560px){
+  .bc7-transfer-receipt-backdrop{padding:7px;align-items:center}
+  .bc7-transfer-receipt-dialog{width:calc(100vw - 14px);max-height:calc(100dvh - 14px);padding:13px;border-radius:12px}
+  .bc7-transfer-receipt-dialog .bc7-actions{display:grid!important;grid-template-columns:1fr}
+  .bc7-transfer-receipt-dialog .bc7-actions .bc7-btn{width:100%;min-height:44px}
+}
