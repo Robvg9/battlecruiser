@@ -227,6 +227,11 @@
             : 'No se pudieron cargar los almacenes. Comprueba la conexión e inténtalo de nuevo. No se ha registrado ninguna transferencia.');
           return loadedCount > 0;
         });
+    } else if (!cachedCount) {
+      warehouseLoad = Promise.resolve().then(() => {
+        setModalStatus(overlay, 'No se pudieron cargar los almacenes. Comprueba la conexión e inténtalo de nuevo. No se ha registrado ninguna transferencia.');
+        return false;
+      });
     }
 
     // Product classification and confirmed stock remain mandatory, but neither
