@@ -788,13 +788,17 @@ function bcTransferReceiptText(data, pending) {
   const hora = Number.isFinite(fecha.getTime()) ? fecha.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}) : "";
   const recibe = bcPendingName(data.recibe,"Sin asignar").replace(/^@+/,"");
   const qty = n => new Intl.NumberFormat("es-ES",{maximumFractionDigits:3}).format(Number(n)||0);
+  const salePrice = value => {
+    if (value == null || value === "" || !Number.isFinite(Number(value))) return "Precio de venta: no configurado";
+    return "Precio de venta: " + new Intl.NumberFormat("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(value)) + " CUP";
+  };
   return [
     "📜 Entradas · " + bcPendingName(data.almacen,"Almacén no identificado") + " 📜",
     "Fecha: *" + dia + (hora ? " · "+hora : "") + "*",
     "Recibe: *@⁨" + recibe + "⁩*",
     ...(pending ? ["🟡 Pendiente de sincronización con BattleCruiser"] : []),
     "",
-    ...(Array.isArray(data.lineas)?data.lineas:[]).map(item=>"- "+qty(item.cantidad)+" "+bcPendingName(item.nombre,"Producto no identificado"))
+    ...(Array.isArray(data.lineas)?data.lineas:[]).map(item=>"- "+qty(item.cantidad)+" "+bcPendingName(item.nombre,"Producto no identificado")+" · "+salePrice(item.precio_venta))
   ].join("\n");
 }
 function bcTransferWhatsAppUrl(text) {
