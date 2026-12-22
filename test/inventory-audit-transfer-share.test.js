@@ -14,7 +14,7 @@ const sw = fs.readFileSync("public/service-worker.js", "utf8");
 const index = fs.readFileSync("public/index.html", "utf8");
 const mando = fs.readFileSync("public/js/mando.js", "utf8");
 const styles = fs.readFileSync("public/style.css", "utf8");
-const shareIdentityMigration = fs.readFileSync("supabase/migrations/20261222130000_transfer_share_product_identity.sql", "utf8");
+const shareIdentityMigration = fs.readFileSync("supabase/migrations/20261222182209_transfer_share_product_identity.sql", "utf8");
 
 test("physical audit is limited server-side to storage warehouses", () => {
   assert.match(migration, /v_almacen\.tipo\s*<>\s*'almacenamiento'/i);
