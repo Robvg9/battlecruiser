@@ -631,7 +631,7 @@
         } catch (_) { /* keep the receipt marked pending when sync state is uncertain */ }
       }
       if(receiverOwner()===operationOwner){
-        const localData={fecha:result.operacion?.creado_en||new Date().toISOString(),almacen:uiSummary.destino,recibe:uiSummary.recibe||'Sin asignar',lineas:lineas.map(l=>({nombre:l.nombre,cantidad:l.cantidad}))};
+        const localData={fecha:result.operacion?.creado_en||new Date().toISOString(),almacen:uiSummary.destino,recibe:uiSummary.recibe||'Sin asignar',lineas:lineas.map(l=>{const product=productos().find(p=>String(p.id)===String(l.producto_id));const price=product?.precio_normal;return {nombre:l.nombre,cantidad:l.cantidad,precio_venta:price==null?null:Number(price)};})};
         mostrarComprobante(localData,transferenciaPendiente);
       }
       if (transferenciaPendiente) feedback(
