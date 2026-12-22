@@ -212,3 +212,11 @@ test("Post-cutoff Mermas retain the same audit fields as Bajas",()=>{
   const union=tail.slice(0,end);
   assert.match(union,/SELECT 'BAJA'[\s\S]*?b\.motivo[\s\S]*?UNION ALL[\s\S]*?SELECT 'MERMA'[\s\S]*?coalesce\(p\.precio_normal,pp\.precio_normal\)[\s\S]*?m\.motivo/);
 });
+
+test("Retail cash differences are shown as pending collection, never as received cash",()=>{
+  assert.match(REVIEW,/const differenceStatus=\(value,isRetail=false\)=>/);
+  assert.match(REVIEW,/isRetail\?'Por recoger ':'Faltante '/);
+  assert.match(REVIEW,/Por recoger = efectivo esperado − entregas diarias aprobadas/);
+  assert.match(REVIEW,/solo disminuye cuando se registra y aprueba una entrega/);
+  assert.match(REVIEW,/differenceStatus\(l\.diferencia,isRetail\)/);
+});
