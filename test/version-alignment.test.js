@@ -151,8 +151,8 @@ test('movement operations load multi-product transfer before the compact modal',
 
 // PWA 9.5.88 uses warehouse-specific movement summary windows and aligns release cache keys.
 test('fixed LIVE scripts use refreshed cache keys and release version', () => {
-  assert.ok(app.includes('["permisos-navegacion.js","67.12"]'));
-  assert.ok(sw.includes("./js/permisos-navegacion.js?v=67.12"));
+  assert.ok(app.includes('["permisos-navegacion.js","67.13"]'));
+  assert.ok(sw.includes("./js/permisos-navegacion.js?v=67.13"));
   assert.ok(app.includes('const VERSION="' + releaseVersion + '"'));
   assert.ok(sw.includes('BC_SW_VERSION = "' + releaseVersion + '"'));
   assert.ok(app.includes('["m27-7-almacenes-modal.js","27.7f"]'),
