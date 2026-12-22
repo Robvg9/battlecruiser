@@ -221,7 +221,45 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.ok(multiple < modal, "el panel múltiple debe existir antes de inicializar el modal");
   assert.ok(modal < purchaseRepair, "el módulo del modal debe cargarse antes de su reparador");
   assert.match(sw, /movimiento-multiple\.js\?v=20261221\.5/);
-});test("Transferencias: seleccionar primero y definir cantidades después registra una sola operación", async (t) => {
+});
+test("Transferencias: el selector de almacenes se llena desde caché sin esperar productos ni existencias", async (t) => {
+  const { window } = setup(t);
+  const origin = window.document.getElementById("mov-multiple-origen");
+  const destination = window.document.getElementById("mov-multiple-destino");
+  origin.innerHTML = '<option value="">Seleccionar origen</option>';
+  destination.innerHTML = '<option value="">Seleccionar destino</option>';
+
+  let warehouseLoads = 0;
+  let legacyProductLoads = 0;
+  let refreshStarted = false;
+  let finishRefresh;
+  window.refrescarAlmacenes = async () => { warehouseLoads++; };
+  window.refrescarStockYSelects = async () => { legacyProductLoads++; };
+  window.__BC_MOVIMIENTO_MULTIPLE_REFRESH__ = () => {
+    refreshStarted = true;
+    return new Promise(resolve => { finishRefresh = resolve; });
+  };
+
+  window.document.querySelector('[data-bc165="transferencias"]').click();
+
+  assert.deepEqual(
+    Array.from(origin.options).filter(option => option.value).map(option => option.value),
+    ["a", "b"],
+    "el almacén de origen debe estar disponible sin esperar la red"
+  );
+  assert.deepEqual(
+    Array.from(destination.options).filter(option => option.value).map(option => option.value),
+    ["a", "b"],
+    "el almacén de destino debe estar disponible sin esperar la red"
+  );
+  assert.equal(warehouseLoads, 0, "la caché caliente debe evitar una consulta de almacenes");
+  assert.equal(legacyProductLoads, 0, "no se debe cargar el selector heredado oculto");
+
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(refreshStarted, true, "el refresco de productos y stock puede continuar en segundo plano");
+  if (finishRefresh) finishRefresh();
+});
+test("Transferencias: seleccionar primero y definir cantidades después registra una sola operación", async (t) => {
   const { window } = setup(t);
   window.document.querySelector('[data-bc165="transferencias"]').click();
   const modal = window.document.getElementById("bc165-overlay");
@@ -343,7 +381,7 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
   window.document.querySelector('[data-bc165="transferencias"]').click();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(warehouseLoads, 1);
-  assert.equal(productLoads, 1);
+  assert.equal(productLoads, 0, "el modal múltiple no debe activar el selector de productos heredado");
   const activePanel = window.document.querySelector("#bc165-overlay #movimiento-multiple-panel");
   assert.ok(activePanel, "el modal debe conservar un único panel de transferencia activo");
   assert.equal(activePanel.querySelectorAll("#mov-multiple-origen option[value='a']").length, 1);
@@ -364,7 +402,7 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
   const modal = window.document.getElementById("bc165-overlay");
   assert.ok(modal.querySelector("#movimiento-multiple-panel"));
   assert.equal(modal.querySelector("#form-transferencia"), null);
-  assert.match(modal.querySelector(".bc165-feedback").textContent, /No se pudieron cargar almacenes y productos/);
+  assert.match(modal.querySelector(".bc165-feedback").textContent, /No se pudieron cargar los almacenes/);
 });test("Paso 4: M49 preserves the daily jornada layout and removes legacy split wrappers", () => {
   const layout = fs.readFileSync(path.join(__dirname, "..", "public", "js", "m49-turnos-layout-definitivo.js"), "utf8");
   const app = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
