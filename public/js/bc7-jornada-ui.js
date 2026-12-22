@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.10 - refresh responsible catalog when the Jornada selector opens.
+// v8.11 - require blocking modal confirmation for received inventory transfers.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
