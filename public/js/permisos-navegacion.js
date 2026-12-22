@@ -58,7 +58,7 @@
   // Jornada queda como fallback natural para perfiles sin permiso de reportes.
   var ORDEN_HOME = [
     "mi-jornada", "resumen", "jornada", "comunicacion", "productos", "almacenes",
-    "movimientos", "inventario", "reportes", "ventas", "operacion",
+    "movimientos", "inventario", "reportes", "ventas", "operacion", "pendientes",
     "mando", "usuarios", "config", "conectividad", "preferencias"
   ];
   var homeInicialAplicado = false;
