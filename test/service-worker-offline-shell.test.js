@@ -78,6 +78,7 @@ function createWorker(options = {}) {
     fetch: fetchAdapter,
     Request: Request,
     Response: Response,
+    Headers: Headers,
     URL: URL,
     Promise: Promise,
     setTimeout: function(resolve) { resolve(); },
