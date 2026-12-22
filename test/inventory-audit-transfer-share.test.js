@@ -14,6 +14,7 @@ const sw = fs.readFileSync("public/service-worker.js", "utf8");
 const index = fs.readFileSync("public/index.html", "utf8");
 const mando = fs.readFileSync("public/js/mando.js", "utf8");
 const styles = fs.readFileSync("public/style.css", "utf8");
+const shareIdentityMigration = fs.readFileSync("supabase/migrations/20261222130000_transfer_share_product_identity.sql", "utf8");
 
 test("physical audit is limited server-side to storage warehouses", () => {
   assert.match(migration, /v_almacen\.tipo\s*<>\s*'almacenamiento'/i);
@@ -97,6 +98,14 @@ test("WhatsApp receipt is available after durable local enqueue or confirmed onl
   assert.match(offlineUi, /transferSyncProofSaved = await bcRegistrarConfirmacionTransferenciaSincronizada\(op, data\)/);
   assert.match(offlineUi, /if \(op.tipo !== "transferencia" \|\| transferSyncProofSaved\)/);
   assert.match(offlineUi, /async function bcLeerConfirmacionTransferenciaSincronizada\(operationId\)/);
+});
+
+test("the WhatsApp transfer receipt identifies every product before replacing local content", () => {
+  assert.match(shareIdentityMigration, /'producto_id',\s*tl\.producto_id/);
+  assert.match(transferUi, /function comprobanteIncluyeTodasLasLineas\(data, expectedLines\)/);
+  assert.match(transferUi, /data\.lineas\.length !== expectedLines\.length/);
+  assert.match(transferUi, /await prepararMensajeCompartir\(result\.data, operationOwner, lineas\)/);
+  assert.match(transferUi, /mov-transfer-receipt-preview/);
 });
 
 test("transfer picker filters by confirmed origin stock only while actually online", () => {

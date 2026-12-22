@@ -177,19 +177,89 @@
     if (host) host.innerHTML = '';
   }
 
-  function mostrarComprobante(data,pending) {
-    const host=document.getElementById('mov-transfer-share');
-    if(host && typeof window.bcRenderTransferShare==='function' && typeof window.bcTransferReceiptText==='function') {
-      window.bcRenderTransferShare(host,window.bcTransferReceiptText(data,pending),'mov-transfer-share-btn');
-    }
+  function normalizarNombreComprobante(value) {
+    return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLocaleLowerCase().replace(/\s+/g, ' ');
   }
-  async function prepararMensajeCompartir(transferenciaId,owner) {
-    const api=window.client||(typeof client!=='undefined'?client:null);
-    if(!api || typeof api.rpc!=='function')return;
-    const result=await api.rpc('obtener_transferencia_compartir',{p_transferencia_id:transferenciaId});
-    if(result?.error)throw result.error;
-    const data=result?.data;
-    if(receiverOwner()===owner&&data?.fecha&&data?.almacen&&data?.recibe&&Array.isArray(data.lineas))mostrarComprobante(data,false);
+
+  // Never replace the complete local receipt with a partial server response.
+  // Older deployed RPCs omit producto_id, so name matching remains compatible.
+  function comprobanteIncluyeTodasLasLineas(data, expectedLines) {
+    if (!Array.isArray(data?.lineas) || !Array.isArray(expectedLines) ||
+        data.lineas.length !== expectedLines.length || expectedLines.length === 0) return false;
+    const unmatched = expectedLines.slice();
+    for (const actual of data.lineas) {
+      const matchIndex = unmatched.findIndex(expected => {
+        const actualId = actual && actual.producto_id;
+        const expectedId = expected && expected.producto_id;
+        const identityMatches = actualId != null && expectedId != null
+          ? String(actualId) === String(expectedId)
+          : normalizarNombreComprobante(actual && actual.nombre) === normalizarNombreComprobante(expected && expected.nombre);
+        const actualQty = Number(actual && actual.cantidad);
+        const expectedQty = Number(expected && expected.cantidad);
+        return identityMatches && Number.isFinite(actualQty) && Number.isFinite(expectedQty) &&
+          Math.abs(actualQty - expectedQty) <= 1e-9;
+      });
+      if (matchIndex < 0) return false;
+      unmatched.splice(matchIndex, 1);
+    }
+    return unmatched.length === 0;
+  }
+
+  function mostrarComprobante(data,pending) {
+    const host = document.getElementById('mov-transfer-share');
+    if (!host) return false;
+    const rows = Array.isArray(data && data.lineas) ? data.lineas : [];
+    let message = '';
+    try {
+      if (typeof window.bcTransferReceiptText === 'function') message = window.bcTransferReceiptText(data, pending);
+    } catch (error) {
+      console.warn('[BattleCruiser] No se pudo formatear el comprobante:', error);
+    }
+    if (!message) {
+      const amount = value => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 3 }).format(Number(value) || 0);
+      message = [
+        'Entradas · ' + String(data && data.almacen || 'Almacén no identificado'),
+        'Fecha: ' + String(data && data.fecha || 'No disponible'),
+        'Recibe: ' + String(data && data.recibe || 'Sin asignar'),
+        ...(pending ? ['Pendiente de sincronización con BattleCruiser'] : []),
+        '',
+        ...rows.map(item => '- ' + amount(item && item.cantidad) + ' ' + String(item && item.nombre || 'Producto no identificado'))
+      ].join('\n');
+    }
+    try {
+      if (typeof window.bcRenderTransferShare === 'function') window.bcRenderTransferShare(host, message, 'mov-transfer-share-btn');
+      else host.replaceChildren();
+    } catch (error) {
+      console.warn('[BattleCruiser] No se pudo crear el botón de compartir; se conserva el mensaje:', error);
+      host.replaceChildren();
+    }
+    const preview = document.createElement('details');
+    preview.id = 'mov-transfer-receipt-preview';
+    preview.className = 'mov-transfer-receipt-preview';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Ver mensaje completo · ' + rows.length + ' productos';
+    const body = document.createElement('pre');
+    body.id = 'mov-transfer-receipt-text';
+    body.className = 'mov-transfer-receipt-text';
+    body.textContent = message;
+    preview.appendChild(summary);
+    preview.appendChild(body);
+    host.appendChild(preview);
+    return true;
+  }
+
+  async function prepararMensajeCompartir(transferenciaId, owner, expectedLines) {
+    const api = window.client || (typeof client !== 'undefined' ? client : null);
+    if (!api || typeof api.rpc !== 'function') return false;
+    const result = await api.rpc('obtener_transferencia_compartir', { p_transferencia_id: transferenciaId });
+    if (result?.error) throw result.error;
+    const data = result?.data;
+    if (receiverOwner() !== owner || !data?.fecha || !data?.almacen || !data?.recibe) return false;
+    if (!comprobanteIncluyeTodasLasLineas(data, expectedLines)) {
+      console.warn('[BattleCruiser] Se conserva el comprobante local: la respuesta remota no contiene todos los productos y cantidades.');
+      return false;
+    }
+    return mostrarComprobante(data, false);
   }
 
   function poblarSelects() {
@@ -631,7 +701,7 @@
         } catch (_) { /* keep the receipt marked pending when sync state is uncertain */ }
       }
       if(receiverOwner()===operationOwner){
-        const localData={fecha:result.operacion?.creado_en||new Date().toISOString(),almacen:uiSummary.destino,recibe:uiSummary.recibe||'Sin asignar',lineas:lineas.map(l=>{const product=productos().find(p=>String(p.id)===String(l.producto_id));const price=product?.precio_normal;return {nombre:l.nombre,cantidad:l.cantidad,precio_venta:price==null?null:Number(price)};})};
+        const localData={fecha:result.operacion?.creado_en||new Date().toISOString(),almacen:uiSummary.destino,recibe:uiSummary.recibe||'Sin asignar',lineas:lineas.map(l=>{const product=productos().find(p=>String(p.id)===String(l.producto_id));const price=product?.precio_normal;return {producto_id:l.producto_id,nombre:l.nombre,cantidad:l.cantidad,precio_venta:price==null?null:Number(price)};})};
         mostrarComprobante(localData,transferenciaPendiente);
       }
       if (transferenciaPendiente) feedback(
@@ -661,7 +731,7 @@
         await actualizarInventarioConfirmado();
       }
       if(receiverOwner()===operationOwner && !result.offline && result.data) {
-        try { await prepararMensajeCompartir(result.data,operationOwner); }
+        try { await prepararMensajeCompartir(result.data, operationOwner, lineas); }
         catch (_) { /* keep the local receipt after confirmed success */ }
       }
       lineas = []; selectedProductIds = Object.create(null); transferDrafts = Object.create(null);
@@ -686,6 +756,9 @@
       '#movimiento-multiple-panel .mov-transfer-receiver{display:grid;gap:4px;font-size:11px;color:var(--mist)}' +
       '#movimiento-multiple-panel .mov-transfer-receiver select{width:100%;height:42px;min-width:0;box-sizing:border-box;padding:0 10px;border:1px solid rgba(212,176,92,.32);border-radius:7px;background:var(--void,#0c1c18);color:var(--text);font-size:.82rem}' +
       '#movimiento-multiple-panel .mov-transfer-share-btn{margin-top:8px;min-height:40px;padding:8px 13px;border:0;border-radius:7px;background:#25d366;color:#052b17;font-weight:800}' +
+      '#movimiento-multiple-panel .mov-transfer-receipt-preview{margin-top:7px;border:1px solid rgba(212,176,92,.24);border-radius:7px;padding:8px 10px;background:var(--void,#0c1c18)}' +
+      '#movimiento-multiple-panel .mov-transfer-receipt-preview summary{cursor:pointer;color:var(--gold-bright);font-size:.75rem;font-weight:700}' +
+      '#movimiento-multiple-panel .mov-transfer-receipt-text{margin:8px 0 0;max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 inherit;color:var(--text)}' +
       '#movimiento-multiple-panel .mov-transfer-line-editor{display:none!important}' +
       '#movimiento-multiple-panel select,#movimiento-multiple-panel input{width:100%;height:42px;min-width:0;box-sizing:border-box;padding:0 10px;border:1px solid rgba(212,176,92,.32);border-radius:7px;background:var(--void,#0c1c18);color:var(--text);font-size:.82rem}' +
       '#movimiento-multiple-panel button{min-height:40px;padding:8px 12px;border:1px solid rgba(212,176,92,.28);border-radius:7px;background:var(--stone-2);color:var(--text);font-weight:600;cursor:pointer}' +
