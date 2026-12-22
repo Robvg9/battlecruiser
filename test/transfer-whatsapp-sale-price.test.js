@@ -44,6 +44,6 @@ test("the updated receipt assets are cache-busted together in the index and serv
   assert.match(index,/js\/offline\.js\?v=9\.5\.250/);
   assert.match(index,/bc7-jornada-inventory-mobile\.css\?v=20261222\.1/);
   assert.match(worker,/BC_SW_VERSION = "9\.5\.253"/);
-  assert.match(worker,/js\/movimiento-multiple\.js\?v=20261222\.1/);
+  assert.match(worker,/js\/movimiento-multiple\.js\?v=20261222\.2/);
   assert.match(worker,/js\/bc7-jornada-ui\.js\?v=8\.11/);
 });
