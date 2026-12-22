@@ -36,9 +36,9 @@ test("Owner movement decisions are framed against the operational close, not FIN
   assert.doesNotMatch(MIG,/UPDATE public\.(bajas|mermas)|DELETE FROM public\.(bajas|mermas)/);
 });
 
-test("PWA 9.5.252 app, Service Worker, module URLs and HTML shell remain release-aligned",()=>{
-  assert.match(APP,/const VERSION="9.5.252"/);
-  assert.match(SW,/BC_SW_VERSION = "9.5.252"/);
+test("PWA 9.5.253 app, Service Worker, module URLs and HTML shell remain release-aligned",()=>{
+  assert.match(APP,/const VERSION="9.5.253"/);
+  assert.match(SW,/BC_SW_VERSION = "9.5.253"/);
   assert.match(APP,/\["bc7-jornada-ui\.js","8.11"\]/);
   assert.match(SW,/bc7-jornada-ui\.js\?v=8.11/);
   assert.match(APP,/\["jornada-owner-review\.js","1.32"\]/);
