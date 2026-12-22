@@ -85,27 +85,60 @@
     const successor=item.sucesor_turno_id
       ?'Validó '+(item.sucesor_empleado||'la jornada sucesora')+' · '+(item.sucesor_almacen||item.almacen_nombre||'Almacén')+' · '+(item.sucesor_fecha||'fecha no disponible')
       :'Aún no hay una recepción física aceptada de la jornada sucesora.';
-    const canPay=mode!=='AUTOMATICO'&&status==='LISTO_PARA_PAGO'&&item.cc_vinculado===true&&Number(item.salario_neto)>0;
+    const decision=String(item.decision_descuento||'PENDIENTE').toUpperCase();
+    const needsDecision=status==='LISTO_PARA_PAGO'&&decision==='PENDIENTE'&&item.cc_vinculado===true;
+    const canPay=mode!=='AUTOMATICO'&&status==='LISTO_PARA_PAGO'&&item.cc_vinculado===true&&Number(item.salario_neto)>0&&decision!=='PENDIENTE';
     const payButton=canPay?'<button type="button" class="cc-accion bc-payroll-primary" data-bcpay-credit="'+esc(item.id)+'">Aprobar y acreditar</button>':'';
+    const net=Number(item.salario_neto||0);
+    const maxDiscount=Math.max(0,Math.round((net-0.01)*100)/100);
+    const canDiscount=needsDecision&&maxDiscount>=0.01;
+    const discountChoice=needsDecision
+      ?'<section class="bc-payroll-discount-step"><p>Antes de acreditar, elige si deseas aplicar un descuento o continuar con el neto actual.</p>'+
+        '<div class="bc-payroll-discount-choice bc-payroll-actions">'+
+          (canDiscount?'<button type="button" class="cc-accion" data-bcpay-discount-open="'+esc(item.id)+'">Aplicar descuento</button>':'')+
+          '<button type="button" class="cc-accion bc-payroll-secondary" data-bcpay-discount-none="'+esc(item.id)+'">Continuar sin descuento</button>'+
+        '</div>'+
+        (canDiscount?'<form class="bc-payroll-discount-form" data-bcpay-discount-form="'+esc(item.id)+'" hidden>'+
+          '<label>Importe del descuento (CUP)<input name="amount" type="number" min="0.01" max="'+maxDiscount.toFixed(2)+'" step="0.01" inputmode="decimal" autocomplete="off" required></label>'+
+          '<small>Máximo: '+esc(money(maxDiscount))+' CUP. El salario debe conservar un neto positivo.</small>'+
+          '<div class="bc-payroll-actions"><button type="submit" class="cc-accion bc-payroll-primary">Aplicar descuento</button>'+
+          '<button type="button" class="cc-accion bc-payroll-secondary" data-bcpay-discount-cancel>Cancelar</button></div>'+
+        '</form>':'')+
+      '</section>'
+      :'';
+    const decisionCopy=decision==='CON_DESCUENTO'
+      ?'Descuento aplicado antes del pago.'
+      :decision==='SIN_DESCUENTO'
+        ?'Se confirmó continuar sin descuento adicional.'
+        :needsDecision
+          ?'La jornada está lista. Falta decidir si aplicarás un descuento.'
+          :state.message;
     const netLabel=item.salario_neto==null?'Requiere revisión':money(item.salario_neto)+' CUP';
     const detailProblem=status==='REVISION_MANUAL'?'<p class="bc-payroll-detail-note is-review">No se habilita el pago mientras el cálculo sea inválido o los descuentos aprobados superen el salario bruto.</p>':'';
     const lastError=item.ultimo_error?'<p class="bc-payroll-detail-note is-review">Último intento: '+esc(item.ultimo_error)+'</p>':'';
+    const manualDiscount=item.descuento_adicional_monto!=null
+      ?'<p><small>Descuento adicional</small><strong>'+esc(money(item.descuento_adicional_monto))+' CUP</strong></p>'
+      :'';
+    const decisionDetail=decision==='PENDIENTE'?''
+      :'<p><small>Decisión de descuento</small><strong>'+esc(decision==='CON_DESCUENTO'?'Con descuento':'Sin descuento adicional')+'</strong></p>';
     return '<article class="bc-payroll-salary">'+
       '<header class="bc-payroll-card-head"><div><h5>'+esc(item.empleado_nombre||'Dependienta')+'</h5><p>'+esc(payrollPeriod(item.fecha_inicio,item.fecha_fin))+' · '+esc(item.almacen_nombre||'Almacén')+'</p></div>'+
       '<span class="bc-payroll-status is-'+state.kind+'">'+esc(state.label)+'</span></header>'+
-      '<p class="bc-payroll-state-copy">'+esc(state.message)+'</p>'+
+      '<p class="bc-payroll-state-copy">'+esc(decisionCopy)+'</p>'+
       '<div class="bc-payroll-net"><small>Neto del salario</small><strong>'+esc(netLabel)+'</strong></div>'+
       '<div class="bc-payroll-metrics">'+
         '<div><small>Ventas</small><strong>'+esc(money(item.ventas_total))+' <em>CUP</em></strong></div>'+
         '<div><small>Salario bruto</small><strong>'+esc(money(item.salario_bruto))+' <em>CUP</em></strong></div>'+
-        '<div><small>Descuento</small><strong>'+esc(money(item.descuentos_aprobados))+' <em>CUP</em></strong></div>'+
+        '<div><small>Descuento total</small><strong>'+esc(money(item.descuentos_aprobados))+' <em>CUP</em></strong></div>'+
       '</div>'+
       '<details class="bc-payroll-more"><summary>Ver desglose y validación</summary><div class="bc-payroll-detail-grid">'+
         '<p><small>Porcentaje salarial</small><strong>'+esc(rateText)+'</strong></p>'+
         '<p><small>Cuenta CuevaCoin</small><strong class="'+(item.cc_vinculado?'is-ok':'is-review')+'">'+(item.cc_vinculado?'Vinculada':'Falta vincular')+'</strong></p>'+
+        (decisionDetail||'')+(manualDiscount||'')+
         '<p class="bc-payroll-successor"><small>Jornada sucesora</small><strong>'+esc(successor)+'</strong></p>'+
         (detailProblem||'')+(lastError||'')+
       '</div></details>'+
+      (discountChoice||'')+
       (payButton?'<div class="bc-payroll-actions">'+payButton+'</div>':'')+
       '</article>';
   }
@@ -265,6 +298,13 @@
         '#bc-payroll-admin-modal .bc-payroll-primary{background:#315d4a;color:white;border-color:transparent;font-weight:750}' +
         '#bc-payroll-admin-modal .bc-payroll-secondary{background:transparent}' +
         '#bc-payroll-admin-modal .bc-payroll-action-hint{margin:-5px 0 0;color:var(--mist,#c9c0a8);font-size:.76rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-discount-step{display:grid;gap:9px;padding:12px;border:1px solid rgba(212,176,92,.28);border-radius:10px;background:rgba(10,22,19,.18)}' +
+        '#bc-payroll-admin-modal .bc-payroll-discount-step>p{margin:0;font-size:.84rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-discount-form[hidden]{display:none!important}' +
+        '#bc-payroll-admin-modal .bc-payroll-discount-form{display:grid;gap:9px}' +
+        '#bc-payroll-admin-modal .bc-payroll-discount-form label{display:grid;gap:5px;font-size:.84rem}' +
+        '#bc-payroll-admin-modal .bc-payroll-discount-form input{width:100%;box-sizing:border-box;min-height:42px;padding:8px 10px;border:1px solid var(--gold-dim);border-radius:8px;background:var(--stone);color:var(--text);font:inherit}' +
+        '#bc-payroll-admin-modal .bc-payroll-discount-form small{color:var(--mist,#c9c0a8);font-size:.76rem}' +
         '#bc-payroll-admin-modal .bc-payroll-admin h4{margin:18px 0 8px;font-family:Cormorant Garamond,serif;font-size:1.12rem;color:var(--text)}' +
         'body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-salary,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-withdrawal{background:#f5f3ec;color:#252b26;border-color:#c8bea8}' +
         'body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-state-copy,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-card-head p,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-net small,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-metrics small,body.bc-theme-light #bc-payroll-admin-modal .bc-payroll-detail-grid small{color:#586157}' +
@@ -332,7 +372,25 @@
   }
   async function click(event){
     const tab=event.target.closest?.('[data-bcpay-tab]');
-    if(tab){selectPayrollTab(tab.closest('#bc-payroll-admin-host'),tab.dataset.bcpayTab);return;}
+    if(tab){selectPayrollTab(tab.closest('#bc-payroll-admin-host'),tab.dataset.bcpayTab);return;} 
+    const discountOpen=event.target.closest?.('[data-bcpay-discount-open]');
+    if(discountOpen){
+      event.preventDefault();
+      const card=discountOpen.closest('.bc-payroll-salary');
+      const choice=card?.querySelector('.bc-payroll-discount-choice');
+      const form=card?.querySelector('[data-bcpay-discount-form]');
+      if(choice&&form){choice.hidden=true;form.hidden=false;form.querySelector('[name="amount"]')?.focus();}
+      return;
+    }
+    const discountCancel=event.target.closest?.('[data-bcpay-discount-cancel]');
+    if(discountCancel){
+      const card=discountCancel.closest('.bc-payroll-salary');
+      const choice=card?.querySelector('.bc-payroll-discount-choice');
+      const form=card?.querySelector('[data-bcpay-discount-form]');
+      if(form){form.hidden=true;form.reset();delete form.dataset.idempotencyKey;}
+      if(choice)choice.hidden=false;
+      return;
+    }
     const closeButton=event.target.closest?.('[data-bcpay-admin-close]');
     if(closeButton){closeAdminModal();return;}
     const openButton=event.target.closest?.('[data-bcpay-open-admin]');
@@ -345,7 +403,7 @@
       finally{openButton.disabled=false;}
       return;
     }
-    const button=event.target.closest?.('[data-bcpay-credit],[data-bcpay-withdraw],[data-bcpay-reject],[data-bcpay-map-save],[data-bcpay-mode-save]');
+    const button=event.target.closest?.('[data-bcpay-credit],[data-bcpay-withdraw],[data-bcpay-reject],[data-bcpay-map-save],[data-bcpay-mode-save],[data-bcpay-discount-none]');
     if(!button)return;
     const target=button.closest('#bc-payroll-admin-host')||lastHost||document.getElementById('bc-payroll-admin-host');
     const status=target?.querySelector('[data-bcpay-status]');
@@ -364,6 +422,13 @@
         if(mode==='AUTOMATICO'&&!confirm('La nómina se acreditará automáticamente cuando el siguiente turno del mismo almacén sea aprobado y la entrega física quede aceptada. ¿Activar modo automático?'))return;
         await invoke({action:'set_mode',mode});
         if(status)status.textContent='Modalidad guardada: '+(mode==='MANUAL'?'Manual':'Automática')+'.';
+      }else if(button.hasAttribute('data-bcpay-discount-none')){
+        const result=await rpc('bc7_payroll_confirm_discount_decision',{
+          p_salary_id:button.dataset.bcpayDiscountNone,
+          p_amount:null,
+          p_idempotency_key:null
+        });
+        if(status)status.textContent=result.decision==='SIN_DESCUENTO'?'Decisión guardada. Se continuará sin descuento adicional.':'La decisión ya estaba guardada.';
       }else if(button.hasAttribute('data-bcpay-credit')){
         if(!confirm('¿Acreditar este salario en la cuenta CuevaCoin vinculada?'))return;
         await invoke({action:'credit_salary',salary_id:button.dataset.bcpayCredit});
@@ -426,6 +491,40 @@
       if(help)help.textContent='Gasto del Jefe. No modifica CuevaCoin ni el saldo de ninguna dependienta.';
       if(concept)concept.placeholder='Motivo del gasto';
       if(select){select.value='';select.innerHTML='<option value="">No requiere beneficiario</option>';}
+    }
+  });
+  document.addEventListener('submit',async event=>{
+    const form=event.target.closest?.('[data-bcpay-discount-form]');
+    if(!form)return;
+    event.preventDefault();
+    const input=form.querySelector('[name="amount"]');
+    if(!input||!form.reportValidity())return;
+    const amount=Number(input.value);
+    if(!Number.isFinite(amount)||amount<=0)return;
+    const submit=form.querySelector('[type="submit"]');
+    const target=form.closest('#bc-payroll-admin-host')||lastHost||document.getElementById('bc-payroll-admin-host');
+    const status=target?.querySelector('[data-bcpay-status]');
+    if(submit)submit.disabled=true;
+    try{
+      let key=form.dataset.idempotencyKey;
+      if(!key){
+        if(typeof window.crypto?.randomUUID!=='function')throw new Error('Actualiza el navegador para aplicar el descuento de forma segura.');
+        key=window.crypto.randomUUID();
+        form.dataset.idempotencyKey=key;
+      }
+      const result=await rpc('bc7_payroll_confirm_discount_decision',{
+        p_salary_id:form.dataset.bcpayDiscountForm,
+        p_amount:amount,
+        p_idempotency_key:key
+      });
+      if(status)status.textContent='Descuento aplicado: '+money(result.descuento)+' CUP. Nuevo neto: '+money(result.salario_neto)+' CUP.';
+      if(target)await refreshAdmin(target);
+      if(typeof window.refrescarAprobacionesAdmin==='function')await window.refrescarAprobacionesAdmin();
+    }catch(error){
+      const current=target?.querySelector('[data-bcpay-status]')||status;
+      if(current)current.textContent='No se aplicó el descuento: '+(error.message||error);
+    }finally{
+      if(submit&&submit.isConnected)submit.disabled=false;
     }
   });
   document.addEventListener('click',click);
