@@ -79,8 +79,8 @@ function setup(t, opts = {}) {
             almacen: "Tu mejor opción",
             recibe: "Sheila Dependienta",
             lineas: [
-              { nombre: "Producto 1", cantidad: 2 },
-              { nombre: "Producto 2", cantidad: 3 }
+              { producto_id: "p1", nombre: "Producto 1", cantidad: 2 },
+              { producto_id: "p2", nombre: "Producto 2", cantidad: 3 }
             ]
           },
           error: null
@@ -220,7 +220,7 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.notEqual(multiple, -1, "app.js debe cargar el módulo de transferencias múltiples");
   assert.ok(multiple < modal, "el panel múltiple debe existir antes de inicializar el modal");
   assert.ok(modal < purchaseRepair, "el módulo del modal debe cargarse antes de su reparador");
-  assert.match(sw, /movimiento-multiple\.js\?v=20261221\.5/);
+  assert.match(sw, /movimiento-multiple\.js\?v=20261222\.2/);
 });
 test("Transferencias: el selector de almacenes se llena desde caché sin esperar productos ni existencias", async (t) => {
   const { window } = setup(t);
@@ -303,6 +303,54 @@ test("Transferencias: seleccionar primero y definir cantidades después registra
   assert.match(panel.querySelector("#mov-multiple-msg").textContent, /una sola operación/);
   assert.ok(panel.querySelector("#mov-transfer-share-btn"), "el comprobante solo aparece tras registrar la transferencia");
   assert.match(panel.querySelector("#mov-transfer-share").textContent, /Compartir por WhatsApp/);
+});
+
+
+test("Transferencias: el comprobante conserva todas las líneas cuando el servidor devuelve un recibo incompleto", async t => {
+  const { window } = setup(t);
+  window.document.querySelector('[data-bc165="transferencias"]').click();
+  const panel = window.document.querySelector("#bc165-overlay #movimiento-multiple-panel");
+  panel.querySelector("#mov-multiple-origen").value = "a";
+  panel.querySelector("#mov-multiple-destino").value = "b";
+  const receiver = panel.querySelector("#mov-multiple-recibido-por");
+  for (let attempt = 0; attempt < 30 && receiver.options.length < 2; attempt++) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  receiver.value = "receiver-1";
+  const originalRpc = window.client.rpc.bind(window.client);
+  window.client.rpc = async (name, ...args) => {
+    if (name === "obtener_transferencia_compartir") {
+      window.__shareRpcCalls++;
+      return { data: {
+        fecha: "2026-11-21T10:00:00.000Z",
+        almacen: "Tu mejor opción",
+        recibe: "Sheila Dependienta",
+        lineas: [{ producto_id: "p1", nombre: "Producto 1", cantidad: 2 }]
+      }, error: null };
+    }
+    return originalRpc(name, ...args);
+  };
+  for (const id of ["p1", "p2"]) {
+    const checkbox = panel.querySelector('[data-mov-select="' + id + '"]');
+    assert.ok(checkbox, "el selector debe mostrar " + id);
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new window.Event("change", { bubbles: true }));
+  }
+  panel.querySelector("#mov-transfer-next").click();
+  panel.querySelector('[data-mov-quantity="p1"]').value = "2";
+  panel.querySelector('[data-mov-quantity="p2"]').value = "3";
+  panel.querySelector("#mov-multiple-confirmar").click();
+  await settle(() => !!panel.querySelector("#mov-transfer-receipt-preview"));
+  const preview = panel.querySelector("#mov-transfer-receipt-text");
+  assert.ok(preview, "el mensaje completo debe permanecer visible");
+  assert.match(preview.textContent, /2 Producto 1/);
+  assert.match(preview.textContent, /3 Producto 2/);
+  assert.equal(window.__shareRpcCalls, 1);
+  const share = panel.querySelector("#mov-transfer-share-btn");
+  assert.ok(share, "el botón de compartir permanece disponible");
+  const sharedText = new URL(share.href).searchParams.get("text") || "";
+  assert.match(sharedText, /2 Producto 1/);
+  assert.match(sharedText, /3 Producto 2/);
 });
 
 test("Transferencias: permisos y disponibilidad de stock se validan antes de enviar", (t) => {
