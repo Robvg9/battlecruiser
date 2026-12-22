@@ -76,8 +76,8 @@ test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
   assert.match(ui,/^\/\/ v8.11 - refresh responsible catalog when the Jornada selector opens\./m);
   assert.match(app,/\["bc7-jornada-ui\.js","8.11"\]/);
   assert.match(sw,/bc7-jornada-ui\.js\?v=8.11/);
-  assert.match(app,/9\.5\.251/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.251"/);
+  assert.match(app,/9\.5\.252/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.252"/);
 });
 
 
