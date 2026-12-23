@@ -14,7 +14,7 @@ test("receipt feedback is restricted to the linked responsible and never modifie
 test("worker and admin are connected to feedback RPCs",()=>{
  const ui=read("public/js/bc7-jornada-ui.js"),admin=read("public/js/aprobaciones-admin.js");
  assert.match(ui,/bc7_list_transfer_receipts/);assert.match(ui,/bc7_respond_transfer_receipt/);
- assert.match(ui,/No coincide · corregir/);assert.match(ui,/role="dialog"/);assert.match(ui,/aria-modal="true"/);assert.match(ui,/data-bc7-transfer-receipt-dialog/);assert.match(ui,/No puedes cerrar este aviso sin responder/);assert.match(admin,/bc7_list_transfer_discrepancies/);assert.match(admin,/bc7_review_transfer_discrepancy/);
+ assert.match(ui,/Todo coincide/);assert.match(ui,/Corregir diferencia/);assert.match(ui,/role="dialog"/);assert.match(ui,/aria-modal="true"/);assert.match(ui,/data-bc7-transfer-receipt-dialog/);assert.doesNotMatch(ui,/Confirma la transferencia recibida|No puedes cerrar este aviso sin responder|No coincide · corregir/);assert.match(admin,/bc7_list_transfer_discrepancies/);assert.match(admin,/bc7_review_transfer_discrepancy/);
 });
 test("receipt correction accepts zero and uses a single-backslash decimal validator",()=>{
  const ui=read("public/js/bc7-jornada-ui.js");
