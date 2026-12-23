@@ -788,7 +788,7 @@
           return {producto_id:id,precio_nuevo:String(input?.value||'').trim()};
         });
         if(!selected.length){if(status)status.textContent='Selecciona al menos un producto.';return;}
-        if(selected.some(row=>row.precio_nuevo===''||!Number.isFinite(Number(row.precio_nuevo))||Number(row.precio_nuevo)<0||!/^\\d+(?:\\.\\d{1,2})?$/.test(row.precio_nuevo))){
+        if(selected.some(row=>row.precio_nuevo===''||!Number.isFinite(Number(row.precio_nuevo))||Number(row.precio_nuevo)<0||!/^\d+(?:\.\d{1,2})?$/.test(row.precio_nuevo))){
           if(status)status.textContent='Revisa los nuevos precios: deben ser números válidos con hasta dos decimales.';return;
         }
         void openOwnerModal(selected);
