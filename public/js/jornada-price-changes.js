@@ -156,6 +156,13 @@
       '.bc-jpc-old-confirm input{width:17px;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:var(--gold,#bd9a5c)}',
       '.bc-jpc-price-pair{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:12px}.bc-jpc-price-pair s{color:var(--muted,#aaa);opacity:.75}.bc-jpc-price-pair b{color:var(--gold,#d2ad68);font-weight:800;font-size:14px}.bc-jpc-gate .bc-jpc-count-row{gap:8px;padding:9px;margin:6px 0}.bc-jpc-gate .bc-jpc-count-preview,.bc-jpc-gate .bc-jpc-old-confirm{grid-column:1/-1;margin:0}.bc-jpc-gate .bc-jpc-status:empty{display:none}.bc-jpc-count-total{white-space:nowrap;color:var(--muted,#aaa)}',
       '.bc-jpc-count-reference{display:block;color:var(--muted,#aaa);font-size:10px;line-height:1.4;margin-top:3px}',
+      '.bc-markup-selectable-list{display:grid;gap:7px;list-style:none;margin:8px 0;padding:0}',
+      '.bc-markup-selectable-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,140px);gap:7px;align-items:center;padding:9px 10px;border:1px solid var(--line,rgba(255,255,255,.13));border-radius:8px;background:rgba(255,255,255,.02)}',
+      '.bc-markup-selectable-choice{display:flex;align-items:flex-start;gap:8px;min-width:0;cursor:pointer}',
+      '.bc-markup-selectable-choice input{width:18px;height:18px;flex:0 0 18px;margin:1px 0 0;accent-color:var(--gold,#bd9a5c)}',
+      '.bc-markup-selectable-choice span{display:grid;gap:3px;min-width:0}.bc-markup-selectable-choice strong{font-size:13px}.bc-markup-selectable-choice small{font-size:10px;color:var(--muted,#aaa)}',
+      '.bc-markup-selectable-price{display:grid;gap:4px;font-size:10px;color:var(--muted,#aaa)}.bc-markup-selectable-price input{width:100%;min-width:0;box-sizing:border-box;padding:8px;border:1px solid var(--line,rgba(255,255,255,.18));border-radius:7px;background:var(--input-bg,#101215);color:var(--text,#f2eee5);font:inherit;font-size:14px}',
+      '@media(max-width:480px){.bc-markup-selectable-row{grid-template-columns:minmax(0,1fr)}.bc-markup-selectable-price{grid-template-columns:minmax(0,1fr) 112px;align-items:center}}',
       '.bc-jpc-required{font-size:11px;color:#e4bf7e;margin:8px 0 0}',
       '@media(max-width:560px){.bc-jpc-product-fields{grid-template-columns:minmax(0,1fr)}.bc-jpc-count-row{grid-template-columns:minmax(0,1fr) 108px}.bc-jpc-body{padding:12px}.bc-jpc-actions{padding:10px 12px}.bc-jpc-actions button{flex:1 1 100%}.bc-jpc-select-list{max-height:44vh}}'
     ].join('');
@@ -426,7 +433,7 @@
     search.addEventListener('blur', resize, options);
   }
 
-  async function openOwnerModal() {
+  async function openOwnerModal(preselectedRows) {
     if (!ownerActionAvailable) {
       window.alert('Este acceso está reservado al administrador.');
       return;
@@ -474,13 +481,35 @@
       ownerStep = 1;
       ownerSelectedIds = Object.create(null);
       ownerDraftValues = Object.create(null);
+      const presets=Array.isArray(preselectedRows)?preselectedRows.filter(row=>row&&row.producto_id):[];
       injectStyles();
       closeOwnerModal();
       document.body.insertAdjacentHTML('beforeend', ownerModalHtml());
       const select = document.getElementById('bc-jpc-session');
       const search = document.getElementById('bc-jpc-search');
       fitOwnerSearch(search);
+      const applyPresets=()=>{
+        ownerSelectedIds=Object.create(null);ownerDraftValues=Object.create(null);
+        const context=selectedContext(),available=new Set((context?.productos||[]).map(item=>String(item.producto_id)));
+        for(const row of presets){
+          const id=String(row.producto_id);
+          if(!available.has(id))continue;
+          ownerSelectedIds[id]=true;ownerDraftValues[id]={price:String(row.precio_nuevo),cost:''};
+        }
+        const count=Object.keys(ownerSelectedIds).length;
+        ownerStep=count?2:1;
+        renderOwnerProducts(context,search&&search.value);
+        const status=document.getElementById('bc-jpc-owner-status');
+        if(status&&presets.length){
+          const omitted=presets.length-count;
+          status.textContent=count
+            ?'Listos '+count+' producto(s) de '+presets.length+' seleccionados. '+(omitted?'Se omitieron '+omitted+' que no pertenecen a esta jornada activa.':'Todos pertenecen a esta jornada.')
+            :'Los productos seleccionados no pertenecen al inventario de ninguna jornada activa elegible. No se envió ningún cambio.';
+          status.className='bc-jpc-status'+(count?'':' error');
+        }
+      };
       if (select) select.addEventListener('change', function() {
+        if(presets.length){applyPresets();return;}
         ownerSelectedIds = Object.create(null);
         ownerDraftValues = Object.create(null);
         ownerStep = 1;
@@ -495,8 +524,18 @@
       document.querySelectorAll('#' + MODAL_ID + ' [data-bc-jpc-close]').forEach(function(button) {
         button.addEventListener('click', closeOwnerModal);
       });
-      renderOwnerProducts(selectedContext(), '');
-      document.getElementById('bc-jpc-search')?.focus();
+      if(presets.length){
+        const best=contexts.map(context=>({
+          id:String(context.sesion_id),
+          count:(context.productos||[]).filter(item=>presets.some(row=>String(row.producto_id)===String(item.producto_id))).length
+        })).sort((a,b)=>b.count-a.count)[0];
+        if(best&&best.count&&select)select.value=best.id;
+        applyPresets();
+      }else{
+        renderOwnerProducts(selectedContext(), '');
+      }
+      if(ownerStep===1)document.getElementById('bc-jpc-search')?.focus();
+      else document.getElementById('bc-jpc-submit')?.focus();
     } catch (error) {
       window.alert('No se pudieron cargar las jornadas y productos: ' + (error && error.message || String(error)));
     } finally {
@@ -690,13 +729,28 @@
       '<div style="font-size:13px">Recargo '+esc(money(x.recargo))+'% · <strong style="color:var(--gold,#d2ad68)">Recomendado '+esc(money(x.sugerido))+' CUP</strong></div>'+
       '<small class="muted">'+esc(x.fuente==='REFERENCIA_CATALOGO'?'Referencia del catálogo':x.fuente==='REINVERSION'?'Última reinversión':'Última compra')+'</small></li>').join('');
   }
+  function markupSelectableRows(rows,previous){
+    const old=previous instanceof Map?previous:new Map();
+    return (rows||[]).filter(x=>x&&x.producto_id).map(x=>{
+      const id=String(x.producto_id),prior=old.get(id),price=prior?prior.price:String(Number(x.sugerido));
+      const checked=prior?prior.checked:true;
+      return '<li class="bc-markup-selectable-row" data-bc-markup-row="'+esc(id)+'">'+
+        '<label class="bc-markup-selectable-choice"><input type="checkbox" data-bc-markup-select="'+esc(id)+'"'+(checked?' checked':'')+'><span><strong>'+esc(x.nombre)+'</strong><small>Venta actual '+esc(money(x.precio))+' · Costo '+esc(money(x.costo))+' CUP</small></span></label>'+
+        '<label class="bc-markup-selectable-price">Nuevo precio sugerido<input type="number" min="0" step="0.01" inputmode="decimal" data-bc-markup-price="'+esc(id)+'" value="'+esc(price)+'"></label>'+
+        '<small class="muted">Recargo actual '+esc(money(x.recargo))+'% · Recomendado '+esc(money(x.sugerido))+' CUP</small></li>';
+    }).join('');
+  }
   function paintMarkup(report){
     const [dash,admin]=markupHosts();const target=esc(money(report.objetivo)),rows=report.productos||[];
     if(dash){
+      const previous=new Map(Array.from(dash.querySelectorAll('[data-bc-markup-select]')).map(box=>{
+        const id=String(box.dataset.bcMarkupSelect),price=dash.querySelector('[data-bc-markup-price="'+CSS.escape(id)+'"]');
+        return [id,{checked:box.checked,price:price?.value||''}];
+      }));
       dash.hidden=false;
       const wasOpen=!!dash.querySelector('[data-bc-markup-alerts]')?.open;
       dash.innerHTML='<h3>Rentabilidad · '+target+'%</h3><details data-bc-markup-alerts'+(wasOpen?' open':'')+'><summary><strong>'+esc(report.alertas)+' productos por debajo del objetivo</strong></summary>'+
-       (rows.length?'<ul style="list-style:none;padding:0;margin:0">'+markupRows(rows)+'</ul>':'<p>No hay alertas de rentabilidad.</p>')+'</details>'+
+       (rows.length?'<ul class="bc-markup-selectable-list">'+markupSelectableRows(rows,previous)+'</ul><button type="button" class="cc-accion" data-bc-markup-prepare>Preparar cambios seleccionados</button><p class="muted" role="status" data-bc-markup-prepare-status></p>':'<p>No hay alertas de rentabilidad.</p>')+'</details>'+
        '<p class="muted">'+esc(report.evaluados)+'/'+esc(report.total)+' evaluados · '+esc(report.sin_datos)+' sin datos de costo/precio</p>'+
        '<button type="button" class="cc-accion" data-bc-markup-refresh>Actualizar</button>';
     }
@@ -725,8 +779,21 @@
   }
   function bindMarkup(){
     document.addEventListener('click',async function(event){
-      const button=event.target.closest?.('[data-bc-markup-refresh],[data-bc-markup-save]');if(!button||!markupIdentity())return;
+      const button=event.target.closest?.('[data-bc-markup-refresh],[data-bc-markup-save],[data-bc-markup-prepare]');if(!button||!markupIdentity())return;
       if(button.hasAttribute('data-bc-markup-refresh'))return refreshMarkup(true);
+      if(button.hasAttribute('data-bc-markup-prepare')){
+        const dash=document.getElementById('bc-markup-dashboard'),status=dash?.querySelector('[data-bc-markup-prepare-status]');
+        const selected=Array.from(dash?.querySelectorAll('[data-bc-markup-select]:checked')||[]).map(box=>{
+          const id=String(box.dataset.bcMarkupSelect),input=dash.querySelector('[data-bc-markup-price="'+CSS.escape(id)+'"]');
+          return {producto_id:id,precio_nuevo:String(input?.value||'').trim()};
+        });
+        if(!selected.length){if(status)status.textContent='Selecciona al menos un producto.';return;}
+        if(selected.some(row=>row.precio_nuevo===''||!Number.isFinite(Number(row.precio_nuevo))||Number(row.precio_nuevo)<0||!/^\\d+(?:\\.\\d{1,2})?$/.test(row.precio_nuevo))){
+          if(status)status.textContent='Revisa los nuevos precios: deben ser números válidos con hasta dos decimales.';return;
+        }
+        void openOwnerModal(selected);
+        return;
+      }
       const uid=markupIdentity(),el=document.getElementById('bc-markup-admin'),raw=el?.querySelector('[data-bc-markup-target]')?.value,status=el?.querySelector('[data-bc-markup-status]');
       const n=Number(raw);if(raw==null||raw===''||!Number.isFinite(n)||n<0||n>1000||!/^[0-9]+(?:[.][0-9]{1,2})?$/.test(raw)){if(status)status.textContent='Introduce un porcentaje válido (0–1000).';return;}
       button.disabled=true;
@@ -736,10 +803,11 @@
     });
     window.addEventListener('offline',clearMarkup);
     window.addEventListener('online',()=>refreshMarkup(true));
-    window.addEventListener('focus',()=>refreshMarkup());
-    window.addEventListener('hashchange',()=>refreshMarkup());
+    window.addEventListener('focus',()=>refreshMarkup(true));
+    window.addEventListener('hashchange',()=>refreshMarkup(true));
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshMarkup(true);});
     window.addEventListener('bc:data-changed',()=>{markupLast=0;refreshMarkup(true);});
-    window.setInterval(()=>refreshMarkup(),60000);
+    window.setInterval(()=>refreshMarkup(true),30000);
     refreshMarkup();
   }
 

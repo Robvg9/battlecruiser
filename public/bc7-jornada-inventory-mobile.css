@@ -768,3 +768,21 @@
   .bc7-transfer-receipt-dialog .bc7-actions{display:grid!important;grid-template-columns:1fr}
   .bc7-transfer-receipt-dialog .bc7-actions .bc7-btn{width:100%;min-height:44px}
 }
+
+
+/* Cash Step 1 compact layout: avoid stretched cards in the mobile Quick Portal. */
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-manager{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list,
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list>.bc7-list{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:min-content!important;align-content:start!important;align-items:start!important;justify-content:start!important;gap:8px!important;width:100%;height:auto!important;min-height:0!important;max-height:none!important}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-entry-card{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:min-content!important;align-content:start!important;align-items:start!important;justify-content:start!important;gap:8px!important;box-sizing:border-box;width:100%;height:auto!important;min-height:0!important;max-height:none!important;margin:0!important;padding:10px!important;overflow:visible}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-entry-card>.bc7-jornada-top{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;flex-wrap:wrap!important;gap:6px!important;width:100%;margin:0!important}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-entry-card>.bc7-jornada-top strong{flex:1 1 180px!important;min-width:0;font-size:13px!important;line-height:1.35!important;overflow-wrap:anywhere}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-entry-card .bc7-cash-day-fields{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important;width:100%;margin:0!important}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-entry-card .bc7-field{display:grid!important;gap:4px!important;margin:0!important;font-size:11px!important}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-entry-card input[data-bc7-cash-day-amount]{width:100%!important;min-width:0!important;max-width:100%!important;height:42px!important;min-height:42px!important;box-sizing:border-box;font-size:16px!important}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-day-note{margin:0!important;font-size:11px;color:var(--mist)}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-day-note summary{cursor:pointer;padding:3px 0;color:var(--gold)}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-day-note .bc7-field{margin:6px 0 0!important}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-entry-card .bc7-cash-day-actions{display:flex!important;grid-column:auto!important;grid-row:auto!important;justify-content:stretch!important;width:100%;margin:0!important}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-entry-card .bc7-cash-day-actions .bc7-btn{width:100%!important;min-height:42px!important;white-space:normal!important}
+:is(#tab-jornada,#bc7-quick-portal) #bc7-cash-days-list .bc7-cash-entry-card [hidden]{display:none!important}
