@@ -54,7 +54,7 @@ test("prior resolutions refresh their cached successor balance without changing 
 
 test("the trigger recalculates payroll first and synchronizes the monthly economic ledger second", () => {
   assert.match(trigger, /bc7_payroll_reconcile_salary_after_final_inventory_correction\([\s\S]*?bc7_payroll_sync_economic_turn_after_final_inventory_correction\(/);
-  assert.match(trigger, /BALANCE_ECONOMICO_MENSUAL_RECONCILIADO_RECTIFICACION_INVENTARIO/);
+  assert.match(helper, /BALANCE_ECONOMICO_MENSUAL_RECONCILIADO_RECTIFICACION_INVENTARIO/);
 });
 
 test("deactivating an old FINAL overlay is skipped to avoid a transient rollback before its replacement", () => {

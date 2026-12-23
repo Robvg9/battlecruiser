@@ -265,8 +265,8 @@ test("ver y crear son permisos independientes; crear no abre la navegación", as
 test("app shell, application and Service Worker stay release-aligned and load refreshed navigation modules", () => {
   const { appVersion } = assertPwaReleaseAligned(assert,{app,serviceWorker,index});
   assert.ok(index.includes('href="style.css?v=' + appVersion + '"'));
-  assert.match(app, /\["permisos-navegacion\.js","67\.12"\]/);
-  assert.match(serviceWorker, /(?:\.\/)?js\/permisos-navegacion\.js\?v=67\.12/, "Service Worker debe precargar la misma versión de app.js");
+  assert.match(app, /\["permisos-navegacion\.js","67\.13"\]/);
+  assert.match(serviceWorker, /(?:\.\/)?js\/permisos-navegacion\.js\?v=67\.13/, "Service Worker debe precargar la misma versión de app.js");
   assert.ok(index.includes("js/navegacion.js?v=9.5.66"));
   assert.ok(serviceWorker.includes("js/navegacion.js?v=9.5.66"));
   assert.ok(app.includes('["m29-turnos-organizacion.js","29.23"]'));
