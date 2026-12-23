@@ -174,8 +174,8 @@ test("la Dependienta ve solo módulos concedidos y conserva las excepciones pers
   window.eval(permissions);
   window.aplicarPermisosAInterfaz();
 
-  const allowed = ["jornada", "precios", "comunicacion", "conectividad", "preferencias"];
-  const denied = ["resumen", "productos", "ventas", "almacenes", "pendientes", "reportes", "inventario", "movimientos", "mando", "usuarios", "config", "transferencias", "turnos", "ciclos"];
+  const allowed = ["jornada", "precios", "pendientes", "comunicacion", "conectividad", "preferencias"];
+  const denied = ["resumen", "productos", "ventas", "almacenes", "reportes", "inventario", "movimientos", "mando", "usuarios", "config", "transferencias", "turnos", "ciclos"];
   for (const name of allowed) {
     const btn = document.querySelector('#tabs .tab-btn[data-tab="' + name + '"]');
     assert.equal(btn.getAttribute("data-bc-permiso"), "1", "debe permitir " + name);
@@ -186,6 +186,7 @@ test("la Dependienta ve solo módulos concedidos y conserva las excepciones pers
     const panel = document.getElementById("tab-" + name);
     assert.equal(panel.getAttribute("data-bc-permiso"), "0", "panel cerrado: " + name);
   }
+  assert.equal(window.tienePermiso("auditoria", "ver"), false, "Pendientes no concede acceso a Auditoría");
   assert.equal(window.tienePermiso("ventas", "ver"), true, "la política POS no altera el permiso backend");
   assert.equal(window.__BC_ROUTE_CAN_VIEW__("ventas"), false, "la Dependienta no entra al POS legado");
 
@@ -264,8 +265,8 @@ test("ver y crear son permisos independientes; crear no abre la navegación", as
 test("app shell, application and Service Worker stay release-aligned and load refreshed navigation modules", () => {
   const { appVersion } = assertPwaReleaseAligned(assert,{app,serviceWorker,index});
   assert.ok(index.includes('href="style.css?v=' + appVersion + '"'));
-  assert.match(app, /\["permisos-navegacion\.js","67\.12"\]/);
-  assert.match(serviceWorker, /(?:\.\/)?js\/permisos-navegacion\.js\?v=67\.12/, "Service Worker debe precargar la misma versión de app.js");
+  assert.match(app, /\["permisos-navegacion\.js","67\.13"\]/);
+  assert.match(serviceWorker, /(?:\.\/)?js\/permisos-navegacion\.js\?v=67\.13/, "Service Worker debe precargar la misma versión de app.js");
   assert.ok(index.includes("js/navegacion.js?v=9.5.66"));
   assert.ok(serviceWorker.includes("js/navegacion.js?v=9.5.66"));
   assert.ok(app.includes('["m29-turnos-organizacion.js","29.23"]'));

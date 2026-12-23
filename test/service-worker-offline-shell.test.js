@@ -78,6 +78,7 @@ function createWorker(options = {}) {
     fetch: fetchAdapter,
     Request: Request,
     Response: Response,
+    Headers: Headers,
     URL: URL,
     Promise: Promise,
     setTimeout: function(resolve) { resolve(); },
@@ -126,7 +127,8 @@ async function dispatchFetch(worker, request) {
   let responsePromise;
   worker.listeners.get('fetch')({
     request: request,
-    respondWith: function(promise) { responsePromise = promise; }
+    respondWith: function(promise) { responsePromise = promise; },
+    waitUntil: function() {}
   });
   assert.ok(responsePromise, 'fetch handler must call respondWith for same-origin GET shell requests');
   return responsePromise;
@@ -213,6 +215,26 @@ test('a missing versioned asset falls back to the network once and is cached und
   assert.equal(await response.text(), 'network:/js/new-module.js');
   assert.equal(networkCalls, 1);
   assert.ok(worker.entries.has(request.url));
+});
+
+test('PWA navigation returns its cached shell immediately while Edge refreshes in the background', async () => {
+  const worker = createWorker();
+  await dispatchInstall(worker);
+  let networkCalls = 0;
+  worker.setNetworkFetch(async function() {
+    networkCalls++;
+    return new Promise(function() {});
+  });
+  const request = {
+    url: ORIGIN + '/',
+    method: 'GET',
+    mode: 'navigate',
+    headers: new Headers()
+  };
+  const response = await dispatchFetch(worker, request);
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), fixtureBody(new Request(ORIGIN + '/'), 'network:'));
+  assert.equal(networkCalls, 1, 'Edge refresh starts without blocking the PWA document');
 });
 
 test('HTML documents and unversioned shell assets remain network-first', async () => {
