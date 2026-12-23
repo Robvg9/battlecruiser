@@ -20,7 +20,7 @@ test("receipt correction accepts zero and uses a single-backslash decimal valida
  const ui=read("public/js/bc7-jornada-ui.js");
  assert.match(ui,/Nueva transferencia/);
  assert.match(ui,/data-receipt-line/);
- assert.match(ui,/!\/\^\\d\+\(\?:\\\.\d\{1,3\}\)\?\$\/\.test\(i\.value\)/);
+  assert.ok(ui.includes("!/^\\d+(?:\\.\\d{1,3})?$/.test(i.value)"),"the numeric validator accepts zero and up to three decimals");
  assert.doesNotMatch(ui,/!\/\^\\\\d\+/);
  assert.doesNotMatch(ui,/Confirma la transferencia recibida|No coincide · corregir/);
 });
