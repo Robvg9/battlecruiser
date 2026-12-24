@@ -1759,10 +1759,15 @@ async function procesarColaBajoBloqueo(leaseValid) {
         }
         if(!(await leaseValid())) break;
         if(usuarioIdParaCola()!==usuarioIdSincronizacion || op.usuario_id!==usuarioIdSincronizacion || !navigator.onLine || window.__BC_OFFLINE_AUTH__===true || window.__BC_PREVIEW_READ_ONLY__===true) break;
-        const respuesta = await client.rpc(
+        const enviarPendiente = () => client.rpc(
           RPC_POR_TIPO[op.tipo],
           Object.assign({}, op.payload, { p_idempotency_key: op.idempotency_key })
         );
+        // A queued RPC must settle too: timeouts release the sync lease and keep
+        // the original idempotent operation available for the next recovery pass.
+        const respuesta = typeof window.withNetworkTimeout === "function"
+          ? await window.withNetworkTimeout(enviarPendiente, window.BC_NETWORK_TIMEOUT_MS, "sincronizarCola:" + op.tipo)
+          : await enviarPendiente();
         error = respuesta.error;
         data = respuesta.data;
       } catch (e) {
@@ -1856,8 +1861,9 @@ let _sincronizacionSolicitada = false;
 // listener de conectividad ya estaba drenando la cola cuando se guardó una
 // operación nueva, el llamador espera el pase actual y fuerza un pase adicional
 // para incluir la operación que pudo quedar fuera de la instantánea FIFO.
-// Automatic queue transfers honor local preferences. Manual retry remains explicit.
-// Unknown network type is not proof of Wi-Fi (notably on Android WebView).
+// Preferences may limit background syncing for ordinary work, but a persisted
+// transfer is stock-critical and must always be drained once its owner and the
+// backend are available. Preserve the queue's FIFO, lock, and idempotency rules.
 function bcAutoSyncAllowed(reason) {
   let prefs={};
   try { prefs=JSON.parse(localStorage.getItem("bc-ui-preferences-v2")||"{}")||{}; } catch(_) {}
@@ -1869,8 +1875,18 @@ function bcAutoSyncAllowed(reason) {
   }
   return true;
 }
-function bcAutoSyncQueue(reason) {
-  if (!bcAutoSyncAllowed(reason)) return Promise.resolve(false);
+async function bcAutoSyncQueue(reason) {
+  if (!navigator.onLine || window.__BC_PREVIEW_READ_ONLY__===true || window.__BC_OFFLINE_AUTH__===true) return false;
+  const owner=usuarioIdParaCola();
+  if (!owner) return false;
+  const pending=await obtenerOperacionesPorEstado("PENDIENTE");
+  if (usuarioIdParaCola()!==owner) return false;
+  const syncing=await obtenerOperacionesPorEstado("SINCRONIZANDO");
+  if (usuarioIdParaCola()!==owner) return false;
+  const hasPendingTransfer=pending.concat(syncing).some(op =>
+    op && op.usuario_id===owner && op.tipo==="transferencia"
+  );
+  if (!hasPendingTransfer && !bcAutoSyncAllowed(reason)) return false;
   return sincronizarCola();
 }
 window.bcAutoSyncQueue=bcAutoSyncQueue;
@@ -2013,7 +2029,64 @@ safeInit("estado-conexion", () => {
     alReconectar().catch(function () { actualizarIndicadorConexion(); });
   });
   window.addEventListener("offline", () => marcarConectividadReal("offline"));
-  // At boot, verify reachability before reconciling queued work and refreshing live data.
-  if (navigator.onLine) sondearBackend().catch(function () { actualizarIndicadorConexion(); });
+
+  // Do not depend on a browser "online" event: an app can start or resume while
+  // the device is already online. Re-check this user's transfer queue after the
+  // operational context is ready, whenever the app returns to the foreground,
+  // and periodically while it remains open.
+  var contextoOperativoListo=false;
+  var revisionTransferenciasEnCurso=null;
+  function revisarTransferenciasPendientes() {
+    if (!contextoOperativoListo || !navigator.onLine ||
+        window.__BC_PREVIEW_READ_ONLY__===true || window.__BC_OFFLINE_AUTH__===true ||
+        !appShell || !appShell.classList.contains("visible") ||
+        document.visibilityState==="hidden") return Promise.resolve(false);
+    if (revisionTransferenciasEnCurso) return revisionTransferenciasEnCurso;
+    var tarea=(async function() {
+      var owner=usuarioIdParaCola();
+      if(!owner)return false;
+      var estados=await Promise.all([
+        obtenerOperacionesPorEstado("PENDIENTE"),
+        obtenerOperacionesPorEstado("SINCRONIZANDO")
+      ]);
+      if(usuarioIdParaCola()!==owner)return false;
+      var operaciones=estados[0].concat(estados[1]);
+      var hayTransferencia=operaciones.some(function(op) {
+        return op && op.usuario_id===owner && op.tipo==="transferencia";
+      });
+      if(!hayTransferencia)return false;
+      // navigator.onLine alone is not proof; require a real authenticated backend response.
+      var disponible=await sondearBackend();
+      if(!disponible || usuarioIdParaCola()!==owner)return false;
+      return recuperarColaTrasRespuestaConfirmada();
+    })();
+    var compartida=tarea.finally(function() {
+      if(revisionTransferenciasEnCurso===compartida)revisionTransferenciasEnCurso=null;
+    });
+    revisionTransferenciasEnCurso=compartida;
+    return compartida;
+  }
+  function solicitarRevisionTransferencias() {
+    revisarTransferenciasPendientes().catch(function(error) {
+      console.warn("[BattleCruiser] No se pudo completar la recuperación automática de transferencias.",error);
+    });
+  }
+  window.addEventListener("bc:operational-context-ready",function() {
+    contextoOperativoListo=true;
+    solicitarRevisionTransferencias();
+  });
+  window.addEventListener("focus",solicitarRevisionTransferencias);
+  window.addEventListener("pageshow",solicitarRevisionTransferencias);
+  document.addEventListener("visibilitychange",function() {
+    if(document.visibilityState==="visible")solicitarRevisionTransferencias();
+  });
+  window.setInterval(solicitarRevisionTransferencias,30000);
+
+  // At boot, verify reachability and recover any transfer saved before this session.
+  if (navigator.onLine) {
+    sondearBackend().then(function(disponible) {
+      if(disponible && contextoOperativoListo)solicitarRevisionTransferencias();
+    }).catch(function() { actualizarIndicadorConexion(); });
+  }
   actualizarIndicadorConexion();
 });;
