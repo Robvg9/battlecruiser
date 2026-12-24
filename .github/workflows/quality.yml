@@ -69,6 +69,7 @@ jobs:
         shell: cmd
         run: |
           node --check public/app.js
+          node --check public/js/offline.js
           node --check public/service-worker.js
           node --check public/js/bootstrap.js
           node --check public/js/password-recovery-admin.js
