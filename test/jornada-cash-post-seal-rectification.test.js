@@ -58,7 +58,7 @@ test("sealed retail Jornada captures only the actual date-specific cash entries"
   assert.match(ui, /bc7_registrar_entrega_diaria_jornada/);
   assert.match(ui, /bc7_admin_registrar_entrega_diaria_jornada/);
   assert.match(ui, /data-bc7-cash-day-amount/);
-  assert.match(ui, /Importe \(CUP\)<input data-bc7-cash-day-amount/);
+  assert.match(ui, /Importe recogido \(CUP\)<input data-bc7-cash-day-amount/);
   const start=ui.indexOf("function renderCashDaysWorkspace(detail){");
   const end=ui.indexOf("async function loadCashDaysWorkspace(detail){",start);
   assert.ok(start>=0&&end>start,"daily cash renderer exists");

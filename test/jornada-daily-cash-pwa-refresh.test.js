@@ -14,6 +14,7 @@ const UI = read("public/js/bc7-jornada-ui.js");
 const M33 = read("public/js/m33-turnos-final.js");
 const OWNER_REVIEW = read("public/js/jornada-owner-review.js");
 const CSS = read("public/style.css");
+const MOBILE_CSS = read("public/bc7-jornada-inventory-mobile.css");
 
 test("PWA shell, Jornada UI and approvals stay aligned with the current release", () => {
   assertPwaReleaseAligned(assert,{app:APP,serviceWorker:SW,index:INDEX});
@@ -21,8 +22,8 @@ test("PWA shell, Jornada UI and approvals stay aligned with the current release"
   assert.ok(SW.includes('./js/offline.js?v=9.5.250'));
   assert.ok(INDEX.includes('js/m18-ciclos-ux.js?v=18.3'));
   assert.ok(SW.includes('./js/m18-ciclos-ux.js?v=18.3'));
-  assert.ok(INDEX.includes('style.css?v=9.5.254'));
-  assert.ok(SW.includes('./style.css?v=9.5.254'));
+  assert.ok(INDEX.includes('style.css?v=9.5.255'));
+  assert.ok(SW.includes('./style.css?v=9.5.255'));
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"bc7-jornada-ui.js"});
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"aprobaciones-admin.js"});
 });
@@ -30,6 +31,10 @@ test("PWA shell, Jornada UI and approvals stay aligned with the current release"
 test("daily cash cards use one responsive component across Jornada, Turnos history and Owner review", () => {
   assert.ok(UI.includes("function cashDayCardHeaderHtml(index,date,status,statusClass)"));
   assert.ok(UI.includes("bc7-jornada bc-cash-card bc7-cash-day-card"));
+  assert.ok(UI.includes("bc7-cash-entry-card"));
+  assert.ok(MOBILE_CSS.includes("#bc7-cash-days-list .bc7-cash-entry-card"));
+  assert.ok(MOBILE_CSS.includes("grid-auto-rows:min-content!important"));
+  assert.ok(MOBILE_CSS.includes("align-content:start!important"));
   assert.ok(UI.includes("bc-cash-card__metrics"));
   assert.equal(UI.includes("data-bc7-cash-day-row]{display:grid;grid-template-columns:minmax(0,1fr) auto auto"),false);
   assert.ok(M33.includes("m33-dependent-cash-row bc-cash-card"));
