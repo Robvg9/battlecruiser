@@ -64,8 +64,8 @@ test("Almacen Casa modal opens through showModal, closes by button or Escape, an
 test("Almacen Casa dialog assets receive new cache keys in both the page and service worker", () => {
   const index = read("public/index.html");
   const sw = read("public/service-worker.js");
-  assert.ok(index.includes("style.css?v=9.5.255"));
-  assert.ok(sw.includes("./style.css?v=9.5.255"));
+  assert.ok(index.includes("style.css?v=9.5.256"));
+  assert.ok(sw.includes("./style.css?v=9.5.256"));
   assert.ok(index.includes("js/almacenes.js?v=20261220.3"));
   assert.ok(sw.includes("./js/almacenes.js?v=20261220.3"));
 });
