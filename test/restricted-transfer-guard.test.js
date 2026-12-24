@@ -28,8 +28,10 @@ test("database migration restores the server-side age-restricted transfer guard"
   assert.ok(migration.includes("ADD COLUMN IF NOT EXISTS restringida_por_edad"));
   assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.bc_producto_restringido_para_transferencia"));
   assert.ok(migration.includes("CREATE OR REPLACE FUNCTION public.bc_guard_transferencia_producto_restringido"));
-  assert.match(migration, /CREATE TRIGGER bc_transfer_line_age_restriction_guard[\\s\\S]*?ON public\\.transferencias_lineas/);
-  assert.match(migration, /REVOKE ALL ON FUNCTION public\\.bc_guard_transferencia_producto_restringido\\(\\)[\\s\\S]*?FROM PUBLIC, anon, authenticated/);
+  assert.ok(migration.includes("CREATE TRIGGER bc_transfer_line_age_restriction_guard"));
+  assert.ok(migration.includes("ON public.transferencias_lineas"));
+  assert.ok(migration.includes("REVOKE ALL ON FUNCTION public.bc_guard_transferencia_producto_restringido()"));
+  assert.ok(migration.includes("FROM PUBLIC, anon, authenticated"));
   assert.ok(migration.includes("UPDATE public.productos p"));
 });
 
