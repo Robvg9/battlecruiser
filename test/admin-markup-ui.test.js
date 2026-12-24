@@ -34,8 +34,12 @@ test("Rentabilidad is admin-only, refreshes stale alerts, and prepares selected 
  assert.equal(dash.querySelector('[data-bc-markup-alerts]').open,false);
  settings.querySelector("[data-bc-markup-target]").value="40";
  settings.querySelector("[data-bc-markup-save]").click();
- await new Promise(r=>w.setTimeout(r,40));
- assert.equal(target,40);assert.equal(dash.querySelector('[data-bc-markup-price="qa-1"]').value,"140");
+ const saveDeadline=Date.now()+1200;
+ while((!dash.querySelector('[data-bc-markup-price="qa-1"]')||dash.querySelector('[data-bc-markup-price="qa-1"]').value!=="140")&&Date.now()<saveDeadline)await new Promise(r=>w.setTimeout(r,25));
+ assert.equal(target,40);
+ const savedPrice=dash.querySelector('[data-bc-markup-price="qa-1"]');
+ assert.ok(savedPrice,"the profitability dashboard must retain its editable price field after saving the target: "+dash.innerHTML);
+ assert.equal(savedPrice.value,"140");
  report={...report,alertas:1,productos:[{producto_id:"qa-2",nombre:"QA dos",costo:80,precio:90,recargo:12.5,sugerido:112,fuente:"COMPRA"}]};
  w.dispatchEvent(new w.Event("focus"));
  await new Promise(r=>w.setTimeout(r,40));
