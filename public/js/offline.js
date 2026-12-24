@@ -1887,7 +1887,13 @@ async function bcAutoSyncQueue(reason) {
     op && op.usuario_id===owner && op.tipo==="transferencia"
   );
   if (!hasPendingTransfer && !bcAutoSyncAllowed(reason)) return false;
-  return sincronizarCola();
+  try {
+    return await sincronizarCola();
+  } finally {
+    if (hasPendingTransfer && typeof window.bcProgramarReintentoTransferencias === "function") {
+      window.bcProgramarReintentoTransferencias();
+    }
+  }
 }
 window.bcAutoSyncQueue=bcAutoSyncQueue;
 
@@ -2036,6 +2042,23 @@ safeInit("estado-conexion", () => {
   // and periodically while it remains open.
   var contextoOperativoListo=false;
   var revisionTransferenciasEnCurso=null;
+  var reintentoTransferenciasTimer=null;
+  function cancelarReintentoTransferencias() {
+    if(reintentoTransferenciasTimer!==null) {
+      window.clearTimeout(reintentoTransferenciasTimer);
+      reintentoTransferenciasTimer=null;
+    }
+  }
+  function programarReintentoTransferencias() {
+    if(reintentoTransferenciasTimer!==null || !contextoOperativoListo || !navigator.onLine ||
+       window.__BC_PREVIEW_READ_ONLY__===true || window.__BC_OFFLINE_AUTH__===true ||
+       !appShell || !appShell.classList.contains("visible") || document.visibilityState==="hidden") return;
+    reintentoTransferenciasTimer=window.setTimeout(function() {
+      reintentoTransferenciasTimer=null;
+      solicitarRevisionTransferencias();
+    },30000);
+  }
+  window.bcProgramarReintentoTransferencias=programarReintentoTransferencias;
   function revisarTransferenciasPendientes() {
     if (!contextoOperativoListo || !navigator.onLine ||
         window.__BC_PREVIEW_READ_ONLY__===true || window.__BC_OFFLINE_AUTH__===true ||
@@ -2054,10 +2077,16 @@ safeInit("estado-conexion", () => {
       var hayTransferencia=operaciones.some(function(op) {
         return op && op.usuario_id===owner && op.tipo==="transferencia";
       });
-      if(!hayTransferencia)return false;
+      if(!hayTransferencia) {
+        cancelarReintentoTransferencias();
+        return false;
+      }
       // navigator.onLine alone is not proof; require a real authenticated backend response.
       var disponible=await sondearBackend();
-      if(!disponible || usuarioIdParaCola()!==owner)return false;
+      if(!disponible || usuarioIdParaCola()!==owner) {
+        programarReintentoTransferencias();
+        return false;
+      }
       return recuperarColaTrasRespuestaConfirmada();
     })();
     var compartida=tarea.finally(function() {
@@ -2068,6 +2097,7 @@ safeInit("estado-conexion", () => {
   }
   function solicitarRevisionTransferencias() {
     revisarTransferenciasPendientes().catch(function(error) {
+      programarReintentoTransferencias();
       console.warn("[BattleCruiser] No se pudo completar la recuperación automática de transferencias.",error);
     });
   }
@@ -2079,8 +2109,9 @@ safeInit("estado-conexion", () => {
   window.addEventListener("pageshow",solicitarRevisionTransferencias);
   document.addEventListener("visibilitychange",function() {
     if(document.visibilityState==="visible")solicitarRevisionTransferencias();
+    else cancelarReintentoTransferencias();
   });
-  window.setInterval(solicitarRevisionTransferencias,30000);
+  window.addEventListener("offline",cancelarReintentoTransferencias);
 
   // At boot, verify reachability and recover any transfer saved before this session.
   if (navigator.onLine) {
