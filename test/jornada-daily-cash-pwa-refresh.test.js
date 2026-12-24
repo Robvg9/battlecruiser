@@ -18,12 +18,12 @@ const MOBILE_CSS = read("public/bc7-jornada-inventory-mobile.css");
 
 test("PWA shell, Jornada UI and approvals stay aligned with the current release", () => {
   assertPwaReleaseAligned(assert,{app:APP,serviceWorker:SW,index:INDEX});
-  assert.ok(INDEX.includes('js/offline.js?v=9.5.250'));
-  assert.ok(SW.includes('./js/offline.js?v=9.5.250'));
+  assert.ok(INDEX.includes('js/offline.js?v=9.5.256'));
+  assert.ok(SW.includes('./js/offline.js?v=9.5.256'));
   assert.ok(INDEX.includes('js/m18-ciclos-ux.js?v=18.3'));
   assert.ok(SW.includes('./js/m18-ciclos-ux.js?v=18.3'));
-  assert.ok(INDEX.includes('style.css?v=9.5.255'));
-  assert.ok(SW.includes('./style.css?v=9.5.255'));
+  assert.ok(INDEX.includes('style.css?v=9.5.256'));
+  assert.ok(SW.includes('./style.css?v=9.5.256'));
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"bc7-jornada-ui.js"});
   assertModuleCacheAligned(assert,{app:APP,serviceWorker:SW,moduleName:"aprobaciones-admin.js"});
 });
