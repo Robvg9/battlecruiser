@@ -732,11 +732,13 @@
   function markupSelectableRows(rows,previous){
     const old=previous instanceof Map?previous:new Map();
     return (rows||[]).filter(x=>x&&x.producto_id).map(x=>{
-      const id=String(x.producto_id),prior=old.get(id),price=prior?prior.price:String(Number(x.sugerido));
+      const id=String(x.producto_id),prior=old.get(id),suggested=String(Number(x.sugerido));
+      const hasManualPrice=!!(prior&&prior.price!==''&&prior.suggested!==null&&Number.isFinite(Number(prior.suggested))&&Number(prior.price)!==Number(prior.suggested));
+      const price=hasManualPrice?prior.price:suggested;
       const checked=prior?prior.checked:true;
       return '<li class="bc-markup-selectable-row" data-bc-markup-row="'+esc(id)+'">'+
         '<label class="bc-markup-selectable-choice"><input type="checkbox" data-bc-markup-select="'+esc(id)+'"'+(checked?' checked':'')+'><span><strong>'+esc(x.nombre)+'</strong><small>Venta actual '+esc(money(x.precio))+' · Costo '+esc(money(x.costo))+' CUP</small></span></label>'+
-        '<label class="bc-markup-selectable-price">Nuevo precio sugerido<input type="number" min="0" step="0.01" inputmode="decimal" data-bc-markup-price="'+esc(id)+'" value="'+esc(price)+'"></label>'+
+        '<label class="bc-markup-selectable-price">Nuevo precio sugerido<input type="number" min="0" step="0.01" inputmode="decimal" data-bc-markup-price="'+esc(id)+'" data-bc-markup-recommended="'+esc(suggested)+'" value="'+esc(price)+'"></label>'+
         '<small class="muted">Recargo actual '+esc(money(x.recargo))+'% · Recomendado '+esc(money(x.sugerido))+' CUP</small></li>';
     }).join('');
   }
@@ -745,7 +747,7 @@
     if(dash){
       const previous=new Map(Array.from(dash.querySelectorAll('[data-bc-markup-select]')).map(box=>{
         const id=String(box.dataset.bcMarkupSelect),price=dash.querySelector('[data-bc-markup-price="'+CSS.escape(id)+'"]');
-        return [id,{checked:box.checked,price:price?.value||''}];
+        return [id,{checked:box.checked,price:price?.value||'',suggested:price?.getAttribute('data-bc-markup-recommended')??null}];
       }));
       dash.hidden=false;
       const wasOpen=!!dash.querySelector('[data-bc-markup-alerts]')?.open;
