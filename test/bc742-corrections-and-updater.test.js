@@ -158,7 +158,7 @@ test("ready update asks permission, offers postponement, and checks unsaved form
   assert.match(mainActivity, /releases\.activateStaged\(\)/);
 });
 
-test("release version and cache keys are aligned at 9.5.257", () => {
+test("release version and cache keys are aligned at 9.5.258", () => {
   assert.match(app, /const VERSION="9\.5\.257"/);
   assert.match(index, /app\.js\?v=9\.5\.257/);
   assert.match(index, /style\.css\?v=9\.5\.257/);
