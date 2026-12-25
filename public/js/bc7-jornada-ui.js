@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.12 - compact transfer receipt and valid zero-quantity discrepancy corrections.
+// v8.13 - server-backed circular status markers and deliberate long-press reopening.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
