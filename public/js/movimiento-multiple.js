@@ -525,7 +525,9 @@
     const totalProductos = productos().length;
     host.innerHTML = rows.map(p => {
       const id = String(p.id);
-      const info = source ? stockDisponible(p.id, source) : null;
+      const info = source && window.__BC_TRANSFER_STOCK_CONFIRMED__ === true
+        ? stockDisponible(p.id, source)
+        : null;
       const availability = info ? 'Disponible: ' + fmt(info.cantidad) : 'Stock se valida al registrar';
       return '<label class="mov-transfer-choice"><input type="checkbox" data-mov-select="' + esc(id) + '"' +
         (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>' + esc(availability) + '</small></span></label>';
