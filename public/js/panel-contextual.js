@@ -213,13 +213,12 @@ async function renderPanelTransferencia(id, body) {
   try {
     if (navigator.onLine && t.id) {
       var res = await client.from("transferencias_lineas")
-        .select("producto_id, cantidad, productos(nombre)")
+        .select("producto_id, cantidad")
         .eq("transferencia_id", t.id);
       if (!res.error && res.data && res.data.length) {
         lineasHtml = '<div class="detalle-fila detalle-seccion"><span class="detalle-etiqueta">Productos</span></div>' +
           res.data.map(function (l, i) {
-            var nom = (l.productos && l.productos.nombre) ||
-              (typeof resolverNombreProducto === "function" ? resolverNombreProducto(l.producto_id) : l.producto_id);
+            var nom = typeof resolverNombreProducto === "function" ? resolverNombreProducto(l.producto_id) : l.producto_id;
             return _pcFila((i + 1) + ". " + nom, _pcMoney(l.cantidad) + " u");
           }).join("");
       }
