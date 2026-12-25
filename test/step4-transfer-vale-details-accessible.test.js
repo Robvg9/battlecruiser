@@ -31,6 +31,9 @@ function setup() {
   const { window } = dom;
   const transferCalls = [];
   window.supabase = { createClient: () => ({}) };
+  // core.js applies a compatibility wrapper to client.from; give the isolated
+  // detail-view fixture the minimal Supabase surface needed by that wrapper.
+  window.client = { from: () => ({ select() { return this; } }) };
   window._cache = {
     transferencias: [{
       id: "transfer-001",
