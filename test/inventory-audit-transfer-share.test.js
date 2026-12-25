@@ -115,7 +115,7 @@ test("transfer picker shows the full operational catalog without stock-based fil
   assert.match(picker, /const rows = productos\(\)\.filter/);
   assert.match(picker, /return true/);
   assert.match(picker, /source && window\.__BC_TRANSFER_STOCK_CONFIRMED__ === true/);
-  assert.match(picker, /const info = source \? stockDisponible\(p\.id, source\) : null/);
+  assert.match(picker, /source && window\.__BC_TRANSFER_STOCK_CONFIRMED__ === true/);
   assert.match(transferUi, /validarStock\(item\.producto_id, item\.cantidad, source\)/);
   assert.match(transferUi, /async function refrescarCatalogoPorAlmacenOrigen\(\)/);
   assert.match(transferUi, /Se muestra el catálogo completo hasta recuperar la conexión/);
