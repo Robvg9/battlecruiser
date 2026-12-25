@@ -253,6 +253,7 @@ AS $function$
     'sesion_id',s.id,
     'fecha',s.fecha,
     'almacen_id',s.almacen_id,
+    'almacen_nombre',a.nombre,
     'estado_sesion',s.estado,
     'preinicio',(s.estado='PROGRAMADA'),
     'hora_inicio_prevista',jp.hora_inicio_prevista,
@@ -261,6 +262,7 @@ AS $function$
   ) ORDER BY s.fecha,s.numero_dia),'[]'::jsonb)
   FROM public.turno_sesiones s
   JOIN public.turno_jornada_programacion jp ON jp.id=s.jornada_programacion_id
+  JOIN public.almacenes a ON a.id=s.almacen_id
   JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object(
       'id',c.id,
@@ -298,7 +300,7 @@ AS $function$
   WHERE auth.uid() IS NOT NULL
     AND public.tiene_permiso('turnos','ver')
     AND s.bloque='JORNADA'
-    AND EXISTS(SELECT 1 FROM public.almacenes a WHERE a.id=s.almacen_id AND a.tipo='minorista')
+    AND a.tipo='minorista'
     AND (
       (
         s.estado='PROGRAMADA'
