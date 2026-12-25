@@ -468,8 +468,10 @@
     const host = document.getElementById('mov-multiple-lineas'), count = document.getElementById('mov-multiple-count');
     if (!host) return;
     host.innerHTML = lineas.length ? lineas.map((l, i) => {
-      const info = stockDisponible(l.producto_id, selectors && selectors.origin.value);
-      const available = window.__BC_TRANSFER_STOCK_CONFIRMED__ === true && info ? fmt(info.cantidad) + ' disponibles' : 'Stock pendiente de validar';
+      const info = window.__BC_TRANSFER_STOCK_CONFIRMED__ === true
+        ? stockDisponible(l.producto_id, selectors && selectors.origin.value)
+        : null;
+      const available = info ? fmt(info.cantidad) + ' disponibles' : 'Stock pendiente de validar';
       return '<article class="mov-transfer-detail-row" data-mov-detail="' + esc(l.producto_id) + '">' +
         '<div><strong>' + esc(l.nombre) + '</strong><small>' + esc(available) + '</small></div>' +
         '<label>Cantidad a transferir<input type="number" min="0.0001" step="any" inputmode="decimal" data-mov-quantity="' + esc(l.producto_id) + '" value="' + (transferDrafts[String(l.producto_id)] || '') + '" placeholder="Cantidad"></label>' +
