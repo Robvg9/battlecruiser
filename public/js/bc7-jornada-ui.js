@@ -6,7 +6,7 @@
   if(window.__BC7_JORNADA_UI__) return;
   window.__BC7_JORNADA_UI__=true;
 
-  const state={admin:false,rows:[],calendarRows:[],personalRows:[],personalLoaded:false,personalLoading:false,personalLoadError:'',personalPromise:null,personalRequestVersion:0,personalRefreshQueued:false,selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,workspaceOperationVerifiedAt:0,workspaceOperationViewerId:'',workspaceOperationPrefetch:null,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0,workerDashboardChecklist:{},workerDashboardChecklistSessionId:'',workerDashboardChecklistLoaded:false,workerDashboardChecklistError:'',workerDashboardChecklistPromise:null};
+  const state={admin:false,rows:[],calendarRows:[],personalRows:[],personalLoaded:false,personalLoading:false,personalLoadError:'',personalPromise:null,personalRequestVersion:0,personalRefreshQueued:false,selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,workspaceOperationVerifiedAt:0,workspaceOperationViewerId:'',workspaceOperationPrefetch:null,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0,workerDashboardChecklist:{},workerDashboardChecklistSessionId:'',workerDashboardChecklistLoaded:false,workerDashboardChecklistError:'',workerDashboardChecklistPromise:null,workerDashboardChecklistRequestSessionId:''};
   let warehouseLoadPromise=null,staffLoadPromise=null;
   let quickPortalStyleCache='',quickPortalStyleSignature='';
   let localStaffOwner='',localStaffRows=null,localStaffFromSnapshot=false,localStaffVerifiedAt=0;
@@ -1917,9 +1917,11 @@
   let workerDashboardChecklistRequest=0;
   function refreshWorkerDashboardChecklist(sessionId,force){
     const id=String(sessionId||'');
-    if(!id||state.workerDashboardChecklistPromise)return;
+    if(!id)return;
     if(!force&&state.workerDashboardChecklistLoaded&&state.workerDashboardChecklistSessionId===id)return;
+    if(!force&&state.workerDashboardChecklistPromise&&state.workerDashboardChecklistRequestSessionId===id)return;
     const request=++workerDashboardChecklistRequest;
+    state.workerDashboardChecklistRequestSessionId=id;
     state.workerDashboardChecklistPromise=rpc('bc7_estado_confirmaciones_jornada',{p_turno_sesion_id:id})
       .then(checks=>{
         if(request!==workerDashboardChecklistRequest)return;
@@ -1934,7 +1936,7 @@
         state.workerDashboardChecklistError=friendlyError(error,'read');
       })
       .finally(()=>{
-        if(request===workerDashboardChecklistRequest)state.workerDashboardChecklistPromise=null;
+        if(request===workerDashboardChecklistRequest){state.workerDashboardChecklistPromise=null;state.workerDashboardChecklistRequestSessionId='';}
       });
   }
   window.addEventListener('bc:data-changed',()=>{
@@ -1981,7 +1983,7 @@
     let header='';
     if(sessionId){
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO DE TRABAJO</span><h3>Mi jornada</h3><p>'+esc(fmtDateHuman(primaryRow?.fecha||current?.fecha||dateHavana()))+(primaryRow?.fecha_fin&&primaryRow.fecha_fin!==primaryRow.fecha?' – '+esc(fmtDateHuman(primaryRow.fecha_fin)):'')+' · '+esc(calendarStatus(primaryRow||{sesion_estado:'EN_CURSO'}).short)+' · '+esc(warehouseName(primaryRow?.almacen_id||current?.almacen_id))+'</p></div><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div>'+
-        '<div class="bc-worker-shortcuts">'+shortcuts.map((item,index)=>{const verified=state.workerDashboardChecklistLoaded&&state.workerDashboardChecklistSessionId===String(sessionId);const done=verified&&state.workerDashboardChecklist[item[4]]?.completado===true;const status=verified?(done?'is-done':'is-pending'):'is-unknown';return '<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'" data-check-state="'+status+'"><span class="bc-worker-shortcut-mark '+status+'" aria-hidden="true">'+(done?'✓':String(index+1))+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>';}).join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
+        '<div class="bc-worker-shortcuts">'+shortcuts.map((item,index)=>{const verified=state.workerDashboardChecklistLoaded&&state.workerDashboardChecklistSessionId===String(sessionId);const check=verified?state.workerDashboardChecklist[item[4]]:null;const known=!!check&&Object.prototype.hasOwnProperty.call(check,'completado');const done=known&&check.completado===true;const status=known?(done?'is-done':'is-pending'):'is-unknown';return '<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'" data-check-state="'+status+'"><span class="bc-worker-shortcut-mark '+status+'" aria-hidden="true">'+(done?'✓':String(index+1))+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>';}).join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
     }else{
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO PERSONAL</span><h3>Mis jornadas</h3><p>'+esc(personalIntro)+'</p></div><div class="bc-worker-jornada-actions"><button type="button" class="bc7-btn" data-bc7-worker-open-jornada>Ver calendario</button><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div></div>';
     }
