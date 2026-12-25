@@ -1,5 +1,5 @@
 // BattleCruiser · Transferencias múltiples en una sola operación.
-// v20261225.1 - catalog search independent of stock confirmation.
+// v20261225.2 - full catalog fallback and stock-independent transfer picker.
 (function () {
   'use strict';
   if (window.__BC_MOVIMIENTO_MULTIPLE__) return;
@@ -20,9 +20,19 @@
     const api = window.client || (typeof client !== 'undefined' ? client : null);
     try {
       if (!api || typeof api.from !== 'function') throw new Error('Cliente Supabase no disponible para actualizar el catálogo.');
-      const result = await api.from('productos')
+      let result = await api.from('productos')
         .select('id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, presentaciones(nombre)')
         .order('nombre');
+      if (result && result.error) {
+        const errorText = String(result.error.message || result.error.code || result.error).toLowerCase();
+        const optionalColumnsMissing = /inventario_mixto|producto_padre_id|variante_nombre|archivado_at|archivado_por|motivo_archivo|column .* does not exist|schema cache/i.test(errorText);
+        if (!optionalColumnsMissing) throw result.error;
+        // Older LIVE schemas may not have the optional mixed-inventory/archive
+        // columns yet. Fall back to the base catalog instead of hiding every item.
+        result = await api.from('productos')
+          .select('id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, presentaciones(nombre)')
+          .order('nombre');
+      }
       if (result && result.error) throw result.error;
       if (!result || !Array.isArray(result.data)) throw new Error('Supabase no devolvió un catálogo de productos válido.');
       // Cargar categorias y unir
@@ -502,23 +512,18 @@
     if (!host) return;
     const query = normalizarBusquedaTransferencia(search && search.value || '');
     const source = selectors && selectors.origin ? selectors.origin.value : '';
-    const canReadOnline = navigator.onLine && window.__BC_OFFLINE_AUTH__ !== true &&
-      !(typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado());
-    // The picker lists the active catalog independently of stock confirmation.
-    // Stock is checked when registering, never used to hide search results.
-    const filterByConfirmedStock = false;
+    // Show the full operational catalog regardless of source-stock snapshot.
+    // A zero or unconfirmed quantity is displayed, never used to hide a product.
     const rows = productos().filter(p => {
       if (p.activo === false || p.estado === false) return false;
       if (query && !productoCoincideBusquedaTransferencia(p,query)) return false;
-      if (!filterByConfirmedStock) return true;
-      const info = stockDisponible(p.id, source);
-      return !!info && Number(info.cantidad) > 0;
+      return true;
     });
     const totalProductos = productos().length;
     host.innerHTML = rows.map(p => {
       const id = String(p.id);
       const info = filterByConfirmedStock ? stockDisponible(p.id, source) : null;
-      const availability = info ? 'Disponible: ' + fmt(info.cantidad) : 'Unidad base';
+      const availability = info ? 'Disponible: ' + fmt(info.cantidad) : 'Stock se valida al registrar';
       return '<label class="mov-transfer-choice"><input type="checkbox" data-mov-select="' + esc(id) + '"' +
         (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>' + esc(availability) + '</small></span></label>';
     }).join('') || (totalProductos === 0
