@@ -121,7 +121,10 @@ function setup(t, opts = {}) {
   window.__supabaseProductRows = window._cache.productos.map((product) => ({ ...product }));
   window.productosOperativos = (rows) => rows;
   window.stockDisponibleOrigen = (productId, warehouseId) => {
-    const row = window._cache.stock.find((item) => String(item.producto_id) === String(productId) && String(item.almacen_id) === String(warehouseId));
+    const rows = Array.isArray(window.__BC_TRANSFER_STOCK_SNAPSHOT__)
+      ? window.__BC_TRANSFER_STOCK_SNAPSHOT__
+      : window._cache.stock;
+    const row = rows.find((item) => String(item.producto_id) === String(productId) && String(item.almacen_id) === String(warehouseId));
     return row ? { cantidad: row.cantidad, aproximado: false } : { cantidad: 0, aproximado: false };
   };
   window._usuarioActualId = opts.owner || 'owner-fixture';
@@ -450,6 +453,7 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
 });test("Transfer picker keeps products visible with zero stock and falls back when optional catalog columns are missing", async (t) => {
   const { window } = setup(t, { catalogOptionalMissing: true, emptyStock: true });
   await new Promise((resolve) => setTimeout(resolve, 0));
+  window._cache.stock = [];
   const origin = window.document.getElementById("mov-multiple-origen");
   origin.value = "a";
   origin.dispatchEvent(new window.Event("change", { bubbles: true }));
