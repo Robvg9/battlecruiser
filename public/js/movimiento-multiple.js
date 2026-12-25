@@ -522,15 +522,13 @@
     const totalProductos = productos().length;
     host.innerHTML = rows.map(p => {
       const id = String(p.id);
-      const info = filterByConfirmedStock ? stockDisponible(p.id, source) : null;
+      const info = source ? stockDisponible(p.id, source) : null;
       const availability = info ? 'Disponible: ' + fmt(info.cantidad) : 'Stock se valida al registrar';
       return '<label class="mov-transfer-choice"><input type="checkbox" data-mov-select="' + esc(id) + '"' +
         (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>' + esc(availability) + '</small></span></label>';
     }).join('') || (totalProductos === 0
-      ? '<p class="mov-transfer-empty">No hay productos cargados en el catálogo. Actualiza el catálogo desde Supabase.</p>'
-      : (filterByConfirmedStock
-        ? '<p class="mov-transfer-empty">No hay productos disponibles con existencias en el almacén de origen que coincidan con esta búsqueda.</p>'
-        : '<p class="mov-transfer-empty">No hay productos que coincidan con esta búsqueda (catálogo: ' + totalProductos + ' productos).</p>'));
+      ? '<p class="mov-transfer-empty">No hay productos cargados en el catálogo. Sincroniza el catálogo y vuelve a abrir Transferencias.</p>'
+      : '<p class="mov-transfer-empty">No hay productos que coincidan con esta búsqueda (catálogo: ' + totalProductos + ' productos).</p>');
     const count = Object.keys(selectedProductIds).filter(id => selectedProductIds[id]).length;
     if (next) { next.disabled = count === 0; next.textContent = 'Siguiente · ' + count; }
   }
