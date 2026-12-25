@@ -23,7 +23,8 @@ test("Operations catalog refresh does not query products or warehouses as anon",
 
 test("Transfer product picker remains available while stock is refreshed authoritatively", () => {
   const picker = transfers.slice(transfers.indexOf("function renderTransferProductPicker()"), transfers.indexOf("async function refrescarCatalogoPorAlmacenOrigen()"));
-  assert.doesNotMatch(picker, /filterByConfirmedStock|__BC_TRANSFER_STOCK_CONFIRMED__|__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__/);
+  assert.doesNotMatch(picker, /filterByConfirmedStock|__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__/);
+  assert.match(picker, /source && window\.__BC_TRANSFER_STOCK_CONFIRMED__ === true/);
   assert.match(transfers, /api\.rpc\('bc_stock_operativo'\)/);
   assert.match(transfers, /__BC_TRANSFER_STOCK_SNAPSHOT__/);
   assert.match(transfers, /tienePermiso\('transferencias','crear'\)/);
