@@ -1124,7 +1124,12 @@ async function refrescarAlmacenes() {
 
 async function bcRefrescarStockYSelectsInterno() {
   try {
-    const { productos } = await refrescarProductos();
+    // Cargar productos SIN categorias para evitar error con columna eliminada
+    const productosResult = await client.from("productos")
+      .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, presentaciones(nombre)")
+      .order("nombre");
+    
+    const productos = productosResult.data || [];
     const productosMovimiento = typeof productosOperativos === "function"
       ? productosOperativos(productos)
       : productos.filter((p) => !p.inventario_mixto || !!p.producto_padre_id);
