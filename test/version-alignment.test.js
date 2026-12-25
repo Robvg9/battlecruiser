@@ -145,8 +145,8 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(productos.includes("bcNotificarCambioDatos(estabaEditando ?"), "direct catalog saves must publish product changes");
   assert.ok(sw.includes("./js/compra-multiple.js?v=27.21"), "the purchase module's reactive listener must be available offline");
   assert.ok(transferencias.includes("bc:data-changed"), "transfer and voucher history must refresh after relevant operations");
-  assert.ok(index.includes('js/transferencias.js?v=20261109.1'), "transfer history must load its reactive subscriber");
-  assert.ok(sw.includes('./js/transferencias.js?v=20261109.1'), "transfer history must be cached with its reactive subscriber");
+  assert.ok(index.includes('js/transferencias.js?v=20261225.2'), "transfer history must load its reactive subscriber");
+  assert.ok(sw.includes('./js/transferencias.js?v=20261225.2'), "transfer history must be cached with its reactive subscriber");
 });
 
 // PWA 9.5.88 uses warehouse-specific movement summary windows and aligns release cache keys.
