@@ -327,8 +327,21 @@
         if (!almacenes().length && typeof window.refrescarAlmacenes === 'function') await window.refrescarAlmacenes();
         const canReadOnline = navigator.onLine && window.__BC_OFFLINE_AUTH__ !== true &&
           !(typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado());
-        if (canReadOnline) await refrescarCatalogoProductosDesdeSupabase();
-        else if (!productos().length && typeof window.refrescarProductos === 'function') await window.refrescarProductos();
+        if (canReadOnline) {
+          try {
+            await refrescarCatalogoProductosDesdeSupabase();
+          } catch (e) {
+            console.error('[BattleCruiser] Error cargando catálogo de productos:', e);
+            window.__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__ = false;
+            window.__BC_TRANSFER_PRODUCT_CATALOG_ERROR__ = 'Error cargando productos: ' + (e.message || String(e));
+          }
+        } else if (!productos().length && typeof window.refrescarProductos === 'function') {
+          try {
+            await window.refrescarProductos();
+          } catch (e) {
+            console.error('[BattleCruiser] Error cargando productos offline:', e);
+          }
+        }
         if (canReadOnline && window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) await actualizarInventarioConfirmado();
       } catch (error) {
         window.__BC_TRANSFER_STOCK_CONFIRMED__ = false;
