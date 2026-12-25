@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.13 - server-backed circular status markers and deliberate long-press reopening.
+// v8.14 - full circular icon-first worker shortcuts and deliberate long-press reopening.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -889,15 +889,15 @@
       '#tab-mi-jornada .bc-worker-dashboard-head h3{margin:4px 0;color:var(--text);font-size:22px}',
       '#tab-mi-jornada .bc-worker-dashboard-head p{margin:5px 0 0;color:var(--mist);font-size:12px;line-height:1.45}',
       '#tab-mi-jornada .bc-worker-dashboard-head .bc7-btn{min-height:40px;padding:9px 13px;border:1px solid var(--gold-dim);border-radius:7px;background:var(--void);color:var(--text);font-weight:600}',
-      '#tab-mi-jornada .bc-worker-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:12px 0}',
-      '#tab-mi-jornada .bc-worker-shortcut{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;min-height:100px;padding:12px;border:1px solid var(--gold-dim);border-radius:9px;background:var(--stone);color:var(--text);text-align:left;cursor:pointer}',
-      '#tab-mi-jornada .bc-worker-shortcut .bc-worker-shortcut-mark{display:grid;place-items:center;width:36px;height:36px;box-sizing:border-box;border:2px solid var(--gold-dim);border-radius:50%;font-size:14px;font-weight:800}',
-      '#tab-mi-jornada .bc-worker-shortcut .bc-worker-shortcut-mark.is-pending{color:#ffaaa2;border-color:#b94e4e;background:rgba(185,78,78,.14)}',
-      '#tab-mi-jornada .bc-worker-shortcut .bc-worker-shortcut-mark.is-done{color:#8fc79d;border-color:#639d72;background:rgba(68,128,82,.16)}',
-      '#tab-mi-jornada .bc-worker-shortcut .bc-worker-shortcut-mark.is-unknown{color:var(--mist);opacity:.7}',
-      '#tab-mi-jornada .bc-worker-shortcut span{font-size:20px}',
-      '#tab-mi-jornada .bc-worker-shortcut b{font-size:12px}',
-      '#tab-mi-jornada .bc-worker-shortcut small{font-size:10px;color:var(--mist);line-height:1.35}',
+            '#tab-mi-jornada .bc-worker-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));justify-items:center;gap:9px;margin:12px 0}',
+      '#tab-mi-jornada .bc-worker-shortcut{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:min(100%,112px);aspect-ratio:1 / 1;min-width:0;min-height:0;box-sizing:border-box;padding:9px;border:1px solid var(--gold-dim);border-radius:50%;background:var(--stone);color:var(--text);text-align:center;cursor:pointer}',
+      '#tab-mi-jornada .bc-worker-shortcut:focus-visible{outline:2px solid var(--gold);outline-offset:3px}',
+      '#tab-mi-jornada .bc-worker-shortcut.is-done{border-color:#639d72;background:rgba(68,128,82,.08)}',
+      '#tab-mi-jornada .bc-worker-shortcut.is-pending{border-color:var(--gold-dim)}',
+      '#tab-mi-jornada .bc-worker-shortcut.is-unknown{opacity:.82}',
+      '#tab-mi-jornada .bc-worker-shortcut-icon{display:grid;place-items:center;font-size:26px;line-height:1}',
+      '#tab-mi-jornada .bc-worker-shortcut b{max-width:100%;font-size:10px;line-height:1.2;overflow-wrap:anywhere}',
+      '#tab-mi-jornada .bc-worker-shortcut small{font-size:8px;color:var(--mist);line-height:1.2}',
       '#tab-mi-jornada .bc-worker-jornada-history{margin-top:14px}',
       '#tab-mi-jornada .bc-worker-jornada-archive{margin-top:14px;border:1px solid var(--gold-dim);border-radius:9px;background:var(--stone);overflow:hidden}',
       '#tab-mi-jornada .bc-worker-jornada-archive>summary{cursor:pointer;padding:13px 14px;color:var(--gold);font-size:13px;font-weight:700;list-style-position:inside}',
@@ -1983,7 +1983,7 @@
     let header='';
     if(sessionId){
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO DE TRABAJO</span><h3>Mi jornada</h3><p>'+esc(fmtDateHuman(primaryRow?.fecha||current?.fecha||dateHavana()))+(primaryRow?.fecha_fin&&primaryRow.fecha_fin!==primaryRow.fecha?' – '+esc(fmtDateHuman(primaryRow.fecha_fin)):'')+' · '+esc(calendarStatus(primaryRow||{sesion_estado:'EN_CURSO'}).short)+' · '+esc(warehouseName(primaryRow?.almacen_id||current?.almacen_id))+'</p></div><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div>'+
-        '<div class="bc-worker-shortcuts">'+shortcuts.map((item,index)=>{const verified=state.workerDashboardChecklistLoaded&&state.workerDashboardChecklistSessionId===String(sessionId);const check=verified?state.workerDashboardChecklist[item[4]]:null;const known=!!check&&Object.prototype.hasOwnProperty.call(check,'completado');const done=known&&check.completado===true;const status=known?(done?'is-done':'is-pending'):'is-unknown';return '<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'" data-check-state="'+status+'"><span class="bc-worker-shortcut-mark '+status+'" aria-hidden="true">'+(done?'✓':String(index+1))+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>';}).join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
+        '<div class="bc-worker-shortcuts">'+shortcuts.map((item)=>{const verified=state.workerDashboardChecklistLoaded&&state.workerDashboardChecklistSessionId===String(sessionId);const check=verified?state.workerDashboardChecklist[item[4]]:null;const known=!!check&&Object.prototype.hasOwnProperty.call(check,'completado');const done=known&&check.completado===true;const status=known?(done?'is-done':'is-pending'):'is-unknown';const statusLabel=known?(done?'Completado':'Pendiente'):'Sin verificar';return '<button type="button" class="bc-worker-shortcut '+status+'" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'" data-check-state="'+status+'" aria-label="'+esc(item[2]+'. '+item[3]+'. '+statusLabel)+'"><span class="bc-worker-shortcut-icon" aria-hidden="true">'+esc(item[1])+'</span><b>'+esc(item[2])+'</b><small>'+statusLabel+'</small></button>';}).join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
     }else{
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO PERSONAL</span><h3>Mis jornadas</h3><p>'+esc(personalIntro)+'</p></div><div class="bc-worker-jornada-actions"><button type="button" class="bc7-btn" data-bc7-worker-open-jornada>Ver calendario</button><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div></div>';
     }
