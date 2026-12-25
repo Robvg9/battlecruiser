@@ -17,11 +17,11 @@ const migration = read(migrationPath);
 
 test("PWA 9.5.258 keeps shell, app and service-worker versions aligned", () => {
   assert.match(app, /const VERSION="9.5.258"/);
-  assert.match(index, /app\.js\?v=9\.5\.257/);
-  assert.match(index, /style\.css\?v=9\.5\.257/);
+  assert.match(index, /app\.js\?v=9\.5\.258/);
+  assert.match(index, /style\.css\?v=9\.5\.258/);
   assert.match(sw, /BC_SW_VERSION = "9.5.258"/);
-  assert.match(sw, /app\.js\?v=9\.5\.257/);
-  assert.match(sw, /style\.css\?v=9\.5\.257/);
+  assert.match(sw, /app\.js\?v=9\.5\.258/);
+  assert.match(sw, /style\.css\?v=9\.5\.258/);
 });
 
 test("calendar assigns separate payment, reconciliation and live states", () => {
