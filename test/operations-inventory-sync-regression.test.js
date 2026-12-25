@@ -46,7 +46,7 @@ test("Operations hub reloads both catalogs from Supabase instead of trusting non
   assert.match(operationsHub, /api\.from\('categorias'\)\.select\('id,nombre'\)\.eq\('activo', true\)/);
   assert.match(operationsHub, /api\.from\('almacenes'\)/);
   assert.match(operationsHub, /select\('id,nombre,tipo,activo'\)/);
-  assert.match(operationsHub, /window\._cache\.productos = Array\.isArray\(results\[0\]\.data\)/);
+  assert.match(operationsHub, /window\._cache\.productos = productos/);
   assert.match(operationsHub, /window\._cache\.almacenes = Array\.isArray\(results\[1\]\.data\)/);
   assert.match(operationsHub, /window\.bcRefrescarCatalogosOperativos = ensureOperationCatalogs/);
   assert.match(operationsHub, /async function openBaja\(\)/);
