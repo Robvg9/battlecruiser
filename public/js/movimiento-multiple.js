@@ -29,9 +29,10 @@
         if (!optionalColumnsMissing) throw result.error;
         // Older LIVE schemas may not have the optional mixed-inventory/archive
         // columns yet. Fall back to the base catalog instead of hiding every item.
-        result = await api.from('productos')
+        const fallback = await api.from('productos')
           .select('id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, presentaciones(nombre)')
           .order('nombre');
+        result = fallback;
       }
       if (result && result.error) throw result.error;
       if (!result || !Array.isArray(result.data)) throw new Error('Supabase no devolvió un catálogo de productos válido.');
