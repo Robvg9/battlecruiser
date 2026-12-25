@@ -1937,6 +1937,15 @@
         if(request===workerDashboardChecklistRequest)state.workerDashboardChecklistPromise=null;
       });
   }
+  window.addEventListener('bc:data-changed',()=>{
+    const shortcut=$('bc-worker-dashboard')?.querySelector('[data-bc7-worker-shortcut]');
+    const sessionId=shortcut?.getAttribute('data-session-id');
+    if(!sessionId)return;
+    state.workerDashboardChecklistLoaded=false;
+    state.workerDashboardChecklistSessionId='';
+    state.workerDashboardChecklist={};
+    refreshWorkerDashboardChecklist(sessionId,true);
+  });
   function renderWorkerDashboard(){
     const host=$('bc-worker-dashboard');if(!host)return;
     const user=currentUser()||{},role=roleOf(user);
