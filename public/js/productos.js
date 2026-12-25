@@ -34,16 +34,48 @@ async function cargarAlmacenes() {
 
 async function cargarProductos() {
   return withCache("productos", async () => {
+    // Cargar productos sin la relación categorias para evitar error con columna eliminada
     const extended = await client.from("productos")
-      .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, categorias(nombre), presentaciones(nombre)")
+      .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, presentaciones(nombre)")
       .order("nombre");
-    if (!extended.error) return extended;
+    if (!extended.error) {
+      // Cargar categorias por separado y unirlas manualmente
+      const categoriasData = await client.from("categorias").select("id, nombre").eq("activo", true);
+      const categoriasMap = {};
+      if (categoriasData.data && Array.isArray(categoriasData.data)) {
+        categoriasData.data.forEach(cat => {
+          categoriasMap[cat.id] = cat;
+        });
+      }
+      // Añadir el nombre de la categoria a cada producto
+      const productosConCategorias = (extended.data || []).map(p => {
+        const categoria = p.categoria_id && categoriasMap[p.categoria_id] ? { nombre: categoriasMap[p.categoria_id].nombre } : null;
+        return { ...p, categorias: categoria };
+      });
+      return { data: productosConCategorias, error: null };
+    }
     const errorText = String(extended.error.message || extended.error.code || extended.error).toLowerCase();
     // PR preview and pre-migration deployments keep the original catalog usable.
     if (!/inventario_mixto|producto_padre_id|variante_nombre|archivado_at|archivado_por|motivo_archivo|column .* does not exist|schema cache/i.test(errorText)) return extended;
-    return client.from("productos")
-      .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, categorias(nombre), presentaciones(nombre)")
+    // Fallback sin columnas nuevas
+    const fallback = await client.from("productos")
+      .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, presentaciones(nombre)")
       .order("nombre");
+    if (!fallback.error) {
+      const categoriasData = await client.from("categorias").select("id, nombre").eq("activo", true);
+      const categoriasMap = {};
+      if (categoriasData.data && Array.isArray(categoriasData.data)) {
+        categoriasData.data.forEach(cat => {
+          categoriasMap[cat.id] = cat;
+        });
+      }
+      const productosConCategorias = (fallback.data || []).map(p => {
+        const categoria = p.categoria_id && categoriasMap[p.categoria_id] ? { nombre: categoriasMap[p.categoria_id].nombre } : null;
+        return { ...p, categorias: categoria };
+      });
+      return { data: productosConCategorias, error: null };
+    }
+    return fallback;
   });
 }
 
@@ -1016,19 +1048,28 @@ async function iniciarEdicionProducto(p) {
   try {
     const api = (typeof client !== "undefined" && client) || window.client || null;
     if (navigator.onLine && api && typeof api.from === "function") {
-      const [parentResult, variantsResult] = await Promise.all([
+      const [parentResult, variantsResult, categoriasResult] = await Promise.all([
         api.from("productos")
-          .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, categorias(nombre), presentaciones(nombre)")
+          .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, presentaciones(nombre)")
           .eq("id", productId)
           .maybeSingle(),
         api.from("productos")
           .select("id, nombre, activo, producto_padre_id, variante_nombre, unidad, precio_normal, precio_mayorista")
           .eq("producto_padre_id", productId)
           .eq("activo", true)
-          .order("variante_nombre")
+          .order("variante_nombre"),
+        api.from("categorias").select("id, nombre").eq("activo", true)
       ]);
       if (parentResult && parentResult.error) throw parentResult.error;
       if (variantsResult && variantsResult.error) throw variantsResult.error;
+      // Añadir categoria al producto padre
+      if (parentResult.data && parentResult.data.categoria_id) {
+        const categoriasMap = {};
+        if (categoriasResult.data && Array.isArray(categoriasResult.data)) {
+          categoriasResult.data.forEach(cat => { categoriasMap[cat.id] = cat; });
+        }
+        parentResult.data.categorias = parentResult.data.categoria_id && categoriasMap[parentResult.data.categoria_id] ? { nombre: categoriasMap[parentResult.data.categoria_id].nombre } : null;
+      }
       if (parentResult && parentResult.data) product = Object.assign({}, product, parentResult.data);
       currentVariants = variantsResult && Array.isArray(variantsResult.data) ? variantsResult.data : [];
       serverReadSucceeded = true;

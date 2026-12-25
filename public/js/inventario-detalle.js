@@ -140,11 +140,18 @@
     if (!supabaseClient) return cached || null;
     try {
       const result = await supabaseClient.from('productos')
-        .select('id, nombre, unidad, categorias(nombre), presentaciones(nombre), inventario_mixto, producto_padre_id, variante_nombre,activo,archivado_at')
+        .select('id, nombre, unidad, categoria_id, presentaciones(nombre), inventario_mixto, producto_padre_id, variante_nombre,activo,archivado_at')
         .eq('id', productId)
         .maybeSingle();
       if (result.error) throw result.error;
-      return result.data || cached || null;
+      const producto = result.data || cached || null;
+      if (producto && producto.categoria_id) {
+        const catResult = await supabaseClient.from('categorias').select('nombre').eq('id', producto.categoria_id).maybeSingle();
+        if (catResult.data) {
+          producto.categorias = { nombre: catResult.data.nombre };
+        }
+      }
+      return producto;
     } catch (error) {
       console.warn('[BattleCruiser] No se pudieron cargar los datos descriptivos del producto:', error);
       return cached || null;

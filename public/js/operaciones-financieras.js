@@ -108,13 +108,23 @@
         const api=window.client || (typeof client!=='undefined'?client:null);
         if(api && typeof api.from==='function') {
           const results=await Promise.all([
-            api.from('productos').select('id,nombre,unidad,precio_normal,precio_mayorista,activo,imagen_url,categoria_id,presentacion_id,inventario_mixto,producto_padre_id,variante_nombre,categorias(nombre),presentaciones(nombre)').order('nombre'),
-            api.from('almacenes').select('id,nombre,tipo,activo').order('nombre')
+            api.from('productos').select('id,nombre,unidad,precio_normal,precio_mayorista,activo,imagen_url,categoria_id,presentacion_id,inventario_mixto,producto_padre_id,variante_nombre,presentaciones(nombre)').order('nombre'),
+            api.from('almacenes').select('id,nombre,tipo,activo').order('nombre'),
+            api.from('categorias').select('id,nombre').eq('activo', true)
           ]);
           if(results[0].error)throw results[0].error;
           if(results[1].error)throw results[1].error;
           if(!window._cache)window._cache={};
-          window._cache.productos=Array.isArray(results[0].data)?results[0].data:[];
+          // Unir categorias con productos
+          var productos=Array.isArray(results[0].data)?results[0].data:[];
+          var categorias=Array.isArray(results[2].data)?results[2].data:[];
+          var categoriasMap={};
+          categorias.forEach(function(cat){categoriasMap[cat.id]=cat;});
+          productos=productos.map(function(p){
+            var categoria=p.categoria_id&&categoriasMap[p.categoria_id]?{nombre:categoriasMap[p.categoria_id].nombre}:null;
+            return Object.assign({},p,{categorias:categoria});
+          });
+          window._cache.productos=productos;
           window._cache.almacenes=Array.isArray(results[1].data)?results[1].data:[];
         } else {
           const tasks=[];

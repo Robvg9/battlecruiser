@@ -82,11 +82,21 @@
         var api = window.client || (typeof client !== "undefined" ? client : null);
         if (!api || typeof api.from !== "function") throw new Error("Cliente Supabase no disponible para actualizar el catálogo.");
         var result = await api.from("productos")
-          .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, categorias(nombre), presentaciones(nombre)")
+          .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, presentaciones(nombre)")
           .order("nombre");
         if (result && result.error) throw result.error;
         if (!result || !Array.isArray(result.data)) throw new Error("Supabase no devolvió un catálogo de productos válido.");
-        _cache.productos = result.data;
+        // Cargar categorias y unir
+        var categoriasResult = await api.from("categorias").select("id, nombre").eq("activo", true);
+        var categoriasMap = {};
+        if (categoriasResult.data && Array.isArray(categoriasResult.data)) {
+          categoriasResult.data.forEach(function(cat) { categoriasMap[cat.id] = cat; });
+        }
+        var productosConCategorias = result.data.map(function(p) {
+          var categoria = p.categoria_id && categoriasMap[p.categoria_id] ? { nombre: categoriasMap[p.categoria_id].nombre } : null;
+          return Object.assign({}, p, { categorias: categoria });
+        });
+        _cache.productos = productosConCategorias;
         window.__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__ = true;
         window.__BC_TRANSFER_PRODUCT_CATALOG_ERROR__ = null;
       }
