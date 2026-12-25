@@ -9,6 +9,40 @@ const SUPABASE_ANON_KEY = "sb_publishable_pczHaS1JDPGrEA31vdbOLg_1l2qFhbm";
 
 const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+// ============================================================
+// PARCHE URGENTE: Bloquear consultas que hagan JOIN con categorias
+// ============================================================
+// Esto evita el error "column categorias_1.restringida_por_edad does not exist"
+// que ocurre cuando algo en la BD intenta acceder a la columna eliminada.
+// El usuario DEBE ejecutar el SQL en supabase/fix_restringida_por_edad.sql
+// en su base de datos para solucionar el problema definitivamente.
+if (typeof client !== 'undefined' && client) {
+  const originalFrom = client.from.bind(client);
+  client.from = function(table, options) {
+    const result = originalFrom(table, options);
+    
+    // Si la consulta es a productos, evitar que haga JOIN con categorias
+    if (table === 'productos') {
+      const originalSelect = result.select.bind(result);
+      result.select = function(columns, options) {
+        // Convertir columns a string si es un objeto
+        const cols = typeof columns === 'string' ? columns : JSON.stringify(columns);
+        
+        // Si la consulta intenta seleccionar categorias, modificarla
+        if (cols && cols.includes && cols.includes('categorias')) {
+          console.warn('[BattleCruiser] BLOQUEADO: Intento de consultar categorias en productos. Usando categoria_id en su lugar.');
+          // Reemplazar categorias(nombre) con categoria_id
+          const newCols = cols.replace(/categorias\([^)]*\)/g, 'categoria_id');
+          return originalSelect(newCols, options);
+        }
+        return originalSelect(columns, options);
+      };
+    }
+    
+    return result;
+  };
+}
+
 function installBCAuthRequestGuard(dbClient, target) {
   var status = "unknown";
   var revision = 0;
