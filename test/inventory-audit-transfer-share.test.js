@@ -108,17 +108,22 @@ test("the WhatsApp transfer receipt identifies every product before replacing lo
   assert.match(transferUi, /mov-transfer-receipt-preview/);
 });
 
-test("transfer picker filters by confirmed origin stock only while actually online", () => {
-  assert.match(transferUi, /const canReadOnline = navigator\.onLine && window\.__BC_OFFLINE_AUTH__ !== true/);
-  assert.match(transferUi, /filterByConfirmedStock = !!\(source && canReadOnline && window\.__BC_TRANSFER_STOCK_CONFIRMED__ === true\)/);
-  assert.match(transferUi, /__BC_TRANSFER_STOCK_CONFIRMED__ === true/);
-  assert.match(transferUi, /const info = stockDisponible\(p\.id, source\);[\s\S]*?Number\(info\.cantidad\) > 0/);
+test("transfer picker shows the full operational catalog without stock-based filtering", () => {
+  const picker = transferUi.slice(transferUi.indexOf("function renderTransferProductPicker()"), transferUi.indexOf("async function refrescarCatalogoPorAlmacenOrigen()"));
+  assert.doesNotMatch(picker, /__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__/);
+  assert.doesNotMatch(picker, /__BC_TRANSFER_STOCK_CONFIRMED__/);
+  assert.doesNotMatch(picker, /filterByConfirmedStock/);
+  assert.match(picker, /const rows = productos\(\)\.filter/);
+  assert.match(picker, /const info = source \? stockDisponible\(p\.id, source\) : null/);
+  assert.match(transferUi, /validarStock\(item\.producto_id, item\.cantidad, source\)/);
   assert.match(transferUi, /async function refrescarCatalogoPorAlmacenOrigen\(\)/);
   assert.match(transferUi, /Se muestra el catálogo completo hasta recuperar la conexión/);
   assert.match(transferUi, /Do not apply a stale online snapshot while in a real offline session/);
   assert.match(transferUi, /__BC_TRANSFER_STOCK_CONFIRMED__ = false/);
   assert.match(transferUi, /__BC_TRANSFER_STOCK_SNAPSHOT__ = null/);
   assert.match(transferUi, /reconciliarSeleccionTransferenciaConStock\(requestedSource\)/);
+  assert.match(transferUi, /const optionalColumnsMissing = \/inventario_mixto/);
+  assert.match(transferUi, /presentaciones\(nombre\)/);
 });
 
 test("audit log hides idempotency keys and exposes a separate physical-count view", () => {
