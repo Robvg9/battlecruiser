@@ -96,6 +96,6 @@ test("PWA shell and module cache versions are aligned for the new release", () =
   assert.match(sw, /BC_SW_VERSION = "9\.5\.257"/);
   assert.match(sw, /jornada-owner-review\.js\?v=1\.32/);
   assert.match(sw, /almacenes\.js\?v=20261220\.3/);
-  assert.match(app, /\["bc7-jornada-ui\.js","8.13"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","8.14"\]/);
   assert.match(app, /\["jornada-owner-review\.js","1\.32"\]/);
 });
