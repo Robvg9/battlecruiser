@@ -260,16 +260,15 @@ async function mostrarDetalleTransferencia(trfId) {
     if (navigator.onLine && trf.id) {
       const { data: lineas, error } = await client
         .from("transferencias_lineas")
-        .select("producto_id, cantidad, productos(nombre)")
+        .select("producto_id, cantidad")
         .eq("transferencia_id", trf.id);
       if (!error && lineas && lineas.length > 0) {
         lineasHtml = '<div class="detalle-fila detalle-seccion"><span class="detalle-etiqueta">Productos</span></div>';
-        lineas.forEach((l, i) => {
-          const nombre = (l.productos && l.productos.nombre)
-            || (typeof resolverNombreProducto === "function" ? resolverNombreProducto(l.producto_id) : idCorto(l.producto_id));
-          lineasHtml += '<div class="detalle-fila"><span class="detalle-etiqueta">  ' + (i + 1) + '. ' + escHtml(nombre) +
+        for (const l of lineas) {
+          const nombre = typeof resolverNombreProducto === "function" ? resolverNombreProducto(l.producto_id) : idCorto(l.producto_id);
+          lineasHtml += '<div class="detalle-fila"><span class="detalle-etiqueta">  ' + (lineas.indexOf(l) + 1) + '. ' + escHtml(nombre) +
             '</span><span class="detalle-valor">' + fmtNumTransfer(l.cantidad || 0) + ' u</span></div>';
-        });
+        }
       }
     }
   } catch (e) {
@@ -310,7 +309,7 @@ async function refrescarVales() {
   setLoading("lista-vales", "Cargando vales…");
   const { data } = await client
     .from("vales_salida")
-    .select("id, fecha, tipo, cantidad, productos(nombre), almacenes(nombre)")
+    .select("id, fecha, tipo, cantidad, producto_id, almacen_id, almacenes(nombre)")
     .order("fecha", { ascending: false })
     .limit(20);
   _cache.vales = data || [];
@@ -331,12 +330,12 @@ function renderValesLista() {
   const termino = _valesBusqueda.trim().toLowerCase();
   const filtradas = termino
     ? todas.filter((v) => {
-        const prod = v.productos && v.productos.nombre ? v.productos.nombre.toLowerCase() : "";
+        const prod = typeof resolverNombreProducto === "function" ? resolverNombreProducto(v.producto_id) : idCorto(v.producto_id);
         const alm = v.almacenes && v.almacenes.nombre ? v.almacenes.nombre.toLowerCase() : "";
         const tipo = v.tipo ? v.tipo.toLowerCase() : "";
         const fec = v.fecha ? fechaCorta(v.fecha).toLowerCase() : "";
         const id = v.id ? v.id.toLowerCase() : "";
-        return prod.includes(termino) || alm.includes(termino) || tipo.includes(termino) || fec.includes(termino) || id.includes(termino);
+        return prod.toLowerCase().includes(termino) || alm.includes(termino) || tipo.includes(termino) || fec.includes(termino) || id.includes(termino);
       })
     : todas;
   if (filtradas.length === 0) {
@@ -352,7 +351,8 @@ function renderValesLista() {
     div.setAttribute("data-vale-id", v.id || "");
     div.setAttribute("role", "button");
     div.setAttribute("tabindex", "0");
-    div.innerHTML = `<span>${v.productos ? escHtml(v.productos.nombre) : "—"} <span class="muted">· ${v.almacenes ? escHtml(v.almacenes.nombre) : "—"} · #${v.id ? idCorto(v.id) : "—"}</span></span>
+    const prodName = typeof resolverNombreProducto === "function" ? resolverNombreProducto(v.producto_id) : idCorto(v.producto_id);
+    div.innerHTML = `<span>${escHtml(prodName)} <span class="muted">· ${v.almacenes ? escHtml(v.almacenes.nombre) : "—"} · #${v.id ? idCorto(v.id) : "—"}</span></span>
       <span class="muted">${fechaCorta(v.fecha)} · ${escHtml(v.tipo || "")} · ${fmtNumTransfer(v.cantidad)}</span>`;
     lista.appendChild(div);
   });
