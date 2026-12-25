@@ -53,13 +53,23 @@ function setup(t, opts = {}) {
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
     },
     from: (table) => {
-      assert.equal(table, "productos");
       const query = {
-        select() { return query; },
+        columns: "",
+        select(columns) { query.columns = String(columns || ""); return query; },
         order: async (column) => {
           assert.equal(column, "nombre");
+          assert.equal(table, "productos");
           window.__directProductCatalogReads++;
+          if (opts.catalogOptionalMissing && /inventario_mixto/.test(query.columns)) {
+            return { data: null, error: { message: "column inventario_mixto does not exist" } };
+          }
           return { data: window.__supabaseProductRows, error: null };
+        },
+        eq: async (column, value) => {
+          assert.equal(table, "categorias");
+          assert.equal(column, "activo");
+          assert.equal(value, true);
+          return { data: [], error: null };
         }
       };
       return query;
@@ -86,7 +96,7 @@ function setup(t, opts = {}) {
           error: null
         };
       }
-      return { data: [
+      return { data: opts.emptyStock ? [] : [
         { id: "s1", producto_id: "p1", almacen_id: "a", cantidad: 40, minimo: 0 },
         { id: "s2", producto_id: "p2", almacen_id: "a", cantidad: 25, minimo: 0 }
       ], error: null };
@@ -437,7 +447,23 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
   assert.equal(activePanel.querySelectorAll("#mov-multiple-producto option[value='p1']").length, 1);
   const feedback = window.document.querySelector(".bc165-feedback");
   assert.ok(!feedback || feedback.hidden || !feedback.textContent);
-});test("Transferencias: sin catálogos presenta el panel y explica el bloqueo sin habilitar el formulario individual", async (t) => {
+});test("Transfer picker keeps products visible with zero stock and falls back when optional catalog columns are missing", async (t) => {
+  const { window } = setup(t, { catalogOptionalMissing: true, emptyStock: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const origin = window.document.getElementById("mov-multiple-origen");
+  origin.value = "a";
+  origin.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const picker = window.document.getElementById("mov-transfer-product-picker");
+  const item = picker.querySelector('[data-mov-select="p1"]');
+  assert.ok(item, "a product with zero origin stock must remain selectable");
+  assert.match(picker.textContent, /Disponible: 0/);
+  assert.ok(window.__directProductCatalogReads >= 2, "the base catalog query must be retried after optional-column failure");
+  item.checked = true;
+  item.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(window.document.getElementById("mov-transfer-next").disabled, false);
+});
+test("Transferencias: sin catálogos presenta el panel y explica el bloqueo sin habilitar el formulario individual", async (t) => {
   const { window } = setup(t);
   window._cache.productos = []; window._cache.almacenes = [];
   window.__supabaseProductRows = [];
