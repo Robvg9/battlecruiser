@@ -97,8 +97,8 @@ function setup(t, opts = {}) {
   window.__BC_TRANSFER_STOCK_SNAPSHOT__ = null;
   window._cache = {
     productos: [
-      { id: "p1", nombre: "Producto 1", activo: true, restringida_por_edad: false },
-      { id: "p2", nombre: "Producto 2", activo: true, restringida_por_edad: false }
+      { id: "p1", nombre: "Producto 1", activo: true },
+      { id: "p2", nombre: "Producto 2", activo: true }
     ],
     almacenes: [{ id: "a", nombre: "La Cueva" }, { id: "b", nombre: "Tu mejor opción" }],
     stock: [
@@ -423,7 +423,7 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
   };
   window.refrescarStockYSelects = async () => {
     productLoads++;
-    window._cache.productos = [{ id: "p1", nombre: "Producto 1", activo: true, restringida_por_edad: false }];
+    window._cache.productos = [{ id: "p1", nombre: "Producto 1", activo: true }];
     window.__BC_STOCK_CONFIRMED__ = true;
   };
   window.document.querySelector('[data-bc165="transferencias"]').click();

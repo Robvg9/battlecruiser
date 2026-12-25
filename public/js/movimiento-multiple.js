@@ -5,34 +5,12 @@
   if (window.__BC_MOVIMIENTO_MULTIPLE__) return;
   window.__BC_MOVIMIENTO_MULTIPLE__ = true;
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-  // Age-restricted goods stay out of internal transfers; the database trigger is the final guard.
-  function normalizarClaveRestriccion(value) {
-    return String(value == null ? '' : value).normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('es');
-  }
-  function productoRestringidoParaTransferencia(product) {
-    if (!product || product.restringida_por_edad !== false) return true;
-    const rows = (typeof _cache !== 'undefined' && Array.isArray(_cache.productos)) ? _cache.productos : [];
-    const parentId = String(product.producto_padre_id || '').trim();
-    const parent = parentId ? rows.find(row => String(row.id) === parentId) : null;
-    if (parentId && !parent) return true;
-    if (parent && parent.restringida_por_edad !== false) return true;
-    const categoryRows = [product.categorias, parent && parent.categorias]
-      .flatMap(value => Array.isArray(value) ? value : [value])
-      .filter(Boolean);
-    if (categoryRows.some(category => category.restringida_por_edad !== false)) return true;
-    const labels = [product.nombre, product.categoria_nombre, parent && parent.nombre, parent && parent.categoria_nombre]
-      .concat(categoryRows.map(category => category && category.nombre))
-      .filter(Boolean);
-    const blocked = /(^|[^a-z0-9])(tabaco|cigarros?|cigarrillos?|nicotina|vapes?|vapers?|vapeadores?|alcohol|cervezas?|licores?|ron|vodka|whisk(y|ey)|vinos?|aguardiente)([^a-z0-9]|$)/;
-    return labels.some(label => blocked.test(normalizarClaveRestriccion(label)));
-  }
   function productos() {
     const rows = (typeof _cache !== 'undefined' && Array.isArray(_cache.productos)) ? _cache.productos : [];
     const operational = typeof productosOperativos === 'function'
       ? productosOperativos(rows)
       : rows.filter(p => !p.inventario_mixto || !!p.producto_padre_id);
-    return operational.filter(product => !productoRestringidoParaTransferencia(product));
+    return operational;
   }
   function almacenes() { return (typeof _cache !== 'undefined' && Array.isArray(_cache.almacenes)) ? _cache.almacenes : []; }
   // A transfer search must use a catalog read confirmed by Supabase, never a
@@ -43,7 +21,7 @@
     try {
       if (!api || typeof api.from !== 'function') throw new Error('Cliente Supabase no disponible para actualizar el catálogo.');
       const result = await api.from('productos')
-        .select('id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, restringida_por_edad, categorias(nombre, restringida_por_edad), presentaciones(nombre)')
+        .select('id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, categorias(nombre), presentaciones(nombre)')
         .order('nombre');
       if (result && result.error) throw result.error;
       if (!result || !Array.isArray(result.data)) throw new Error('Supabase no devolvió un catálogo de productos válido.');
@@ -498,12 +476,12 @@
     const searchable=normalizarBusquedaTransferencia([product&&product.nombre,parent&&parent.nombre,product&&product.codigo,product&&product.codigo_barras].filter(Boolean).join(' '));
     return searchable.includes(query);
   }
-  function hasRestrictedStockMatch(query,warehouseId) {
+  function hasStockMatch(query,warehouseId) {
     if(!query||!warehouseId||window.__BC_TRANSFER_STOCK_CONFIRMED__!==true)return false;
     const rows=(typeof _cache!=='undefined'&&Array.isArray(_cache.productos))?_cache.productos:[];
     const operational=typeof productosOperativos==='function'?productosOperativos(rows):rows.filter(p=>!p.inventario_mixto||!!p.producto_padre_id);
     return operational.some(product=>{
-      if(!product||product.activo===false||product.estado===false||!productoRestringidoParaTransferencia(product))return false;
+      if(!product||product.activo===false||product.estado===false)return false;
       if(!productoCoincideBusquedaTransferencia(product,query))return false;
       const info=stockDisponible(product.id,warehouseId);
       return !!info&&Number(info.cantidad)>0;
@@ -544,8 +522,8 @@
       return '<label class="mov-transfer-choice"><input type="checkbox" data-mov-select="' + esc(id) + '"' +
         (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>' + esc(availability) + '</small></span></label>';
     }).join('') || (filterByConfirmedStock
-      ? (hasRestrictedStockMatch(query,source)
-        ? '<p class="mov-transfer-empty">No hay resultados disponibles para transferir con esta b\u00fasqueda. Algunos art\u00edculos coincidentes pueden estar ocultos por restricciones de edad.</p>'
+      ? (hasStockMatch(query,source)
+        ? '<p class="mov-transfer-empty">No hay productos disponibles con existencias en el almac\u00e9n de origen que coincidan con esta b\u00fasqueda.</p>'
         : '<p class="mov-transfer-empty">No hay productos disponibles con existencias en el almac\u00e9n de origen que coincidan con esta b\u00fasqueda.</p>')
       : '<p class="mov-transfer-empty">No hay productos que coincidan con esta b\u00fasqueda.</p>');
     const count = Object.keys(selectedProductIds).filter(id => selectedProductIds[id]).length;

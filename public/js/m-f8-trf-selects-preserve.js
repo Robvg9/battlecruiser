@@ -27,17 +27,10 @@
 
   function filaPermitidaParaTransferir(producto, byId) {
     if (!producto || producto.activo === false || producto.archivado_at) return false;
-    // Fail closed when the product, category or variant parent is not classified.
-    var category = categoriaDe(producto);
-    if (producto.restringida_por_edad !== false) return false;
-    if (category && category.restringida_por_edad !== false) return false;
 
     if (producto.producto_padre_id) {
       var parent = byId.get(String(producto.producto_padre_id));
       if (!parent || parent.activo === false || parent.archivado_at || parent.inventario_mixto !== true) return false;
-      if (parent.restringida_por_edad !== false) return false;
-      var parentCategory = categoriaDe(parent);
-      if (parentCategory && parentCategory.restringida_por_edad !== false) return false;
     } else if (producto.inventario_mixto) {
       return false;
     }
@@ -89,7 +82,7 @@
         var api = window.client || (typeof client !== "undefined" ? client : null);
         if (!api || typeof api.from !== "function") throw new Error("Cliente Supabase no disponible para actualizar el catálogo.");
         var result = await api.from("productos")
-          .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, restringida_por_edad, categorias(nombre, restringida_por_edad), presentaciones(nombre)")
+          .select("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, categorias(nombre), presentaciones(nombre)")
           .order("nombre");
         if (result && result.error) throw result.error;
         if (!result || !Array.isArray(result.data)) throw new Error("Supabase no devolvió un catálogo de productos válido.");
