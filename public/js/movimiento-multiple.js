@@ -1,5 +1,5 @@
 // BattleCruiser · Transferencias múltiples en una sola operación.
-// v20261221.5 - force confirmed product catalog reads for transfer pickers.
+// v20261225.1 - catalog search independent of stock confirmation.
 (function () {
   'use strict';
   if (window.__BC_MOVIMIENTO_MULTIPLE__) return;
@@ -468,24 +468,8 @@
   }
 
   function reconciliarSeleccionTransferenciaConStock(source) {
-    if (!source || !navigator.onLine || window.__BC_OFFLINE_AUTH__ === true ||
-        (typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado()) ||
-        window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) return [];
-    const removed = [];
-    Object.keys(selectedProductIds).forEach(id => {
-      if (!selectedProductIds[id]) return;
-      const info = stockDisponible(id, source);
-      if (!info || !(Number(info.cantidad) > 0)) {
-        delete selectedProductIds[id];
-        delete transferDrafts[id];
-        removed.push(id);
-      }
-    });
-    if (removed.length) {
-      const removedSet = new Set(removed);
-      lineas = lineas.filter(item => !removedSet.has(String(item.producto_id)));
-    }
-    return removed;
+    // Preserve the user's selection when stock or connectivity changes.
+    return [];
   }
 
   function normalizarBusquedaTransferencia(value) {
@@ -520,17 +504,9 @@
     const source = selectors && selectors.origin ? selectors.origin.value : '';
     const canReadOnline = navigator.onLine && window.__BC_OFFLINE_AUTH__ !== true &&
       !(typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado());
-    if (canReadOnline && window.__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__ !== true) {
-      host.innerHTML = '<p class="mov-transfer-empty">' + esc(window.__BC_TRANSFER_PRODUCT_CATALOG_ERROR__ || 'Actualiza el catálogo desde Supabase antes de buscar productos.') + '</p>';
-      if (next) { next.disabled = true; next.textContent = 'Siguiente · 0'; }
-      return;
-    }
-    if (canReadOnline && window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) {
-      host.innerHTML = '<p class="mov-transfer-empty">' + esc(window.__BC_TRANSFER_STOCK_ERROR__ || 'No se pudieron confirmar las existencias. Pulsa «Actualizar existencias» para volver a intentarlo.') + '</p>';
-      if (next) { next.disabled = true; next.textContent = 'Siguiente · 0'; }
-      return;
-    }
-    const filterByConfirmedStock = !!(source && canReadOnline && window.__BC_TRANSFER_STOCK_CONFIRMED__ === true);
+    // The picker lists the active catalog independently of stock confirmation.
+    // Stock is checked when registering, never used to hide search results.
+    const filterByConfirmedStock = false;
     const rows = productos().filter(p => {
       if (p.activo === false || p.estado === false) return false;
       if (query && !productoCoincideBusquedaTransferencia(p,query)) return false;
@@ -585,7 +561,7 @@
       console.warn('[BattleCruiser] No se pudo confirmar el catálogo directo de productos antes de transferir:', error);
       renderTransferProductPicker();
       actualizarStockHint();
-      feedback('No se pudo confirmar el catálogo actualizado desde Supabase. No se utilizará una lista local antigua; comprueba la conexión y vuelve a intentarlo.', false);
+      feedback('No se pudo actualizar el catálogo. Se conserva la lista local disponible; vuelve a intentar la sincronización.', false);
       return;
     }
     feedback('Actualizando las existencias de ' +
