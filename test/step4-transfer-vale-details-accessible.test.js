@@ -30,7 +30,12 @@ function setup() {
   );
   const { window } = dom;
   const transferCalls = [];
-  window.supabase = { createClient: () => ({}) };
+  // core.js creates its own lexical client from this stub and wraps client.from.
+  window.supabase = {
+    createClient: () => ({
+      from: () => ({ select() { return this; } })
+    })
+  };
   window._cache = {
     transferencias: [{
       id: "transfer-001",

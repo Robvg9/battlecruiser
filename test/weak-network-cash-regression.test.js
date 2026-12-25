@@ -11,13 +11,13 @@ test("catalogue requests are shared, fail without blocking dialogs and never aut
   let calls=0,alerts=0,fail=true;
   const w={_cache:{productos:[{id:"old",activo:true}],almacenes:[{id:"old-a",activo:true}]}};
   const nav={onLine:true};
-  w.client={from(table){calls++;return{select(){return this},order(){return Promise.resolve(fail?{error:{message:"Failed to fetch"}}:{data:[{id:table,activo:true}]})}}}};
+  w.client={from(table){calls++;return{select(){return this},order(){return Promise.resolve(fail?{error:{message:"Failed to fetch"}}:{data:[{id:table,activo:true}]})},eq(){return Promise.resolve(fail?{error:{message:"Failed to fetch"}}:{data:[]})}}}};
   compile(read("ui-operaciones-hub.js"),["window","document","navigator","alert","console"],[w,{readyState:"loading",addEventListener(){}},nav,()=>alerts++,{warn(){}}]);
   assert.deepEqual(await Promise.all([w.bcRefrescarCatalogosOperativos(true),w.bcRefrescarCatalogosOperativos(true,true)]),[false,false]);
-  assert.equal(calls,2);assert.equal(alerts,0);assert.equal(w._cache.productos[0].id,"old");
+  assert.equal(calls,3);assert.equal(alerts,0);assert.equal(w._cache.productos[0].id,"old");
   fail=false;assert.equal(await w.bcRefrescarCatalogosOperativos(true,true),true);
   assert.equal(w._cache.productos[0].id,"productos");
-  nav.onLine=false;assert.equal(await w.bcRefrescarCatalogosOperativos(true,true),false);assert.equal(calls,4);
+  nav.onLine=false;assert.equal(await w.bcRefrescarCatalogosOperativos(true,true),false);assert.equal(calls,6);
 });
 test("background turno reads never acquire or reset global loading; writes release exactly their own counter",async()=>{
   let opens=0,closes=0,resets=0,fail=false;

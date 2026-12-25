@@ -318,6 +318,15 @@ async function refrescarVales() {
 }
 
 let _valesBusqueda = "";
+function nombreProductoVale(v) {
+  const joinedName = v && v.productos && typeof v.productos.nombre === "string"
+    ? v.productos.nombre.trim()
+    : "";
+  if (joinedName) return joinedName;
+  return typeof resolverNombreProducto === "function"
+    ? resolverNombreProducto(v && v.producto_id)
+    : idCorto(v && v.producto_id);
+}
 function renderValesLista() {
   const lista = document.getElementById("lista-vales");
   if (!lista) return;
@@ -330,7 +339,7 @@ function renderValesLista() {
   const termino = _valesBusqueda.trim().toLowerCase();
   const filtradas = termino
     ? todas.filter((v) => {
-        const prod = typeof resolverNombreProducto === "function" ? resolverNombreProducto(v.producto_id) : idCorto(v.producto_id);
+        const prod = nombreProductoVale(v);
         const alm = v.almacenes && v.almacenes.nombre ? v.almacenes.nombre.toLowerCase() : "";
         const tipo = v.tipo ? v.tipo.toLowerCase() : "";
         const fec = v.fecha ? fechaCorta(v.fecha).toLowerCase() : "";
@@ -351,7 +360,7 @@ function renderValesLista() {
     div.setAttribute("data-vale-id", v.id || "");
     div.setAttribute("role", "button");
     div.setAttribute("tabindex", "0");
-    const prodName = typeof resolverNombreProducto === "function" ? resolverNombreProducto(v.producto_id) : idCorto(v.producto_id);
+    const prodName = nombreProductoVale(v);
     div.innerHTML = `<span>${escHtml(prodName)} <span class="muted">· ${v.almacenes ? escHtml(v.almacenes.nombre) : "—"} · #${v.id ? idCorto(v.id) : "—"}</span></span>
       <span class="muted">${fechaCorta(v.fecha)} · ${escHtml(v.tipo || "")} · ${fmtNumTransfer(v.cantidad)}</span>`;
     lista.appendChild(div);

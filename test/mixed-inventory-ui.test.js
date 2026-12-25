@@ -142,7 +142,8 @@ test("Mixed inventory migration keeps existing product IDs as the transaction an
 test("Product catalog query falls back until the optional migration is deployed", () => {
   assert.match(products, /const extended = await client\.from\("productos"\)/);
   assert.match(products, /column .* does not exist\|schema cache/i);
-  assert.match(products, /return client\.from\("productos"\)[\s\S]*select\("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, categorias\(nombre\), presentaciones\(nombre\)"\)/);
+  assert.match(products, /const fallback = await client\.from\("productos"\)[\s\S]*?\.select\("id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, presentaciones\(nombre\)"\)/);
+  assert.match(products, /return \{ data: productosConCategorias, error: null \}/);
 });
 
 test("Cache versions are bumped for the updated PWA inventory and admin assets", () => {

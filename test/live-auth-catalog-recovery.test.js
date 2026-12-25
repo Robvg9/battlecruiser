@@ -21,10 +21,12 @@ test("Operations catalog refresh does not query products or warehouses as anon",
   assert.match(finance, /SIGNED_IN.*INITIAL_SESSION.*TOKEN_REFRESHED/);
 });
 
-test("Transfer product entry retries authoritative stock when a previous read failed", () => {
-  assert.match(transfers, /const canReadOnline = navigator\.onLine && window\.__BC_OFFLINE_AUTH__ !== true/);
-  assert.match(transfers, /filterByConfirmedStock = !!\(source && canReadOnline && window\.__BC_TRANSFER_STOCK_CONFIRMED__ === true\)/);
+test("Transfer product picker remains available while stock is refreshed authoritatively", () => {
+  const picker = transfers.slice(transfers.indexOf("function renderTransferProductPicker()"), transfers.indexOf("async function refrescarCatalogoPorAlmacenOrigen()"));
+  assert.doesNotMatch(picker, /filterByConfirmedStock|__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__/);
+  assert.match(picker, /source && window\.__BC_TRANSFER_STOCK_CONFIRMED__ === true/);
   assert.match(transfers, /api\.rpc\('bc_stock_operativo'\)/);
   assert.match(transfers, /__BC_TRANSFER_STOCK_SNAPSHOT__/);
   assert.match(transfers, /tienePermiso\('transferencias','crear'\)/);
+  assert.match(transfers, /const optionalColumnsMissing = \/inventario_mixto/);
 });

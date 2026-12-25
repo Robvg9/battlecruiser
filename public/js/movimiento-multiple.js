@@ -1,5 +1,5 @@
 // BattleCruiser · Transferencias múltiples en una sola operación.
-// v20261221.5 - force confirmed product catalog reads for transfer pickers.
+// v20261225.2 - full catalog fallback and stock-independent transfer picker.
 (function () {
   'use strict';
   if (window.__BC_MOVIMIENTO_MULTIPLE__) return;
@@ -20,9 +20,20 @@
     const api = window.client || (typeof client !== 'undefined' ? client : null);
     try {
       if (!api || typeof api.from !== 'function') throw new Error('Cliente Supabase no disponible para actualizar el catálogo.');
-      const result = await api.from('productos')
+      let result = await api.from('productos')
         .select('id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, inventario_mixto, producto_padre_id, variante_nombre, archivado_at, archivado_por, motivo_archivo, presentaciones(nombre)')
         .order('nombre');
+      if (result && result.error) {
+        const errorText = String(result.error.message || result.error.code || result.error).toLowerCase();
+        const optionalColumnsMissing = /inventario_mixto|producto_padre_id|variante_nombre|archivado_at|archivado_por|motivo_archivo|column .* does not exist|schema cache/i.test(errorText);
+        if (!optionalColumnsMissing) throw result.error;
+        // Older LIVE schemas may not have the optional mixed-inventory/archive
+        // columns yet. Fall back to the base catalog instead of hiding every item.
+        const fallback = await api.from('productos')
+          .select('id, nombre, unidad, precio_normal, precio_mayorista, activo, imagen_url, categoria_id, presentacion_id, presentaciones(nombre)')
+          .order('nombre');
+        result = fallback;
+      }
       if (result && result.error) throw result.error;
       if (!result || !Array.isArray(result.data)) throw new Error('Supabase no devolvió un catálogo de productos válido.');
       // Cargar categorias y unir
@@ -457,8 +468,10 @@
     const host = document.getElementById('mov-multiple-lineas'), count = document.getElementById('mov-multiple-count');
     if (!host) return;
     host.innerHTML = lineas.length ? lineas.map((l, i) => {
-      const info = stockDisponible(l.producto_id, selectors && selectors.origin.value);
-      const available = window.__BC_TRANSFER_STOCK_CONFIRMED__ === true && info ? fmt(info.cantidad) + ' disponibles' : 'Stock pendiente de validar';
+      const info = window.__BC_TRANSFER_STOCK_CONFIRMED__ === true
+        ? stockDisponible(l.producto_id, selectors && selectors.origin.value)
+        : null;
+      const available = info ? fmt(info.cantidad) + ' disponibles' : 'Stock pendiente de validar';
       return '<article class="mov-transfer-detail-row" data-mov-detail="' + esc(l.producto_id) + '">' +
         '<div><strong>' + esc(l.nombre) + '</strong><small>' + esc(available) + '</small></div>' +
         '<label>Cantidad a transferir<input type="number" min="0.0001" step="any" inputmode="decimal" data-mov-quantity="' + esc(l.producto_id) + '" value="' + (transferDrafts[String(l.producto_id)] || '') + '" placeholder="Cantidad"></label>' +
@@ -468,24 +481,8 @@
   }
 
   function reconciliarSeleccionTransferenciaConStock(source) {
-    if (!source || !navigator.onLine || window.__BC_OFFLINE_AUTH__ === true ||
-        (typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado()) ||
-        window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) return [];
-    const removed = [];
-    Object.keys(selectedProductIds).forEach(id => {
-      if (!selectedProductIds[id]) return;
-      const info = stockDisponible(id, source);
-      if (!info || !(Number(info.cantidad) > 0)) {
-        delete selectedProductIds[id];
-        delete transferDrafts[id];
-        removed.push(id);
-      }
-    });
-    if (removed.length) {
-      const removedSet = new Set(removed);
-      lineas = lineas.filter(item => !removedSet.has(String(item.producto_id)));
-    }
-    return removed;
+    // Preserve the user's selection when stock or connectivity changes.
+    return [];
   }
 
   function normalizarBusquedaTransferencia(value) {
@@ -518,38 +515,25 @@
     if (!host) return;
     const query = normalizarBusquedaTransferencia(search && search.value || '');
     const source = selectors && selectors.origin ? selectors.origin.value : '';
-    const canReadOnline = navigator.onLine && window.__BC_OFFLINE_AUTH__ !== true &&
-      !(typeof window.estaRealmenteDesconectado === 'function' && window.estaRealmenteDesconectado());
-    if (canReadOnline && window.__BC_TRANSFER_PRODUCT_CATALOG_CONFIRMED__ !== true) {
-      host.innerHTML = '<p class="mov-transfer-empty">' + esc(window.__BC_TRANSFER_PRODUCT_CATALOG_ERROR__ || 'Actualiza el catálogo desde Supabase antes de buscar productos.') + '</p>';
-      if (next) { next.disabled = true; next.textContent = 'Siguiente · 0'; }
-      return;
-    }
-    if (canReadOnline && window.__BC_TRANSFER_STOCK_CONFIRMED__ !== true) {
-      host.innerHTML = '<p class="mov-transfer-empty">' + esc(window.__BC_TRANSFER_STOCK_ERROR__ || 'No se pudieron confirmar las existencias. Pulsa «Actualizar existencias» para volver a intentarlo.') + '</p>';
-      if (next) { next.disabled = true; next.textContent = 'Siguiente · 0'; }
-      return;
-    }
-    const filterByConfirmedStock = !!(source && canReadOnline && window.__BC_TRANSFER_STOCK_CONFIRMED__ === true);
+    // Show the full operational catalog regardless of source-stock snapshot.
+    // A zero or unconfirmed quantity is displayed, never used to hide a product.
     const rows = productos().filter(p => {
       if (p.activo === false || p.estado === false) return false;
       if (query && !productoCoincideBusquedaTransferencia(p,query)) return false;
-      if (!filterByConfirmedStock) return true;
-      const info = stockDisponible(p.id, source);
-      return !!info && Number(info.cantidad) > 0;
+      return true;
     });
     const totalProductos = productos().length;
     host.innerHTML = rows.map(p => {
       const id = String(p.id);
-      const info = filterByConfirmedStock ? stockDisponible(p.id, source) : null;
-      const availability = info ? 'Disponible: ' + fmt(info.cantidad) : 'Unidad base';
+      const info = source && window.__BC_TRANSFER_STOCK_CONFIRMED__ === true
+        ? stockDisponible(p.id, source)
+        : null;
+      const availability = info ? 'Disponible: ' + fmt(info.cantidad) : 'Stock se valida al registrar';
       return '<label class="mov-transfer-choice"><input type="checkbox" data-mov-select="' + esc(id) + '"' +
         (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>' + esc(availability) + '</small></span></label>';
     }).join('') || (totalProductos === 0
-      ? '<p class="mov-transfer-empty">No hay productos cargados en el catálogo. Actualiza el catálogo desde Supabase.</p>'
-      : (filterByConfirmedStock
-        ? '<p class="mov-transfer-empty">No hay productos disponibles con existencias en el almacén de origen que coincidan con esta búsqueda.</p>'
-        : '<p class="mov-transfer-empty">No hay productos que coincidan con esta búsqueda (catálogo: ' + totalProductos + ' productos).</p>'));
+      ? '<p class="mov-transfer-empty">No hay productos cargados en el catálogo. Sincroniza el catálogo y vuelve a abrir Transferencias.</p>'
+      : '<p class="mov-transfer-empty">No hay productos que coincidan con esta búsqueda (catálogo: ' + totalProductos + ' productos).</p>');
     const count = Object.keys(selectedProductIds).filter(id => selectedProductIds[id]).length;
     if (next) { next.disabled = count === 0; next.textContent = 'Siguiente · ' + count; }
   }
@@ -585,7 +569,7 @@
       console.warn('[BattleCruiser] No se pudo confirmar el catálogo directo de productos antes de transferir:', error);
       renderTransferProductPicker();
       actualizarStockHint();
-      feedback('No se pudo confirmar el catálogo actualizado desde Supabase. No se utilizará una lista local antigua; comprueba la conexión y vuelve a intentarlo.', false);
+      feedback('No se pudo actualizar el catálogo. Se conserva la lista local disponible; vuelve a intentar la sincronización.', false);
       return;
     }
     feedback('Actualizando las existencias de ' +

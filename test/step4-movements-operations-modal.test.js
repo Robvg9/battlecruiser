@@ -53,13 +53,35 @@ function setup(t, opts = {}) {
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } })
     },
     from: (table) => {
-      assert.equal(table, "productos");
       const query = {
-        select() { return query; },
+        columns: "",
+        select(columns) { query.columns = String(columns || ""); return query; },
         order: async (column) => {
           assert.equal(column, "nombre");
+          assert.equal(table, "productos");
           window.__directProductCatalogReads++;
+          if (opts.catalogOptionalMissing && /inventario_mixto/.test(query.columns)) {
+            return { data: null, error: { message: "column inventario_mixto does not exist" } };
+          }
           return { data: window.__supabaseProductRows, error: null };
+        },
+        eq: async (column, value) => {
+          if (table === "categorias") {
+            assert.equal(column, "activo");
+            assert.equal(value, true);
+            return { data: [], error: null };
+          }
+          if (table === "stock") {
+            assert.equal(column, "almacen_id");
+            return query;
+          }
+          throw new Error("Unexpected catalog table: " + table);
+        },
+        in: async (column, values) => {
+          assert.equal(table, "stock");
+          assert.equal(column, "producto_id");
+          assert.ok(Array.isArray(values));
+          return { data: [], error: null };
         }
       };
       return query;
@@ -86,7 +108,7 @@ function setup(t, opts = {}) {
           error: null
         };
       }
-      return { data: [
+      return { data: opts.emptyStock ? [] : [
         { id: "s1", producto_id: "p1", almacen_id: "a", cantidad: 40, minimo: 0 },
         { id: "s2", producto_id: "p2", almacen_id: "a", cantidad: 25, minimo: 0 }
       ], error: null };
@@ -111,7 +133,10 @@ function setup(t, opts = {}) {
   window.__supabaseProductRows = window._cache.productos.map((product) => ({ ...product }));
   window.productosOperativos = (rows) => rows;
   window.stockDisponibleOrigen = (productId, warehouseId) => {
-    const row = window._cache.stock.find((item) => String(item.producto_id) === String(productId) && String(item.almacen_id) === String(warehouseId));
+    const rows = Array.isArray(window.__BC_TRANSFER_STOCK_SNAPSHOT__)
+      ? window.__BC_TRANSFER_STOCK_SNAPSHOT__
+      : window._cache.stock;
+    const row = rows.find((item) => String(item.producto_id) === String(productId) && String(item.almacen_id) === String(warehouseId));
     return row ? { cantidad: row.cantidad, aproximado: false } : { cantidad: 0, aproximado: false };
   };
   window._usuarioActualId = opts.owner || 'owner-fixture';
@@ -220,7 +245,7 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.notEqual(multiple, -1, "app.js debe cargar el módulo de transferencias múltiples");
   assert.ok(multiple < modal, "el panel múltiple debe existir antes de inicializar el modal");
   assert.ok(modal < purchaseRepair, "el módulo del modal debe cargarse antes de su reparador");
-  assert.match(sw, /movimiento-multiple\.js\?v=20261222\.2/);
+  assert.match(sw, /movimiento-multiple\.js\?v=20261225\.2/);
 });
 test("Transferencias: el selector de almacenes se llena desde caché sin esperar productos ni existencias", async (t) => {
   const { window } = setup(t);
@@ -437,7 +462,24 @@ test("Transferencias: recupera catálogos y rellena el panel múltiple al abrir"
   assert.equal(activePanel.querySelectorAll("#mov-multiple-producto option[value='p1']").length, 1);
   const feedback = window.document.querySelector(".bc165-feedback");
   assert.ok(!feedback || feedback.hidden || !feedback.textContent);
-});test("Transferencias: sin catálogos presenta el panel y explica el bloqueo sin habilitar el formulario individual", async (t) => {
+});test("Transfer picker keeps products visible with zero stock and falls back when optional catalog columns are missing", async (t) => {
+  const { window } = setup(t, { catalogOptionalMissing: true, emptyStock: true });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  window._cache.stock = [];
+  const origin = window.document.getElementById("mov-multiple-origen");
+  origin.value = "a";
+  origin.dispatchEvent(new window.Event("change", { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const picker = window.document.getElementById("mov-transfer-product-picker");
+  const item = picker.querySelector('[data-mov-select="p1"]');
+  assert.ok(item, "a product with zero origin stock must remain selectable");
+  assert.match(picker.textContent, /Disponible: 0/);
+  assert.ok(window.__directProductCatalogReads >= 2, "the base catalog query must be retried after optional-column failure");
+  item.checked = true;
+  item.dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(window.document.getElementById("mov-transfer-next").disabled, false);
+});
+test("Transferencias: sin catálogos presenta el panel y explica el bloqueo sin habilitar el formulario individual", async (t) => {
   const { window } = setup(t);
   window._cache.productos = []; window._cache.almacenes = [];
   window.__supabaseProductRows = [];
