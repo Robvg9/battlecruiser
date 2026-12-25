@@ -85,16 +85,32 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
   assert.match(jornada, /if\(t\.hasAttribute\('data-bc7-open'\)\)\{if\(!visualBoardOpen\(\)\)navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\);return;\}/);
 });
 
+
+test("worker quick actions are complete circular icon buttons, not numbered dots inside rectangles", () => {
+  const start = jornada.indexOf("function renderWorkerDashboard()");
+  const end = jornada.indexOf("function checklistConfirmButtonHtml", start);
+  assert.ok(start >= 0 && end > start);
+  const render = jornada.slice(start, end);
+  assert.match(render, /class="bc-worker-shortcut '\+status\+'/);
+  assert.match(render, /bc-worker-shortcut-icon/);
+  assert.match(render, /esc\(item\[1\]\)/, "each action uses its own meaning-bearing icon");
+  assert.match(render, /statusLabel/);
+  assert.doesNotMatch(render, /bc-worker-shortcut-mark/);
+  assert.match(jornada, /\.bc-worker-shortcut\{[^}]*aspect-ratio:1 \/ 1[^}]*border-radius:50%/);
+  assert.match(jornada, /\.bc-worker-shortcut-icon\{[^}]*font-size:26px/);
+  assert.doesNotMatch(jornada, /bc-worker-shortcut-mark/);
+});
+
 test("worker dashboard and owner review release versions are aligned with the precache", () => {
   assert.match(app, /\["permisos-navegacion\.js","67\.13"\]/);
   assert.match(serviceWorker, /permisos-navegacion\.js\?v=67\.13/);
-  assert.match(app, /\["bc7-jornada-ui\.js","8.13"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","8.14"\]/);
   assert.match(app, /\["jornada-owner-review\.js","1.32"\]/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.257"/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8.13/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.258"/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8.14/);
   assert.match(serviceWorker, /jornada-owner-review\.js\?v=1.32/);
-  assert.match(index, /style\.css\?v=9\.5\.257/);
-  assert.match(index, /app\.js\?v=9\.5\.257/);
+  assert.match(index, /style\.css\?v=9\.5\.258/);
+  assert.match(index, /app\.js\?v=9\.5\.258/);
 });
 
 test("Mis jornadas shows an explicit state while session and calendar startup are pending or failing", () => {
