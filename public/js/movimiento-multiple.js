@@ -525,17 +525,18 @@
       const info = stockDisponible(p.id, source);
       return !!info && Number(info.cantidad) > 0;
     });
+    const totalProductos = productos().length;
     host.innerHTML = rows.map(p => {
       const id = String(p.id);
       const info = filterByConfirmedStock ? stockDisponible(p.id, source) : null;
       const availability = info ? 'Disponible: ' + fmt(info.cantidad) : 'Unidad base';
       return '<label class="mov-transfer-choice"><input type="checkbox" data-mov-select="' + esc(id) + '"' +
         (selectedProductIds[id] ? ' checked' : '') + '><span><strong>' + esc(p.nombre) + '</strong><small>' + esc(availability) + '</small></span></label>';
-    }).join('') || (filterByConfirmedStock
-      ? (hasStockMatch(query,source)
-        ? '<p class="mov-transfer-empty">No hay productos disponibles con existencias en el almac\u00e9n de origen que coincidan con esta b\u00fasqueda.</p>'
-        : '<p class="mov-transfer-empty">No hay productos disponibles con existencias en el almac\u00e9n de origen que coincidan con esta b\u00fasqueda.</p>')
-      : '<p class="mov-transfer-empty">No hay productos que coincidan con esta b\u00fasqueda.</p>');
+    }).join('') || (totalProductos === 0
+      ? '<p class="mov-transfer-empty">No hay productos cargados en el catálogo. Actualiza el catálogo desde Supabase.</p>'
+      : (filterByConfirmedStock
+        ? '<p class="mov-transfer-empty">No hay productos disponibles con existencias en el almacén de origen que coincidan con esta búsqueda.</p>'
+        : '<p class="mov-transfer-empty">No hay productos que coincidan con esta búsqueda (catálogo: ' + totalProductos + ' productos).</p>'));
     const count = Object.keys(selectedProductIds).filter(id => selectedProductIds[id]).length;
     if (next) { next.disabled = count === 0; next.textContent = 'Siguiente · ' + count; }
   }
@@ -809,7 +810,6 @@
     panel.className = 'movimiento-vale-panel'; panel.setAttribute('aria-label', 'Nueva transferencia con varios productos');
     panel.innerHTML =
       '<p class="mov-transfer-intro">Agrupa varios productos del mismo origen al mismo destino. Se registra una sola transferencia.</p>' +
-      '<p class="mov-transfer-intro">El selector excluye artículos de categorías restringidas por edad.</p>' +
       '<div class="mov-transfer-warehouses"><label><span>Origen</span><select id="mov-multiple-origen" aria-label="Almacén de origen"><option value="" disabled selected hidden>Seleccionar origen</option></select></label>' +
       '<label><span>Destino</span><select id="mov-multiple-destino" aria-label="Almacén de destino"><option value="" disabled selected hidden>Seleccionar destino</option></select></label></div>' +
       '<label class="mov-transfer-receiver"><span>Recibe</span><select id="mov-multiple-recibido-por" aria-label="Persona que recibe la transferencia" aria-describedby="mov-transfer-receiver-status" disabled><option value="">Cargando responsables…</option></select><small class="muted" id="mov-transfer-receiver-status" role="status"></small></label>' +
