@@ -66,9 +66,21 @@ function setup(t, opts = {}) {
           return { data: window.__supabaseProductRows, error: null };
         },
         eq: async (column, value) => {
-          assert.equal(table, "categorias");
-          assert.equal(column, "activo");
-          assert.equal(value, true);
+          if (table === "categorias") {
+            assert.equal(column, "activo");
+            assert.equal(value, true);
+            return { data: [], error: null };
+          }
+          if (table === "stock") {
+            assert.equal(column, "almacen_id");
+            return query;
+          }
+          throw new Error("Unexpected catalog table: " + table);
+        },
+        in: async (column, values) => {
+          assert.equal(table, "stock");
+          assert.equal(column, "producto_id");
+          assert.ok(Array.isArray(values));
           return { data: [], error: null };
         }
       };
