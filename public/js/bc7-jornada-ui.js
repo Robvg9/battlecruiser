@@ -1,12 +1,12 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.12 - compact transfer receipt and valid zero-quantity discrepancy corrections.
+// v8.13 - server-backed circular status markers and deliberate long-press reopening.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
   if(window.__BC7_JORNADA_UI__) return;
   window.__BC7_JORNADA_UI__=true;
 
-  const state={admin:false,rows:[],calendarRows:[],personalRows:[],personalLoaded:false,personalLoading:false,personalLoadError:'',personalPromise:null,personalRequestVersion:0,personalRefreshQueued:false,selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,workspaceOperationVerifiedAt:0,workspaceOperationViewerId:'',workspaceOperationPrefetch:null,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0};
+  const state={admin:false,rows:[],calendarRows:[],personalRows:[],personalLoaded:false,personalLoading:false,personalLoadError:'',personalPromise:null,personalRequestVersion:0,personalRefreshQueued:false,selected:null,detail:null,loading:false,warehouseId:'',visualWarehouseId:'',lastPreview:null,calendarSelectedDate:null,periodMoveDraft:null,periodMoveDrag:null,periodMoveDragRowsPromise:null,periodMoveDragRows:null,periodMoveDragPreview:null,periodMoveDragDays:null,workspaceTab:'inventario',staffLoading:false,staffLoaded:false,staffError:'',dailyCashData:null,dailyCashSessionId:null,dailyCashStatus:null,inventorySettlement:null,currentSession:null,receiveAttempts:{},workspaceRequestVersion:0,workspaceOperationSessionId:null,workspaceOperationPromise:null,workspaceOperationLoaded:false,workspaceOperationVerifiedAt:0,workspaceOperationViewerId:'',workspaceOperationPrefetch:null,calendarLoading:false,calendarLoadError:'',calendarCache:new Map(),calendarPromises:new Map(),calendarRevision:0,visualWarehouseExplicit:false,periodMoveTouch:null,periodMoveSuppressClickUntil:0,workerDashboardChecklist:{},workerDashboardChecklistSessionId:'',workerDashboardChecklistLoaded:false,workerDashboardChecklistError:'',workerDashboardChecklistPromise:null,workerDashboardChecklistRequestSessionId:''};
   let warehouseLoadPromise=null,staffLoadPromise=null;
   let quickPortalStyleCache='',quickPortalStyleSignature='';
   let localStaffOwner='',localStaffRows=null,localStaffFromSnapshot=false,localStaffVerifiedAt=0;
@@ -891,6 +891,10 @@
       '#tab-mi-jornada .bc-worker-dashboard-head .bc7-btn{min-height:40px;padding:9px 13px;border:1px solid var(--gold-dim);border-radius:7px;background:var(--void);color:var(--text);font-weight:600}',
       '#tab-mi-jornada .bc-worker-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:12px 0}',
       '#tab-mi-jornada .bc-worker-shortcut{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-width:0;min-height:100px;padding:12px;border:1px solid var(--gold-dim);border-radius:9px;background:var(--stone);color:var(--text);text-align:left;cursor:pointer}',
+      '#tab-mi-jornada .bc-worker-shortcut .bc-worker-shortcut-mark{display:grid;place-items:center;width:36px;height:36px;box-sizing:border-box;border:2px solid var(--gold-dim);border-radius:50%;font-size:14px;font-weight:800}',
+      '#tab-mi-jornada .bc-worker-shortcut .bc-worker-shortcut-mark.is-pending{color:#ffaaa2;border-color:#b94e4e;background:rgba(185,78,78,.14)}',
+      '#tab-mi-jornada .bc-worker-shortcut .bc-worker-shortcut-mark.is-done{color:#8fc79d;border-color:#639d72;background:rgba(68,128,82,.16)}',
+      '#tab-mi-jornada .bc-worker-shortcut .bc-worker-shortcut-mark.is-unknown{color:var(--mist);opacity:.7}',
       '#tab-mi-jornada .bc-worker-shortcut span{font-size:20px}',
       '#tab-mi-jornada .bc-worker-shortcut b{font-size:12px}',
       '#tab-mi-jornada .bc-worker-shortcut small{font-size:10px;color:var(--mist);line-height:1.35}',
@@ -1910,6 +1914,40 @@
   }
   window.setInterval(()=>{const host=document.querySelector('[data-bc7-transfer-receipts]');if(host&&host.getClientRects().length&&document.visibilityState!=='hidden')refreshTransferReceiptNotices();},30000);
 
+  let workerDashboardChecklistRequest=0;
+  function refreshWorkerDashboardChecklist(sessionId,force){
+    const id=String(sessionId||'');
+    if(!id)return;
+    if(!force&&state.workerDashboardChecklistLoaded&&state.workerDashboardChecklistSessionId===id)return;
+    if(!force&&state.workerDashboardChecklistPromise&&state.workerDashboardChecklistRequestSessionId===id)return;
+    const request=++workerDashboardChecklistRequest;
+    state.workerDashboardChecklistRequestSessionId=id;
+    state.workerDashboardChecklistPromise=rpc('bc7_estado_confirmaciones_jornada',{p_turno_sesion_id:id})
+      .then(checks=>{
+        if(request!==workerDashboardChecklistRequest)return;
+        state.workerDashboardChecklist=checks&&typeof checks==='object'?checks:{};
+        state.workerDashboardChecklistSessionId=id;
+        state.workerDashboardChecklistLoaded=true;
+        state.workerDashboardChecklistError='';
+        if($('bc-worker-dashboard'))renderWorkerDashboard();
+      })
+      .catch(error=>{
+        if(request!==workerDashboardChecklistRequest)return;
+        state.workerDashboardChecklistError=friendlyError(error,'read');
+      })
+      .finally(()=>{
+        if(request===workerDashboardChecklistRequest){state.workerDashboardChecklistPromise=null;state.workerDashboardChecklistRequestSessionId='';}
+      });
+  }
+  window.addEventListener('bc:data-changed',()=>{
+    const shortcut=$('bc-worker-dashboard')?.querySelector('[data-bc7-worker-shortcut]');
+    const sessionId=shortcut?.getAttribute('data-session-id');
+    if(!sessionId)return;
+    state.workerDashboardChecklistLoaded=false;
+    state.workerDashboardChecklistSessionId='';
+    state.workerDashboardChecklist={};
+    refreshWorkerDashboardChecklist(sessionId,true);
+  });
   function renderWorkerDashboard(){
     const host=$('bc-worker-dashboard');if(!host)return;
     const user=currentUser()||{},role=roleOf(user);
@@ -1937,7 +1975,7 @@
     const sessionId=current?.turno_sesion_id||activeSessionRow?.sesion_id||'';
     const primary=pending[0]||null;
     const primaryRow=activePeriod?activePeriod._displayStatusRow||activePeriod:primary?primary._displayStatusRow||primary:current||null;
-    const shortcuts=[['declaracion_dinero','💵','Entregas diarias','Registrar efectivo del día'],['gastos','🧾','Gastos','Registrar un gasto'],['reinversiones','📦','Reinversiones','Registrar una reinversión'],['bajas','↘','Bajas','Registrar una baja'],['inventario_final','📋','Inventario final','Contar al terminar']];
+    const shortcuts=[['declaracion_dinero','💵','Entregas diarias','Registrar efectivo del día','declaracion_dinero'],['gastos','🧾','Gastos','Registrar un gasto','gastos'],['reinversiones','📦','Reinversiones','Registrar una reinversión','reinversiones'],['bajas','↘','Bajas','Registrar una baja','bajas'],['inventario_final','📋','Inventario final','Contar al terminar','inventario_final']];
     const personalIntro=state.personalLoadError&&!state.personalLoaded
       ?'No se pudo verificar tu historial completo. Reintenta la consulta para comprobar tus jornadas activas y anteriores.'
       :primary?'Tienes '+pending.length+' jornada(s) asignada(s) o pendiente(s). La más reciente: '+fmtDateHuman(primary.fecha)+(primary.fecha_fin&&primary.fecha_fin!==primary.fecha?' – '+fmtDateHuman(primary.fecha_fin):'')+' · '+calendarStatus(primary._displayStatusRow||primary).short+'.'
@@ -1945,7 +1983,7 @@
     let header='';
     if(sessionId){
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO DE TRABAJO</span><h3>Mi jornada</h3><p>'+esc(fmtDateHuman(primaryRow?.fecha||current?.fecha||dateHavana()))+(primaryRow?.fecha_fin&&primaryRow.fecha_fin!==primaryRow.fecha?' – '+esc(fmtDateHuman(primaryRow.fecha_fin)):'')+' · '+esc(calendarStatus(primaryRow||{sesion_estado:'EN_CURSO'}).short)+' · '+esc(warehouseName(primaryRow?.almacen_id||current?.almacen_id))+'</p></div><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div>'+
-        '<div class="bc-worker-shortcuts">'+shortcuts.map(item=>'<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'"><span aria-hidden="true">'+item[1]+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>').join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
+        '<div class="bc-worker-shortcuts">'+shortcuts.map((item,index)=>{const verified=state.workerDashboardChecklistLoaded&&state.workerDashboardChecklistSessionId===String(sessionId);const check=verified?state.workerDashboardChecklist[item[4]]:null;const known=!!check&&Object.prototype.hasOwnProperty.call(check,'completado');const done=known&&check.completado===true;const status=known?(done?'is-done':'is-pending'):'is-unknown';return '<button type="button" class="bc-worker-shortcut" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'" data-check-state="'+status+'"><span class="bc-worker-shortcut-mark '+status+'" aria-hidden="true">'+(done?'✓':String(index+1))+'</span><b>'+item[2]+'</b><small>'+item[3]+'</small></button>';}).join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
     }else{
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO PERSONAL</span><h3>Mis jornadas</h3><p>'+esc(personalIntro)+'</p></div><div class="bc-worker-jornada-actions"><button type="button" class="bc7-btn" data-bc7-worker-open-jornada>Ver calendario</button><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div></div>';
     }
@@ -1965,7 +2003,7 @@
     host.innerHTML=header+(state.personalCached?'<p class="bc7-note">Última copia guardada en este dispositivo.</p>':'')+'<section data-bc7-transfer-receipts aria-live="polite"></section>'+loadNotice+calendarNotice+pendingHtml+previousHtml;
     if(oldReceipts?.dataset.actor===String(user.id||'')&&oldReceipts.querySelector('form[data-editing="1"],form[data-busy="1"]'))host.querySelector('[data-bc7-transfer-receipts]').replaceWith(oldReceipts);
     refreshTransferReceiptNotices();
-    if(sessionId)refreshWorkerReportButton(sessionId);
+    if(sessionId){refreshWorkerReportButton(sessionId);refreshWorkerDashboardChecklist(sessionId,false);}
   }
   function renderWorkerDashboardState(title,detail,retryAction){
     const host=$('bc-worker-dashboard');if(!host)return;
@@ -1978,7 +2016,8 @@
     if(!isAssigned)return '';
     const done=detail?.checklist?.[key]?.completado===true;
     const label=key==='gastos'?'gastos':key==='reinversiones'?'reinversiones':'bajas';
-    return '<div class="bc7-checklist-confirm"><p class="bc7-muted">'+(done?'Este bloque ya está confirmado. Si agregas otro registro, se reabrirá automáticamente.':'Cuando termines de registrar '+label+', confirma aquí que no falta nada.')+'</p><button type="button" class="bc7-btn '+(done?'':'primary')+'" data-bc7-checklist-toggle="'+key+'" data-completed="'+(done?'true':'false')+'">'+(done?'Reabrir bloque':'Sí, ya terminé de agregar '+label)+'</button></div>';
+    const reopenAttrs=done?' data-bc7-checklist-reopen-hold="1" aria-keyshortcuts="Alt+Enter" title="Mantén pulsado para reabrir"':'';
+    return '<div class="bc7-checklist-confirm"><p class="bc7-muted">'+(done?'Este bloque está confirmado. Mantén pulsado para reabrirlo y añadir registros.':'Cuando termines de registrar '+label+', confirma aquí que no falta nada.')+'</p><button type="button" class="bc7-btn '+(done?'':'primary')+'" data-bc7-checklist-toggle="'+key+'" data-completed="'+(done?'true':'false')+'"'+reopenAttrs+'>'+(done?'Mantén pulsado para reabrir':'Sí, ya terminé de agregar '+label)+'</button></div>';
   }
   function financeFormHtml(detail,isAssigned,status){
     const sessionId=detail.sesion.id;
@@ -3263,7 +3302,7 @@
       const action=!isAssigned
         ?'<button type="button" class="bc7-btn" disabled>Acceso pendiente</button>'
         :done
-          ?'<button type="button" class="bc7-btn" data-bc7-checklist-toggle="'+item.key+'" data-completed="true">Reabrir sección</button>'
+          ?'<button type="button" class="bc7-btn" data-bc7-checklist-toggle="'+item.key+'" data-completed="true" data-bc7-checklist-reopen-hold="1" aria-keyshortcuts="Alt+Enter" title="Mantén pulsado para reabrir">Mantén pulsado para reabrir</button>'
           :'<button type="button" class="bc7-btn" data-bc7-checklist-open="'+item.key+'">Completar sección</button>';
       const description=done
         ?'Enviado y bloqueado · no admite más registros. Administración revisa las aprobaciones por separado.'
@@ -4634,7 +4673,7 @@
         p_turno_sesion_id:sessionId,p_bloque:block,p_completado:completed
       });
       const ok=await openWorkspace(sessionId);
-      if(ok)setStatus(completed?'Bloque confirmado. Si agregas otro registro, el sistema reabrirá este check.':'Bloque reabierto para seguir registrando.','ok');
+      if(ok){setStatus(completed?'Bloque confirmado. Si agregas otro registro, el sistema reabrirá este check.':'Bloque reabierto para seguir registrando.','ok');void refreshWorkerDashboardChecklist(sessionId,true);}
     }catch(e){
       button.disabled=false;
       setStatus('No se pudo actualizar el checklist. '+friendlyError(e,'create'),'error');
@@ -5052,6 +5091,55 @@
     renderWorkerDashboard();
     return true;
   }
+  const CHECKLIST_REOPEN_HOLD_MS=750;
+  let checklistReopenGesture=null;
+  function cancelChecklistReopenGesture(){
+    if(!checklistReopenGesture)return;
+    window.clearTimeout(checklistReopenGesture.timer);
+    checklistReopenGesture.button.classList.remove('is-holding');
+    checklistReopenGesture.button.setAttribute('aria-pressed','false');
+    checklistReopenGesture=null;
+  }
+  document.addEventListener('pointerdown',event=>{
+    const button=event.target?.closest?.('[data-bc7-checklist-reopen-hold]');
+    if(!button||button.disabled||(event.pointerType==='mouse'&&event.button!==0))return;
+    cancelChecklistReopenGesture();
+    const gesture={button,pointerId:event.pointerId,timer:null};
+    checklistReopenGesture=gesture;
+    button.classList.add('is-holding');
+    button.setAttribute('aria-pressed','true');
+    gesture.timer=window.setTimeout(()=>{
+      if(checklistReopenGesture!==gesture||!button.isConnected)return;
+      checklistReopenGesture=null;
+      button.classList.remove('is-holding');
+      button.setAttribute('aria-pressed','false');
+      button.dataset.reopenHoldTriggered='1';
+      void toggleChecklistBlock(button);
+    },CHECKLIST_REOPEN_HOLD_MS);
+  },true);
+  document.addEventListener('pointerup',event=>{
+    if(checklistReopenGesture&&checklistReopenGesture.pointerId===event.pointerId)cancelChecklistReopenGesture();
+  },true);
+  document.addEventListener('pointercancel',event=>{
+    if(checklistReopenGesture&&checklistReopenGesture.pointerId===event.pointerId)cancelChecklistReopenGesture();
+  },true);
+  document.addEventListener('click',event=>{
+    const button=event.target?.closest?.('[data-bc7-checklist-reopen-hold]');
+    if(!button)return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if(button.dataset.reopenHoldTriggered==='1'){delete button.dataset.reopenHoldTriggered;return;}
+    setStatus('Mantén pulsado el botón durante 0,75 segundos para reabrir el bloque.','');
+  },true);
+  document.addEventListener('contextmenu',event=>{
+    if(event.target?.closest?.('[data-bc7-checklist-reopen-hold]'))event.preventDefault();
+  },true);
+  document.addEventListener('keydown',event=>{
+    const button=event.target?.closest?.('[data-bc7-checklist-reopen-hold]');
+    if(!button||event.key!=='Enter'||!event.altKey)return;
+    event.preventDefault();
+    void toggleChecklistBlock(button);
+  },true);
   document.addEventListener('click',async function(e){
     const helpOpen=e.target&&e.target.closest?e.target.closest('[data-bc7-help-open]'):null;
     if(helpOpen){e.preventDefault();const modal=$('bc7-help-modal');if(modal){modal.hidden=false;modal.querySelector('[data-bc7-help-close]')?.focus();}return;}

@@ -252,12 +252,19 @@
 :is(#tab-jornada,#bc7-quick-portal) .bc7-checklist-mark {
   display:grid;
   place-items:center;
-  width:28px;
-  height:28px;
-  border:1px solid var(--gold-dim);
+  width:34px;
+  height:34px;
+  box-sizing:border-box;
+  border:2px solid var(--gold-dim);
   border-radius:50%;
-  font-weight:700;
+  font-weight:800;
   color:var(--mist);
+  font-size:13px;
+}
+:is(#tab-jornada,#bc7-quick-portal) .bc7-checklist-row.is-pending .bc7-checklist-mark {
+  color:#ffaaa2;
+  border-color:#b94e4e;
+  background:rgba(185,78,78,.14);
 }
 :is(#tab-jornada,#bc7-quick-portal) .bc7-checklist-row.is-done .bc7-checklist-mark {
   color:#8fc79d;
@@ -281,6 +288,9 @@
   white-space:normal;
 }
 :is(#tab-jornada,#bc7-quick-portal) .bc7-checklist-row.is-done .bc7-checklist-copy b { color:#8fc79d; }
+:is(#tab-jornada,#bc7-quick-portal) .bc7-checklist-row.is-pending .bc7-checklist-copy b { color:#ffaaa2; }
+:is(#tab-jornada,#bc7-quick-portal) [data-bc7-checklist-reopen-hold] { touch-action:pan-y; user-select:none; -webkit-user-select:none; }
+:is(#tab-jornada,#bc7-quick-portal) [data-bc7-checklist-reopen-hold].is-holding { outline:2px solid #d6ae6c; outline-offset:2px; transform:scale(.985); }
 :is(#tab-jornada,#bc7-quick-portal) .bc7-checklist > .bc7-muted { display:block; margin:8px 0 0; }
 :is(#tab-jornada,#bc7-quick-portal) .bc7-calculation-phase { border-style:solid; }
 :is(#tab-jornada,#bc7-quick-portal) .bc7-calculation-phase.is-waiting { border-color:var(--gold-dim); }

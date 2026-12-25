@@ -91,7 +91,7 @@ test("closed retail Jornada keeps the five-step checklist visible while preservi
   for (const step of ["Gastos","Reinversiones","Bajas","Inventario final","Entregas diarias de efectivo"]) assert.ok(checklist.includes(step), "missing "+step);
   assert.match(checklist,/Completa el registro tardío desde tu cuenta/);
   assert.doesNotMatch(checklist,/Bloqueado tras el sello/);
-  assert.match(checklist,/Reabrir sección/);
+  assert.match(checklist,/data-bc7-checklist-reopen-hold/);
 });
 
 test("Owner-approved daily declarations verify all retail Jornada cash without a second count", () => {

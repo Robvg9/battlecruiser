@@ -7,6 +7,7 @@
   const STYLE_ID = 'bc-jpc-style';
   const MODAL_ID = 'bc-jpc-owner-modal';
   const GATE_ID = 'bc-jpc-attendant-gate';
+  const NOTICE_ID = 'bc-jpc-prestart-notice';
   let contexts = [];
   let scheduledRows = [];
   let currentGate = null;
@@ -156,6 +157,15 @@
       '.bc-jpc-old-confirm input{width:17px;height:17px;flex:0 0 17px;margin:1px 0 0;accent-color:var(--gold,#bd9a5c)}',
       '.bc-jpc-price-pair{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:12px}.bc-jpc-price-pair s{color:var(--muted,#aaa);opacity:.75}.bc-jpc-price-pair b{color:var(--gold,#d2ad68);font-weight:800;font-size:14px}.bc-jpc-gate .bc-jpc-count-row{gap:8px;padding:9px;margin:6px 0}.bc-jpc-gate .bc-jpc-count-preview,.bc-jpc-gate .bc-jpc-old-confirm{grid-column:1/-1;margin:0}.bc-jpc-gate .bc-jpc-status:empty{display:none}.bc-jpc-count-total{white-space:nowrap;color:var(--muted,#aaa)}',
       '.bc-jpc-count-reference{display:block;color:var(--muted,#aaa);font-size:10px;line-height:1.4;margin-top:3px}',
+      '.bc-jpc-prestart-notice{position:fixed;z-index:2147482500;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;width:min(620px,calc(100% - 20px));max-height:min(46dvh,420px);overflow:auto;box-sizing:border-box;margin:auto;padding:13px;border:1px solid #bd8d43;border-radius:12px;background:var(--stone,#171717);color:var(--text,#f2eee5);box-shadow:0 12px 40px rgba(0,0,0,.45)}',
+      '.bc-jpc-prestart-notice>header,.bc-jpc-prestart-card>header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:12px}',
+      '.bc-jpc-prestart-notice>header span,.bc-jpc-prestart-card>header span{font-size:10px;color:#e4bf7e;text-align:right}',
+      '.bc-jpc-prestart-card{padding:9px 0;border-top:1px solid var(--line,rgba(255,255,255,.12))}',
+      '.bc-jpc-prestart-card ul{list-style:none;padding:0;margin:7px 0 0;display:grid;gap:6px}',
+      '.bc-jpc-prestart-card li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:11px}',
+      '.bc-jpc-prestart-card li b{color:#e4bf7e}',
+      '.bc-jpc-prestart-card li small{grid-column:1/-1;color:var(--muted,#aaa);font-size:10px}',
+      '.bc-jpc-prestart-notice>p{margin:9px 0 0;font-size:11px;line-height:1.45;color:var(--muted,#ccc)}',
       '.bc-markup-selectable-list{display:grid;gap:7px;list-style:none;margin:8px 0;padding:0}',
       '.bc-markup-selectable-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,140px);gap:7px;align-items:center;padding:9px 10px;border:1px solid var(--line,rgba(255,255,255,.13));border-radius:8px;background:rgba(255,255,255,.02)}',
       '.bc-markup-selectable-choice{display:flex;align-items:flex-start;gap:8px;min-width:0;cursor:pointer}',
@@ -295,7 +305,40 @@
   }
 
   function humanContextLabel(context) {
-    return String(context && context.almacen_nombre || 'Almacén') + ' · ' + sessionPeriod(context) + ' · Responsable ' + responsibleName(context);
+    const scheduled=String(context&&context.estado_sesion||'').toUpperCase()==='PROGRAMADA';
+    const timing=scheduled
+      ? humanDate(context.fecha)+(context.hora_inicio_prevista?' · inicio '+String(context.hora_inicio_prevista).slice(0,5):'')
+      : sessionPeriod(context);
+    return String(context && context.almacen_nombre || 'Almacén') + ' · ' + (scheduled?'Programada':'En curso') + ' · ' + timing + ' · Responsable ' + responsibleName(context);
+  }
+  function dateTimeInZone(value,zone) {
+    if(!value)return '—';
+    const date=new Date(value);
+    if(!Number.isFinite(date.getTime()))return String(value);
+    try{return new Intl.DateTimeFormat('es-CU',{timeZone:zone||'America/Havana',dateStyle:'short',timeStyle:'short',hour12:false}).format(date);}
+    catch(_){return new Intl.DateTimeFormat('es-CU',{timeZone:'America/Havana',dateStyle:'short',timeStyle:'short',hour12:false}).format(date);}
+  }
+  function prestartNoticeHtml(sessions) {
+    const cards=sessions.map(function(session){
+      const date=humanDate(session.fecha)||String(session.fecha||'');
+      const time=String(session.hora_inicio_prevista||'').slice(0,5);
+      const zone=session.zona_horaria||'America/Havana';
+      const rows=(session.cambios||[]).map(function(item){
+        return '<li><strong>'+esc(item.nombre)+'</strong>: '+esc(money(item.precio_anterior))+' → <b>'+esc(money(item.precio_nuevo))+' CUP</b><small>Solicitud registrada: '+esc(dateTimeInZone(item.creado_en,zone))+'</small></li>';
+      }).join('');
+      return '<section class="bc-jpc-prestart-card"><header><strong>'+esc(session.almacen_nombre||'Jornada')+'</strong><span>'+esc(date)+(time?' · inicio '+esc(time):'')+'</span></header><ul>'+rows+'</ul></section>';
+    }).join('');
+    return '<aside id="'+NOTICE_ID+'" class="bc-jpc-prestart-notice" role="status" aria-live="polite"><header><strong>🔔 Cambios de precio pendientes para tu jornada</strong><span>Conteo todavía no disponible</span></header>'+cards+'<p>El catálogo permanece sin cambios. Al comenzar la jornada, realiza el conteo físico y confirma las cantidades para activar los nuevos valores.</p></aside>';
+  }
+  function renderPrestartNotice(sessions) {
+    const notice=document.getElementById(NOTICE_ID);
+    if(!sessions.length){notice?.remove();return;}
+    const signature=sessions.map(session=>String(session.sesion_id)+'|'+(session.cambios||[]).map(item=>String(item.id)+':'+String(item.creado_en)).join(',')).join(';');
+    if(notice&&notice.dataset.signature===signature)return;
+    notice?.remove();
+    document.body.insertAdjacentHTML('beforeend',prestartNoticeHtml(sessions));
+    const next=document.getElementById(NOTICE_ID);
+    if(next)next.dataset.signature=signature;
   }
 
   function updateOwnerWizardControls() {
@@ -398,7 +441,7 @@
       '<section class="bc-jpc-dialog bc165-modal" role="dialog" aria-modal="true" aria-labelledby="bc-jpc-owner-title">' +
         '<header class="bc165-head"><div><h3 id="bc-jpc-owner-title">Cambios de precio</h3><p>Primero selecciona los productos; después define sus nuevos precios.</p></div><button type="button" class="bc165-close" data-bc-jpc-close aria-label="Cerrar">×</button></header>' +
         '<div class="bc-jpc-body">' +
-          '<label class="bc-jpc-field">Jornada activa<select id="bc-jpc-session">' + options + '</select></label>' +
+          '<label class="bc-jpc-field">Jornada programada o en curso<select id="bc-jpc-session">' + options + '</select></label>' +
           '<div class="bc-jpc-summary" id="bc-jpc-session-summary"></div>' +
           '<p class="bc-jpc-step-label" id="bc-jpc-step-label">PASO 1 DE 2 · Selecciona los productos</p>' +
           '<label class="bc-jpc-field bc-jpc-search" id="bc-jpc-search-wrap">Buscar producto<input id="bc-jpc-search" type="search" placeholder="Escribe el nombre del producto"></label>' +
@@ -589,7 +632,13 @@
         p_cambios: changes,
         p_comentario: reason || null
       });
-      if (status) { status.textContent = 'Solicitud creada para ' + Number(result && result.productos_pendientes_de_conteo || changes.length) + ' producto(s). La dependienta recibirá la ventana obligatoria de conteo.'; status.className = 'bc-jpc-status success'; }
+      if (status) {
+        const prestart=String(context.estado_sesion||'').toUpperCase()==='PROGRAMADA';
+        status.textContent=prestart
+          ?'Solicitud programada para '+humanDate(context.fecha)+(context.hora_inicio_prevista?' a las '+String(context.hora_inicio_prevista).slice(0,5):'')+'. La dependienta verá un aviso en Mis jornadas; el conteo se habilita al comenzar y el catálogo no cambia antes.'
+          :'Solicitud creada para '+Number(result&&result.productos_pendientes_de_conteo||changes.length)+' producto(s). La dependienta recibirá la ventana obligatoria de conteo.';
+        status.className='bc-jpc-status success';
+      }
       window.dispatchEvent(new CustomEvent('bc:data-changed', { detail: { domains: ['stock', 'products', 'movements'] } }));
       closeOwnerModal();
       showShareMessage(message);
@@ -618,8 +667,11 @@
   }
 
   function renderGate(sessions) {
-    const session = sessions && sessions[0];
-    if (!session || !Array.isArray(session.cambios) || !session.cambios.length) {
+    const all=Array.isArray(sessions)?sessions:[];
+    const planned=all.filter(session=>session&&(session.preinicio===true||String(session.estado_sesion||'').toUpperCase()==='PROGRAMADA')&&Array.isArray(session.cambios)&&session.cambios.length);
+    renderPrestartNotice(planned);
+    const session=all.find(item=>item&&item.preinicio!==true&&String(item.estado_sesion||'').toUpperCase()!=='PROGRAMADA'&&Array.isArray(item.cambios)&&item.cambios.length);
+    if (!session) {
       document.getElementById(GATE_ID)?.remove();
       document.body.style.overflow = priorBodyOverflow;
       currentGate = null;
@@ -843,6 +895,7 @@
         document.getElementById('bc-jpc-share-message')?.remove();
         var gate = document.getElementById(GATE_ID);
         if (gate) gate.remove();
+        document.getElementById(NOTICE_ID)?.remove();
         document.body.style.overflow = priorBodyOverflow;
         currentGate = null;
         refreshing = false;
