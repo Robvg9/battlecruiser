@@ -55,6 +55,6 @@ test("successor UI shows SQLSTATE details but keeps network failures user-friend
 });
 
 test("the updated Jornada UI is invalidated in the online loader and offline shell",()=>{
-  assert.ok(app.includes('["bc7-jornada-ui.js","8.12"]'));
-  assert.ok(sw.includes("./js/bc7-jornada-ui.js?v=8.12"));
+  assert.ok(app.includes('["bc7-jornada-ui.js","8.13"]'));
+  assert.ok(sw.includes("./js/bc7-jornada-ui.js?v=8.13"));
 });
