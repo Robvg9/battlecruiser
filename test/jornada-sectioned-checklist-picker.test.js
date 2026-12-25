@@ -45,7 +45,7 @@ test("each attendant checklist item opens its own operational section and has on
   assert.match(modalOpen,/form\.requestSubmit\(\)/);
   assert.doesNotMatch(modalOpen,/scrollIntoView/);
   assert.match(ui,/bc7-checklist-section-source" hidden/);
-  assert.match(ui,/Reabrir sección/);
+  assert.match(ui,/data-bc7-checklist-reopen-hold/);
 });
 test("worker quick actions reopen completed editable blocks and keep sealed cash/inventory read-only", () => {
   const ui = read("public/js/bc7-jornada-ui.js");

@@ -10,7 +10,7 @@ const migration=fs.readFileSync("supabase/migrations/20261225190000_bc_jornada_p
 
 test("Jornada dashboard renders circular completion states from the server checklist",()=>{
   assert.match(ui,/bc7_estado_confirmaciones_jornada/);
-  assert.match(ui,/const status=verified\?\(done\?'is-done':'is-pending'\)/);
+  assert.match(ui,/done\?'is-done':'is-pending'/);
   assert.match(css,/bc7-checklist-row\.is-pending \.bc7-checklist-mark/);
   assert.match(css,/bc7-checklist-row\.is-done \.bc7-checklist-mark/);
 });

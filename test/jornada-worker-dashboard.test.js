@@ -93,7 +93,7 @@ test("worker dashboard and owner review release versions are aligned with the pr
   assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.257"/);
   assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8.13/);
   assert.match(serviceWorker, /jornada-owner-review\.js\?v=1.32/);
-  assert.match(index, /style\.css\?v=9\.5\.256/);
+  assert.match(index, /style\.css\?v=9\.5\.257/);
   assert.match(index, /app\.js\?v=9\.5\.257/);
 });
 
