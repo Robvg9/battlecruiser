@@ -15,7 +15,7 @@ const postgresContract=read("test/jornada-predecessor-final-physical-receipt-con
 test("a successor with no predecessor FINAL sees a blocked INITIAL, not an editable count",()=>{
   assert.match(ui,/s\.inicial_diferido\|\|recepcionPendiente\|\|s\.espera_final_predecesora/);
   assert.match(ui,/Inventario inicial bloqueado/);
-  assert.match(ui,/no se puede registrar ni aceptar un inventario inicial/);
+  assert.match(ui,/No se puede registrar ni aceptar un inventario inicial/i);
   assert.match(ui,/recepcionPendiente/);
   assert.match(migration,/espera_final_predecesora/);
   assert.match(migration,/bc7_predecesora_jornada/);
@@ -31,7 +31,7 @@ test("Bajas, reinversiones, gastos and price follow-ups remain present during de
   assert.match(ui,/Registrar baja de inventario|Registrar merma de inventario/);
   assert.match(ui,/reinversiones/);
   assert.match(ui,/gastos/);
-  assert.match(ui,/cambios_precio|seguimiento de precio|precio pendiente/i);
+  assert.match(ui,/seguimientos de precios/);
   assert.match(ui,/FINAL anterior está listo/i);
   assert.match(ui,/se rectificará con trazabilidad/);
 });
