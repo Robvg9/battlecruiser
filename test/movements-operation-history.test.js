@@ -56,7 +56,7 @@ function fixture(t) {
         '<div class="bc-m51-filter"><label for="mov-filtro-desde">Desde</label><input id="mov-filtro-desde" type="date"></div>' +
         '<div class="bc-m51-filter"><label for="mov-filtro-hasta">Hasta</label><input id="mov-filtro-hasta" type="date"></div>' +
         '<div class="bc-m51-filter"><label for="mov-filtro-almacen">Almacén</label><select id="mov-filtro-almacen"><option value="">Todos</option><option value="a">Casa</option></select></div>' +
-        '<div class="bc-m51-filter"><label for="mov-filtro-tipo">Tipo</label><select id="mov-filtro-tipo"><option value="">Todo</option><option value="compra">Compras</option><option value="reinversion">Reinversiones</option><option value="baja">Bajas</option><option value="movimiento_interno">Movimientos internos</option></select></div>' +
+        '<div class="bc-m51-filter"><label for="mov-filtro-tipo">Tipo</label><select id="mov-filtro-tipo"><option value="">Todo</option><option value="compra">Compras</option><option value="reinversion">Reinversiones</option><option value="baja">Bajas</option><option value="movimiento_interno">Traslados</option></select></div>' +
         '<button type="button" id="mov-refrescar-btn">Generar</button><button type="button" id="mov-limpiar-btn">Limpiar</button>' +
       '</div>' +
       '<div id="mov-chips-m51"></div><div id="mov-detalle"></div><div id="mov-paginacion"></div>' +
@@ -89,7 +89,7 @@ test("M76 usa el resumen diario aunque el historial visible esté filtrado", asy
   await new Promise(resolve => window.setTimeout(resolve, 10));
   const cards = Array.from(window.document.querySelectorAll("#mov-resumen-m51 .bc-m51-metric"));
   assert.deepEqual(cards.map(x => x.querySelector(".bc-m51-metric-label").textContent.trim()),
-    ["Compras", "Movimientos internos", "Bajas", "Reinversiones"]);
+    ["Compras", "Traslados", "Bajas", "Reinversiones"]);
   assert.deepEqual(cards.map(x => x.querySelector(".bc-m51-metric-value").textContent.trim()), ["1", "2", "1", "1"]);
   assert.doesNotMatch(window.document.getElementById("mov-resumen-m51").textContent, /Operaciones/);
 });
@@ -130,12 +130,12 @@ test("M76 muestra una sola tarjeta por operación comercial, no una por producto
   assert.ok(categories.includes("Compras"));
   assert.ok(categories.includes("Reinversiones"));
   assert.ok(categories.includes("Bajas"));
-  assert.ok(categories.includes("Movimientos internos"));
+  assert.ok(categories.includes("Traslados"));
   assert.ok(categories.includes("Precios"));
   assert.ok(!categories.includes("Movimientos"), "no queda un filtro genérico de movimientos");
   assert.doesNotMatch(window.document.getElementById("mov-resumen-m51").textContent, /Operaciones/);
   assert.deepEqual(Array.from(window.document.querySelectorAll("#mov-resumen-m51 .bc-m51-metric-label")).map(el => el.textContent.trim()),
-    ["Compras", "Movimientos internos", "Bajas", "Reinversiones"]);
+    ["Compras", "Traslados", "Bajas", "Reinversiones"]);
 });
 
 test("M76 abre el detalle flotante con todas las líneas y el recorrido de almacén", async (t) => {
@@ -182,7 +182,7 @@ test("M76 recibe el snapshot completo de M51 después de paginar el historial", 
   assert.equal(state.rows.length, 1200);
   assert.equal(state.summaryRows.length, 1200);
   assert.equal(state.operations.length, 1200);
-  assert.equal(window.document.querySelector(".bc-m76-pagination").textContent.includes("1200 operaciones"), true);
+  assert.equal(window.document.querySelector(".bc-m76-pagination").textContent.includes("1200 movimientos"), true);
 });
 
 test("M76 no fusiona registros sin ID de operación por compartir hora y usuario", (t) => {

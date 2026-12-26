@@ -86,7 +86,7 @@ test("M53 inventory filters: state, search, warehouse Apply and Clear use read-o
   assert.equal(typeof window.refrescarInventario, "function", "M53 should expose the refresh hook");
   await window.refrescarInventario();
   const bucCard = Array.from(document.querySelectorAll("#inv-detalle .bc-m53-card")).find((card) => card.textContent.includes("Cerveza Bucanero"));
-  assert.ok(bucCard.textContent.includes("Saldo operativo"), "current system balance is explicitly labeled");
+  assert.ok(bucCard.textContent.includes("Existencias"), "current system balance is explicitly labeled");
   assert.ok(bucCard.textContent.includes("Último cuadre final: 7"), "the last confirmed physical count is shown separately");
   assert.deepEqual(names(document), [
     "Cerveza Bucanero",

@@ -57,8 +57,8 @@
   // El Centro de Control es la entrada por defecto cuando el rol tiene acceso.
   // Jornada queda como fallback natural para perfiles sin permiso de reportes.
   var ORDEN_HOME = [
-    "mi-jornada", "resumen", "jornada", "comunicacion", "productos", "almacenes",
-    "movimientos", "inventario", "reportes", "ventas", "operacion", "pendientes",
+    "mi-jornada", "resumen", "jornada", "comunicacion", "inventario", "almacenes",
+    "productos", "movimientos", "reportes", "ventas", "operacion", "pendientes",
     "mando", "usuarios", "config", "conectividad", "preferencias"
   ];
   var homeInicialAplicado = false;

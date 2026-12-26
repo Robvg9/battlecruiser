@@ -1,12 +1,12 @@
-// BattleCruiser — M44.5: selector único de vista Productos + limpieza de control legacy + alineación con controles
+// BattleCruiser — M44.6: selector único de vista Productos, con Filas como vista inicial.
 // Owner exclusivo: selección de vista + persistencia.
 // La geometría pertenece EXCLUSIVAMENTE a M47.
 (function(){
   'use strict';
-  if(window.__bcM44ProductosVistasV5)return;
-  window.__bcM44ProductosVistasV5=true;
+  if(window.__bcM44ProductosVistasV6)return;
+  window.__bcM44ProductosVistasV6=true;
 
-  const PREF='bc_productos_vista_v1';
+  const PREF='bc_productos_vista_v2';
   const STYLE_ID='bc-m44-vistas-css';
 
   function injectCss(){
@@ -88,7 +88,7 @@
     tab.querySelectorAll('#bc-productos-vista').forEach(function(el){el.remove()});
   }
 
-  function getView(){return localStorage.getItem(PREF)==='rows'?'rows':'cards'}
+  function getView(){return localStorage.getItem(PREF)==='cards'?'cards':'rows'}
 
   function setView(view){
     const list=document.getElementById('lista-productos');if(!list)return;

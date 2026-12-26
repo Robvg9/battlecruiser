@@ -164,7 +164,7 @@
     var add = document.getElementById('bc-productos-agregar');
     var bar = document.getElementById('bc-productos-barra');
     if (!panel || !controls || !add || !bar) return false;
-    add.textContent = 'Agregar producto';
+    add.textContent = 'Agregar producto'; var productSearch = document.getElementById('productos-buscar'); if (productSearch) { productSearch.placeholder = 'Buscar producto\u2026'; productSearch.setAttribute('aria-label', 'Buscar productos por nombre o categor\u00eda'); }
     add.setAttribute('aria-controls', 'bc-product-modal');
     add.setAttribute('aria-haspopup', 'dialog');
     var filterWrap = document.getElementById('bc-productos-filtros');

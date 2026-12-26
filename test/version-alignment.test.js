@@ -116,10 +116,10 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(multiAt < modalAt, 'the multi-transfer module must load before the modal');
   assert.ok(sw.includes('./js/movimiento-multiple.js?v=20261225.2'));
   assert.ok(sw.includes('./js/hotfix-16-5-movimientos-operaciones-flotantes-20260902.js?v=16.15'));
-  assert.ok(app.includes('["m51-movimientos-centro.js","51.12"]'), 'M51 must load the refreshed data-change listener');
-  assert.ok(sw.includes("./js/m51-movimientos-centro.js?v=51.12"), 'the offline shell must precache the refreshed movement listener');
+  assert.ok(app.includes('["m51-movimientos-centro.js","51.13"]'), 'M51 must load the refreshed data-change listener');
+  assert.ok(sw.includes("./js/m51-movimientos-centro.js?v=51.13"), 'the offline shell must precache the refreshed movement listener');
   assert.ok(app.includes('["inventario-detalle.js","75"]'), 'the mixed minimum editor must refresh');
-  assert.ok(app.includes('["m53-inventario-centro.js","53.17"]'), 'M53 must resolve warehouse IDs for mixed variants');
+  assert.ok(app.includes('["m53-inventario-centro.js","53.21"]'), 'M53 must resolve warehouse IDs for mixed variants');
   assert.ok(app.includes('["ui-operaciones-hub.js","43.6"]'), 'the Operations hub must refresh');
   assert.ok(app.includes('["operaciones-financieras.js","20261220.2"]'), 'the finance operations form must refresh');
   const approvalVersion = '20261213.2';
@@ -197,10 +197,10 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(app.includes('["m27-6-ventas-presentaciones.js","27.6g"]'));
   assert.ok(sw.includes("./js/m27-5-ventas-precio-politica.js?v=27.5b7"));
   assert.ok(sw.includes("./js/m27-6-ventas-presentaciones.js?v=27.6g"));
-  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.17"]'));
-  assert.ok(app.includes('["m76-movimientos-operaciones.js","76.5"]'), "M76 must group the movement history by operation");
-  assert.ok(sw.includes("./js/m76-movimientos-operaciones.js?v=76.5"), "M76 must be precached for offline use");
-  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.17"));
+  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.18"]'));
+  assert.ok(app.includes('["m76-movimientos-operaciones.js","76.8"]'), "M76 must group the movement history by operation");
+  assert.ok(sw.includes("./js/m76-movimientos-operaciones.js?v=76.8"), "M76 must be precached for offline use");
+  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.18"));
   assert.match(m26, /function fijarNomenclaturaSoloProductos\(\) \{ return false; \}/, "M26 must leave the single presentations panel in Administration");
   assert.match(index, /<script src="js\/productos\.js\?v=20261220.1"><\/script>/);
   assert.match(sw, /\.\/js\/productos\.js\?v=20261220.1/, "the offline shell must precache the updated product module version");
@@ -275,7 +275,7 @@ test("Paso 4 Turnos: el archivo y sus dependencias críticas están en el precac
     "./js/hotfix-regresiones-20260902.js?v=20261219.2",
     "./js/hotfix-17-4-turnos-tarde-visible-20260903.js?v=17.5",
     "./js/m54-movimientos-client-bridge.js?v=54.1",
-    "./js/m51-movimientos-centro.js?v=51.12",
+    "./js/m51-movimientos-centro.js?v=51.13",
     "./js/m52-movimientos-auth-retry.js?v=52.2"
   ];
   for (const asset of assets) assert.ok(sw.includes(asset), "faltó el precache offline de " + asset);
@@ -290,7 +290,7 @@ test("Paso 4 Turnos: el archivo y sus dependencias críticas están en el precac
     '["hotfix-regresiones-20260902.js","20261219.2"]',
     '["hotfix-17-4-turnos-tarde-visible-20260903.js","17.5"]',
     '["m54-movimientos-client-bridge.js","54.1"]',
-    '["m51-movimientos-centro.js","51.12"]',
+    '["m51-movimientos-centro.js","51.13"]',
     '["m52-movimientos-auth-retry.js","52.2"]'
   ]) assert.ok(app.includes(key), "el cargador debe conservar la versión " + key);
 });
@@ -318,9 +318,9 @@ test('Conectividad compacta: estilos y recursos críticos comparten caché renov
 test('Administration UI modules refresh their cache keys', () => {
   assert.match(app, /\["m26-ui-integridad\.js","26\.41"\]/);
   assert.match(app, /\["roles-en-usuarios\.js","33\.7"\]/);
-  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.17"]'));
+  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.18"]'));
   assert.match(sw, /m26-ui-integridad\.js\?v=26\.41/);
-  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.17"));
+  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.18"));
   assert.match(sw, /catalogos\.js\?v=20261106\.1/);
 });
 
@@ -345,7 +345,7 @@ test("M75 keeps the account/logout SVG buttons intact while applying accessible 
   assert.ok(!m75.includes("account.textContent = 'Mi cuenta'"));
   assert.match(m75, /logout\.setAttribute\('aria-label', 'Cerrar sesión'\)/);
   assert.match(m75, /account\.setAttribute\('aria-label', 'Mi cuenta'\)/);
-  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.17"]'));
-  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.17"));
+  assert.ok(app.includes('["m75-productos-ui-compacto.js","75.18"]'));
+  assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.18"));
 });
 

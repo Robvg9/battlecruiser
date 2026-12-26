@@ -15,6 +15,7 @@ const app = read("public/app.js");
 const serviceWorker = read("public/service-worker.js");
 const indexHtml = read("public/index.html");
 const jornadaUi = read("public/js/bc7-jornada-ui.js");
+const inventoryWorkspace = read("public/js/m77-inventory-workspace.js");
 
 function appModules() {
   const start = app.indexOf("const modules=[");
@@ -153,7 +154,7 @@ test("PWA loader indexes same-origin scripts once and reconciles collection chan
     "app.js must register a module before the next registry lookup");
 });
 
-test("PWA loader: critical modules unblock the shell while supporting modules continue in order", () => {
+test("PWA loader: the core shell releases first, then Inventory workspace, then supporting modules", () => {
   assert.doesNotMatch(app, /setTimeout\(terminarBootUI,\s*1500\)/,
     "UI_READY must not be resolved by an optimistic timer");
   assert.match(app, /const CORE_MODULE_COUNT=23/,
@@ -162,8 +163,23 @@ test("PWA loader: critical modules unblock the shell while supporting modules co
     "core modules must remain the first ordered module group");
   assert.match(app, /const backgroundEntries=modules\.slice\(CORE_MODULE_COUNT\)/,
     "supporting modules must load after the core readiness gate");
+  assert.match(app, /const INVENTORY_PRIORITY_MODULES = new Set\(/,
+    "Inventory, Products and Movements must have an explicit priority group");
+  assert.match(app, /const inventoryEntries=backgroundEntries\.filter/);
+  assert.match(app, /const supportingEntries=backgroundEntries\.filter/);
+  const inventoryStart = app.indexOf("const inventoryPromises=inventoryEntries.map");
+  const inventoryReady = app.indexOf("resolveInventoryModules(inventorySummary)", inventoryStart);
+  const inventoryEvent = app.indexOf("bc:inventory-modules-ready", inventoryReady);
+  const supportingStart = app.indexOf("const supportingPromises=supportingEntries.map", inventoryEvent);
+  const backgroundFinish = app.indexOf(".then(backgroundResults=>terminarCargaComplementaria", supportingStart);
+  assert.ok(inventoryStart >= 0 && inventoryReady > inventoryStart &&
+    inventoryEvent > inventoryReady && supportingStart > inventoryEvent &&
+    backgroundFinish > supportingStart,
+    "Inventory readiness must resolve before supporting modules begin and before background completion");
   assert.match(app, /Promise\.all\(pendingCore\)\.then\(terminarBootUI\)/,
     "the authenticated shell must wait for the core modules");
+  assert.match(app, /__BC_INVENTORY_MODULES_READY__/,
+    "Inventory workspace readiness must remain observable");
   assert.match(app, /__BC_BACKGROUND_MODULES_READY__/,
     "background completion must remain observable");
   assert.match(app, /bc:background-modules-ready/,
@@ -174,15 +190,13 @@ test("PWA loader: critical modules unblock the shell while supporting modules co
     "module readiness diagnostics must be available to the application");
   assert.match(app, /__BC_UI_READY_DEGRADED__/,
     "critical readiness degradation must remain externally observable");
+  assert.match(inventoryWorkspace, /window\.__BC_INVENTORY_MODULES_READY__ \|\| window\.__BC_BACKGROUND_MODULES_READY__/,
+    "M77 must mount only when the Inventory priority group has settled");
   const backgroundFinishStart = app.indexOf("function terminarCargaComplementaria");
-  const backgroundFinishEnd = app.indexOf("Promise.all(backgroundPromises).then(terminarCargaComplementaria)", backgroundFinishStart);
+  const backgroundFinishEnd = app.indexOf("complete.headerActions=normalizarAccionesHeader()", backgroundFinishStart);
   assert.ok(backgroundFinishStart >= 0 && backgroundFinishEnd > backgroundFinishStart,
-    "background completion must have one finalization point");
-  const backgroundFinish = app.slice(backgroundFinishStart, backgroundFinishEnd);
-  assert.match(backgroundFinish, /complete\.headerActions\s*=\s*normalizarAccionesHeader\(\)/,
-    "header actions must be normalized again after supporting modules settle");
+    "background completion must normalize the shared header once after supporting modules settle");
 });
-
 test("Jornada: operation-only RPCs load on demand and keep retry available", () => {
   const start = jornadaUi.indexOf("async function openWorkspace(sessionId)");
   const end = jornadaUi.indexOf("async function saveCount(form)", start);
@@ -225,15 +239,15 @@ test("Service Worker: offline fallback never ignores an explicit asset version",
 });
 
 
-test("Service Worker installs each shell asset from a fresh network response", () => {
-  assert.match(serviceWorker, /function precacheLocalAssets\(cache, assetUrls\)/);
-  assert.match(serviceWorker, /new Request\(absoluteUrl,\s*\{[\s\S]*?cache: "no-store"/);
+test("Service Worker installs startup assets first and defers secondary cache warming", () => {
+  assert.match(serviceWorker, /function precacheLocalAssets\(cache, assetUrls, options\)/);
+  assert.match(serviceWorker, /new Request\(new URL\(assetUrl, self\.location\.href\)\.toString\(\),\s*\{[\s\S]*?cache: "no-store"/);
   assert.match(serviceWorker, /return cache\.put\(request, response\.clone\(\)\)/);
-  assert.match(serviceWorker, /precacheLocalAssets\(cache, PRECACHE_SHELL\.concat\(PRECACHE_STATIC\)\)/);
+  assert.match(serviceWorker, /precacheLocalAssets\(cache, PRECACHE_STARTUP\.concat\(PRECACHE_STATIC\), \{ concurrency: 4 \}\)/);
+  assert.match(serviceWorker, /precacheLocalAssets\(cache, PRECACHE_DEFERRED, \{ skipCached: true, concurrency: 4 \}\)/);
   assert.doesNotMatch(serviceWorker, /(?:^|\n)\s*cache\.addAll\(/,
     "install must not seed this release cache from stale browser HTTP-cache bytes");
 });
-
 test("Service Worker bypasses browser HTTP cache for shell navigation HTML", () => {
   const start = serviceWorker.indexOf("if (isAppShellRequest(url))");
   const end = serviceWorker.indexOf("event.respondWith(caches.match(request)", start);
@@ -309,7 +323,7 @@ test("Saved light/dark preference is applied before first paint", () => {
 });
 
 test("Service Worker install precache explicitly revalidates browser and intermediary caches", () => {
-  const start = serviceWorker.indexOf("function precacheLocalAssets(cache, assetUrls)");
+  const start = serviceWorker.indexOf("function precacheLocalAssets(cache, assetUrls, options)");
   const end = serviceWorker.indexOf('self.addEventListener("install"', start);
   assert.ok(start >= 0 && end > start, "the release precache helper must remain identifiable");
   const precache = serviceWorker.slice(start, end);

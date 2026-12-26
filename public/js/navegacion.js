@@ -18,6 +18,11 @@ document.addEventListener("click", function (event) {
 
 function irATab(tab) {
   if (!tab) return;
+  if ((tab === "productos" || tab === "movimientos") && window.BCInventoryWorkspace &&
+      window.BCInventoryWorkspace.canOpen(tab)) {
+    window.BCInventoryWorkspace.openFromNavigation(tab);
+    return;
+  }
   if (tab === "turnos" || tab === "ciclos") {
     // Alias históricos: la navegación siempre aterriza en la jornada canónica BC7.
     tab = "jornada";
@@ -50,6 +55,14 @@ safeInit("tabs", function () {
       return;
     }
     var t = btn.dataset.tab;
+    if ((t === "productos" || t === "movimientos") && window.BCInventoryWorkspace &&
+        window.BCInventoryWorkspace.canOpen(t)) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+      window.BCInventoryWorkspace.openFromNavigation(t);
+      return;
+    }
     var mismoTab = (t === ultimaTab && btn.classList.contains("active"));
 
     document.querySelectorAll(".tab-btn").forEach(function (b) { b.classList.remove("active"); });
@@ -100,6 +113,7 @@ safeInit("tabs", function () {
     } else if (t === "reportes") {
       if (typeof refrescarReportes === "function") refrescarReportes();
     } else if (t === "inventario") {
+      if (window.BCInventoryWorkspace && window.BCInventoryWorkspace.isMounted()) window.BCInventoryWorkspace.activateFromRoot();
       if (typeof refrescarInventario === "function") refrescarInventario();
     } else if (t === "movimientos") {
       if (typeof refrescarMovimientos === "function") refrescarMovimientos();
@@ -151,6 +165,8 @@ safeInit("tabs", function () {
         bcBattleCruiser: true,
         tab: canonicalTab(tab)
       });
+      delete state.bcBattleCruiserWorkspace;
+      delete state.view;
       if (replace) window.history.replaceState(state, "", window.location.href);
       else window.history.pushState(state, "", window.location.href);
     }
@@ -176,7 +192,13 @@ safeInit("tabs", function () {
         : null;
       if (!btn || restoring) return;
       var tab = canonicalTab(btn.getAttribute("data-tab"));
-      if (!tab || tab === currentTab()) return;
+      if (!tab) return;
+      if ((tab === "productos" || tab === "movimientos") && window.BCInventoryWorkspace &&
+          window.BCInventoryWorkspace.canOpen(tab)) {
+        window.BCInventoryWorkspace.setView(tab, { history: true, refresh: true, forceRoot: true });
+        return;
+      }
+      if (tab === currentTab()) return;
       writeTabState(tab, false);
     }, true);
 
@@ -196,9 +218,19 @@ safeInit("tabs", function () {
       }
 
       var state = event.state;
+      if (state && state.bcBattleCruiserWorkspace === true && window.BCInventoryWorkspace &&
+          window.BCInventoryWorkspace.isMounted()) {
+        window.BCInventoryWorkspace.restoreFromHistory(state.view || "inventario");
+        return;
+      }
       var targetTab = state && state.bcBattleCruiser === true
         ? canonicalTab(state.tab)
         : null;
+      if (targetTab === "inventario" && window.BCInventoryWorkspace &&
+          window.BCInventoryWorkspace.isMounted() && !(state && state.bcBattleCruiserWorkspace)) {
+        window.BCInventoryWorkspace.restoreFromHistory("inventario");
+        return;
+      }
       if (!targetTab || targetTab === activeTab) return;
 
       var target = document.querySelector('.tab-btn[data-tab="' + targetTab + '"]');
