@@ -15,7 +15,8 @@ const postgresContract=read("test/jornada-predecessor-final-physical-receipt-con
 test("a successor with no predecessor FINAL sees a blocked INITIAL, not an editable count",()=>{
   assert.match(ui,/session\.inicial_diferido\|\|session\.puede_diferir\|\|session\.espera_final_predecesora/);
   assert.match(ui,/Inventario inicial bloqueado/);
-  assert.match(ui,/no se crea el inventario inicial/);
+  assert.match(ui,/no se puede registrar ni aceptar un inventario inicial/);
+  assert.match(ui,/session\\.recepcion_fisica_pendiente/);
   assert.match(migration,/espera_final_predecesora/);
   assert.match(migration,/bc7_predecesora_jornada/);
 });
@@ -31,7 +32,8 @@ test("Bajas, reinversiones, gastos and price follow-ups remain present during de
   assert.match(ui,/reinversiones/);
   assert.match(ui,/gastos/);
   assert.match(ui,/cambios_precio|seguimiento de precio|precio pendiente/i);
-  assert.match(ui,/Esperando el FINAL y la recepción física/);
+  assert.match(ui,/FINAL anterior está listo/i);
+  assert.match(ui,/se rectificará con trazabilidad/);
 });
 
 test("only the physical-receipt RPC resolves the deferred opening and its price counts",()=>{
@@ -39,7 +41,10 @@ test("only the physical-receipt RPC resolves the deferred opening and its price 
   assert.match(migration,/_bc7_crear_inicial_desde_entrega/);
   assert.match(migration,/_bc7_resolver_cambios_precio_inicio/);
   assert.match(postgresContract,/PENDIENTE_RECEPCION/);
-  assert.match(postgresContract,/does not create|no crea|crea un INITIAL automáticamente/i);
+  assert.match(postgresContract,/crea un INITIAL automáticamente/i);
+  assert.match(migration,/INVENTARIO_ENTREGA_REABIERTA_SIN_RECEPCION_FISICA/);
+  assert.match(migration,/Recepción física conciliada desde la entrega/);
+  assert.match(migration,/DROP TRIGGER IF EXISTS bc7_heredar_ajuste/);
 });
 
 test("dynamic Jornada assets use the refreshed cache key",()=>{
