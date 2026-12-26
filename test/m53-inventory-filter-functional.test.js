@@ -229,9 +229,44 @@ test("Paso 4 inventario: una lectura fallida no presenta los valores como ceros 
 
 test("fresh archive status overrides stale catalog and archive is at top",async(t)=>{
  const {window:w}=await boot(t);const d=w.document;
- const open=d.getElementById("bc-inventory-archive-open");assert.ok(open);assert.equal(open.hidden,false);assert.equal(open.previousElementSibling.className,"bc-m53-hero");
+ const open=d.getElementById("bc-inventory-archive-open");assert.ok(open);assert.equal(open.hidden,false);assert.ok(open.parentElement.classList.contains("bc-m53-toolbar"));assert.ok(open.parentElement.previousElementSibling.classList.contains("bc-m53-filters"));
  w._cache={productos:[{id:"p-agotado",activo:true,nombre:"Harina"}]};
  w.client.from=(table)=>({select:()=>table==="productos"?Promise.resolve({data:[{id:"p-agotado",activo:false,archivado_at:"2026-12-10",nombre:"Harina"},{id:"p-normal",activo:true,nombre:"Café"},{id:"p-bajo",activo:true,nombre:"Azúcar"}],error:null}):{eq:()=>({order:async()=>({data:[],error:null})})}});
  await w.refrescarInventario();assert.deepEqual(visibleIds(w),["p-normal","p-bajo"]);
  w.__BCInventoryArchiveConfirmed("p-normal");assert.ok(visibleIds(w).includes("p-normal"));
+});
+
+
+test("M53 trims only redundant zero decimals in the inventory total and compacts its display", async (t) => {
+  const { window } = await boot(t);
+  const totalValue = () => window.document.querySelector(
+    "#inv-resumen .bc-m53-metric:first-child .bc-m53-metric-value"
+  ).textContent;
+  assert.equal(totalValue(), "$45", "integer inventory totals must not show redundant .00");
+
+  const originalValues = FIXTURES.map((row) => row.valor_inventario);
+  const originalMoney = window.money;
+  try {
+    FIXTURES[0].valor_inventario = 40.25;
+    await window.refrescarInventario();
+    assert.equal(totalValue(), "$45.25", "real cents must remain visible");
+
+    window.money = (value) => Number(value || 0).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    FIXTURES[0].valor_inventario = 1234;
+    FIXTURES[1].valor_inventario = 2345;
+    FIXTURES[2].valor_inventario = 0;
+    await window.refrescarInventario();
+    assert.equal(totalValue(), "$3,579", "large grouped totals must also remove only redundant .00");
+  } finally {
+    FIXTURES.forEach((row, index) => { row.valor_inventario = originalValues[index]; });
+    window.money = originalMoney;
+  }
+
+  const style = window.document.getElementById("bc-m53-inventario-css");
+  assert.ok(style, "M53 must install its inventory styles");
+  assert.ok(style.textContent.includes(".bc-m53-metrics>.bc-m53-metric:first-child .bc-m53-metric-value{font-size:1rem!important"), "the total card must receive its compact desktop font rule");
+  assert.ok(style.textContent.includes("font-size:.74rem!important"), "the total card must receive its compact mobile font rule");
 });

@@ -9,7 +9,7 @@ const path = require("node:path");
 const JS_DIR = path.join(__dirname, "..", "public", "js");
 const M44 = fs.readFileSync(path.join(JS_DIR, "m44-productos-vistas.js"), "utf8");
 const M47 = fs.readFileSync(path.join(JS_DIR, "m47-productos-vista-final.js"), "utf8");
-const PREF = "bc_productos_vista_v1";
+const PREF = "bc_productos_vista_v2";
 
 function createDom() {
   return new JSDOM(
@@ -58,26 +58,26 @@ test("Paso 4 productos: los controles Filas/Cuadros cambian clases exclusivas y 
   await new Promise((resolve) => setTimeout(resolve, 1250));
 
   const list = window.document.getElementById("lista-productos");
-  assert.ok(list.classList.contains("bc-productos-cards"), "Cuadros debe ser el modo inicial");
-  assert.equal(button(window, "cards").getAttribute("aria-pressed"), "true");
-  assert.equal(button(window, "rows").getAttribute("aria-pressed"), "false");
-
-  button(window, "rows").click();
-  assert.ok(await waitFor(() => list.classList.contains("bc-productos-filas")),
-    "Filas debe aplicar la clase correspondiente");
-  assert.equal(list.classList.contains("bc-productos-cards"), false,
-    "Filas y Cuadros no deben quedar activos simultáneamente");
+  assert.ok(list.classList.contains("bc-productos-filas"), "Filas debe ser el modo inicial");
   assert.equal(button(window, "rows").getAttribute("aria-pressed"), "true");
   assert.equal(button(window, "cards").getAttribute("aria-pressed"), "false");
-  assert.equal(window.localStorage.getItem(PREF), "rows");
 
   button(window, "cards").click();
   assert.ok(await waitFor(() => list.classList.contains("bc-productos-cards")),
-    "Cuadros debe volver a aplicar su clase");
-  assert.equal(list.classList.contains("bc-productos-filas"), false);
+    "Cuadros debe aplicar la clase correspondiente");
+  assert.equal(list.classList.contains("bc-productos-filas"), false,
+    "Filas y Cuadros no deben quedar activos simultáneamente");
   assert.equal(button(window, "cards").getAttribute("aria-pressed"), "true");
   assert.equal(button(window, "rows").getAttribute("aria-pressed"), "false");
   assert.equal(window.localStorage.getItem(PREF), "cards");
+
+  button(window, "rows").click();
+  assert.ok(await waitFor(() => list.classList.contains("bc-productos-filas")),
+    "Filas debe volver a aplicar su clase");
+  assert.equal(list.classList.contains("bc-productos-cards"), false);
+  assert.equal(button(window, "rows").getAttribute("aria-pressed"), "true");
+  assert.equal(button(window, "cards").getAttribute("aria-pressed"), "false");
+  assert.equal(window.localStorage.getItem(PREF), "rows");
 });
 
 test("Paso 4 productos: la vista Filas guardada se restaura al inicializar la interfaz", async (t) => {

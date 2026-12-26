@@ -128,8 +128,8 @@ test("Inventario: un solo producto agrupa almacenes, cantidades, mínimos e IDs 
   assert.match(bizcocho[0].textContent, /La Cueva/);
   assert.match(bizcocho[0].textContent, /70 u/);
   assert.match(bizcocho[0].textContent, /200 u/);
-  assert.match(bizcocho[0].textContent, /mín 5/);
-  assert.match(bizcocho[0].textContent, /mín 10/);
+  assert.match(bizcocho[0].textContent, /Mín\. 5/);
+  assert.match(bizcocho[0].textContent, /Mín\. 10/);
   assert.match(bizcocho[0].textContent, /Disponible/);
   assert.doesNotMatch(bizcocho[0].textContent, /123456|345678|469135|Inversión|Valor inventario/i);
   assert.equal(window.document.querySelectorAll("#inv-detalle [data-inv-producto]").length, 3);
@@ -152,15 +152,34 @@ test("Inventario: contadores no duplican productos y elimina el indicador Unidad
 test("Inventario: cuadros y filas alternan y conservan la preferencia", async (t) => {
   const { window } = await boot(t);
   const list = window.document.getElementById("inv-detalle");
+  assert.equal(list.className, "bc-m53-list", "la vista compacta por filas debe abrirse de forma predeterminada");
   const rowsButton = window.document.querySelector('[data-m53-view="list"]');
   const gridButton = window.document.querySelector('[data-m53-view="grid"]');
   assert.ok(rowsButton && gridButton, "deben existir ambos controles de vista");
   rowsButton.click();
   assert.equal(list.className, "bc-m53-list");
-  assert.equal(window.localStorage.getItem("bc_inventario_vista"), "list");
+  assert.equal(window.localStorage.getItem("bc_inventario_vista_v2"), "list");
   gridButton.click();
   assert.equal(list.className, "bc-m53-grid");
-  assert.equal(window.localStorage.getItem("bc_inventario_vista"), "grid");
+  assert.equal(window.localStorage.getItem("bc_inventario_vista_v2"), "grid");
+});
+
+test("Inventario: la lista compacta destaca el stock total y retira el ruido visual de cada fila", async (t) => {
+  const { window } = await boot(t);
+  const card = window.document.querySelector('#inv-detalle [data-inv-producto="biz"]');
+  assert.ok(card);
+  assert.match(card.querySelector(".bc-m53-total-stock").textContent, /270 u/);
+  assert.match(card.textContent, /Almacén Casa/);
+  assert.match(card.textContent, /La Cueva/);
+  assert.doesNotMatch(card.textContent, /Saldo operativo|Cuadre físico por variante/);
+  const countDetails = card.querySelector(".bc-m53-count-details");
+  assert.ok(countDetails && !countDetails.open, "el último conteo físico queda disponible, pero plegado");
+  assert.match(countDetails.textContent, /Último cuadre físico no disponible|Último cuadre final:/);
+  assert.equal(card.querySelectorAll(".bc-m53-thumb-empty").length, 0);
+  assert.equal(card.querySelectorAll(".bc-m53-warehouse-row").length, 2);
+  assert.match(card.textContent, /Mín\. 5/);
+  assert.match(card.textContent, /Mín\. 10/);
+  assert.ok(card.querySelector(".bc-m53-badge"));
 });
 
 test("Formato numérico global y modal de producto no exponen valor de inversión", () => {

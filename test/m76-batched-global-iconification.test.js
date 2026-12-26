@@ -252,11 +252,11 @@ test("M76 alcanza el botón ancestral cuando una etiqueta se inserta como Text n
 });
 
 test("M76 cache key is bumped consistently in app.js and Service Worker precache", () => {
-  assert.ok(APP_JS.includes('["m76-movimientos-operaciones.js","76.5"]'));
-  assert.ok(SERVICE_WORKER.includes("./js/m76-movimientos-operaciones.js?v=76.5"));
+  assert.ok(APP_JS.includes('["m76-movimientos-operaciones.js","76.8"]'));
+  assert.ok(SERVICE_WORKER.includes("./js/m76-movimientos-operaciones.js?v=76.8"));
   assert.ok(!APP_JS.includes('["m76-movimientos-operaciones.js","76.4"]'));
   assert.ok(!SERVICE_WORKER.includes("./js/m76-movimientos-operaciones.js?v=76.4"));
-  assert.ok(SERVICE_WORKER.includes('var BC_SW_VERSION = "9.5.259";'),
+  assert.ok(SERVICE_WORKER.includes('var BC_SW_VERSION = "9.5.261";'),
     "the global release advances with the deferred Jornada asset so old app/SW caches cannot mix");
 });
 

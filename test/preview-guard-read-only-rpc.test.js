@@ -38,7 +38,7 @@ test("preview allows the exact read-only pending-transfer lookup RPC", async () 
   const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
   try {
     assert.equal(window.__BC_PREVIEW_READ_ONLY__, true);
-    assert.equal(window.__BC_PREVIEW_GUARD_VERSION__, "1.3");
+    assert.equal(window.__BC_PREVIEW_GUARD_VERSION__, "1.4");
     const response = await window.fetch(rpcUrl("bc7_transferencias_pendientes_vinculo_jornada"), {
       method: "POST",
     });
@@ -64,6 +64,57 @@ test("preview allows only the exact read-only Movimientos summary and history RP
       assert.equal((await response.json()).code, "BC_PREVIEW_READ_ONLY");
     }
     assert.equal(calls.length, 2, "only the two exact read-only RPCs may reach Supabase");
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("preview allows exact read-only Inventory and price-history RPCs, not lookalikes", async () => {
+  const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
+  try {
+    const allowedNames = [
+      "inventario_enriquecido",
+      "inventario_mixto_enriquecido",
+      "inventario_ultimo_cuadre_final",
+      "bc_movimientos_historial_cambios_precio",
+      "bc_inventory_archived_products"
+    ];
+    for (const name of allowedNames) {
+      const response = await window.fetch(rpcUrl(name), { method: "POST" });
+      assert.equal(response.status, 200, name + " is a verified read-only RPC");
+    }
+    const blockedNames = [
+      "inventario_enriquecido_actualizar",
+      "inventario_mixto_enriquecido_admin",
+      "inventario_ultimo_cuadre_final_registrar",
+      "bc_movimientos_historial_cambios_precio_aplicar",
+      "bc_inventory_archived_products_restore",
+      "bc_producto_restaurar"
+    ];
+    for (const name of blockedNames) {
+      const response = await window.fetch(rpcUrl(name), { method: "POST" });
+      assert.equal(response.status, 403, name + " must remain blocked");
+      assert.equal((await response.json()).code, "BC_PREVIEW_READ_ONLY");
+    }
+    assert.equal(calls.length, allowedNames.length, "only exact approved reads may reach Supabase");
+  } finally {
+    dom.window.close();
+  }
+});
+
+test("preview keeps direct authenticated table reads but blocks every table write", async () => {
+  const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
+  try {
+    for (const table of ["productos", "almacenes"]) {
+      const response = await window.fetch(SUPABASE_ORIGIN + "/rest/v1/" + table, { method: "GET" });
+      assert.equal(response.status, 200, table + " SELECT should reach RLS-protected Supabase");
+    }
+    for (const method of ["POST", "PATCH", "PUT", "DELETE"]) {
+      const response = await window.fetch(SUPABASE_ORIGIN + "/rest/v1/productos", { method });
+      assert.equal(response.status, 403, method + " table writes must remain blocked");
+      assert.equal((await response.json()).code, "BC_PREVIEW_READ_ONLY");
+    }
+    assert.equal(calls.length, 2, "only authenticated table reads may reach Supabase");
   } finally {
     dom.window.close();
   }
@@ -102,8 +153,8 @@ test("preview read-only guard remains scoped to preview origins", async () => {
 test("the bumped preview-guard asset is referenced by the document and Service Worker", () => {
   const indexHtml = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
   const serviceWorker = fs.readFileSync(path.join(ROOT, "public/service-worker.js"), "utf8");
-  assert.ok(indexHtml.includes('src="js/preview-guard.js?v=1.3"'));
-  assert.ok(serviceWorker.includes('"./js/preview-guard.js?v=1.3"'));
+  assert.ok(indexHtml.includes('src="js/preview-guard.js?v=1.4"'));
+  assert.ok(serviceWorker.includes('"./js/preview-guard.js?v=1.4"'));
   assert.ok(!indexHtml.includes('src="js/preview-guard.js?v=1.2"'));
   assert.ok(!serviceWorker.includes('"./js/preview-guard.js?v=1.2"'));
 });

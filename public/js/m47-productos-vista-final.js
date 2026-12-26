@@ -1,12 +1,12 @@
-// BattleCruiser — M47.5: ÚNICA autoridad geométrica Productos (Filas vs Cuadros)
+// BattleCruiser — M47.6: vista por filas como presentación inicial de Productos.
 // M44 controla selección/persistencia. M43 solo marca cards + botones.
 // M38 solo marca .bc-product-card. Este módulo define TODA la geometría.
 (function(){
   'use strict';
-  if(window.__bcM47ProductosFinalV5)return;
-  window.__bcM47ProductosFinalV5=true;
+  if(window.__bcM47ProductosFinalV6)return;
+  window.__bcM47ProductosFinalV6=true;
 
-  const PREF='bc_productos_vista_v1';
+  const PREF='bc_productos_vista_v2';
   const STYLE='bc-m47-productos-final';
 
   function css(){
@@ -175,7 +175,7 @@
   }
 
   function list(){return document.getElementById('lista-productos')}
-  function view(){return localStorage.getItem(PREF)==='rows'?'rows':'cards'}
+  function view(){return localStorage.getItem(PREF)==='cards'?'cards':'rows'}
   function applyView(v){
     const l=list();
     if(!l)return;

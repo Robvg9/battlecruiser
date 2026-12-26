@@ -1,4 +1,4 @@
-// BattleCruiser — M53.15: actualización de inventario sin parpadeo
+// BattleCruiser — M53.21: inventario compacto con precio de venta y filtro de categoría
 // Única autoridad visual de #tab-inventario. Reutiliza RPC inventario_enriquecido.
 // Mantiene inventario-detalle.js (modal) y mision-d-stock-reposicion.js (stock bajo).
 (function () {
@@ -14,9 +14,11 @@
   let _page = 0;
   let _search = '';
   let _estado = 'todos';
+  let _category = '';
+  let _productCatalog = [];
   let _loading = false;
   let _lastError = null;
-  let _view = 'grid';
+  let _view = 'list';
   let _latestCountStatus = 'unavailable';
   let _hasLoadedInventory = false;
   let _loadedWarehouseId = null;
@@ -43,6 +45,10 @@
   function moneyFmt(v) {
     if (typeof window.money === 'function') return window.money(v);
     return num(v).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function inventoryTotalFmt(v) {
+    // Keep real cents; suppress only redundant trailing .00 or ,00 in this inventory summary.
+    return moneyFmt(v).replace(/([.,])00$/, '');
   }
   function qtyFmt(v) {
     const n = num(v);
@@ -112,6 +118,8 @@
       '#tab-inventario.bc-m53 .bc-m53-metric{min-width:0;padding:8px 9px;background:linear-gradient(180deg,rgba(26,56,48,.55),rgba(18,42,36,.88));border:1px solid rgba(212,176,92,.12);border-radius:10px}',
       '#tab-inventario.bc-m53 .bc-m53-metric-label{font-size:.65rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mist)}',
       '#tab-inventario.bc-m53 .bc-m53-metric-value{margin-top:4px;font-size:1.15rem;font-weight:700;color:var(--text);line-height:1.15;word-break:break-word}',
+      '#tab-inventario.bc-m53 .bc-m53-metrics>.bc-m53-metric:first-child .bc-m53-metric-value{font-size:1rem!important;letter-spacing:-.02em!important;white-space:nowrap!important}',
+      '@media(max-width:640px){#tab-inventario.bc-m53 .bc-m53-metrics>.bc-m53-metric:first-child .bc-m53-metric-value{font-size:.74rem!important;letter-spacing:-.035em!important}}',
       '#tab-inventario.bc-m53 .bc-m53-metric.is-warn .bc-m53-metric-value{color:#e8c56a}',
       '#tab-inventario.bc-m53 .bc-m53-metric.is-crit .bc-m53-metric-value{color:#e88a96}',
       '#tab-inventario.bc-m53 .bc-m53-alerts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}',
@@ -179,9 +187,46 @@
       '#tab-inventario.bc-m53 .bc-m53-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}',
       '#tab-inventario.bc-m53 #bc-stock-bajo-btn{font-weight:600}',
       '@media(max-width:980px){#tab-inventario.bc-m53 .bc-m53-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}',
-      '@media(max-width:640px){#tab-inventario.bc-m53 .bc-m53-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#tab-inventario.bc-m53 .bc-m53-metric{padding:8px 9px}#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}#tab-inventario.bc-m53 .bc-m53-filter:nth-child(3){grid-column:1/-1}#tab-inventario.bc-m53 .bc-m53-filters>.bc-m53-btn{width:auto;height:34px;padding:0 8px}#tab-inventario.bc-m53 .bc-m53-btn{width:auto}#tab-inventario.bc-m53 .bc-m53-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#tab-inventario.bc-m53 .bc-m53-view-btn{padding:0 7px;font-size:.63rem}}'
+      '@media(max-width:640px){#tab-inventario.bc-m53 .bc-m53-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#tab-inventario.bc-m53 .bc-m53-metric{padding:8px 9px}#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}#tab-inventario.bc-m53 .bc-m53-filter:nth-child(3){grid-column:1/-1}#tab-inventario.bc-m53 .bc-m53-filters>.bc-m53-btn{width:auto;height:34px;padding:0 8px}#tab-inventario.bc-m53 .bc-m53-btn{width:auto}#tab-inventario.bc-m53 .bc-m53-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#tab-inventario.bc-m53 .bc-m53-view-btn{padding:0 7px;font-size:.63rem}}',
+      '#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:7px;padding:7px;margin-bottom:6px}',
+      '#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(3){grid-column:1/-1;grid-row:1}',
+      '#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(1){grid-column:1;grid-row:2}',
+      '#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(2){grid-column:2;grid-row:2}',
+      '#tab-inventario.bc-m53 .bc-m53-filters #inv-refrescar-btn{grid-column:3;grid-row:2}',
+      '#tab-inventario.bc-m53 .bc-m53-filters #inv-limpiar-btn{grid-column:4;grid-row:2}',
+      '#tab-inventario.bc-m53 .bc-m53-toolbar{margin-bottom:6px}',
+      '#tab-inventario.bc-m53 .bc-m53-list{gap:4px}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-card{display:block;padding:8px 11px;border-radius:9px;min-height:0}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-thumb{display:none!important}',
+      '#tab-inventario.bc-m53 .bc-m53-card-head{align-items:center;gap:8px;margin:0}',
+      '#tab-inventario.bc-m53 .bc-m53-product-heading{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}',
+      '#tab-inventario.bc-m53 .bc-m53-total-stock{flex:0 0 auto;font-size:.92rem;font-weight:700;white-space:nowrap;color:var(--text)}',
+      '#tab-inventario.bc-m53 .bc-m53-badge{margin-top:0;flex:0 0 auto;white-space:nowrap;font-size:.58rem;letter-spacing:0;text-transform:none}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-stores{gap:0;margin-top:4px}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-warehouse-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid rgba(212,176,92,.08)}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-warehouse-name{font-size:.7rem;color:var(--mist)}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-facts{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-stock{display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.05}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-current-label{font-size:.54rem;color:var(--mist);white-space:nowrap}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-qty{font-size:.74rem;font-weight:700;color:var(--text);white-space:nowrap}',
+      '#tab-inventario.bc-m53 .bc-m53-count-details{margin-top:5px;padding-top:4px;border-top:1px solid rgba(212,176,92,.07);font-size:.64rem}',
+      '#tab-inventario.bc-m53 .bc-m53-count-details summary{color:var(--mist);cursor:pointer;list-style-position:inside}',
+      '#tab-inventario.bc-m53 .bc-m53-count-list{display:flex;flex-direction:column;gap:3px;padding:5px 8px}',
+      '#tab-inventario.bc-m53 .bc-m53-count-row{display:flex;justify-content:space-between;gap:8px;color:var(--mist)}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-minimum{font-size:.62rem;color:var(--mist);white-space:nowrap}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-status{font-size:.58rem;padding:2px 7px}',
+      '#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(1.3fr) auto auto;gap:6px;padding:6px;margin-bottom:5px}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-product-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-price{font-size:.61rem;line-height:1.2;color:var(--gold-bright);white-space:nowrap}',
+      '#tab-inventario.bc-m53 .bc-m53-product-heading{min-width:0}',
+      '#tab-inventario.bc-m53 .bc-m53-variant-details{margin-top:5px;padding-top:5px}',
+      '@media(max-width:640px){#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(3){grid-column:1/-1;grid-row:1}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(1){grid-column:1;grid-row:2}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(2){grid-column:2;grid-row:2}#tab-inventario.bc-m53 .bc-m53-filters #inv-refrescar-btn{grid-column:1;grid-row:3}#tab-inventario.bc-m53 .bc-m53-filters #inv-limpiar-btn{grid-column:2;grid-row:3}#tab-inventario.bc-m53 .bc-m53-list .bc-m53-card{padding:7px 9px}#tab-inventario.bc-m53 .bc-m53-list .bc-m53-warehouse-row{gap:5px}#tab-inventario.bc-m53 .bc-m53-warehouse-facts{gap:5px}#tab-inventario.bc-m53 .bc-m53-warehouse-minimum{font-size:.59rem}#tab-inventario.bc-m53 .bc-m53-warehouse-status{font-size:.55rem;padding:2px 5px}#tab-inventario.bc-m53 .bc-m53-total-stock{font-size:.82rem}}'
     ].join('');
-    document.head.appendChild(s);
+      document.head.appendChild(s);
+      const compact = document.createElement('style');
+      compact.id = 'bc-m53-category-price-layout';
+      compact.textContent = '#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) minmax(1.3fr) auto auto;gap:6px;padding:6px;margin-bottom:5px}#tab-inventario.bc-m53 .bc-m53-list .bc-m53-product-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}#tab-inventario.bc-m53 .bc-m53-list .bc-m53-price{font-size:.61rem;line-height:1.2;color:var(--gold-bright);white-space:nowrap}@media(max-width:640px){#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:6px}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(1){grid-column:1;grid-row:2}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(2){grid-column:2;grid-row:2}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(3){grid-column:1;grid-row:3}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(4){grid-column:1/-1;grid-row:1}#tab-inventario.bc-m53 .bc-m53-filters #inv-refrescar-btn{grid-column:1;grid-row:4}#tab-inventario.bc-m53 .bc-m53-filters #inv-limpiar-btn{grid-column:2;grid-row:4}}';
+      document.head.appendChild(compact);
   }
 
   async function openArchivedProducts(){
@@ -222,7 +267,7 @@
       const oldIntro = tab.querySelector(':scope > p.muted');
       hero = document.createElement('div');
       hero.className = 'bc-m53-hero';
-      hero.innerHTML = '<div><h3>Inventario</h3><p>Controla existencias, valoración y necesidades de reposición.</p></div><span class="bc-m53-status" id="inv-conn-info"></span>';
+      hero.innerHTML = '<div><h3>Inventario</h3><p>Stock y alertas por almac\u00e9n.</p></div><span class="bc-m53-status" id="inv-conn-info"></span>';
       if (oldHead) {
         const conn = oldHead.querySelector('#inv-conn-info');
         if (conn && hero.querySelector('#inv-conn-info')) {
@@ -301,6 +346,12 @@
       btnAplicar.textContent = 'Aplicar';
       filters.appendChild(btnAplicar);
 
+      const categoria = document.createElement('select');
+      categoria.id = 'inv-filtro-categoria';
+      categoria.setAttribute('aria-label', 'Filtrar por categoría');
+      const categoriaWrap = wrap('Categoría', categoria);
+      filters.insertBefore(categoriaWrap, filters.children[2] || null);
+
       const btnLimpiar = document.createElement('button');
       btnLimpiar.type = 'button';
       btnLimpiar.id = 'inv-limpiar-btn';
@@ -308,6 +359,7 @@
       btnLimpiar.textContent = 'Limpiar';
       filters.appendChild(btnLimpiar);
 
+      refreshCategoryOptions();
       const alerts = tab.querySelector('.bc-m53-alerts');
       if (old) old.replaceWith(filters);
       else if (alerts) alerts.after(filters);
@@ -328,10 +380,11 @@
     const allowed=typeof window.tienePermiso==='function'&&window.tienePermiso('productos','editar')&&(window.tienePermiso('turnos','editar_any')||window.tienePermiso('ciclos','editar_any'));
     if(!archiveButton){
       archiveButton=document.createElement('button');archiveButton.type='button';archiveButton.id='bc-inventory-archive-open';archiveButton.className='bc-m53-btn';archiveButton.textContent='Productos archivados';
-      archiveButton.style.cssText='display:block;width:100%;margin:8px 0;min-height:40px';
-      hero.after(archiveButton);archiveButton.addEventListener('click',openArchivedProducts);
+      archiveButton.style.cssText='display:inline-flex;width:auto;margin:0;min-height:30px;padding:5px 9px;font-size:10.5px';
+      toolbar.appendChild(archiveButton);archiveButton.addEventListener('click',openArchivedProducts);
     }
-    archiveButton.hidden=!allowed;archiveButton.style.display=allowed?'block':'none';
+    archiveButton.hidden=!allowed;archiveButton.style.display=allowed?'inline-flex':'none';
+    if (archiveButton && archiveButton.parentElement !== toolbar) toolbar.appendChild(archiveButton);
     if (!toolbar.querySelector('.bc-m53-view-tools')) {
       const tools = document.createElement('div');
       tools.className = 'bc-m53-view-tools';
@@ -478,6 +531,14 @@
 
   function applyFilters() {
     let rows = agruparProductos(_allRows);
+    if (_category) {
+      rows = rows.filter(function (product) {
+        const info = productInfoFor(product.producto_id);
+        const relation = info.categorias || info.categoria || {};
+        const id = info.categoria_id || relation.id || '';
+        return String(id) === String(_category);
+      });
+    }
     if (_estado === 'sin_minimo') rows = rows.filter(function (p) { return p.estado === 'sin_minimo'; });
     else if (_estado === 'agotado') rows = rows.filter(function (p) { return p.cantidad <= 0; });
     else if (_estado === 'bajo') rows = rows.filter(function (p) { return p.estado === 'bajo'; });
@@ -520,7 +581,7 @@
     // Métricas globales sobre TODAS las filas del almacén (no del filtro de estado/búsqueda)
     const t = totalsFrom(_allRows);
     el.innerHTML =
-      card('Valor inventario', '$' + moneyFmt(t.totalValor)) +
+      card('Valor inventario', '$' + inventoryTotalFmt(t.totalValor)) +
       card('Productos', qtyFmt(t.productos)) +
       card('Bajo mínimo', qtyFmt(t.bajos), t.bajos > 0 ? 'is-warn' : '') +
       card('Agotados', qtyFmt(t.agotados), t.agotados > 0 ? 'is-crit' : '');
@@ -553,6 +614,37 @@
     el.innerHTML = html;
   }
 
+  function productInfoFor(productId) {
+    const key = String(productId || '');
+    const cached = window._cache && Array.isArray(window._cache.productos) ? window._cache.productos : [];
+    const fromCache = cached.find(function (row) { return String(row.id || row.producto_id) === key; }) || {};
+    const fromCatalog = _productCatalog.find(function (row) { return String(row.id || row.producto_id) === key; }) || {};
+    return Object.assign({}, fromCache, fromCatalog);
+  }
+
+  function refreshCategoryOptions() {
+    const select = document.getElementById('inv-filtro-categoria');
+    if (!select) return;
+    const current = _category || select.value || '';
+    const options = new Map();
+    const cache = window._cache || {};
+    (Array.isArray(cache.categorias) ? cache.categorias : []).forEach(function (row) {
+      if (row && row.id) options.set(String(row.id), String(row.nombre || row.name || 'Categoría'));
+    });
+    _productCatalog.forEach(function (row) {
+      if (!row) return;
+      const relation = row.categorias || row.categoria || {};
+      const id = row.categoria_id || relation.id || '';
+      const label = relation.nombre || relation.name || row.categoria_nombre || '';
+      if (id) options.set(String(id), String(label || options.get(String(id)) || 'Categoría'));
+    });
+    select.innerHTML = '<option value="">Todas las categorías</option>' +
+      Array.from(options.entries()).sort(function (a, b) { return a[1].localeCompare(b[1], 'es'); })
+        .map(function (entry) { return '<option value="' + esc(entry[0]) + '">' + esc(entry[1]) + '</option>'; }).join('');
+    select.value = options.has(current) ? current : '';
+    _category = select.value;
+  }
+
   function renderChips() {
     const el = document.getElementById('inv-chips-m53');
     if (!el) return;
@@ -565,6 +657,10 @@
     if (_estado && _estado !== 'todos') {
       const labels = { sin_minimo: 'Mínimo pendiente', bajo: 'Bajo mínimo', agotado: 'Agotados', normal: 'Normales' };
       chips.push({ key: 'estado', label: labels[_estado] || _estado });
+    }
+    if (_category) {
+      const category = document.getElementById('inv-filtro-categoria');
+      chips.push({ key: 'category', label: category && category.selectedOptions[0] ? category.selectedOptions[0].textContent : 'Categoría' });
     }
     if (_search) chips.push({ key: 'search', label: '“' + _search + '”' });
     if (!chips.length) { el.innerHTML = ''; return; }
@@ -604,7 +700,7 @@
     }
     if (!_filtered.length) {
       el.className = '';
-      const hasF = !!(document.getElementById('inv-filtro-almacen') && document.getElementById('inv-filtro-almacen').value) || (_estado !== 'todos') || !!_search;
+      const hasF = !!(document.getElementById('inv-filtro-almacen') && document.getElementById('inv-filtro-almacen').value) || (_estado !== 'todos') || !!_search || !!_category;
       const msg = _allRows.length === 0 ? 'No hay productos con stock registrado.' : 'No hay productos que coincidan con los filtros.';
       el.innerHTML = '<div class="bc-m53-empty"><strong>' + esc(msg) + '</strong>' +
         (hasF ? '<br><button type="button" class="bc-m53-btn" id="inv-empty-clear" style="margin-top:10px">Limpiar filtros</button>' : '') + '</div>';
@@ -618,22 +714,34 @@
     window._invFilas = visibleRows;
     el.innerHTML = visibleRows.map(function (product, i) {
       const meta = estadoMeta(product.estado);
-      const img = imagenProducto(product.producto_id);
-      const thumb = img
-        ? '<img class="bc-m53-thumb" src="' + esc(img) + '" alt="" loading="lazy">'
-        : '<div class="bc-m53-thumb bc-m53-thumb-empty" aria-hidden="true">Sin imagen</div>';
       const unit = product.unidad || 'u';
+      const catalog = productInfoFor(product.producto_id);
+      const salePrice = Number(catalog.precio_normal);
+      const wholesalePrice = Number(catalog.precio_mayorista);
+      const priceLabel = Number.isFinite(salePrice) && salePrice > 0
+        ? 'Venta $' + moneyFmt(salePrice) + (Number.isFinite(wholesalePrice) && wholesalePrice > 0 ? ' · May. $' + moneyFmt(wholesalePrice) : '')
+        : 'Precio de venta no configurado';
       const storesHtml = product.almacenes.map(function (warehouse) {
         const status = estadoMeta(warehouse.estado);
+        const minimumLabel = warehouse.variantes.length
+          ? 'Por variantes'
+          : warehouse.minimo != null ? 'Mín. ' + qtyFmt(warehouse.minimo) : 'Mín. pendiente';
         return '<div class="bc-m53-warehouse-row">' +
-          '<div class="bc-m53-warehouse-main"><span class="bc-m53-warehouse-name">' + esc(warehouse.almacen) + '</span>' +
-          '<span><span class="bc-m53-balance-label">Saldo operativo</span><strong class="bc-m53-warehouse-qty">' + qtyFmt(warehouse.cantidad) + ' ' + esc(warehouse.unidad || unit) + '</strong></span></div>' +
-          '<span class="bc-m53-last-count">' + esc(warehouse.variantes.length ? 'Cuadre físico por variante: ver detalle' : textoUltimoCuadre(warehouse)) + '</span>' +
-          '<div class="bc-m53-warehouse-meta">' +
-          (warehouse.variantes.length ? (warehouse.minimo != null ? '<span>mín. compuesto ' + qtyFmt(warehouse.minimo) + '</span>' : '<span>mín. compuesto pendiente</span>') : (warehouse.minimo != null ? '<span>mín ' + qtyFmt(warehouse.minimo) + '</span>' : '')) +
+          '<span class="bc-m53-warehouse-name">' + esc(warehouse.almacen) + '</span>' +
+          '<span class="bc-m53-warehouse-facts">' +
+          '<span class="bc-m53-warehouse-stock"><span class="bc-m53-warehouse-current-label">Existencias</span>' +
+          '<strong class="bc-m53-warehouse-qty">' + qtyFmt(warehouse.cantidad) + ' ' + esc(warehouse.unidad || unit) + '</strong></span>' +
+          '<span class="bc-m53-warehouse-minimum">' + esc(minimumLabel) + '</span>' +
           '<span class="bc-m53-warehouse-status bc-m53-warehouse-status-' + status.cls + '">' + esc(status.label) + '</span>' +
-          '</div></div>';
+          '</span></div>';
       }).join('');
+      const countDetailsHtml = product.almacenes.length
+        ? '<details class="bc-m53-count-details"><summary>Ver último conteo físico</summary><div class="bc-m53-count-list">' +
+          product.almacenes.map(function (warehouse) {
+            return '<div class="bc-m53-count-row"><span>' + esc(warehouse.almacen) + '</span><span>' +
+              esc(textoUltimoCuadre(warehouse)) + '</span></div>';
+          }).join('') + '</div></details>'
+        : '';
       const variantWarehouses = product.almacenes.filter(function (warehouse) { return warehouse.variantes.length > 0; });
       const variantDetails = variantWarehouses.length
         ? '<details class="bc-m53-variant-details"><summary>Ver stock detallado por almacén</summary><div class="bc-m53-variant-list">' +
@@ -650,11 +758,13 @@
           }).join('') + '</div></details>'
         : '';
       return '<article class="bc-m53-card rep-fila" data-idx="' + i + '" data-inv-producto="' +
-        esc(product.producto_id || '') + '" role="button" tabindex="0">' + thumb +
+        esc(product.producto_id || '') + '" role="button" tabindex="0">' +
         '<div class="bc-m53-card-content"><div class="bc-m53-card-head">' +
-        '<h4 class="bc-m53-card-name">' + esc(product.producto || '—') + '</h4>' +
+        '<div class="bc-m53-product-heading"><span class="bc-m53-product-copy"><h4 class="bc-m53-card-name">' + esc(product.producto || '—') + '</h4>' +
+        '<span class="bc-m53-price">' + esc(priceLabel) + '</span></span>' +
+        '<span class="bc-m53-total-stock">' + qtyFmt(product.cantidad) + ' ' + esc(unit) + '</span></div>' +
         '<span class="bc-m53-badge bc-m53-badge-' + meta.cls + '">' + esc(meta.label) + '</span></div>' +
-        '<div class="bc-m53-stores">' + storesHtml + '</div>' + variantDetails + '</div></article>';
+        '<div class="bc-m53-stores">' + storesHtml + '</div>' + countDetailsHtml + variantDetails + '</div></article>';
     }).join('');
     if (pag) {
       pag.innerHTML = '';
@@ -708,6 +818,9 @@
     if (alm) alm.value = '';
     const bus = document.getElementById('inv-buscar');
     if (bus) bus.value = '';
+    const category = document.getElementById('inv-filtro-categoria');
+    if (category) category.value = '';
+    _category = '';
     _search = '';
     _estado = 'todos';
     _page = 0;
@@ -931,7 +1044,14 @@
       // Catalog-only normal products must remain configurable before their first
       // purchase or transfer. Do not synthesize rows when a warehouse filter is
       // active, because the product may already be assigned to another warehouse.
-      if(!productStatusRes.error&&Array.isArray(productStatusRes.data))productCatalog=productStatusRes.data;
+      if(!productStatusRes.error&&Array.isArray(productStatusRes.data)){
+        const cachedById = new Map(productCatalog.map(function (row) { return [String(row.id), row]; }));
+        productCatalog = productStatusRes.data.map(function (row) {
+          return Object.assign({}, cachedById.get(String(row.id)) || {}, row);
+        });
+      }
+      _productCatalog = productCatalog;
+      refreshCategoryOptions();
       const unassignedProductRows = !almacen ? productCatalog.filter(function (product) {
         return product && product.activo !== false && !product.producto_padre_id &&
           !product.inventario_mixto && !visibleProductIds.has(String(product.id));
@@ -1023,7 +1143,7 @@
       const viewButton = e.target.closest('[data-m53-view]');
       if (viewButton) {
         _view = viewButton.getAttribute('data-m53-view') === 'list' ? 'list' : 'grid';
-        try { window.localStorage.setItem('bc_inventario_vista', _view); } catch (_) {}
+        try { window.localStorage.setItem('bc_inventario_vista_v2', _view); } catch (_) {}
         renderGrid();
         return;
       }
@@ -1045,7 +1165,13 @@
       if (chipBtn) {
         const chip = chipBtn.closest('.bc-m53-chip');
         const key = chip && chip.getAttribute('data-chip');
-        if (key === 'almacen') {
+        if (key === 'category') {
+        _category = '';
+        const category = document.getElementById('inv-filtro-categoria');
+        if (category) category.value = '';
+        _page = 0;
+        paintListOnly();
+      } else if (key === 'almacen') {
           const a = document.getElementById('inv-filtro-almacen');
           if (a) a.value = '';
           cargarInventario();
@@ -1119,6 +1245,11 @@
         _page = 0;
         cargarInventario();
       }
+      if (e.target && e.target.id === 'inv-filtro-categoria') {
+        _category = e.target.value || '';
+        _page = 0;
+        paintListOnly();
+      }
     });
 
     tab.addEventListener('input', function (e) {
@@ -1131,7 +1262,7 @@
   }
 
   function boot() {
-    try { _view = window.localStorage.getItem('bc_inventario_vista') === 'list' ? 'list' : 'grid'; } catch (_) { _view = 'grid'; }
+    try { _view = window.localStorage.getItem('bc_inventario_vista_v2') === 'grid' ? 'grid' : 'list'; } catch (_) { _view = 'list'; }
     ensureShell();
     installHooks();
     bindEvents();
