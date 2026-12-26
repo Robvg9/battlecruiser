@@ -487,6 +487,18 @@ BEGIN
       e.destino_sesion_id,
       e.origen_corte_id,
       e.creado_por,
+      e.estado AS estado_anterior,
+      (
+        SELECT coalesce(jsonb_agg(
+          jsonb_build_object(
+            'producto_id', line.producto_id,
+            'cantidad_declarada', line.cantidad_declarada,
+            'cantidad_efectiva', line.cantidad_efectiva
+          ) ORDER BY line.producto_id
+        ), '[]'::jsonb)
+        FROM public.turno_jornada_inventario_entrega_lineas line
+        WHERE line.entrega_id = e.id
+      ) AS lineas_anteriores,
       destination.almacen_id,
       destination.jornada_programacion_id
     FROM public.turno_jornada_inventario_entregas e
@@ -575,13 +587,19 @@ BEGIN
         v_delivery.creado_por,
         'INVENTARIO_ENTREGA_REABIERTA_SIN_RECEPCION_FISICA',
         'La entrega figuraba como aceptada por el mecanismo de herencia automática, pero no existía ninguna recepción física. Se reabrió conservando los cortes históricos.',
-        jsonb_build_object('entrega_id',v_delivery.entrega_id,'estado','ACEPTADA'),
+        jsonb_build_object(
+          'entrega_id',v_delivery.entrega_id,
+          'estado',v_delivery.estado_anterior,
+          'lineas_anteriores',v_delivery.lineas_anteriores,
+          'snapshot_previo_completo',true
+        ),
         jsonb_build_object(
           'entrega_id',v_delivery.entrega_id,
           'estado','PENDIENTE_RECEPCION',
           'destino_sesion_id',v_delivery.destino_sesion_id,
           'recepcion_fisica_requerida',true,
-          'inventario_inicial_historico_conservado',true
+          'inventario_inicial_historico_conservado',true,
+          'lineas_reabiertas',(SELECT count(*) FROM public.turno_jornada_inventario_entrega_lineas line WHERE line.entrega_id=v_delivery.entrega_id)
         )
       );
     END IF;
