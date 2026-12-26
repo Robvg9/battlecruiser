@@ -606,7 +606,6 @@ BEGIN
       ON initial_cut.turno_sesion_id = destination.id
      AND initial_cut.tipo = 'INICIAL'
      AND initial_cut.estado = 'CONFIRMADO'
-     AND initial_cut.origen_corte_id IS NULL
      AND initial_cut.inicio_heredado_at IS NOT NULL
     JOIN public.turno_jornada_inventario_cortes source_final
       ON source_final.id = e.origen_corte_id
