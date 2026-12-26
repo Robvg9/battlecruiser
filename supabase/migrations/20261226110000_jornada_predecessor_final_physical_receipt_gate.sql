@@ -8,6 +8,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS bc7_one_delayed_successor
   ON public.turno_sesiones(inicial_diferido_de)
   WHERE inicial_diferido_de IS NOT NULL AND estado <> 'CANCELADA';
 
+ALTER TABLE public.turno_jornada_inventario_cortes
+  ADD COLUMN IF NOT EXISTS inicio_heredado_at timestamptz;
+
 -- Require a real predecessor FINAL and a physical receipt before a successor
 -- Jornada may confirm its INITIAL inventory. A FINAL creates a pending delivery,
 -- never an accepted receipt or an INITIAL cut by itself.
