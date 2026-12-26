@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.17 - include cross-tab offline queue sync in verified final inventory refresh.
+// v8.19 - verified final inventory refresh across cross-tab queue sync and count sealing.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -1484,35 +1484,41 @@
       }
     }catch(_){}
   }
-  window.addEventListener('online',()=>{
-    workspaceInventoryProjectionVerifiedAt=0;
-    void refreshWorkspaceInventoryProjection({force:true,showStatus:false});
-  });
-  window.addEventListener('bc:data-changed',event=>{
-    const change=event?.detail||{};
-    const domains=Array.isArray(change.domains)?change.domains.map(value=>String(value||'')):[];
-    const operation=String(change.operation||'');
-    if(!['producto','producto_actualizar','producto_estado','transferencia'].includes(operation)
-       &&!domains.some(domain=>['inventory','products','stock','transfers'].includes(domain)))return;
-    workspaceInventoryProjectionVerifiedAt=0;
-    void refreshWorkspaceInventoryProjection({force:true,showStatus:false});
-  });
-  document.addEventListener('visibilitychange',()=>{
-    if(!document.hidden)void refreshWorkspaceInventoryProjection({showStatus:false});
-  });
-  window.addEventListener('bc:inventory-projection-changed',event=>{
-    void refreshWorkspaceInventoryProjection({
-      force:true,
-      showStatus:true,
-      warehouseIds:event?.detail?.warehouseIds
+  if(typeof window.addEventListener==='function'){
+    window.addEventListener('online',()=>{
+      workspaceInventoryProjectionVerifiedAt=0;
+      void refreshWorkspaceInventoryProjection({force:true,showStatus:false});
     });
-  });
-  try{
+    window.addEventListener('bc:data-changed',event=>{
+      const change=event?.detail||{};
+      const domains=Array.isArray(change.domains)?change.domains.map(value=>String(value||'')):[];
+      const operation=String(change.operation||'');
+      if(!['producto','producto_actualizar','producto_estado','transferencia'].includes(operation)
+         &&!domains.some(domain=>['inventory','products','stock','transfers'].includes(domain)))return;
+      workspaceInventoryProjectionVerifiedAt=0;
+      void refreshWorkspaceInventoryProjection({force:true,showStatus:false});
+    });
+    window.addEventListener('bc:inventory-projection-changed',event=>{
+      void refreshWorkspaceInventoryProjection({
+        force:true,
+        showStatus:true,
+        warehouseIds:event?.detail?.warehouseIds
+      });
+    });
+  }
+  if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden)void refreshWorkspaceInventoryProjection({showStatus:false});
+    });
+  }
+  if(typeof window.addEventListener==='function')try{
     if(typeof BroadcastChannel==='function'){
       const inventoryChannel=new BroadcastChannel('bc-inventory-projection');
       inventoryChannel.addEventListener('message',event=>{
         const detail=event?.data&&typeof event.data==='object'?event.data:{};
-        try{window.dispatchEvent(new CustomEvent('bc:inventory-projection-changed',{detail}));}catch(_){}
+        if(typeof window.dispatchEvent==='function'){
+          try{window.dispatchEvent(new CustomEvent('bc:inventory-projection-changed',{detail}));}catch(_){}
+        }
       });
     }
   }catch(_){}
@@ -3244,7 +3250,7 @@
         ?'<div class="bc7-note"><b>Captura histórica ADMIN · sin reabrir la Jornada</b><p>Exporta la hoja «Inventario final» de la plantilla como CSV UTF-8 y súbela aquí. Debe incluir exactamente los productos/familias con evidencia en el período de esta Jornada y las cantidades físicas al corte operativo original ('+esc(sealedCutLabel)+'). No uses el stock actual como conteo físico.</p></div>'
         :'';
     const refreshFinalControl=type==='FINAL'
-      ?'<div class="bc7-actions bc7-inventory-refresh-control"><button type="button" class="bc7-btn" data-bc7-refresh-final-inventory>Actualizar lista de productos</button><small class="bc7-muted">Comprueba el catálogo completo del período antes de contar. No modifica existencias ni cantidades.</small></div>'
+      ?'<div class="bc7-actions bc7-inventory-refresh-control"><button type="button" class="bc7-btn" data-bc7-refresh-final-inventory>Verificar catálogo del período</button><small class="bc7-muted">Comprueba el catálogo completo del período antes de contar. No modifica existencias ni cantidades.</small></div>'
       :'';
     const sealedCaptureFile=sealedAdminCapture
       ?'<label class="bc7-field">Archivo CSV del inventario final<input type="file" accept=".csv,text/csv" data-bc7-sealed-final-file required><small class="bc7-muted">Columnas requeridas: «Producto ID» y «Final físico al corte». El nombre y SHA-256 del archivo quedarán auditados.</small></label><input type="hidden" data-bc7-count-idempotency value=""><input type="hidden" data-bc7-count-source-sha value="">'

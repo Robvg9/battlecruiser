@@ -73,9 +73,9 @@ test("sealed step 5 is mounted only inside the checklist source container",()=>{
   assert.match(ui,/const op=.*cashDaysManagerShellHtml/);
 });
 test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
-  assert.match(ui,/^\/\/ v8.17 - full circular icon-first worker shortcuts and deliberate long-press reopening\./m);
-  assert.match(app,/\["bc7-jornada-ui\.js","8.17"\]/);
-  assert.match(sw,/bc7-jornada-ui\.js\?v=8.17/);
+  assert.match(ui,/^\/\/ v8.19 - verified final inventory refresh across cross-tab queue sync and count sealing\./m);
+  assert.match(app,/\["bc7-jornada-ui\.js","8.19"\]/);
+  assert.match(sw,/bc7-jornada-ui\.js\?v=8.19/);
   assert.match(app,/9\.5\.259/);
   assert.match(sw,/BC_SW_VERSION = "9\.5\.259"/);
 });

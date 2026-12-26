@@ -154,7 +154,7 @@
 (function cargarModulosDinamicos(){
   // index.html owns synchronous boot scripts; this registry owns each remaining module exactly once.
   const modules=[
-    ["turno-api.js","9.4.9"],["turno-runtime-contract-fix.js","9.4.1"],["turnos-maestro.js","9.4.9"],["payroll-bridge.js","1.9"],["payroll-economic.js","1.5"],["bc7-jornada-ui.js","8.17"],["bc7-visual-intelligent-planner.js","1.13"],["bc7-periodo-apertura-ui.js","1.11"],
+    ["turno-api.js","9.4.9"],["turno-runtime-contract-fix.js","9.4.1"],["turnos-maestro.js","9.4.9"],["payroll-bridge.js","1.9"],["payroll-economic.js","1.5"],["bc7-jornada-ui.js","8.19"],["bc7-visual-intelligent-planner.js","1.13"],["bc7-periodo-apertura-ui.js","1.11"],
     ["cache-update-fix.js","1.2"],["usuarios-permisos-rest.js","60.7"],["permisos-navegacion.js","67.13"],["fix-permisos-rol.js","60.2"],["m12-fe5-hide-vales.js","60.1"],
     ["configuracion.js","20261209.1"],["sync-race-fix.js","1.0"],["online-offline-guard.js","1.2"],["operaciones-financieras.js","20261220.2"],["aprobaciones-admin.js","20261213.2"],["jornada-owner-review.js","1.32"],
     ["m26-ui-integridad.js","26.41"],["sesiones-operativas-ui.js","31.1"],["ui-visual-salon.js","54.4"],["roles-en-usuarios.js","33.7"],
