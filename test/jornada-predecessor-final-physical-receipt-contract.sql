@@ -11,8 +11,9 @@ DECLARE
   v_predecessor text;
 BEGIN
   SELECT pg_get_functiondef('public.bc7_predecesora_jornada(uuid)'::regprocedure) INTO v_predecessor;
-  IF position('destination_warehouse.tipo = ''minorista''' IN v_predecessor) = 0 THEN
-    RAISE EXCEPTION 'FAIL: physical receipt gate must be scoped to minorista warehouses only';
+  IF position('destination_warehouse.tipo = ''minorista''' IN v_predecessor) = 0
+     OR position('destination.inicial_diferido_de' IN v_predecessor) = 0 THEN
+    RAISE EXCEPTION 'FAIL: predecessor resolution must return the explicit delayed predecessor only for minorista warehouses';
   END IF;
 
   SELECT pg_get_functiondef('public._bc7_heredar_final(uuid)'::regprocedure) INTO v_auto;
