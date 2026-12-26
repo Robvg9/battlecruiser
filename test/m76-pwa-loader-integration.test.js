@@ -10,8 +10,8 @@ const PUBLIC = path.join(__dirname, "..", "public");
 const APP = fs.readFileSync(path.join(PUBLIC, "app.js"), "utf8");
 const SW = fs.readFileSync(path.join(PUBLIC, "service-worker.js"), "utf8");
 const INDEX_HTML = fs.readFileSync(path.join(PUBLIC, "index.html"), "utf8");
-const RELEASE = "9.5.259";
-const M76_VERSION = "76.7";
+const RELEASE = "9.5.260";
+const M76_VERSION = "76.8";
 const M76_SCRIPT_PATH = "/js/m76-movimientos-operaciones.js";
 const M76_SCRIPT_URL = M76_SCRIPT_PATH + "?v=" + M76_VERSION;
 
@@ -53,19 +53,19 @@ function setNetworkState(window, online) {
   window.dispatchEvent(new window.Event(online ? "online" : "offline"));
 }
 
-test("release 9.5.259 aligns the M76 76.7 loader entry and Service Worker precache", () => {
-  assert.match(APP, /const VERSION="9\.5\.259"/);
-  assert.match(SW, /BC_SW_VERSION = "9\.5\.259"/);
-  assert.match(INDEX_HTML, /app\.js\?v=9\.5\.259/);
-  assert.ok(APP.includes('["m76-movimientos-operaciones.js","76.7"]'),
-    "the dynamic app registry must request M76 76.7");
-  assert.ok(SW.includes("./js/m76-movimientos-operaciones.js?v=76.7"),
-    "the offline shell must precache exactly the M76 76.7 asset");
+test("release 9.5.260 aligns the M76 76.8 loader entry and Service Worker precache", () => {
+  assert.match(APP, /const VERSION="9\.5\.260"/);
+  assert.match(SW, /BC_SW_VERSION = "9\.5\.260"/);
+  assert.match(INDEX_HTML, /app\.js\?v=9\.5\.260/);
+  assert.ok(APP.includes('["m76-movimientos-operaciones.js","76.8"]'),
+    "the dynamic app registry must request M76 76.8");
+  assert.ok(SW.includes("./js/m76-movimientos-operaciones.js?v=76.8"),
+    "the offline shell must precache exactly the M76 76.8 asset");
   assert.ok(APP.includes("registerModuleScript(script)"),
     "the authoritative loader must register its new script synchronously");
 });
 
-test("an initially present M76 76.7 script resolves once across offline and reconnect", (t) => {
+test("an initially present M76 76.8 script resolves once across offline and reconnect", (t) => {
   const { window, index } = createIndexHarness(
     t,
     '<script src="' + M76_SCRIPT_URL + '"></script>'
@@ -85,7 +85,7 @@ test("an initially present M76 76.7 script resolves once across offline and reco
     "repeated initial/offline/reconnect lookups must not insert a duplicate M76 script");
 });
 
-test("a dynamically registered M76 76.7 script remains the indexed owner after offline/reconnect", (t) => {
+test("a dynamically registered M76 76.8 script remains the indexed owner after offline/reconnect", (t) => {
   const { window, index } = createIndexHarness(t, "");
   const loadedByApp = window.document.createElement("script");
   loadedByApp.src = M76_SCRIPT_URL;

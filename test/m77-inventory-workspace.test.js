@@ -134,14 +134,14 @@ test("app entry, precache and service worker use matching cache-busted workspace
   assert.match(app, /\["m47-productos-vista-final\.js","47\.6"\]/);
   assert.match(app, /\["m51-movimientos-centro\.js","51\.13"\]/);
   assert.match(app, /\["m76-movimientos-operaciones\.js","76\.8"\]/);
-  assert.match(app, /\["m77-inventory-workspace\.js","77\.3"\]/);
+  assert.match(app, /\["m77-inventory-workspace\.js","77\.5"\]/);
   assert.match(app, /\["m53-inventario-centro\.js","53\.20"\]/);
   assert.match(serviceWorker, /m53-inventario-centro\.js\?v=53\.20/);
   assert.match(serviceWorker, /m44-productos-vistas\.js\?v=44\.6/);
   assert.match(serviceWorker, /m47-productos-vista-final\.js\?v=47\.6/);
   assert.match(serviceWorker, /m51-movimientos-centro\.js\?v=51\.13/);
   assert.match(serviceWorker, /m76-movimientos-operaciones\.js\?v=76\.8/);
-  assert.match(serviceWorker, /m77-inventory-workspace\.js\?v=77\.3/);
-  assert.match(serviceWorker, /app\.js\?v=9\.5\.259-ux2/);
-  assert.match(index, /app\.js\?v=9\.5\.259-ux2/);
+  assert.match(serviceWorker, /m77-inventory-workspace\.js\?v=77\.5/);
+  assert.match(serviceWorker, /app\.js\?v=9\.5\.260-ux2/);
+  assert.match(index, /app\.js\?v=9\.5\.260-ux2/);
 });

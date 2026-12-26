@@ -182,7 +182,7 @@ test("M76 recibe el snapshot completo de M51 después de paginar el historial", 
   assert.equal(state.rows.length, 1200);
   assert.equal(state.summaryRows.length, 1200);
   assert.equal(state.operations.length, 1200);
-  assert.equal(window.document.querySelector(".bc-m76-pagination").textContent.includes("1200 operaciones"), true);
+  assert.equal(window.document.querySelector(".bc-m76-pagination").textContent.includes("1200 movimientos"), true);
 });
 
 test("M76 no fusiona registros sin ID de operación por compartir hora y usuario", (t) => {

@@ -1,5 +1,5 @@
 // BattleCruiser M77.5 — Inventario como espacio único; rutas auxiliares fuera del árbol observado.
-// Cache contract synchronized: M53 53.20; PWA release remains 9.5.259.
+// Cache contract synchronized: M53 53.20; PWA release is 9.5.260.
 (function () {
   'use strict';
   if (window.__BC_M77_INVENTORY_WORKSPACE__) return;

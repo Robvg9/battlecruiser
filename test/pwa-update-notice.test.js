@@ -22,9 +22,9 @@ test("un Service Worker igual o más antiguo no genera un aviso falso", () => {
   assert.equal(compare("9.5.244", "9.5.243"), true);
 });
 
-test("la entrega Jornada 9.5.259 se publica con una versión estrictamente superior a la anterior", () => {
-  assert.match(APP, /const VERSION="9\.5\.259"/);
-  assert.match(SW, /BC_SW_VERSION = "9\.5\.259"/);
+test("la entrega Jornada 9.5.260 se publica con una versión estrictamente superior a la anterior", () => {
+  assert.match(APP, /const VERSION="9\.5\.260"/);
+  assert.match(SW, /BC_SW_VERSION = "9\.5\.260"/);
   assert.equal(compare("9.5.244", "9.5.243"), true);
 });
 
