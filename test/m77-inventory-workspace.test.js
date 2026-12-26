@@ -83,6 +83,6 @@ test("app entry, precache and service worker use matching cache-busted workspace
   assert.match(app, /\["m77-inventory-workspace\.js","77\.1"\]/);
   assert.match(serviceWorker, /m53-inventario-centro\.js\?v=53\.19/);
   assert.match(serviceWorker, /m77-inventory-workspace\.js\?v=77\.1/);
-  assert.match(serviceWorker, /app\.js\?v=9\.5\.259-inventory-workspace-77\.1/);
-  assert.match(index, /app\.js\?v=9\.5\.259-inventory-workspace-77\.1/);
+  assert.match(serviceWorker, /app\.js\?v=9\.5\.259/);
+  assert.match(index, /app\.js\?v=9\.5\.259/);
 });

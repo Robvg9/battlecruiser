@@ -119,7 +119,7 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(app.includes('["m51-movimientos-centro.js","51.12"]'), 'M51 must load the refreshed data-change listener');
   assert.ok(sw.includes("./js/m51-movimientos-centro.js?v=51.12"), 'the offline shell must precache the refreshed movement listener');
   assert.ok(app.includes('["inventario-detalle.js","75"]'), 'the mixed minimum editor must refresh');
-  assert.ok(app.includes('["m53-inventario-centro.js","53.18"]'), 'M53 must resolve warehouse IDs for mixed variants');
+  assert.ok(app.includes('["m53-inventario-centro.js","53.19"]'), 'M53 must resolve warehouse IDs for mixed variants');
   assert.ok(app.includes('["ui-operaciones-hub.js","43.6"]'), 'the Operations hub must refresh');
   assert.ok(app.includes('["operaciones-financieras.js","20261220.2"]'), 'the finance operations form must refresh');
   const approvalVersion = '20261213.2';
