@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.260 — Jornada dashboard completion and price pre-start alerts.
+// v9.5.261 — Jornada dashboard completion and price pre-start alerts.
 (function hotfixV9475(){
-  const VERSION="9.5.260";
+  const VERSION="9.5.261";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){
@@ -174,7 +174,7 @@
     ["m35-turnos-asignaciones-fix.js","35.3"],["m36-turnos-asignaciones-offline.js","36.2"],["m38-productos-cards.js","38.2"],["m42-reportes-dashboard.js","42.5"],
     ["m43-productos-layout-fix.js","43.3"],["m44-productos-vistas.js","44.6"],["m45-reportes-ux-final.js","45.3"],["m47-productos-vista-final.js","47.6"],
     ["m49-turnos-layout-definitivo.js","49.7"],["m50-turno-step1-order.js","50.4"],["m54-movimientos-client-bridge.js","54.1"],["m51-movimientos-centro.js","51.13"],["m52-movimientos-auth-retry.js","52.2"],["movimiento-multiple.js","20261225.2"],["inventario-auditoria.js","1.2"],["hotfix-16-5-movimientos-operaciones-flotantes-20260902.js","16.15"],
-    ["m53-inventario-centro.js","53.20"],["m55-productos-import.js","55.5"],["p0a-local-reads.js","p0a.2"],["m56-turnos-secuencia-ui.js","56.8"],["m57-turnos-sesion-ux-fix.js","57.6"],
+    ["m53-inventario-centro.js","53.21"],["m55-productos-import.js","55.5"],["p0a-local-reads.js","p0a.2"],["m56-turnos-secuencia-ui.js","56.8"],["m57-turnos-sesion-ux-fix.js","57.6"],
     ["m68-ventas-pos-definitivo.js","9.5.249"],["hotfix-regresiones-20260902.js","20261219.2"],
     ["hotfix-inventario-inmediato-20260902.js","20260902.1"],["hotfix-integracion-final-20260902.js","20260902.1"],
     ["hotfix-14-regresiones-20260902.js","14.3"],["bc14-ventas-stock.js","2.1"],

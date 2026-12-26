@@ -235,3 +235,26 @@ test("fresh archive status overrides stale catalog and archive is at top",async(
  await w.refrescarInventario();assert.deepEqual(visibleIds(w),["p-normal","p-bajo"]);
  w.__BCInventoryArchiveConfirmed("p-normal");assert.ok(visibleIds(w).includes("p-normal"));
 });
+
+
+test("M53 trims only redundant zero decimals in the inventory total and compacts its display", async (t) => {
+  const { window } = await boot(t);
+  const totalValue = () => window.document.querySelector(
+    "#inv-resumen .bc-m53-metric:first-child .bc-m53-metric-value"
+  ).textContent;
+  assert.equal(totalValue(), "$45", "integer inventory totals must not show redundant .00");
+
+  const original = FIXTURES[0].valor_inventario;
+  try {
+    FIXTURES[0].valor_inventario = 40.25;
+    await window.refrescarInventario();
+    assert.equal(totalValue(), "$45.25", "real cents must remain visible");
+  } finally {
+    FIXTURES[0].valor_inventario = original;
+  }
+
+  const style = window.document.getElementById("bc-m53-inventario-css");
+  assert.ok(style, "M53 must install its inventory styles");
+  assert.match(style.textContent, /bc-m53-metrics>\\.bc-m53-metric:first-child\\s+\\.bc-m53-metric-value/);
+  assert.match(style.textContent, /font-size:\\.74rem!important/);
+});
