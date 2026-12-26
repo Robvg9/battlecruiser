@@ -39,8 +39,50 @@ test("dashboard and monthly report call read-only admin RPC, not credit actions"
 });
 test("loader and Service Worker use same economic module",()=>{
  const a=fs.readFileSync("public/app.js","utf8"),s=fs.readFileSync("public/service-worker.js","utf8");
- assert.match(a,/\["payroll-economic\.js","1\.4"\]/);assert.match(s,/payroll-economic\.js\?v=1\.4/);
+ assert.match(a,/\["payroll-economic\.js","1\.5"\]/);assert.match(s,/payroll-economic\.js\?v=1\.5/);
 });
+test("an owner can defer the decision; canceling the proposal never applies money",async t=>{
+ const {w,api}=fixture(t),host=w.document.getElementById("host"),calls=[];
+ w.prompt=()=> "Esperar a la próxima Jornada y revisar el saldo.";
+ w.confirm=()=>false;
+ w.BCPayrollBridge={rpc:async(name,args)=>{
+   calls.push([name,args]);
+   if(name==="bc7_payroll_economic_month")return {almacenes:[{almacen_id:"qa",almacen:"QA",saldo_apertura:0,saldo_cierre:0}],filas:[{almacen_id:"qa",salario_id:"salary-1",dependienta:"Adriana",fecha_inicio:"2026-12-19",fecha_fin:"2026-12-20",diferencia:11570,descuentos:0,compensacion:0,salario_neto:10557.5,estado:"REVISION_MANUAL",revision:"APROBACION_DUENO_PENDIENTE"}],resumen:{}};
+   if(name==="bc7_payroll_live_preview")return [];
+   if(name==="bc7_payroll_economic_preview")return {estado:"RESUELTO",sobrante_disponible:7000,cobertura_hasta:"2026-12-25",propuesta:{estado:"RESUELTO",faltante:11570,compensacion:7000,descuento:4570,neto:5987.5}};
+   throw new Error("Unexpected write RPC "+name);
+ }};
+ api.mount(host);await new Promise(resolve=>w.setTimeout(resolve,20));
+ const button=host.querySelector('[data-bcecon-review="salary-1"]');assert.ok(button);button.click();
+ await new Promise(resolve=>w.setTimeout(resolve,20));
+ assert.ok(calls.some(x=>x[0]==="bc7_payroll_economic_preview"));
+ assert.ok(!calls.some(x=>x[0]==="bc7_payroll_economic_approve"));
+ assert.match(host.querySelector("[data-bcecon-status]").textContent,/No se aplicó nada/);
+});
+
+test("explicit approval sends the exact previewed amounts and coverage date",async t=>{
+ const {w,api}=fixture(t),host=w.document.getElementById("host"),calls=[];
+ w.prompt=()=> "Aprobación del Dueño.";
+ w.confirm=()=>true;
+ w.BCPayrollBridge={rpc:async(name,args)=>{
+   calls.push([name,args]);
+   if(name==="bc7_payroll_economic_month")return {almacenes:[{almacen_id:"qa",almacen:"QA",saldo_apertura:0,saldo_cierre:0}],filas:[{almacen_id:"qa",salario_id:"salary-2",dependienta:"Adriana",fecha_inicio:"2026-12-19",fecha_fin:"2026-12-20",diferencia:11570,descuentos:0,compensacion:0,salario_neto:10557.5,estado:"REVISION_MANUAL",revision:"APROBACION_DUENO_PENDIENTE"}],resumen:{}};
+   if(name==="bc7_payroll_live_preview")return [];
+   if(name==="bc7_payroll_economic_preview")return {estado:"RESUELTO",sobrante_disponible:7000,cobertura_hasta:"2026-12-25",propuesta:{estado:"RESUELTO",faltante:11570,compensacion:7000,descuento:4570,neto:5987.5}};
+   if(name==="bc7_payroll_economic_approve")return {estado:"RESUELTO",compensacion:7000,descuento:4570};
+   throw new Error("Unexpected RPC "+name);
+ }};
+ api.mount(host);await new Promise(resolve=>w.setTimeout(resolve,20));
+ host.querySelector('[data-bcecon-review="salary-2"]').click();
+ await new Promise(resolve=>w.setTimeout(resolve,40));
+ const approval=calls.find(x=>x[0]==="bc7_payroll_economic_approve");assert.ok(approval);
+ assert.equal(approval[1].p_expected_compensation,7000);
+ assert.equal(approval[1].p_expected_discount,4570);
+ assert.equal(approval[1].p_expected_available,7000);
+ assert.equal(approval[1].p_coverage_end,"2026-12-25");
+ assert.match(host.querySelector("[data-bcecon-status]").textContent,/Aprobado por ti/);
+});
+
 test("partial coverage is explicit and retained wage is provisional",t=>{
  const {api}=fixture(t);
  const markup=api.reportHtml({cobertura:{turnos_aprobados:12,turnos_con_nomina:2,turnos_sin_nomina:10},resumen:{neto_listo:0,salario_pagado:0,neto_retenido_provisional:10000},filas:[{estado:"REVISION_MANUAL",salario_neto:10000,revision:"EVIDENCIA_ANTERIOR_INCOMPLETA"}]});
