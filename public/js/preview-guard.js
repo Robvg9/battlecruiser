@@ -12,7 +12,7 @@
   if (!PREVIEW_ORIGINS.has(currentOrigin) && !PREVIEW_HOST_PATTERN.test(currentOrigin)) return;
 
   window.__BC_PREVIEW_READ_ONLY__ = true;
-  window.__BC_PREVIEW_GUARD_VERSION__ = "1.3";
+  window.__BC_PREVIEW_GUARD_VERSION__ = "1.4";
 
   // RPCs whose contracts are read-only. Every other PostgREST RPC is denied
   // in preview rather than risking a write to the single LIVE Supabase project.
@@ -35,6 +35,15 @@
     // Read-only listing of completed transfers not yet attributed to a Jornada.
     // Its server-side auth and responsible/admin checks remain authoritative.
     "bc7_transferencias_pendientes_vinculo_jornada",
+    // Read-only inventory projections and the last confirmed physical count.
+    // The database functions enforce reportes/ver for the authenticated caller.
+    "inventario_enriquecido",
+    "inventario_mixto_enriquecido",
+    "inventario_ultimo_cuadre_final",
+    // Read-only price-change history; the function checks auth and reportes/ver.
+    "bc_movimientos_historial_cambios_precio",
+    // Read-only archive listing; the function checks auth, products/edit and admin.
+    "bc_inventory_archived_products",
     // Read-only warehouse windows and movement history; both enforce report permission server-side.
     "bc_movimientos_resumen_ventanas",
     "movimientos_producto",
