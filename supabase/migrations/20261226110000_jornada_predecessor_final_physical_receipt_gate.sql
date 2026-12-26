@@ -1,3 +1,13 @@
+-- Step 7 fixtures may omit the delayed-opening support migration. Ensure the
+-- column/index exist here too; this is a no-op in LIVE where they already exist.
+ALTER TABLE public.turno_sesiones
+  ADD COLUMN IF NOT EXISTS inicial_diferido_de uuid
+  REFERENCES public.turno_sesiones(id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS bc7_one_delayed_successor
+  ON public.turno_sesiones(inicial_diferido_de)
+  WHERE inicial_diferido_de IS NOT NULL AND estado <> 'CANCELADA';
+
 -- Require a real predecessor FINAL and a physical receipt before a successor
 -- Jornada may confirm its INITIAL inventory. A FINAL creates a pending delivery,
 -- never an accepted receipt or an INITIAL cut by itself.
