@@ -46,6 +46,7 @@ test("only the physical-receipt RPC resolves the deferred opening and its price 
   assert.match(migration,/lineas_anteriores/);
   assert.match(migration,/snapshot_previo_completo/);
   assert.match(migration,/destination_warehouse\\.tipo = 'minorista'/);
+  assert.match(migration,/bc7_predecesora_jornada\\(destination\\.id\\) = e\\.origen_sesion_id/);
   assert.match(migration,/Recepción física conciliada desde la entrega/);
   assert.match(migration,/DROP TRIGGER IF EXISTS bc7_heredar_ajuste/);
 });
