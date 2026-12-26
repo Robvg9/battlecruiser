@@ -146,13 +146,13 @@ test("Release cache keys and Service Worker precache match the modified inventor
   assert.ok(swVersion, "Service Worker must expose its release version");
   assert.ok(approvalVersion, "admin approvals module must expose its cache version");
   assert.equal(swVersion[1], appVersion[1], "app and Service Worker release versions must match");
-  assert.ok(app.includes('["m53-inventario-centro.js","53.20"]'));
+  assert.ok(app.includes('["m53-inventario-centro.js","53.21"]'));
   assert.match(app, /ui-operaciones-hub\.js","43\.6/);
   assert.ok(app.includes('["operaciones-financieras.js","20261220.2"]'));
   assert.ok(app.includes('["aprobaciones-admin.js","20261213.2"]'));
   assert.match(app, /inventario-detalle\.js","75"/);
   assert.match(app, /compra-multiple\.js","27\.21"/);
-  assert.ok(app.includes('["bc7-jornada-ui.js","8.14"]'));
+  assert.ok(app.includes('["bc7-jornada-ui.js","8.19"]'));
   assert.ok(app.includes('["movimiento-multiple.js","20261225.2"]'));
   assert.match(index, /productos\.js\?v=20261220\.1/);
   assert.ok(styleVersion, "index must expose its independent stylesheet version");
@@ -165,10 +165,10 @@ test("Release cache keys and Service Worker precache match the modified inventor
   for (const asset of [
     "inventario-detalle.js?v=75",
     "operaciones-financieras.js?v=20261220.2",
-    "bc7-jornada-ui.js?v=8.14",
+    "bc7-jornada-ui.js?v=8.19",
     "ui-operaciones-hub.js?v=43.6",
     "almacenes.js?v=20261220.3",
-    "m53-inventario-centro.js?v=53.20",
+    "m53-inventario-centro.js?v=53.21",
     "movimiento-multiple.js?v=20261225.2",
     "productos.js?v=20261220.1",
     "compra-multiple.js?v=27.21",
