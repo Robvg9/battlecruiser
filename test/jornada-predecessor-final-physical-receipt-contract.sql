@@ -14,7 +14,12 @@ BEGIN
     SELECT 1 FROM information_schema.columns
     WHERE table_schema='public' AND table_name='turno_sesiones'
       AND column_name='inicial_diferido_de'
-  ) OR to_regclass('public.bc7_one_delayed_successor') IS NULL THEN
+  ) OR to_regclass('public.bc7_one_delayed_successor') IS NULL
+     OR NOT EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='turno_jornada_inventario_cortes'
+         AND column_name='inicio_heredado_at'
+     ) THEN
     RAISE EXCEPTION 'FAIL: delayed predecessor support column/index must exist';
   END IF;
 
