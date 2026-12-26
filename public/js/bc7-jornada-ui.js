@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.14 - full circular icon-first worker shortcuts and deliberate long-press reopening.
+// v8.19 - verified final inventory refresh across cross-tab queue sync and count sealing.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -1357,6 +1357,172 @@
     });return state.workspaceOperationPromise;
   }
 
+  let workspaceInventoryProjectionSessionId='';
+  let workspaceInventoryProjectionVerifiedAt=0;
+  let workspaceInventoryProjectionRequest=0;
+  let workspaceInventoryProjectionRerendering=false;
+  function workspaceProductIds(products){
+    return arr(products).map(item=>String(item?.producto_id||item?.id||'').trim()).filter(Boolean).sort();
+  }
+  function sameWorkspaceProductIds(left,right){
+    const a=workspaceProductIds(left),b=workspaceProductIds(right);
+    return a.length===b.length&&a.every((id,index)=>id===b[index]);
+  }
+  function workspaceProductRowsSignature(products){
+    return arr(products).map(item=>
+      String(item?.producto_id||item?.id||'')+'\u001f'+String(item?.nombre||'')+'\u001f'+String(item?.unidad||'')
+    ).sort();
+  }
+  function sameWorkspaceProductRows(left,right){
+    const a=workspaceProductRowsSignature(left),b=workspaceProductRowsSignature(right);
+    return a.length===b.length&&a.every((value,index)=>value===b[index]);
+  }
+  function countFormProductIds(form){
+    return Array.from(form?.querySelectorAll('[data-bc7-count]')||[])
+      .map(input=>String(input.dataset.bc7Count||'').trim()).filter(Boolean);
+  }
+  function finalCountInputValues(form){
+    return new Map(Array.from(form?.querySelectorAll('[data-bc7-count]')||[])
+      .map(input=>[String(input.dataset.bc7Count||''),String(input.value||'')]).filter(([id])=>!!id));
+  }
+  function restoreFinalCountInputValues(values,formType){
+    if(!values||!values.size)return;
+    const type=formType||'FINAL';
+    const target=$('bc7-workspace-body')?.querySelector('[data-bc7-count-form="'+type+'"]')
+      ||document.querySelector('[data-bc7-count-form="'+type+'"]');
+    if(!target)return;
+    target.querySelectorAll('[data-bc7-count]').forEach(input=>{
+      const id=String(input.dataset.bc7Count||'');
+      if(values.has(id))input.value=values.get(id);
+    });
+  }
+  async function refreshWorkspaceInventoryProjection(options){
+    const settings=options||{};
+    const current=state.detail;
+    const session=current?.sesion||{};
+    const sessionId=String(session.id||'');
+    const status=String(session.estado||'').toUpperCase();
+    if(!sessionId||String(state.selected||'')!==sessionId
+       ||!['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(status)
+       ||current?.cortes?.FINAL){
+      return {ok:true,changed:false,skipped:true};
+    }
+    const affectedWarehouses=arr(settings.warehouseIds).map(value=>String(value||'')).filter(Boolean);
+    if(affectedWarehouses.length&&!affectedWarehouses.includes(String(session.almacen_id||''))){
+      return {ok:true,changed:false,skipped:true};
+    }
+    if(!settings.force&&workspaceInventoryProjectionSessionId===sessionId
+       &&workspaceInventoryProjectionVerifiedAt>0
+       &&Date.now()-workspaceInventoryProjectionVerifiedAt<10000
+       &&current.workspaceLocal!==true){
+      return {ok:true,changed:false,skipped:true};
+    }
+    if(!navigator.onLine||offlineReadAvailable()||window.__BC_OFFLINE_AUTH__===true){
+      workspaceInventoryProjectionVerifiedAt=0;
+      if(settings.showStatus)setStatus('Conéctate para actualizar la lista completa de productos antes del inventario final. No se ha guardado ningún conteo.','error');
+      return {ok:false,changed:false,offline:true};
+    }
+    const requestVersion=state.workspaceRequestVersion;
+    const requestId=++workspaceInventoryProjectionRequest;
+    const previousProducts=arr(current.productos);
+    const renderedIds=settings.form?countFormProductIds(settings.form):workspaceProductIds(previousProducts);
+    const savedValues=finalCountInputValues(settings.form);
+    const formType=settings.form?.dataset?.bc7CountForm||'FINAL';
+    try{
+      const fresh=await boundedWorkspaceRead(
+        rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true}),
+        12000
+      );
+      if(!fresh||String(fresh.sesion?.id||'')!==sessionId){
+        throw new Error('El servidor no devolvió el inventario de la Jornada seleccionada.');
+      }
+      if(requestId!==workspaceInventoryProjectionRequest
+         ||requestVersion!==state.workspaceRequestVersion
+         ||String(state.selected||'')!==sessionId
+         ||String(state.detail?.sesion?.id||'')!==sessionId){
+        return {ok:false,changed:false,superseded:true};
+      }
+      const freshProducts=arr(fresh.productos);
+      const changed=!sameWorkspaceProductRows(previousProducts,freshProducts)
+        ||!sameWorkspaceProductIds(renderedIds.map(producto_id=>({producto_id})),freshProducts);
+      const updated={
+        ...state.detail,
+        ...fresh,
+        is_admin:state.detail?.is_admin===true,
+        server_responsible_access:state.detail?.server_responsible_access===true,
+        workspaceLocal:false
+      };
+      state.detail=updated;
+      workspaceInventoryProjectionSessionId=sessionId;
+      workspaceInventoryProjectionVerifiedAt=Date.now();
+      if(changed){
+        if(typeof checklistModalContext!=='undefined'&&checklistModalContext)closeChecklistModal({restore:true});
+        workspaceInventoryProjectionRerendering=true;
+        try{renderWorkspace(updated);}finally{workspaceInventoryProjectionRerendering=false;}
+        restoreFinalCountInputValues(savedValues,formType);
+      }
+      if(settings.showStatus){
+        setStatus(changed
+          ?'La lista de productos cambió. Se actualizó desde el servidor; revisa los productos nuevos antes de confirmar.'
+          :'La lista de productos está actualizada y verificada desde el servidor.','ok');
+      }
+      return {ok:true,changed,products:freshProducts};
+    }catch(error){
+      if(requestId===workspaceInventoryProjectionRequest)workspaceInventoryProjectionVerifiedAt=0;
+      if(settings.showStatus)setStatus('No se pudo verificar el inventario completo desde el servidor: '+friendlyError(error,'inventory')+'. No se guardó ningún conteo.','error');
+      return {ok:false,changed:false,error};
+    }
+  }
+  function publishWorkspaceInventoryProjectionChange(payload){
+    const detail=payload&&typeof payload==='object'?payload:{};
+    try{window.dispatchEvent(new CustomEvent('bc:inventory-projection-changed',{detail}));}catch(_){}
+    try{
+      if(typeof BroadcastChannel==='function'){
+        const channel=new BroadcastChannel('bc-inventory-projection');
+        channel.postMessage(detail);
+        channel.close();
+      }
+    }catch(_){}
+  }
+  if(typeof window.addEventListener==='function'){
+    window.addEventListener('online',()=>{
+      workspaceInventoryProjectionVerifiedAt=0;
+      void refreshWorkspaceInventoryProjection({force:true,showStatus:false});
+    });
+    window.addEventListener('bc:data-changed',event=>{
+      const change=event?.detail||{};
+      const domains=Array.isArray(change.domains)?change.domains.map(value=>String(value||'')):[];
+      const operation=String(change.operation||'');
+      if(!['producto','producto_actualizar','producto_estado','transferencia'].includes(operation)
+         &&!domains.some(domain=>['inventory','products','stock','transfers'].includes(domain)))return;
+      workspaceInventoryProjectionVerifiedAt=0;
+      void refreshWorkspaceInventoryProjection({force:true,showStatus:false});
+    });
+    window.addEventListener('bc:inventory-projection-changed',event=>{
+      void refreshWorkspaceInventoryProjection({
+        force:true,
+        showStatus:true,
+        warehouseIds:event?.detail?.warehouseIds
+      });
+    });
+  }
+  if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+    document.addEventListener('visibilitychange',()=>{
+      if(!document.hidden)void refreshWorkspaceInventoryProjection({showStatus:false});
+    });
+  }
+  if(typeof window.addEventListener==='function')try{
+    if(typeof BroadcastChannel==='function'){
+      const inventoryChannel=new BroadcastChannel('bc-inventory-projection');
+      inventoryChannel.addEventListener('message',event=>{
+        const detail=event?.data&&typeof event.data==='object'?event.data:{};
+        if(typeof window.dispatchEvent==='function'){
+          try{window.dispatchEvent(new CustomEvent('bc:inventory-projection-changed',{detail}));}catch(_){}
+        }
+      });
+    }
+  }catch(_){}
+  window.bcPublishInventoryProjectionChange=publishWorkspaceInventoryProjectionChange;
   function activateWorkspaceTab(name){
     const allowed=['inventario','operacion','movimientos'];
     const tab=allowed.includes(name)?name:(name==='finanzas'?'operacion':'inventario');
@@ -1368,6 +1534,7 @@
       button.classList.toggle('active',active);
     });
     body.querySelectorAll('[data-bc7-workspace-panel]').forEach(panel=>{panel.hidden=panel.getAttribute('data-bc7-workspace-panel')!==tab;});
+    if(tab==='inventario'&&state.detail&&!workspaceInventoryProjectionRerendering)void refreshWorkspaceInventoryProjection({force:true,showStatus:false});
     if(tab==='operacion'&&state.detail){
       ensureWorkspaceOperationData(state.detail);
       if(state.workspaceOperationLoaded&&quickPortal?.kind!=='worker'){
@@ -3074,17 +3241,36 @@
         }).join('')+'</tbody></table></div>')
       :empty;
 
+    const sealedCutDate=String(session.fecha_fin||session.fecha||'').slice(0,10);
+    const sealedCutTime=String(session.hora_fin_prevista||'23:00').slice(0,5);
+    const sealedCutLabel=(sealedCutDate+' '+sealedCutTime+' '+String(session.zona_horaria||'America/Havana')).trim();
     const sealedCaptureNote=sealedResponsibleCapture
-      ?'<div class="bc7-note"><b>Tu inventario final · corte del 20/11/2026 a las 23:00</b><p>Cuenta físicamente todos los productos de esta lista desde tu cuenta de responsable. Se guarda con tu usuario y representa el corte original; no reabre la operación ni modifica el stock global.</p></div>'
+      ?'<div class="bc7-note"><b>Tu inventario final · corte '+esc(sealedCutLabel)+'</b><p>Cuenta físicamente todos los productos de esta lista desde tu cuenta de responsable. Se guarda con tu usuario y representa el corte operativo original; no reabre la operación ni modifica el stock global.</p></div>'
       :sealedAdminCapture
-        ?'<div class="bc7-note"><b>Captura histórica ADMIN · sin reabrir la Jornada</b><p>Exporta la hoja «Inventario final» de la plantilla como CSV UTF-8 y súbela aquí. Debe incluir exactamente las familias del corte inicial y las cantidades físicas al 20/11/2026 23:00, hora de Cuba. No uses el stock actual ni incluyas las transferencias del 21/11.</p></div>'
+        ?'<div class="bc7-note"><b>Captura histórica ADMIN · sin reabrir la Jornada</b><p>Exporta la hoja «Inventario final» de la plantilla como CSV UTF-8 y súbela aquí. Debe incluir exactamente los productos/familias con evidencia en el período de esta Jornada y las cantidades físicas al corte operativo original ('+esc(sealedCutLabel)+'). No uses el stock actual como conteo físico.</p></div>'
         :'';
+    const refreshFinalControl=type==='FINAL'
+      ?'<div class="bc7-actions bc7-inventory-refresh-control"><button type="button" class="bc7-btn" data-bc7-refresh-final-inventory>Verificar catálogo del período</button><small class="bc7-muted">Comprueba el catálogo completo del período antes de contar. No modifica existencias ni cantidades.</small></div>'
+      :'';
     const sealedCaptureFile=sealedAdminCapture
       ?'<label class="bc7-field">Archivo CSV del inventario final<input type="file" accept=".csv,text/csv" data-bc7-sealed-final-file required><small class="bc7-muted">Columnas requeridas: «Producto ID» y «Final físico al corte». El nombre y SHA-256 del archivo quedarán auditados.</small></label><input type="hidden" data-bc7-count-idempotency value=""><input type="hidden" data-bc7-count-source-sha value="">'
       :sealedResponsibleCapture?'<input type="hidden" data-bc7-count-idempotency value="">':'';
     const captureAttribute=sealedAdminCapture?'data-bc7-sealed-final-capture="true"':(sealedResponsibleCapture?'data-bc7-sealed-final-capture="responsible"':'');
-    return openingNote+sealedCaptureNote+'<p class="bc7-muted">Cuenta físicamente cada producto del listado. La referencia del día anterior es solo una ayuda; el nuevo corte requiere confirmación física explícita. El stock del sistema solo sirve como comparación y no se copia como conteo físico.</p><form data-bc7-count-form="'+type+'" '+captureAttribute+'>'+table+sealedCaptureFile+'<label class="bc7-field">Observación (opcional)<input data-bc7-count-note maxlength="1000" placeholder="Incidencia o aclaración del conteo"></label><div class="bc7-actions"><button class="bc7-btn primary" type="submit">Guardar y confirmar '+(type==='INICIAL'?'inventario inicial':'inventario final')+'</button></div><p class="bc7-msg" data-bc7-count-msg></p></form>';
+    return openingNote+sealedCaptureNote+refreshFinalControl+'<p class="bc7-muted">Cuenta físicamente cada producto del listado. La referencia del día anterior es solo una ayuda; el nuevo corte requiere confirmación física explícita. El stock del sistema solo sirve como comparación y no se copia como conteo físico.</p><form data-bc7-count-form="'+type+'" '+captureAttribute+'>'+table+sealedCaptureFile+'<label class="bc7-field">Observación (opcional)<input data-bc7-count-note maxlength="1000" placeholder="Incidencia o aclaración del conteo"></label><div class="bc7-actions"><button class="bc7-btn primary" type="submit">Guardar y confirmar '+(type==='INICIAL'?'inventario inicial':'inventario final')+'</button></div><p class="bc7-msg" data-bc7-count-msg></p></form>';
   }
+  document.addEventListener('click',async function(event){
+    const refreshButton=event.target&&event.target.closest?event.target.closest('[data-bc7-refresh-final-inventory]'):null;
+    if(refreshButton){
+      event.preventDefault();
+      const form=refreshButton.closest('[data-bc7-count-form="FINAL"]');
+      refreshButton.disabled=true;
+      try{
+        const result=await refreshWorkspaceInventoryProjection({force:true,form,showStatus:true});
+        if(!result.ok&&!result.skipped)setStatus('No se pudo verificar la lista completa. No guardes un conteo parcial; recupera la conexión y vuelve a actualizar.','error');
+      }finally{if(refreshButton.isConnected)refreshButton.disabled=false;}
+      return;
+    }
+  },true);
   document.addEventListener('click',function(event){
     const button=event.target&&event.target.closest?event.target.closest('[data-bc7-open-operation-checklist]'):null;
     if(!button)return;
@@ -3711,6 +3897,8 @@
     closeChecklistModal({restore:false});
     if(!$('bc7-workspace')||!$('bc7-workspace-body'))return false;
     const requestVersion=++state.workspaceRequestVersion;
+    workspaceInventoryProjectionRequest++;
+    workspaceInventoryProjectionVerifiedAt=0;
     const isNewSelection=String(state.selected||'')!==String(sessionId||'');
     state.detail=null;
     state.workspaceOperationSessionId=String(sessionId||'');
@@ -3739,6 +3927,8 @@
       detail.entrega_compartida=delivery;
       detail.workspaceLocal=local;
       detail.is_admin=!!state.admin;
+      workspaceInventoryProjectionSessionId=String(sessionId||'');
+      workspaceInventoryProjectionVerifiedAt=local?0:Date.now();
       if(isNewSelection&&detail.sesion?.es_minorista===true&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(detail.sesion.estado||'').toUpperCase()))state.workspaceTab='operacion';
       state.selected=sessionId;renderWorkspace(detail);
       if(local)setStatus('Estás viendo la última copia guardada de esta jornada. Al recuperar la conexión, actualiza antes de confirmar.','');
@@ -3791,7 +3981,7 @@
       const id=String(cells[idIndex]||'').trim().replace(/^"|"$/g,'');
       let raw=String(cells[qtyIndex]||'').trim();
       if(delimiter===';')raw=raw.replace(',','.');
-      if(!id||!expected.has(id))throw new Error('La fila '+(i+1)+' contiene un producto que no pertenece al corte inicial: '+(id||'(sin ID)')+'.');
+      if(!id||!expected.has(id))throw new Error('La fila '+(i+1)+' contiene un producto que no pertenece al inventario FINAL de este período: '+(id||'(sin ID)')+'.');
       if(seen.has(id))throw new Error('El producto '+id+' aparece más de una vez en el CSV.');
       if(raw===''||!/^\d+(?:\.\d{1,3})?$/.test(raw)||!Number.isFinite(Number(raw))||Number(raw)<0)
         throw new Error('Cantidad inválida para el producto '+id+' en la fila '+(i+1)+'.');
@@ -3799,7 +3989,7 @@
     }
     if(seen.size!==expected.size){
       const missing=Array.from(expected.keys()).filter(id=>!seen.has(id));
-      throw new Error('El CSV está incompleto: faltan '+missing.length+' productos del corte inicial.');
+      throw new Error('El CSV está incompleto: faltan '+missing.length+' productos del inventario FINAL del período.');
     }
     lines.forEach(line=>{const input=expected.get(String(line.producto_id));if(input)input.value=String(line.cantidad);});
     return lines;
@@ -3833,6 +4023,28 @@
     }
     const bad=lines.find(x=>x.cantidad===''||!Number.isFinite(Number(x.cantidad))||Number(x.cantidad)<0||!/^\d+(?:\.\d{1,3})?$/.test(String(x.cantidad)));
     if(bad){msg(form.querySelector('[data-bc7-count-msg]'),'Cuenta todos los productos e introduce cantidades válidas con hasta 3 decimales.','error');return;}
+    if(type==='FINAL'){
+      if(form.dataset.bc7InventoryVerifying==='1')return;
+      form.dataset.bc7InventoryVerifying='1';
+      let freshness;
+      try{
+        freshness=await refreshWorkspaceInventoryProjection({force:true,form,showStatus:false});
+      }finally{
+        delete form.dataset.bc7InventoryVerifying;
+      }
+      if(!freshness?.ok){
+        setStatus('No se pudo comprobar la lista completa del inventario FINAL en el servidor. No se guardó ningún conteo.','error');
+        const currentForm=$('bc7-workspace-body')?.querySelector('[data-bc7-count-form="FINAL"]');
+        msg(currentForm?.querySelector('[data-bc7-count-msg]'),'No se guardó. Recupera la conexión y vuelve a actualizar la lista completa de productos.','error');
+        return;
+      }
+      if(freshness.changed){
+        setStatus('Se detectaron productos nuevos o cambios en el período. La lista se actualizó; revisa los productos y vuelve a confirmar el FINAL.','ok');
+        const currentForm=$('bc7-workspace-body')?.querySelector('[data-bc7-count-form="FINAL"]');
+        msg(currentForm?.querySelector('[data-bc7-count-msg]'),'La lista cambió y ya se actualizó. Revisa y cuenta los productos que faltaban; todavía no se guardó el FINAL.','error');
+        return;
+      }
+    }
     const note=form.querySelector('[data-bc7-count-note]')?.value||null;
     const label=type==='INICIAL'?'inventario inicial':'inventario final';
     const confirmText=sealedAdmin
