@@ -526,6 +526,9 @@ BEGIN
     JOIN public.turno_sesiones destination
       ON destination.id = e.destino_sesion_id
      AND destination.bloque = 'JORNADA'
+    JOIN public.almacenes destination_warehouse
+      ON destination_warehouse.id = destination.almacen_id
+     AND destination_warehouse.tipo = 'minorista'
     JOIN public.turno_jornada_inventario_cortes initial_cut
       ON initial_cut.turno_sesion_id = destination.id
      AND initial_cut.tipo = 'INICIAL'
