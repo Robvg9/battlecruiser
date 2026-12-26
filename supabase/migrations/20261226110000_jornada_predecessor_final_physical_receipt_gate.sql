@@ -9,30 +9,31 @@ STABLE
 SECURITY DEFINER
 SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
-  SELECT previous.id
+  SELECT coalesce(destination.inicial_diferido_de, previous.id)
   FROM public.turno_sesiones destination
   JOIN public.almacenes destination_warehouse
     ON destination_warehouse.id = destination.almacen_id
    AND destination_warehouse.tipo = 'minorista'
-  JOIN public.turno_jornada_programacion destination_program
-    ON destination_program.id = destination.jornada_programacion_id
-  JOIN public.turno_sesiones previous
-    ON previous.almacen_id = destination.almacen_id
-   AND previous.bloque = 'JORNADA'
-   AND previous.id IS DISTINCT FROM destination.id
-  JOIN public.turno_jornada_programacion previous_program
-    ON previous_program.id = previous.jornada_programacion_id
+  LEFT JOIN LATERAL (
+    SELECT predecessor.id
+    FROM public.turno_sesiones predecessor
+    JOIN public.turno_jornada_programacion predecessor_program
+      ON predecessor_program.id = predecessor.jornada_programacion_id
+    WHERE predecessor.almacen_id = destination.almacen_id
+      AND predecessor.bloque = 'JORNADA'
+      AND predecessor.id IS DISTINCT FROM destination.id
+      AND coalesce(predecessor_program.fecha_fin, predecessor_program.fecha) + 1 = destination.fecha
+      AND predecessor.estado NOT IN ('CANCELADA', 'CANCELADO', 'ANULADA', 'ANULADO')
+    ORDER BY
+      coalesce(predecessor_program.fecha_fin, predecessor_program.fecha) DESC,
+      predecessor.corte_operativo_at DESC NULLS LAST,
+      predecessor.numero_dia DESC,
+      predecessor.id DESC
+    LIMIT 1
+  ) previous ON true
   WHERE destination.id = p_destino
     AND destination.bloque = 'JORNADA'
     AND destination.jornada_programacion_id IS NOT NULL
-    AND coalesce(previous_program.fecha_fin, previous_program.fecha) + 1 = destination.fecha
-    AND previous.estado NOT IN ('CANCELADA', 'CANCELADO', 'ANULADA', 'ANULADO')
-  ORDER BY
-    coalesce(previous_program.fecha_fin, previous_program.fecha) DESC,
-    previous.corte_operativo_at DESC NULLS LAST,
-    previous.numero_dia DESC,
-    previous.id DESC
-  LIMIT 1
 $function$;
 
 REVOKE ALL ON FUNCTION public.bc7_predecesora_jornada(uuid) FROM PUBLIC, anon, authenticated;
@@ -73,7 +74,7 @@ BEGIN
     RETURN NULL;
   END IF;
 
-  v_predecessor_id := coalesce(d.inicial_diferido_de, public.bc7_predecesora_jornada(dest));
+  v_predecessor_id := public.bc7_predecesora_jornada(dest);
   IF v_predecessor_id IS NULL THEN
     RETURN NULL;
   END IF;
@@ -328,13 +329,13 @@ $old$;
     RAISE EXCEPTION 'El inventario final solo puede confirmarse durante la jornada.' USING ERRCODE='23514';
   END IF;
   IF upper(p_tipo)='FINAL'
-     AND coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)) IS NOT NULL
+     AND public.bc7_predecesora_jornada(v_s.id) IS NOT NULL
      AND (
        NOT EXISTS (
          SELECT 1
          FROM public.turno_jornada_inventario_cortes predecessor_final
          WHERE predecessor_final.turno_sesion_id =
-           coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
+           public.bc7_predecesora_jornada(v_s.id)
            AND predecessor_final.tipo = 'FINAL'
            AND predecessor_final.estado = 'CONFIRMADO'
        )
@@ -352,7 +353,7 @@ $old$;
            ON receipt.entrega_id = delivery.id
           AND receipt.estado = 'ACEPTADA'
          WHERE delivery.origen_sesion_id =
-           coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
+           public.bc7_predecesora_jornada(v_s.id)
            AND delivery.destino_sesion_id = v_s.id
            AND delivery.almacen_id = v_s.almacen_id
            AND delivery.estado = 'ACEPTADA'
@@ -384,23 +385,23 @@ DECLARE
   v_old text := $old$  RETURN v_result;$old$;
   v_new text := $new$
   v_result:=v_result||jsonb_build_object(
-    'predecesora_sesion_id',coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)),
+    'predecesora_sesion_id',public.bc7_predecesora_jornada(v_s.id),
     'espera_final_predecesora',(
-      coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)) IS NOT NULL
+      public.bc7_predecesora_jornada(v_s.id) IS NOT NULL
       AND NOT EXISTS (
         SELECT 1
         FROM public.turno_jornada_inventario_cortes c
-        WHERE c.turno_sesion_id=coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
+        WHERE c.turno_sesion_id=public.bc7_predecesora_jornada(v_s.id)
           AND c.tipo='FINAL'
           AND c.estado='CONFIRMADO'
       )
     ),
     'recepcion_fisica_pendiente',(
-      coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)) IS NOT NULL
+      public.bc7_predecesora_jornada(v_s.id) IS NOT NULL
       AND EXISTS (
         SELECT 1
         FROM public.turno_jornada_inventario_cortes c
-        WHERE c.turno_sesion_id=coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
+        WHERE c.turno_sesion_id=public.bc7_predecesora_jornada(v_s.id)
           AND c.tipo='FINAL'
           AND c.estado='CONFIRMADO'
       )
@@ -411,7 +412,7 @@ DECLARE
         JOIN public.turno_jornada_inventario_recepciones receipt
           ON receipt.entrega_id=delivery.id
          AND receipt.estado='ACEPTADA'
-        WHERE delivery.origen_sesion_id=coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
+        WHERE delivery.origen_sesion_id=public.bc7_predecesora_jornada(v_s.id)
           AND delivery.destino_sesion_id=v_s.id
           AND delivery.almacen_id=v_s.almacen_id
           AND delivery.estado='ACEPTADA'
