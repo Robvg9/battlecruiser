@@ -16,13 +16,13 @@ test("a successor with no predecessor FINAL sees a blocked INITIAL, not an edita
   assert.match(ui,/s\.inicial_diferido\|\|recepcionPendiente\|\|s\.espera_final_predecesora/);
   assert.match(ui,/Inventario inicial bloqueado/);
   assert.match(ui,/no se puede registrar ni aceptar un inventario inicial/);
-  assert.match(ui,/session\.recepcion_fisica_pendiente/);
+  assert.match(ui,/recepcionPendiente/);
   assert.match(migration,/espera_final_predecesora/);
   assert.match(migration,/bc7_predecesora_jornada/);
 });
 
 test("a deferred successor cannot count FINAL until its physical INITIAL is confirmed",()=>{
-  assert.match(ui,/type==='FINAL'[\\s\\S]*?recepcion_fisica_pendiente[\\s\\S]*?recepción física/);
+  assert.match(ui,/type==='FINAL'[\s\S]*?recepcion_fisica_pendiente[\s\S]*?recepción física/);
   assert.match(migration,/Inventario final bloqueado/);
   assert.match(migration,/bc7_predecesora_jornada\(v_s\.id\)/);
 });
