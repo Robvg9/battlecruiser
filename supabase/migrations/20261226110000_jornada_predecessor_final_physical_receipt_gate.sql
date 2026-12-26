@@ -376,56 +376,60 @@ BEGIN
 END
 $patch$;
 
--- Expose predecessor FINAL and physical-receipt state to the PWA.
+-- Append predecessor FINAL and physical-receipt state to the PWA result.
+-- The stable JSON return anchor survives earlier continuity-alert extensions.
 DO $patch$
 DECLARE
   v_definition text;
-  v_old text := $old$'inicial_diferido',v_s.inicial_diferido_de is not null,'puede_diferir',public.bc7_origen_diferido(v_s.id) is not null,$old$;
-  v_new text := $new$'inicial_diferido',v_s.inicial_diferido_de is not null,'puede_diferir',public.bc7_origen_diferido(v_s.id) is not null,
-      'predecesora_sesion_id',coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)),
-      'espera_final_predecesora',(
-        coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)) IS NOT NULL
-        AND NOT EXISTS (
-          SELECT 1
-          FROM public.turno_jornada_inventario_cortes c
-          WHERE c.turno_sesion_id = coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
-            AND c.tipo = 'FINAL'
-            AND c.estado = 'CONFIRMADO'
-        )
-      ),
-      'recepcion_fisica_pendiente',(
-        coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)) IS NOT NULL
-        AND EXISTS (
-          SELECT 1
-          FROM public.turno_jornada_inventario_cortes c
-          WHERE c.turno_sesion_id = coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
-            AND c.tipo = 'FINAL'
-            AND c.estado = 'CONFIRMADO'
-        )
-        AND v_s.estado IN ('PENDIENTE','PROGRAMADA','EN_CURSO')
-        AND NOT EXISTS (
-          SELECT 1
-          FROM public.turno_jornada_inventario_entregas delivery
-          JOIN public.turno_jornada_inventario_recepciones receipt
-            ON receipt.entrega_id = delivery.id
-           AND receipt.estado = 'ACEPTADA'
-          WHERE delivery.origen_sesion_id = coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
-            AND delivery.destino_sesion_id = v_s.id
-            AND delivery.almacen_id = v_s.almacen_id
-            AND delivery.estado = 'ACEPTADA'
-        )
-      ),$new$;
+  v_old text := $old$  RETURN v_result;$old$;
+  v_new text := $new$
+  v_result:=v_result||jsonb_build_object(
+    'predecesora_sesion_id',coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)),
+    'espera_final_predecesora',(
+      coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)) IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.turno_jornada_inventario_cortes c
+        WHERE c.turno_sesion_id=coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
+          AND c.tipo='FINAL'
+          AND c.estado='CONFIRMADO'
+      )
+    ),
+    'recepcion_fisica_pendiente',(
+      coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)) IS NOT NULL
+      AND EXISTS (
+        SELECT 1
+        FROM public.turno_jornada_inventario_cortes c
+        WHERE c.turno_sesion_id=coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
+          AND c.tipo='FINAL'
+          AND c.estado='CONFIRMADO'
+      )
+      AND v_s.estado IN ('PENDIENTE','PROGRAMADA','EN_CURSO')
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.turno_jornada_inventario_entregas delivery
+        JOIN public.turno_jornada_inventario_recepciones receipt
+          ON receipt.entrega_id=delivery.id
+         AND receipt.estado='ACEPTADA'
+        WHERE delivery.origen_sesion_id=coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id))
+          AND delivery.destino_sesion_id=v_s.id
+          AND delivery.almacen_id=v_s.almacen_id
+          AND delivery.estado='ACEPTADA'
+      )
+    )
+  );
+  RETURN v_result;$new$;
 BEGIN
   SELECT pg_get_functiondef(
     'public.bc7_obtener_inventario_jornada(uuid)'::regprocedure
   ) INTO v_definition;
 
-  IF position(v_old IN v_definition) = 0
-     OR length(v_definition) - length(replace(v_definition, v_old, '')) <> length(v_old) THEN
-    RAISE EXCEPTION 'Unexpected Jornada inventory detail boundary; migration stopped safely.';
+  IF position(v_old IN v_definition)=0
+     OR length(v_definition)-length(replace(v_definition,v_old,''))<>length(v_old) THEN
+    RAISE EXCEPTION 'Unexpected stable JSON return boundary in bc7_obtener_inventario_jornada; migration stopped safely.';
   END IF;
 
-  EXECUTE replace(v_definition, v_old, v_new);
+  EXECUTE replace(v_definition,v_old,v_new);
 END
 $patch$;
 
