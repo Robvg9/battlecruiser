@@ -666,9 +666,9 @@ test("offline admin can prepare a local draft and select staff, but never valida
 });
 
 test("planner module is loaded immediately after Jornada and precached offline", () => {
-  assert.ok(APP.includes('["bc7-jornada-ui.js","8.16"]'));
+  assert.ok(APP.includes('["bc7-jornada-ui.js","8.17"]'));
   assert.ok(APP.includes('["bc7-visual-intelligent-planner.js","1.13"]'));
-  assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=8.16'));
+  assert.ok(SW.includes('./js/bc7-jornada-ui.js?v=8.17'));
   assert.ok(SW.includes('./js/bc7-visual-intelligent-planner.js?v=1.13'));
   assert.ok(SW.includes('BC_SW_VERSION = "9.5.259"'));
 });

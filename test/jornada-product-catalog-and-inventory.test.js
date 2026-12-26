@@ -46,6 +46,7 @@ test("a stale Jornada inventory projection refreshes before any final count can 
  assert.ok(JORNADA.includes("bc:inventory-projection-changed"));
  assert.ok(JORNADA.includes("bc-inventory-projection"));
  assert.ok(JORNADA.includes("window.addEventListener('online'"));
+ assert.ok(JORNADA.includes("window.addEventListener('bc:data-changed'"));
  assert.ok(JORNADA.includes("document.addEventListener('visibilitychange'"));
  assert.ok(JORNADA.includes("if(freshness.changed)"));
  assert.ok(JORNADA.includes("todavía no se guardó el FINAL"));

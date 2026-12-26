@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.16 - verified final inventory refresh across transfer sync, tab focus and count sealing.
+// v8.17 - include cross-tab offline queue sync in verified final inventory refresh.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -1485,6 +1485,15 @@
     }catch(_){}
   }
   window.addEventListener('online',()=>{
+    workspaceInventoryProjectionVerifiedAt=0;
+    void refreshWorkspaceInventoryProjection({force:true,showStatus:false});
+  });
+  window.addEventListener('bc:data-changed',event=>{
+    const change=event?.detail||{};
+    const domains=Array.isArray(change.domains)?change.domains.map(value=>String(value||'')):[];
+    const operation=String(change.operation||'');
+    if(!['producto','producto_actualizar','producto_estado','transferencia'].includes(operation)
+       &&!domains.some(domain=>['inventory','products','stock','transfers'].includes(domain)))return;
     workspaceInventoryProjectionVerifiedAt=0;
     void refreshWorkspaceInventoryProjection({force:true,showStatus:false});
   });
