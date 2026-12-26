@@ -373,119 +373,12 @@ BEGIN
 END
 $patch$;
 
--- Expose a clear server-derived waiting state to the PWA without guessing from
--- dates or cached delivery state on the client.
+-- Expose predecessor FINAL and physical-receipt state to the PWA.
 DO $patch$
 DECLARE
   v_definition text;
-  v_old text := $old
-BEGIN
-  SELECT pg_get_functiondef(
-    'public.bc7_obtener_inventario_jornada(uuid)'::regprocedure
-  ) INTO v_definition;
-
-  IF position(v_old IN v_definition) = 0
-     OR length(v_definition) - length(replace(v_definition, v_old, '')) <> length(v_old) THEN
-    RAISE EXCEPTION 'Unexpected Jornada inventory detail boundary; migration stopped safely.';
-  END IF;
-
-  EXECUTE replace(v_definition, v_old, v_new);
-END
-$patch$;
-
--- The receipt path is the only place that materializes the INITIAL and now
--- also resolves the deferred price counts immediately after physical receipt.
-DO $patch$
-DECLARE
-  v_definition text;
-  v_old text := $old$v_initial:=public._bc7_crear_inicial_desde_entrega(
-   v_e.id,v_r.id,v_uid,
-   CASE WHEN v_has_diff
-     THEN 'Recepción física aceptada automáticamente. Diferencias preservadas como evidencia; no bloquean la Jornada.'
-     ELSE 'Recepción física igual al inventario declarado; cantidad compartida aceptada automáticamente.'
-   END
- );$old$;
-  v_new text := $new$v_initial:=public._bc7_crear_inicial_desde_entrega(
-   v_e.id,v_r.id,v_uid,
-   CASE WHEN v_has_diff
-     THEN 'Recepción física aceptada automáticamente. Diferencias preservadas como evidencia; no bloquean la Jornada.'
-     ELSE 'Recepción física igual al inventario declarado; cantidad compartida aceptada automáticamente.'
-   END
- );
- PERFORM public._bc7_resolver_cambios_precio_inicio(v_s.id);$new$;
-BEGIN
-  SELECT pg_get_functiondef(
-    'public.bc7_recibir_entrega_jornada(uuid,jsonb,text,uuid)'::regprocedure
-  ) INTO v_definition;
-
-  IF position(v_old IN v_definition) = 0
-     OR length(v_definition) - length(replace(v_definition, v_old, '')) <> length(v_old) THEN
-    RAISE EXCEPTION 'Unexpected physical-receipt INITIAL boundary; migration stopped safely.';
-  END IF;
-
-  EXECUTE replace(v_definition, v_old, v_new);
-END
-$patch$;
-
-COMMENT ON FUNCTION public._bc7_heredar_final(uuid) IS
-  'Links a confirmed predecessor FINAL to a pending physical receipt. Never accepts a handover or creates an INITIAL.';
-COMMENT ON FUNCTION public.bc7_guard_shared_initial_cut() IS
-  'Requires a confirmed predecessor FINAL and an accepted physical receipt before any successor INITIAL insert.';
-inicial_diferido',v_s.inicial_diferido_de is not null,'puede_diferir',public.bc7_origen_diferido(v_s.id) is not null,'responsable_id',v_p.responsable_id,$old$;
-  v_new text := $new
-BEGIN
-  SELECT pg_get_functiondef(
-    'public.bc7_obtener_inventario_jornada(uuid)'::regprocedure
-  ) INTO v_definition;
-
-  IF position(v_old IN v_definition) = 0
-     OR length(v_definition) - length(replace(v_definition, v_old, '')) <> length(v_old) THEN
-    RAISE EXCEPTION 'Unexpected Jornada inventory detail boundary; migration stopped safely.';
-  END IF;
-
-  EXECUTE replace(v_definition, v_old, v_new);
-END
-$patch$;
-
--- The receipt path is the only place that materializes the INITIAL and now
--- also resolves the deferred price counts immediately after physical receipt.
-DO $patch$
-DECLARE
-  v_definition text;
-  v_old text := $old$v_initial:=public._bc7_crear_inicial_desde_entrega(
-   v_e.id,v_r.id,v_uid,
-   CASE WHEN v_has_diff
-     THEN 'Recepción física aceptada automáticamente. Diferencias preservadas como evidencia; no bloquean la Jornada.'
-     ELSE 'Recepción física igual al inventario declarado; cantidad compartida aceptada automáticamente.'
-   END
- );$old$;
-  v_new text := $new$v_initial:=public._bc7_crear_inicial_desde_entrega(
-   v_e.id,v_r.id,v_uid,
-   CASE WHEN v_has_diff
-     THEN 'Recepción física aceptada automáticamente. Diferencias preservadas como evidencia; no bloquean la Jornada.'
-     ELSE 'Recepción física igual al inventario declarado; cantidad compartida aceptada automáticamente.'
-   END
- );
- PERFORM public._bc7_resolver_cambios_precio_inicio(v_s.id);$new$;
-BEGIN
-  SELECT pg_get_functiondef(
-    'public.bc7_recibir_entrega_jornada(uuid,jsonb,text,uuid)'::regprocedure
-  ) INTO v_definition;
-
-  IF position(v_old IN v_definition) = 0
-     OR length(v_definition) - length(replace(v_definition, v_old, '')) <> length(v_old) THEN
-    RAISE EXCEPTION 'Unexpected physical-receipt INITIAL boundary; migration stopped safely.';
-  END IF;
-
-  EXECUTE replace(v_definition, v_old, v_new);
-END
-$patch$;
-
-COMMENT ON FUNCTION public._bc7_heredar_final(uuid) IS
-  'Links a confirmed predecessor FINAL to a pending physical receipt. Never accepts a handover or creates an INITIAL.';
-COMMENT ON FUNCTION public.bc7_guard_shared_initial_cut() IS
-  'Requires a confirmed predecessor FINAL and an accepted physical receipt before any successor INITIAL insert.';
-inicial_diferido',v_s.inicial_diferido_de is not null,'puede_diferir',public.bc7_origen_diferido(v_s.id) is not null,
+  v_old text := $old$'inicial_diferido',v_s.inicial_diferido_de is not null,'puede_diferir',public.bc7_origen_diferido(v_s.id) is not null,$old$;
+  v_new text := $new$'inicial_diferido',v_s.inicial_diferido_de is not null,'puede_diferir',public.bc7_origen_diferido(v_s.id) is not null,
       'predecesora_sesion_id',coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)),
       'espera_final_predecesora',(
         coalesce(v_s.inicial_diferido_de,public.bc7_predecesora_jornada(v_s.id)) IS NOT NULL
@@ -518,8 +411,7 @@ inicial_diferido',v_s.inicial_diferido_de is not null,'puede_diferir',public.bc7
             AND delivery.almacen_id = v_s.almacen_id
             AND delivery.estado = 'ACEPTADA'
         )
-      ),
-      'responsable_id',v_p.responsable_id,$new$;
+      ),$new$;
 BEGIN
   SELECT pg_get_functiondef(
     'public.bc7_obtener_inventario_jornada(uuid)'::regprocedure
@@ -534,8 +426,7 @@ BEGIN
 END
 $patch$;
 
--- The receipt path is the only place that materializes the INITIAL and now
--- also resolves the deferred price counts immediately after physical receipt.
+-- After a real receipt is accepted, resolve deferred price-count tranches.
 DO $patch$
 DECLARE
   v_definition text;
@@ -572,7 +463,6 @@ COMMENT ON FUNCTION public._bc7_heredar_final(uuid) IS
   'Links a confirmed predecessor FINAL to a pending physical receipt. Never accepts a handover or creates an INITIAL.';
 COMMENT ON FUNCTION public.bc7_guard_shared_initial_cut() IS
   'Requires a confirmed predecessor FINAL and an accepted physical receipt before any successor INITIAL insert.';
-
 
 -- Remove the historical trigger that copied a predecessor FINAL correction
 -- into a successor INITIAL solely because the cut had inicio_heredado_at.
