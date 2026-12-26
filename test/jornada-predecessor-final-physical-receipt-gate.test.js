@@ -43,6 +43,8 @@ test("only the physical-receipt RPC resolves the deferred opening and its price 
   assert.match(postgresContract,/PENDIENTE_RECEPCION/);
   assert.match(postgresContract,/still creates an INITIAL automatically/i);
   assert.match(migration,/INVENTARIO_ENTREGA_REABIERTA_SIN_RECEPCION_FISICA/);
+  assert.match(migration,/lineas_anteriores/);
+  assert.match(migration,/snapshot_previo_completo/);
   assert.match(migration,/Recepción física conciliada desde la entrega/);
   assert.match(migration,/DROP TRIGGER IF EXISTS bc7_heredar_ajuste/);
 });
