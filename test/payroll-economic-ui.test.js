@@ -43,7 +43,7 @@ test("loader and Service Worker use same economic module",()=>{
 });
 test("an owner can defer the decision; canceling the proposal never applies money",async t=>{
  const {w,api}=fixture(t),host=w.document.getElementById("host"),calls=[];
- w.prompt=()=> "Esperar a la próxima Jornada y revisar el saldo.";
+ let promptIndex=0;w.prompt=()=>promptIndex++===0?"Esperar a la próxima Jornada y revisar el saldo.":"0";
  w.confirm=()=>false;
  w.BCPayrollBridge={rpc:async(name,args)=>{
    calls.push([name,args]);
@@ -62,7 +62,7 @@ test("an owner can defer the decision; canceling the proposal never applies mone
 
 test("explicit approval sends the exact previewed amounts and coverage date",async t=>{
  const {w,api}=fixture(t),host=w.document.getElementById("host"),calls=[];
- w.prompt=()=> "Aprobación del Dueño.";
+ let promptIndex=0;w.prompt=()=>promptIndex++===0?"Aprobación del Dueño.":"0";
  w.confirm=()=>true;
  w.BCPayrollBridge={rpc:async(name,args)=>{
    calls.push([name,args]);
