@@ -1,4 +1,4 @@
-// BattleCruiser — M51.1: Centro profesional de trazabilidad (Movimientos)
+// BattleCruiser — M51.13: Historial de movimientos con etiquetas claras para el uso diario.
 // Única autoridad visual de #tab-movimientos. Reutiliza RPC movimientos_producto.
 (function () {
   'use strict';
@@ -256,11 +256,11 @@
       }
       const tipo = document.getElementById('mov-filtro-tipo') || document.createElement('select');
       tipo.id = 'mov-filtro-tipo';
-      tipo.innerHTML = '<option value="">Todas las operaciones</option><option value="compra">Compras</option><option value="reinversion">Reinversiones</option><option value="baja">Bajas</option><option value="movimiento_interno">Movimientos internos entre almacenes</option><option value="cambio_precio">Cambios de precio</option>';
+      tipo.innerHTML = '<option value="">Todas las operaciones</option><option value="compra">Compras</option><option value="reinversion">Reinversiones</option><option value="baja">Bajas</option><option value="movimiento_interno">Traslados</option><option value="cambio_precio">Cambios de precio</option>';
 
       const buscar = document.createElement('input');
       buscar.type = 'search'; buscar.id = 'mov-buscar';
-      buscar.placeholder = 'Buscar producto, usuario, referencia o movimiento…'; buscar.autocomplete = 'off';
+      buscar.placeholder = 'Buscar producto, persona o referencia…'; buscar.autocomplete = 'off';
 
       function wrap(label, el) {
         const d = document.createElement('div'); d.className = 'bc-m51-filter';
@@ -447,7 +447,7 @@
       return '<div class="bc-m51-metric"><div class="bc-m51-metric-label">' + esc(label) + '</div><div class="bc-m51-metric-value">' + esc(String(value)) + '</div></div>';
     }
     if (_todaySummaryError || !Array.isArray(_todayRows)) {
-      el.innerHTML = card('Compras', '—') + card('Movimientos internos', '—') + card('Bajas', '—') + card('Reinversiones', '—');
+      el.innerHTML = card('Compras', '—') + card('Traslados', '—') + card('Bajas', '—') + card('Reinversiones', '—');
       return;
     }
     const counts = { compras: new Set(), reinversiones: new Set(), bajas: new Set(), internos: new Set() };
@@ -460,7 +460,7 @@
       else if (t === 'transferencia_salida' || t === 'transferencia_entrada') counts.internos.add(id);
     });
     el.innerHTML = card('Compras', counts.compras.size) +
-      card('Movimientos internos', counts.internos.size) +
+      card('Traslados', counts.internos.size) +
       card('Bajas', counts.bajas.size) +
       card('Reinversiones', counts.reinversiones.size);
   }

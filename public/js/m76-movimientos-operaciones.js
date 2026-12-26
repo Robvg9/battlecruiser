@@ -1,4 +1,4 @@
-// BattleCruiser — M76.7: historial de operaciones más legible y compacto
+// BattleCruiser — M76.8: historial compacto, filtros claros y lenguaje cotidiano.
 (function () {
   'use strict';
   if (window.__BC_M76_MOVEMENTS__) return;
@@ -233,17 +233,17 @@
       '#tab-movimientos .bc-m51-view-copy strong{font-size:.82rem!important}',
       '#tab-movimientos .bc-m51-view-btn{min-height:32px!important;padding:5px 11px!important}',
       '#tab-movimientos .bc-m51-filters{display:flex!important;flex-direction:column!important;gap:6px!important;padding:7px!important;margin-bottom:6px!important}',
-      '#tab-movimientos .bc-m76-filter-toolbar{display:grid;grid-template-columns:minmax(0,1fr) 38px 38px;gap:6px;align-items:center}',
+      '#tab-movimientos .bc-m76-filter-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}',
       '#tab-movimientos .bc-m76-filter-toolbar .bc-m51-filter{min-width:0}',
       '#tab-movimientos .bc-m76-filter-toolbar .bc-m51-filter label{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important}',
       '#tab-movimientos .bc-m76-filter-toolbar input{height:37px!important;padding:0 11px!important}',
-      '#tab-movimientos .bc-m76-filter-toggle{height:37px;width:38px;border-radius:8px;background:var(--stone-2);border:1px solid var(--gold-dim);color:var(--gold-bright);font-size:17px}',
-      '#tab-movimientos .bc-m76-filter-apply{height:37px!important;width:38px!important;padding:0!important;border-radius:8px!important;background:linear-gradient(180deg,var(--gold-bright),var(--gold))!important;border:0!important;color:#211605!important;font-size:18px!important}',
+      '#tab-movimientos .bc-m76-filter-toggle{height:37px;min-width:66px;width:auto;padding:0 10px;border-radius:8px;background:var(--stone-2);border:1px solid var(--gold-dim);color:var(--gold-bright);font-size:12px;font-weight:700}',
+      '#tab-movimientos .bc-m76-filter-apply{height:37px!important;min-width:68px!important;width:auto!important;padding:0 10px!important;border-radius:8px!important;background:linear-gradient(180deg,var(--gold-bright),var(--gold))!important;border:0!important;color:#211605!important;font-size:12px!important;font-weight:700!important}',
       '#tab-movimientos .bc-m76-filter-advanced{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:7px;align-items:end;padding-top:7px;border-top:1px solid rgba(212,176,92,.1)}',
       '#tab-movimientos .bc-m76-filter-advanced[hidden]{display:none!important}',
       '#tab-movimientos .bc-m76-filter-advanced .bc-m51-filter input,#tab-movimientos .bc-m76-filter-advanced .bc-m51-filter select{height:34px!important}',
-      '#tab-movimientos .bc-m76-category-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;overflow:visible;width:100%;min-width:0;padding:2px 0 7px}',
-      '#tab-movimientos .bc-m76-category{display:flex;align-items:center;justify-content:center;width:100%;min-width:0;min-height:38px;padding:5px 3px;border:1px solid rgba(212,176,92,.18);border-radius:999px;background:rgba(18,42,36,.55);color:var(--mist);font-size:.68rem;font-weight:600;line-height:1.12;text-align:center;white-space:normal;overflow-wrap:anywhere}',
+      '#tab-movimientos .bc-m76-category-tabs{display:flex!important;flex-wrap:nowrap!important;gap:5px;overflow-x:auto;overflow-y:hidden;width:100%;min-width:0;padding:2px 0 7px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}',
+      '#tab-movimientos .bc-m76-category{display:flex;flex:0 0 auto;align-items:center;justify-content:center;width:auto;min-width:max-content;min-height:36px;padding:6px 12px;border:1px solid rgba(212,176,92,.18);border-radius:999px;background:rgba(18,42,36,.55);color:var(--mist);font-size:.72rem;font-weight:600;line-height:1.12;text-align:center;white-space:nowrap}',
       '#tab-movimientos .bc-m76-category[aria-pressed="true"]{background:rgba(212,176,92,.14);border-color:var(--gold);color:var(--gold-bright)}',
       '#tab-movimientos .bc-m51-metrics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px!important;margin-bottom:7px!important}',
       '#tab-movimientos .bc-m51-metric{min-width:0;text-align:center}',
@@ -424,7 +424,7 @@
         '<span class="bc-m76-op-user">' + esc(op.usuario || '—') + '　›</span></span></button>';
     };
     if (!pageItems.length) {
-      list.innerHTML = '<div class="bc-m51-empty"><strong>Sin operaciones</strong><br>No hay registros que coincidan con la búsqueda y los filtros elegidos.</div>';
+      list.innerHTML = '<div class="bc-m51-empty"><strong>Sin movimientos</strong><br>No encontramos resultados con esos filtros.</div>';
     } else if (!isHistory) {
       list.innerHTML = pageItems.map((op, index) => cardHtml(op, start + index)).join('');
     } else {
@@ -448,7 +448,7 @@
     const totalPages = Math.max(1, Math.ceil(state.operations.length / PAGE_SIZE));
     pagination.innerHTML = '<button type="button" data-bc-m76-page="-1" aria-label="Página anterior" title="Anterior"' +
       (state.page <= 0 ? ' disabled' : '') + '>‹</button><span class="muted">Página ' + (state.page + 1) + ' / ' + totalPages +
-      ' · ' + state.operations.length + ' operaciones</span><button type="button" data-bc-m76-page="1" aria-label="Página siguiente" title="Siguiente"' +
+      ' · ' + state.operations.length + ' movimientos</span><button type="button" data-bc-m76-page="1" aria-label="Página siguiente" title="Siguiente"' +
       (state.page >= totalPages - 1 ? ' disabled' : '') + '>›</button>';
     updateCategoryTabs();
   }
@@ -472,21 +472,21 @@
     const oldFields = Array.from(filterRoot.querySelectorAll('.bc-m51-filter')).filter(node => node !== searchField);
     const toolbar = document.createElement('div');
     toolbar.className = 'bc-m76-filter-toolbar';
-    if (searchField) { const searchInput = searchField.querySelector('#mov-buscar'); if (searchInput) { searchInput.placeholder = 'Buscar movimientos...'; searchInput.setAttribute('aria-label', 'Buscar movimientos'); } toolbar.appendChild(searchField); }
+    if (searchField) { const searchInput = searchField.querySelector('#mov-buscar'); if (searchInput) { searchInput.placeholder = 'Buscar producto, persona o referencia…'; searchInput.setAttribute('aria-label', 'Buscar producto, persona o referencia'); } toolbar.appendChild(searchField); }
     const toggle = document.createElement('button');
     toggle.type = 'button'; toggle.className = 'bc-m76-filter-toggle';
-    toggle.textContent = '☷'; toggle.title = 'Mostrar filtros avanzados';
+    toggle.textContent = 'Filtros'; toggle.title = 'Mostrar filtros';
     toggle.setAttribute('aria-label', 'Mostrar filtros avanzados');
     toggle.setAttribute('aria-expanded', 'false');
     toolbar.appendChild(toggle);
     if (apply) {
-      apply.textContent = '⌕'; apply.classList.add('bc-m76-filter-apply');
+      apply.textContent = 'Aplicar'; apply.classList.add('bc-m76-filter-apply');
       apply.title = 'Aplicar filtros'; apply.setAttribute('aria-label', 'Aplicar filtros');
       toolbar.appendChild(apply);
     } else {
       const refresh = document.createElement('button');
       refresh.type = 'button'; refresh.id = 'mov-refrescar-btn'; refresh.className = 'bc-m76-filter-apply';
-      refresh.textContent = '⌕'; refresh.title = 'Aplicar filtros'; refresh.setAttribute('aria-label', 'Aplicar filtros');
+      refresh.textContent = 'Aplicar'; refresh.title = 'Aplicar filtros'; refresh.setAttribute('aria-label', 'Aplicar filtros');
       toolbar.appendChild(refresh);
     }
 
@@ -494,7 +494,7 @@
     advanced.id = 'bc-m76-filter-advanced'; advanced.className = 'bc-m76-filter-advanced'; advanced.hidden = true;
     oldFields.forEach(node => advanced.appendChild(node));
     if (clear) {
-      clear.textContent = '×'; clear.title = 'Limpiar filtros'; clear.setAttribute('aria-label', 'Limpiar filtros');
+      clear.textContent = 'Limpiar'; clear.title = 'Limpiar filtros'; clear.setAttribute('aria-label', 'Limpiar filtros');
       advanced.appendChild(clear);
     }
     filterRoot.replaceChildren(toolbar, advanced);
@@ -562,9 +562,9 @@
     const legacyDrawer = tab.querySelector('#mov-drawer-m51');
     if (legacyDrawer) { legacyDrawer.setAttribute('aria-hidden', 'true'); legacyDrawer.style.setProperty('display', 'none', 'important'); }
     const sectionTitle = tab.querySelector('.bc-m51-hero h3');
-    if (sectionTitle) sectionTitle.textContent = 'Movimientos'; const sectionSubtitle = tab.querySelector('.bc-m51-hero p'); if (sectionSubtitle) sectionSubtitle.textContent = 'Entradas, salidas y cambios en los almacenes.';
+    if (sectionTitle) sectionTitle.textContent = 'Movimientos'; const sectionSubtitle = tab.querySelector('.bc-m51-hero p'); if (sectionSubtitle) sectionSubtitle.textContent = 'Consulta lo que entra, sale o se traslada.';
     const viewTitle = tab.querySelector('#mov-view-title');
-    if (viewTitle) viewTitle.textContent = tab.querySelector('#mov-view-history[aria-pressed="true"]') ? 'Historial de operaciones' : 'Operaciones de hoy';
+    if (viewTitle) viewTitle.textContent = tab.querySelector('#mov-view-history[aria-pressed="true"]') ? 'Historial' : 'Hoy';
     const todayButton = tab.querySelector('#mov-view-today');
     const historyButton = tab.querySelector('#mov-view-history');
     if (todayButton) todayButton.textContent = 'Hoy';

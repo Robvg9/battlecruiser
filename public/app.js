@@ -172,15 +172,15 @@
     ["inventario-detalle.js","75"],["compra-multiple.js","27.21"],["m28-usuarios-archivado.js","28.3"],["m28-ajustes-archivados.js","28.2"],
     ["m29-turnos-organizacion.js","29.23"],["m31-turno-asignaciones.js","31.2"],["m33-turnos-final.js","33.22"],["bc7-legacy-history.js","1.0"],["turno-cash-handover-ui.js","1.5"],["hotfix-turno-forceclose-20260902.js","20261030.1"],["m34-turnos-filter-final.js","34.3"],
     ["m35-turnos-asignaciones-fix.js","35.3"],["m36-turnos-asignaciones-offline.js","36.2"],["m38-productos-cards.js","38.2"],["m42-reportes-dashboard.js","42.5"],
-    ["m43-productos-layout-fix.js","43.3"],["m44-productos-vistas.js","44.5"],["m45-reportes-ux-final.js","45.3"],["m47-productos-vista-final.js","47.5"],
-    ["m49-turnos-layout-definitivo.js","49.7"],["m50-turno-step1-order.js","50.4"],["m54-movimientos-client-bridge.js","54.1"],["m51-movimientos-centro.js","51.12"],["m52-movimientos-auth-retry.js","52.2"],["movimiento-multiple.js","20261225.2"],["inventario-auditoria.js","1.2"],["hotfix-16-5-movimientos-operaciones-flotantes-20260902.js","16.15"],
+    ["m43-productos-layout-fix.js","43.3"],["m44-productos-vistas.js","44.6"],["m45-reportes-ux-final.js","45.3"],["m47-productos-vista-final.js","47.6"],
+    ["m49-turnos-layout-definitivo.js","49.7"],["m50-turno-step1-order.js","50.4"],["m54-movimientos-client-bridge.js","54.1"],["m51-movimientos-centro.js","51.13"],["m52-movimientos-auth-retry.js","52.2"],["movimiento-multiple.js","20261225.2"],["inventario-auditoria.js","1.2"],["hotfix-16-5-movimientos-operaciones-flotantes-20260902.js","16.15"],
     ["m53-inventario-centro.js","53.20"],["m55-productos-import.js","55.5"],["p0a-local-reads.js","p0a.2"],["m56-turnos-secuencia-ui.js","56.8"],["m57-turnos-sesion-ux-fix.js","57.6"],
     ["m68-ventas-pos-definitivo.js","9.5.249"],["hotfix-regresiones-20260902.js","20261219.2"],
     ["hotfix-inventario-inmediato-20260902.js","20260902.1"],["hotfix-integracion-final-20260902.js","20260902.1"],
     ["hotfix-14-regresiones-20260902.js","14.3"],["bc14-ventas-stock.js","2.1"],
     ["hotfix-17-1-productos-import-flow-20260903.js","17.1.1"],["hotfix-17-2-productos-save-20260903.js","17.4"],["hotfix-17-3-product-edit-modal-20260903.js","17.3"],["hotfix-17-4-turnos-tarde-visible-20260903.js","17.5"],["hotfix-17-5-compra-modal-controls-20260903.js","17.7"],["hotfix-17-6-presentaciones-visible-20260903.js","17.7"],["hotfix-17-final-loader-20260903.js","20261030.2"],
     ["hotfix-pulido-20260903.js","20261105.5"],["hotfix-pulido-20260903b.js","20261105.2"],["hotfix-pulido-20260903c.js","20260903.4"],["hotfix-pulido-20260903d.js","20261103.1"],
-    ["hotfix-secciones-visibles-20260903.js","20261030.1"],["section-scope-fix.js","20261030.1"],["m73-reportes-ux-modal.js","73.7"],["m74-pos-archive-retail.js","74.6"],["m75-productos-ui-compacto.js","75.18"],["m76-movimientos-operaciones.js","76.7"],["product-select-search.js","2.8"],["bajas-multiple.js","1.9"],["password-recovery-admin.js","1.0"],["bc-product-card-edit.js","1.1"],["bc-owner-quick-actions.js","1.3"],["jornada-price-changes.js","1.0.17"],["m77-inventory-workspace.js","77.2"]
+    ["hotfix-secciones-visibles-20260903.js","20261030.1"],["section-scope-fix.js","20261030.1"],["m73-reportes-ux-modal.js","73.7"],["m74-pos-archive-retail.js","74.6"],["m75-productos-ui-compacto.js","75.18"],["m76-movimientos-operaciones.js","76.8"],["product-select-search.js","2.8"],["bajas-multiple.js","1.9"],["password-recovery-admin.js","1.0"],["bc-product-card-edit.js","1.1"],["bc-owner-quick-actions.js","1.3"],["jornada-price-changes.js","1.0.17"],["m77-inventory-workspace.js","77.3"]
   ];
   let resolveUIReady;
   window.__BC_UI_READY__=new Promise(resolve=>{resolveUIReady=resolve;});

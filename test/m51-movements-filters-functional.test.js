@@ -254,7 +254,10 @@ test("Paso 4 movimientos: la Dependienta ve cuatro categorías operativas y no c
   assert.match(initialSummary, /Compras/);
   assert.match(initialSummary, /Reinversiones/);
   assert.match(initialSummary, /Bajas/);
-  assert.match(initialSummary, /Movimientos internos/);
+  assert.match(initialSummary, /Traslados/);
+  assert.doesNotMatch(initialSummary, /Movimientos internos/);
+  assert.match(tipoSelect.textContent, /Traslados/);
+  assert.doesNotMatch(tipoSelect.textContent, /Movimientos internos/);
   assert.doesNotMatch(initialSummary, /Ventas/);
 
   const scenarios = [

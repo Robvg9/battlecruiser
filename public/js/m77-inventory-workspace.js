@@ -1,14 +1,14 @@
-// BattleCruiser M77.1 — Inventario como espacio único: Inventario / Productos / Movimientos.
-// Cache contract synchronized: M53 53.19; PWA release remains 9.5.259.
+// BattleCruiser M77.3 — Inventario como espacio único, sin huecos en el menú lateral.
+// Cache contract synchronized: M53 53.20; PWA release remains 9.5.259.
 (function () {
   'use strict';
   if (window.__BC_M77_INVENTORY_WORKSPACE__) return;
   window.__BC_M77_INVENTORY_WORKSPACE__ = true;
 
-  var VERSION = '77.2';
+  var VERSION = '77.3';
   var ORDER = ['productos', 'inventario', 'movimientos'];
   var LABELS = { productos: 'Productos', inventario: 'Inventario', movimientos: 'Movimientos' };
-  var state = { mounted: false, view: 'inventario', host: null, inventoryPane: null, nav: null, buttons: {}, productPanel: null, movementPanel: null, original: {}, permissionObserver: null, navigationObserver: null, touchStart: null, suppressNextClick: false };
+  var state = { mounted: false, view: 'inventario', host: null, inventoryPane: null, nav: null, buttons: {}, productPanel: null, movementPanel: null, original: {}, legacyRouteStorage: null, legacyRouteLocations: {}, permissionObserver: null, navigationObserver: null, touchStart: null, suppressNextClick: false };
 
   function byId(id) { return document.getElementById(id); }
   function allowed(panel) {
@@ -64,15 +64,39 @@
     var tabs = byId('tabs');
     var inventory = tabs && tabs.querySelector('.tab-btn[data-tab="inventario"]');
     var anchor = tabs && (tabs.querySelector('.tab-btn[data-tab="almacenes"]') || tabs.querySelector('.tab-btn[data-tab="ventas"]') || tabs.querySelector('.tab-btn[data-tab="reportes"]'));
-    if (tabs && inventory && anchor && inventory !== anchor && inventory.nextElementSibling !== anchor) {
-      tabs.insertBefore(inventory, anchor);
+    if (!tabs || !inventory || !anchor) return;
+    // Keep Inventario beside Almacenes instead of leaving it at the old bottom position.
+    var next = anchor.nextElementSibling;
+    if (next !== inventory) tabs.insertBefore(inventory, next);
+  }
+  function ensureLegacyRouteStorage(tabs) {
+    if (!tabs) return null;
+    var storage = byId('bc-m77-legacy-route-storage');
+    if (!storage) {
+      storage = document.createElement('div');
+      storage.id = 'bc-m77-legacy-route-storage';
+      storage.hidden = true;
+      storage.setAttribute('aria-hidden', 'true');
+      storage.style.setProperty('display', 'none', 'important');
+      tabs.appendChild(storage);
     }
+    state.legacyRouteStorage = storage;
+    return storage;
   }
   function hideLegacyRoutes() {
+    var tabs = byId('tabs');
+    if (!tabs) return;
     moveInventoryRouteToNaturalPosition();
+    var storage = ensureLegacyRouteStorage(tabs);
     ['productos', 'movimientos'].forEach(function (name) {
-      var button = document.querySelector('#tabs .tab-btn[data-tab="' + name + '"]');
+      var button = tabs.querySelector('.tab-btn[data-tab="' + name + '"]');
       if (!button) return;
+      if (!state.legacyRouteLocations[name]) {
+        state.legacyRouteLocations[name] = { parent: button.parentNode, next: button.nextSibling };
+      }
+      // Move the legacy routes out of the visible flex column; display:none on the
+      // button alone left empty visual slots in some sidebar layouts.
+      if (button.parentNode !== storage) storage.appendChild(button);
       if (!button.classList.contains('bc-m77-internal-route')) button.classList.add('bc-m77-internal-route');
       if (button.getAttribute('aria-hidden') !== 'true') button.setAttribute('aria-hidden', 'true');
       if (button.tabIndex !== -1) button.tabIndex = -1;
@@ -82,10 +106,17 @@
       }
     });
   }
-  function showLegacyRoutes() {
+  function restoreLegacyRoutes() {
+    var tabs = byId('tabs');
     ['productos', 'movimientos'].forEach(function (name) {
-      var button = document.querySelector('#tabs .tab-btn[data-tab="' + name + '"]');
+      var button = tabs && tabs.querySelector('#bc-m77-legacy-route-storage .tab-btn[data-tab="' + name + '"]');
+      if (!button && tabs) button = tabs.querySelector('.tab-btn[data-tab="' + name + '"]');
       if (!button) return;
+      var location = state.legacyRouteLocations[name];
+      if (location && location.parent && location.parent.isConnected) {
+        var next = location.next && location.next.parentNode === location.parent ? location.next : null;
+        location.parent.insertBefore(button, next);
+      }
       button.classList.remove('bc-m77-internal-route');
       var permitted = button.getAttribute('data-bc-permiso') === '1' &&
         !button.hasAttribute('hidden') && !button.classList.contains('hidden') &&
@@ -99,7 +130,11 @@
         button.tabIndex = -1;
       }
     });
+    if (state.legacyRouteStorage && state.legacyRouteStorage.parentNode) state.legacyRouteStorage.remove();
+    state.legacyRouteStorage = null;
+    state.legacyRouteLocations = {};
   }
+  function showLegacyRoutes() { restoreLegacyRoutes(); }
   function watchSidebarNavigation() {
     var tabs = byId('tabs');
     if (!tabs || state.navigationObserver || typeof MutationObserver !== 'function') return;

@@ -65,9 +65,9 @@ test("Presentaciones catalog still renders when its panel exists", () => {
 });
 
 test("PWA shell uses fresh cache keys for the guarded Presentaciones asset", () => {
-  assert.ok(indexHtml.includes("app.js?v=9.5.259"));
+  assert.ok(indexHtml.includes("app.js?v=9.5.259-ux2"));
   assert.ok(indexHtml.includes("js/presentaciones.js?v=20261221.1"));
   assert.ok(serviceWorker.includes("BC_SW_VERSION = \"9.5.259\""));
-  assert.ok(serviceWorker.includes("./app.js?v=9.5.259"));
+  assert.ok(serviceWorker.includes("./app.js?v=9.5.259-ux2"));
   assert.ok(serviceWorker.includes("./js/presentaciones.js?v=20261221.1"));
 });
