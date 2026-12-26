@@ -531,6 +531,10 @@ BEGIN
     JOIN public.almacenes destination_warehouse
       ON destination_warehouse.id = destination.almacen_id
      AND destination_warehouse.tipo = 'minorista'
+    JOIN public.turno_sesiones source_session
+      ON source_session.id = e.origen_sesion_id
+     AND source_session.almacen_id = destination.almacen_id
+     AND source_session.bloque = 'JORNADA'
     JOIN public.turno_jornada_inventario_cortes initial_cut
       ON initial_cut.turno_sesion_id = destination.id
      AND initial_cut.tipo = 'INICIAL'
@@ -543,6 +547,8 @@ BEGIN
      AND source_final.estado = 'CONFIRMADO'
     WHERE e.estado = 'ACEPTADA'
       AND e.destino_sesion_id IS NOT NULL
+      AND e.almacen_id = destination.almacen_id
+      AND public.bc7_predecesora_jornada(destination.id) = e.origen_sesion_id
       AND destination.fecha >= (now() AT TIME ZONE 'America/Havana')::date
       AND destination.estado IN ('PENDIENTE','PROGRAMADA','EN_CURSO')
       AND NOT EXISTS (
