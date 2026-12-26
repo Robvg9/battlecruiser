@@ -13,7 +13,7 @@ const migration=read("supabase/migrations/20261226110000_jornada_predecessor_fin
 const postgresContract=read("test/jornada-predecessor-final-physical-receipt-contract.sql");
 
 test("a successor with no predecessor FINAL sees a blocked INITIAL, not an editable count",()=>{
-  assert.match(ui,/session\.inicial_diferido\|\|session\.puede_diferir\|\|session\.espera_final_predecesora/);
+  assert.match(ui,/s\.inicial_diferido\|\|recepcionPendiente\|\|s\.espera_final_predecesora/);
   assert.match(ui,/Inventario inicial bloqueado/);
   assert.match(ui,/no se puede registrar ni aceptar un inventario inicial/);
   assert.match(ui,/session\.recepcion_fisica_pendiente/);
