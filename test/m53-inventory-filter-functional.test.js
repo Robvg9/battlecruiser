@@ -229,7 +229,7 @@ test("Paso 4 inventario: una lectura fallida no presenta los valores como ceros 
 
 test("fresh archive status overrides stale catalog and archive is at top",async(t)=>{
  const {window:w}=await boot(t);const d=w.document;
- const open=d.getElementById("bc-inventory-archive-open");assert.ok(open);assert.equal(open.hidden,false);assert.equal(open.previousElementSibling.className,"bc-m53-hero");
+ const open=d.getElementById("bc-inventory-archive-open");assert.ok(open);assert.equal(open.hidden,false);assert.ok(open.parentElement.classList.contains("bc-m53-toolbar"));assert.ok(open.parentElement.previousElementSibling.classList.contains("bc-m53-filters"));
  w._cache={productos:[{id:"p-agotado",activo:true,nombre:"Harina"}]};
  w.client.from=(table)=>({select:()=>table==="productos"?Promise.resolve({data:[{id:"p-agotado",activo:false,archivado_at:"2026-12-10",nombre:"Harina"},{id:"p-normal",activo:true,nombre:"Café"},{id:"p-bajo",activo:true,nombre:"Azúcar"}],error:null}):{eq:()=>({order:async()=>({data:[],error:null})})}});
  await w.refrescarInventario();assert.deepEqual(visibleIds(w),["p-normal","p-bajo"]);

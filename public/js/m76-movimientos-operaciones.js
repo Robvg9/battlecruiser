@@ -1,4 +1,4 @@
-// BattleCruiser — M76.6: historial de operaciones más legible y compacto
+// BattleCruiser — M76.7: historial de operaciones más legible y compacto
 (function () {
   'use strict';
   if (window.__BC_M76_MOVEMENTS__) return;
@@ -74,6 +74,8 @@
     catch (_) { return text(value); }
   }
 
+  function shortLocation(value) { return text(value).replace(/\bAlmac(?:e|\u00e9)n\s+/gi, "").replace(/\bCafeter(?:i|\u00ed)a\s+/gi, "").trim(); }
+  function shortSummaryLabel(value) { return text(value).replace(/\bAlmac(?:e|\u00e9)n\s+/gi, "").replace(/\bCafeter(?:i|\u00ed)a\s+/gi, "").replace(/calendario/gi, "").trim(); }
   function groupOperations(rows) {
     const grouped = new Map();
     (Array.isArray(rows) ? rows : []).forEach(function (row, index) {
@@ -285,6 +287,12 @@
       '#tab-movimientos .bc-m76-category{min-height:36px;font-size:.66rem;padding:5px 7px;line-height:1.15}',
       '@media(max-width:640px){#tab-movimientos .bc-m76-category{min-height:38px;font-size:.64rem;padding:5px 4px}#tab-movimientos .bc-m76-op-card{padding:9px 10px;min-height:58px;gap:6px 9px}#tab-movimientos .bc-m76-op-name{font-size:.82rem}#tab-movimientos .bc-m76-op-meta{font-size:.67rem}#tab-movimientos .bc-m76-op-products{font-size:.69rem}#tab-movimientos .bc-m76-op-total{font-size:.86rem}}'
     ].join('');
+    style.textContent += '#tab-movimientos .bc-m76-category-tabs{display:flex!important;flex-wrap:nowrap!important;grid-template-columns:none!important;align-items:center;gap:5px;overflow-x:auto!important;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;padding:2px 0 7px}' +
+      '#tab-movimientos .bc-m76-category-tabs::-webkit-scrollbar{display:none}' +
+      '#tab-movimientos .bc-m76-category{display:flex!important;flex:0 0 auto!important;width:auto!important;min-width:max-content!important;min-height:32px!important;padding:6px 10px!important;white-space:nowrap!important;scroll-snap-align:start}' +
+      '#tab-movimientos .bc-m76-op-user{display:none!important}' +
+      '#tab-movimientos .bc-m76-op-card>span:last-child::after{content:">";display:block;text-align:right;color:var(--gold-dim);font-size:17px;line-height:1}' +
+      '@media(max-width:640px){#tab-movimientos .bc-m76-category{min-height:32px!important;padding:6px 9px!important;font-size:.65rem!important}}';
     document.head.appendChild(style);
   }
 
@@ -379,14 +387,14 @@
       return '<div class="bc-m51-metric"><div class="bc-m51-metric-label">' + esc(label) + '</div><div class="bc-m51-metric-value">' + esc(value) + '</div></div>';
     }
     metrics.innerHTML = metric('Compras', state.summaryUnavailable ? '—' : counts.compra) +
-      metric('Movimientos internos', state.summaryUnavailable ? '—' : counts.transferencia) +
+      metric('Traslados', state.summaryUnavailable ? '—' : counts.transferencia) +
       metric('Bajas', state.summaryUnavailable ? '—' : counts.baja) +
       metric('Reinversiones', state.summaryUnavailable ? '—' : counts.reinversion);
     let summaryNote = metrics.querySelector('.bc-m76-summary-note');
     const summaryMessages = [];
     if (state.summaryUnavailable) summaryMessages.push('No se pudo actualizar el resumen por almacén. Revisa la conexión y actualiza.');
     else if (state.summaryTruncated) summaryMessages.push('El resumen alcanzó el límite de seguridad de registros.');
-    if (state.summaryLabel) summaryMessages.push(state.summaryLabel);
+    if (state.summaryLabel) summaryMessages.push(shortSummaryLabel(state.summaryLabel));
     if (summaryMessages.length) {
       if (!summaryNote) {
         summaryNote = document.createElement('div'); summaryNote.className = 'bc-m76-summary-note';
@@ -402,7 +410,7 @@
     const heading = tab.querySelector('.bc-m76-history-heading');
     if (heading) heading.textContent = isHistory ? 'Historial de movimientos' : 'Historial de hoy';
     const cardHtml = function (op, index) {
-      const label = op.kind === 'transferencia' ? 'Movimiento interno' : op.label;
+      const label = op.kind === 'transferencia' ? 'Traslado' : op.label;
       const price = op.priceChange;
       const priceSummary = price ? (Number(price.precio_anterior) !== Number(price.precio_nuevo)
         ? '$' + number(price.precio_anterior).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' → $' + number(price.precio_nuevo).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' CUP'
@@ -411,7 +419,7 @@
       return '<button type="button" class="bc-m76-op-card" data-bc-m76-op="' + index + '">' +
         '<span><span class="bc-m76-op-name">' + esc(label) + '</span>' +
         '<span class="bc-m76-op-products">' + (price ? esc(priceSummary) : esc(op.productCount) + ' producto' + (op.productCount === 1 ? '' : 's')) + '</span>' +
-        '<span class="bc-m76-op-meta">' + esc(op.almacen || 'Ubicación no identificada') + ' · ' + esc(timeLabel(op.fecha)) + esc(priceStatus) + '</span></span>' +
+        '<span class="bc-m76-op-meta">' + esc(shortLocation(op.almacen) || 'Sin ubicacion') + ' · ' + esc(timeLabel(op.fecha)) + esc(priceStatus) + '</span></span>' +
         '<span><span class="bc-m76-op-total">' + esc(price ? (price.estado || 'Cambio') : number(op.totalUnits).toLocaleString('es-ES') + ' u') + '</span>' +
         '<span class="bc-m76-op-user">' + esc(op.usuario || '—') + '　›</span></span></button>';
     };
@@ -464,7 +472,7 @@
     const oldFields = Array.from(filterRoot.querySelectorAll('.bc-m51-filter')).filter(node => node !== searchField);
     const toolbar = document.createElement('div');
     toolbar.className = 'bc-m76-filter-toolbar';
-    if (searchField) toolbar.appendChild(searchField);
+    if (searchField) { const searchInput = searchField.querySelector('#mov-buscar'); if (searchInput) { searchInput.placeholder = 'Buscar movimientos...'; searchInput.setAttribute('aria-label', 'Buscar movimientos'); } toolbar.appendChild(searchField); }
     const toggle = document.createElement('button');
     toggle.type = 'button'; toggle.className = 'bc-m76-filter-toggle';
     toggle.textContent = '☷'; toggle.title = 'Mostrar filtros avanzados';
@@ -506,7 +514,7 @@
       { type: 'compra', label: 'Compras' },
       { type: 'reinversion', label: 'Reinversiones' },
       { type: 'baja', label: 'Bajas' },
-      { type: 'movimiento_interno', label: 'Movimientos internos' },
+      { type: 'movimiento_interno', label: 'Traslados' },
       { type: 'cambio_precio', label: 'Precios' }
     ];
     categories.forEach(function (category) {
@@ -554,7 +562,7 @@
     const legacyDrawer = tab.querySelector('#mov-drawer-m51');
     if (legacyDrawer) { legacyDrawer.setAttribute('aria-hidden', 'true'); legacyDrawer.style.setProperty('display', 'none', 'important'); }
     const sectionTitle = tab.querySelector('.bc-m51-hero h3');
-    if (sectionTitle) sectionTitle.textContent = 'Actividad de inventario';
+    if (sectionTitle) sectionTitle.textContent = 'Movimientos'; const sectionSubtitle = tab.querySelector('.bc-m51-hero p'); if (sectionSubtitle) sectionSubtitle.textContent = 'Entradas, salidas y cambios en los almacenes.';
     const viewTitle = tab.querySelector('#mov-view-title');
     if (viewTitle) viewTitle.textContent = tab.querySelector('#mov-view-history[aria-pressed="true"]') ? 'Historial de operaciones' : 'Operaciones de hoy';
     const todayButton = tab.querySelector('#mov-view-today');

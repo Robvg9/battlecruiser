@@ -5,10 +5,10 @@
   if (window.__BC_M77_INVENTORY_WORKSPACE__) return;
   window.__BC_M77_INVENTORY_WORKSPACE__ = true;
 
-  var VERSION = '77.1';
+  var VERSION = '77.2';
   var ORDER = ['productos', 'inventario', 'movimientos'];
   var LABELS = { productos: 'Productos', inventario: 'Inventario', movimientos: 'Movimientos' };
-  var state = { mounted: false, view: 'inventario', host: null, inventoryPane: null, nav: null, buttons: {}, productPanel: null, movementPanel: null, original: {}, permissionObserver: null, touchStart: null, suppressNextClick: false };
+  var state = { mounted: false, view: 'inventario', host: null, inventoryPane: null, nav: null, buttons: {}, productPanel: null, movementPanel: null, original: {}, permissionObserver: null, navigationObserver: null, touchStart: null, suppressNextClick: false };
 
   function byId(id) { return document.getElementById(id); }
   function allowed(panel) {
@@ -60,13 +60,26 @@
     ].join('\n');
     document.head.appendChild(style);
   }
+  function moveInventoryRouteToNaturalPosition() {
+    var tabs = byId('tabs');
+    var inventory = tabs && tabs.querySelector('.tab-btn[data-tab="inventario"]');
+    var anchor = tabs && (tabs.querySelector('.tab-btn[data-tab="almacenes"]') || tabs.querySelector('.tab-btn[data-tab="ventas"]') || tabs.querySelector('.tab-btn[data-tab="reportes"]'));
+    if (tabs && inventory && anchor && inventory !== anchor && inventory.nextElementSibling !== anchor) {
+      tabs.insertBefore(inventory, anchor);
+    }
+  }
   function hideLegacyRoutes() {
+    moveInventoryRouteToNaturalPosition();
     ['productos', 'movimientos'].forEach(function (name) {
       var button = document.querySelector('#tabs .tab-btn[data-tab="' + name + '"]');
       if (!button) return;
-      button.classList.add('bc-m77-internal-route');
-      button.setAttribute('aria-hidden', 'true');
-      button.tabIndex = -1;
+      if (!button.classList.contains('bc-m77-internal-route')) button.classList.add('bc-m77-internal-route');
+      if (button.getAttribute('aria-hidden') !== 'true') button.setAttribute('aria-hidden', 'true');
+      if (button.tabIndex !== -1) button.tabIndex = -1;
+      if (button.style.getPropertyValue('display') !== 'none' ||
+          button.style.getPropertyPriority('display') !== 'important') {
+        button.style.setProperty('display', 'none', 'important');
+      }
     });
   }
   function showLegacyRoutes() {
@@ -74,9 +87,32 @@
       var button = document.querySelector('#tabs .tab-btn[data-tab="' + name + '"]');
       if (!button) return;
       button.classList.remove('bc-m77-internal-route');
-      button.removeAttribute('aria-hidden');
-      button.tabIndex = button.getAttribute('data-bc-permiso') === '1' ? 0 : -1;
+      var permitted = button.getAttribute('data-bc-permiso') === '1' &&
+        !button.hasAttribute('hidden') && !button.classList.contains('hidden') &&
+        !button.classList.contains('tab-sin-permiso');
+      if (permitted) {
+        button.style.removeProperty('display');
+        button.removeAttribute('aria-hidden');
+        if (button.tabIndex !== 0) button.tabIndex = 0;
+      } else {
+        button.setAttribute('aria-hidden', 'true');
+        button.tabIndex = -1;
+      }
     });
+  }
+  function watchSidebarNavigation() {
+    var tabs = byId('tabs');
+    if (!tabs || state.navigationObserver || typeof MutationObserver !== 'function') return;
+    state.navigationObserver = new MutationObserver(function () {
+      if (state.mounted) hideLegacyRoutes(); else showLegacyRoutes();
+    });
+    state.navigationObserver.observe(tabs, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-bc-permiso', 'hidden', 'class', 'style']
+    });
+    if (state.mounted) hideLegacyRoutes();
   }
   function makeButton(name) {
     var button = document.createElement('button');
@@ -334,6 +370,7 @@
     injectStyles();
     mount();
     watchPermissions();
+    watchSidebarNavigation();
     var tabs = byId('tabs');
     if (tabs && tabs.dataset.bcM77NavBound !== '1') {
       tabs.dataset.bcM77NavBound = '1';

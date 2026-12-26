@@ -9,6 +9,8 @@ const root = path.resolve(__dirname, "..");
 function read(file) { return fs.readFileSync(path.join(root, file), "utf8"); }
 const workspace = read("public/js/m77-inventory-workspace.js");
 const m53 = read("public/js/m53-inventario-centro.js");
+const m75 = read("public/js/m75-productos-ui-compacto.js");
+const m76 = read("public/js/m76-movimientos-operaciones.js");
 const navigation = read("public/js/navegacion.js");
 const permissions = read("public/js/permisos-navegacion.js");
 const app = read("public/app.js");
@@ -78,11 +80,34 @@ test("M53 filters by category and keeps sale price when server status refreshes 
   assert.match(m53, /toolbar\.appendChild\(archiveButton\)/);
 });
 
+test("M77 fully collapses legacy menu entries and moves Inventory into the visible flow", () => {
+  assert.match(workspace, /button\.style\.setProperty\('display', 'none', 'important'\)/);
+  assert.match(workspace, /function moveInventoryRouteToNaturalPosition\(\)/);
+  assert.match(workspace, /tabs\.insertBefore\(inventory, anchor\)/);
+  assert.match(workspace, /function watchSidebarNavigation\(\)/);
+  assert.match(workspace, /state\.navigationObserver\.observe\(tabs/);
+  assert.match(workspace, /watchSidebarNavigation\(\)/);
+  assert.match(workspace, /if \(state\.mounted\) hideLegacyRoutes\(\); else showLegacyRoutes\(\)/);
+});
+
+test("Products, Inventory and Movements use shorter labels without losing audit details", () => {
+  assert.match(m75, /Buscar producto\\u2026/);
+  assert.match(m53, /Stock y alertas por almac\\u00e9n/);
+  assert.match(m76, /sectionTitle\.textContent = 'Movimientos'/);
+  assert.match(m76, /Entradas, salidas y cambios en los almacenes/);
+  assert.match(m76, /label: 'Traslados'/);
+  assert.match(m76, /Buscar movimientos\.\.\./);
+  assert.match(m76, /bc-m76-category-tabs\{display:flex!important;flex-wrap:nowrap!important/);
+  assert.match(m76, /bc-m76-op-user\{display:none!important\}/);
+  assert.match(m76, /field\('Responsable', op\.usuario/);
+  assert.match(m76, /shortLocation\(op\.almacen/);
+  assert.match(m76, /shortSummaryLabel\(state\.summaryLabel\)/);
+});
 test("app entry, precache and service worker use matching cache-busted workspace assets", () => {
-  assert.match(app, /\["m53-inventario-centro\.js","53\.19"\]/);
-  assert.match(app, /\["m77-inventory-workspace\.js","77\.1"\]/);
-  assert.match(serviceWorker, /m53-inventario-centro\.js\?v=53\.19/);
-  assert.match(serviceWorker, /m77-inventory-workspace\.js\?v=77\.1/);
+  assert.match(app, /\["m53-inventario-centro\.js","53\.20"\]/);
+  assert.match(app, /\["m77-inventory-workspace\.js","77\.2"\]/);
+  assert.match(serviceWorker, /m53-inventario-centro\.js\?v=53\.20/);
+  assert.match(serviceWorker, /m77-inventory-workspace\.js\?v=77\.2/);
   assert.match(serviceWorker, /app\.js\?v=9\.5\.259/);
   assert.match(index, /app\.js\?v=9\.5\.259/);
 });

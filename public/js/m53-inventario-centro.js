@@ -1,4 +1,4 @@
-// BattleCruiser — M53.19: inventario compacto con precio de venta y filtro de categoría
+// BattleCruiser — M53.20: inventario compacto con precio de venta y filtro de categoría
 // Única autoridad visual de #tab-inventario. Reutiliza RPC inventario_enriquecido.
 // Mantiene inventario-detalle.js (modal) y mision-d-stock-reposicion.js (stock bajo).
 (function () {
@@ -261,7 +261,7 @@
       const oldIntro = tab.querySelector(':scope > p.muted');
       hero = document.createElement('div');
       hero.className = 'bc-m53-hero';
-      hero.innerHTML = '<div><h3>Inventario</h3><p>Controla existencias, valoración y necesidades de reposición.</p></div><span class="bc-m53-status" id="inv-conn-info"></span>';
+      hero.innerHTML = '<div><h3>Inventario</h3><p>Stock y alertas por almac\u00e9n.</p></div><span class="bc-m53-status" id="inv-conn-info"></span>';
       if (oldHead) {
         const conn = oldHead.querySelector('#inv-conn-info');
         if (conn && hero.querySelector('#inv-conn-info')) {
