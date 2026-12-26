@@ -8,7 +8,13 @@ DECLARE
   v_receive text;
   v_detail text;
   v_initial_reconcile text;
+  v_predecessor text;
 BEGIN
+  SELECT pg_get_functiondef('public.bc7_predecesora_jornada(uuid)'::regprocedure) INTO v_predecessor;
+  IF position('destination_warehouse.tipo = ''minorista''' IN v_predecessor) = 0 THEN
+    RAISE EXCEPTION 'FAIL: physical receipt gate must be scoped to minorista warehouses only';
+  END IF;
+
   SELECT pg_get_functiondef('public._bc7_heredar_final(uuid)'::regprocedure) INTO v_auto;
   IF position('PENDIENTE_RECEPCION' IN v_auto) = 0 THEN
     RAISE EXCEPTION 'FAIL: predecessor FINAL does not publish a pending physical receipt';
