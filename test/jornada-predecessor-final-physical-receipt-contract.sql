@@ -10,6 +10,14 @@ DECLARE
   v_initial_reconcile text;
   v_predecessor text;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='turno_sesiones'
+      AND column_name='inicial_diferido_de'
+  ) OR to_regclass('public.bc7_one_delayed_successor') IS NULL THEN
+    RAISE EXCEPTION 'FAIL: delayed predecessor support column/index must exist';
+  END IF;
+
   SELECT pg_get_functiondef('public.bc7_predecesora_jornada(uuid)'::regprocedure) INTO v_predecessor;
   IF position('destination_warehouse.tipo = ''minorista''' IN v_predecessor) = 0
      OR position('destination.inicial_diferido_de' IN v_predecessor) = 0 THEN
