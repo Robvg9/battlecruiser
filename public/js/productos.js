@@ -1482,6 +1482,17 @@ safeInit("form-producto", () => {
     if (typeof window.bcNotificarCambioDatos === "function") {
       window.bcNotificarCambioDatos(estabaEditando ? "producto_actualizar" : "producto", false);
     }
+    const inventoryProjectionChange={
+      reason:estabaEditando?'producto_actualizar':'producto',
+      productIds:productoIdReal?[String(productoIdReal)]:[],
+      warehouseIds:[]
+    };
+    if(typeof window.bcPublishInventoryProjectionChange==='function'){
+      window.bcPublishInventoryProjectionChange(inventoryProjectionChange);
+    }else{
+      try{window.dispatchEvent(new CustomEvent('bc:inventory-projection-changed',{detail:inventoryProjectionChange}));}catch(_){}
+      try{if(typeof BroadcastChannel==='function'){const channel=new BroadcastChannel('bc-inventory-projection');channel.postMessage(inventoryProjectionChange);channel.close();}}catch(_){}
+    }
     restaurarTabConfiguracionSabores();
   });
 });

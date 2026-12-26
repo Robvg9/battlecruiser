@@ -9,6 +9,7 @@ const MIGRATION=read("supabase/migrations/20261118090000_jornada_inventory_produ
 const CASH_SIGN_MIGRATION=read("supabase/migrations/20261118100000_jornada_cash_difference_excel_sign_convention.sql");
 const PERIOD_PRODUCTS_MIGRATION=read("supabase/migrations/20261118190000_jornada_final_inventory_includes_period_products.sql");
 const PRODUCTS=read("public/js/productos.js");
+const TRANSFERS=read("public/js/movimiento-multiple.js");
 const JORNADA=read("public/js/bc7-jornada-ui.js");
 const IMPORTER=read("public/js/bc7-periodo-apertura-ui.js");
 const OWNER=read("public/js/jornada-owner-review.js");
@@ -37,6 +38,31 @@ test("final inventory includes products created during the scheduled period even
  );
  assert.ok(writer.includes("FROM public.bc7_jornada_productos_corte(v_s.id,upper(p_tipo))"));
  assert.ok(writer.includes("exactamente los productos/familias válidos para este corte"));
+});
+
+test("a stale Jornada inventory projection refreshes before any final count can be sealed",()=>{
+ assert.ok(JORNADA.includes("refreshWorkspaceInventoryProjection({force:true,form,showStatus:false})"));
+ assert.ok(JORNADA.includes("data-bc7-refresh-final-inventory"));
+ assert.ok(JORNADA.includes("bc:inventory-projection-changed"));
+ assert.ok(JORNADA.includes("bc-inventory-projection"));
+ assert.ok(JORNADA.includes("window.addEventListener('online'"));
+ assert.ok(JORNADA.includes("document.addEventListener('visibilitychange'"));
+ assert.ok(JORNADA.includes("if(freshness.changed)"));
+ assert.ok(JORNADA.includes("todavía no se guardó el FINAL"));
+ assert.ok(JORNADA.includes("if(tab==='inventario'&&state.detail&&!workspaceInventoryProjectionRerendering)"));
+});
+
+test("product creation and completed transfers invalidate any open Jornada inventory snapshot",()=>{
+ assert.ok(PRODUCTS.includes("bcPublishInventoryProjectionChange"));
+ assert.ok(PRODUCTS.includes("bc:inventory-projection-changed"));
+ assert.ok(PRODUCTS.includes("bc-inventory-projection"));
+ assert.ok(PRODUCTS.includes("reason:estabaEditando?'producto_actualizar':'producto'"));
+ assert.ok(TRANSFERS.includes("bcPublishInventoryProjectionChange"));
+ assert.ok(TRANSFERS.includes("bc:inventory-projection-changed"));
+ assert.ok(TRANSFERS.includes("bc-inventory-projection"));
+ assert.ok(TRANSFERS.includes("reason:'transferencia'"));
+ assert.ok(TRANSFERS.includes("warehouseIds:[source,dest].filter(Boolean)"));
+ assert.ok(TRANSFERS.indexOf("bcPublishInventoryProjectionChange")<TRANSFERS.indexOf("lineas = [];"));
 });
 
 test("archiving a product does not erase it from a completed Jornada's historical final inventory",()=>{

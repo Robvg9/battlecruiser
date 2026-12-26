@@ -27,6 +27,8 @@ DECLARE
   v_period_malta uuid:=gen_random_uuid();
   v_period_parranda uuid:=gen_random_uuid();
   v_period_purchase uuid:=gen_random_uuid();
+  v_period_transfer_product uuid:=gen_random_uuid();
+  v_in_period_transfer uuid:=gen_random_uuid();
   v_purchase_outside_period uuid:=gen_random_uuid();
   v_purchase_other_warehouse uuid:=gen_random_uuid();
   v_transfer uuid:=gen_random_uuid();
@@ -69,6 +71,7 @@ BEGIN
     (v_period_cream,'Crema de leche','ud',true,220,v_cutoff-interval '12 hours'),
     (v_period_malta,'Malta Guajira','ud',true,1000,v_cutoff-interval '12 hours'),
     (v_period_parranda,'Cerveza Parranda 330ml','ud',true,800,v_cutoff-interval '12 hours'),
+    (v_period_transfer_product,'Cigarros Hupman Con Filtro jornada','ud',true,1800,((v_end::timestamp+interval '12 hours') AT TIME ZONE 'America/Havana')),
     (v_period_purchase,'Cerveza Parranda 500ml compra en jornada','ud',true,950,v_cutoff+interval '1 day'),
     (v_purchase_outside_period,'Producto comprado fuera del período','ud',true,90,v_cutoff+interval '1 day'),
     (v_purchase_other_warehouse,'Producto comprado en otro almacén','ud',true,90,v_cutoff+interval '1 day');
@@ -80,7 +83,8 @@ BEGIN
     (v_mani,v_warehouse,24,1),
     (v_paniqueque,v_warehouse,40,1),
     (v_pastel,v_warehouse,60,1),
-    (v_foreign_product,v_warehouse,99,1);
+    (v_foreign_product,v_warehouse,99,1),
+    (v_period_transfer_product,v_warehouse,20,0);
 
   -- A purchase after opening within the programmed period must be countable.
   -- Purchases outside the period or in another warehouse must stay excluded.
@@ -156,16 +160,18 @@ BEGIN
   -- two products are countable in this historical final snapshot, but the
   -- transfer remains un-attributed until the Owner reviews it.
   INSERT INTO public.transferencias(
-    id,almacen_origen_id,almacen_destino_id,estado,creado_por,fecha
+    id,almacen_origen_id,almacen_destino_id,estado,creado_por,fecha,recibido_por
   ) VALUES
-    (v_transfer,v_source_warehouse,v_warehouse,'completada',v_owner,now()),
-    (v_foreign_transfer,v_source_warehouse,v_warehouse,'completada',v_owner,now());
+    (v_transfer,v_source_warehouse,v_warehouse,'completada',v_owner,now(),v_worker),
+    (v_foreign_transfer,v_source_warehouse,v_warehouse,'completada',v_owner,now(),v_worker),
+    (v_in_period_transfer,v_source_warehouse,v_warehouse,'completada',v_owner,((v_end::timestamp+interval '17 hours') AT TIME ZONE 'America/Havana'),v_worker);
 
   INSERT INTO public.transferencias_lineas(id,transferencia_id,producto_id,cantidad)
   VALUES
     (gen_random_uuid(),v_transfer,v_mani,24),
     (gen_random_uuid(),v_transfer,v_paniqueque,40),
-    (gen_random_uuid(),v_foreign_transfer,v_foreign_product,99);
+    (gen_random_uuid(),v_foreign_transfer,v_foreign_product,99),
+    (gen_random_uuid(),v_in_period_transfer,v_period_transfer_product,20);
 
   -- The second transfer is explicitly attributed to Day 2, so it must not
   -- leak into this session's final product set.
@@ -208,13 +214,13 @@ BEGIN
   SELECT count(*) INTO v_line_count
   FROM jsonb_array_elements(v_detail->'productos') p;
 
-  IF v_line_count<>7 THEN
-    RAISE EXCEPTION 'FAIL: inventory UI must show exactly seven families (5 non-zero opening products + 1 reinvestment + 1 in-period purchase); got % products: %',
+  IF v_line_count<>8 THEN
+    RAISE EXCEPTION 'FAIL: inventory UI must show exactly eight families (5 non-zero opening products + 1 reinvestment + 1 in-period purchase + 1 in-period transfer); got % products: %',
       v_line_count,v_detail->'productos';
   END IF;
   IF EXISTS (
     SELECT 1
-    FROM unnest(ARRAY[v_pan,v_juice,v_pastel,v_period_cream,v_period_malta,v_period_parranda,v_period_purchase]) expected(id)
+    FROM unnest(ARRAY[v_pan,v_juice,v_pastel,v_period_cream,v_period_malta,v_period_parranda,v_period_purchase,v_period_transfer_product]) expected(id)
     WHERE NOT EXISTS(
       SELECT 1 FROM jsonb_array_elements(v_detail->'productos') p
       WHERE (p->>'producto_id')::uuid=expected.id
@@ -231,8 +237,8 @@ BEGIN
 
   SELECT count(*) INTO v_line_count
   FROM public.bc7_jornada_productos_corte(v_session,'FINAL');
-  IF v_line_count<>7 THEN
-    RAISE EXCEPTION 'FAIL: canonical final product helper should return seven period/opening/evidence-backed products; got %',v_line_count;
+  IF v_line_count<>8 THEN
+    RAISE EXCEPTION 'FAIL: canonical final product helper should return eight period/opening/evidence-backed products; got %',v_line_count;
   END IF;
 
   -- The close prerequisites above let the assigned worker exercise the normal save path.
@@ -264,20 +270,21 @@ BEGIN
       jsonb_build_object('producto_id',v_period_cream,'cantidad',8),
       jsonb_build_object('producto_id',v_period_malta,'cantidad',20),
       jsonb_build_object('producto_id',v_period_parranda,'cantidad',22),
-      jsonb_build_object('producto_id',v_period_purchase,'cantidad',20)
+      jsonb_build_object('producto_id',v_period_purchase,'cantidad',20),
+      jsonb_build_object('producto_id',v_period_transfer_product,'cantidad',20)
     ),
     'Final physical inventory fixture with a product evidenced by an in-period purchase'
   );
   IF v_result->>'estado'<>'CONFIRMADO'
-     OR (v_result->>'cantidad_lineas')::integer<>7 THEN
-    RAISE EXCEPTION 'FAIL: server did not confirm the exact seven-line physical inventory snapshot: %',v_result;
+     OR (v_result->>'cantidad_lineas')::integer<>8 THEN
+    RAISE EXCEPTION 'FAIL: server did not confirm the exact eight-line physical inventory snapshot: %',v_result;
   END IF;
 
   SELECT count(*) INTO v_line_count
   FROM public.turno_jornada_inventario_lineas l
   JOIN public.turno_jornada_inventario_cortes c ON c.id=l.corte_id
   WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL';
-  IF v_line_count<>7 THEN
+  IF v_line_count<>8 THEN
     RAISE EXCEPTION 'FAIL: persisted final snapshot line count differs from the submitted physical count';
   END IF;
 
@@ -295,11 +302,14 @@ BEGIN
       WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL' AND l.producto_id=v_period_parranda)<>22
      OR (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
       JOIN public.turno_jornada_inventario_cortes c ON c.id=l.corte_id
-      WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL' AND l.producto_id=v_period_purchase)<>20 THEN
+      WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL' AND l.producto_id=v_period_purchase)<>20
+     OR (SELECT cantidad_contada FROM public.turno_jornada_inventario_lineas l
+      JOIN public.turno_jornada_inventario_cortes c ON c.id=l.corte_id
+      WHERE c.turno_sesion_id=v_session AND c.tipo='FINAL' AND l.producto_id=v_period_transfer_product)<>20 THEN
     RAISE EXCEPTION 'FAIL: saved physical quantities were not preserved for period and late evidence products';
   END IF;
 
-  RAISE NOTICE 'PASS Jornada final inventory: in-period purchase inclusion in UI/server set, out-of-period and other-warehouse isolation, reinvestment inclusion, incomplete count rejection and persisted physical quantities';
+  RAISE NOTICE 'PASS Jornada final inventory: in-period purchase and transfer inclusion without an opening line, out-of-period and other-warehouse isolation, reinvestment inclusion, incomplete count rejection and persisted physical quantities';
 END
 $test$;
 

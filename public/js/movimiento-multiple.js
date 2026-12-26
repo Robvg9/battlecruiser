@@ -739,6 +739,18 @@
         if (typeof window.refrescarTransferencias === 'function') await window.refrescarTransferencias();
         await actualizarInventarioConfirmado();
       }
+      const inventoryProjectionChange={
+        reason:'transferencia',
+        warehouseIds:[source,dest].filter(Boolean),
+        productIds:lineas.map(item=>String(item.producto_id)),
+        pending:transferenciaPendiente
+      };
+      if(typeof window.bcPublishInventoryProjectionChange==='function'){
+        window.bcPublishInventoryProjectionChange(inventoryProjectionChange);
+      }else{
+        try{window.dispatchEvent(new CustomEvent('bc:inventory-projection-changed',{detail:inventoryProjectionChange}));}catch(_){}
+        try{if(typeof BroadcastChannel==='function'){const channel=new BroadcastChannel('bc-inventory-projection');channel.postMessage(inventoryProjectionChange);channel.close();}}catch(_){}
+      }
       if(receiverOwner()===operationOwner && !result.offline && result.data) {
         try { await prepararMensajeCompartir(result.data, operationOwner, lineas); }
         catch (_) { /* keep the local receipt after confirmed success */ }
