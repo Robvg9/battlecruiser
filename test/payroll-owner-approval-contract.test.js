@@ -1,6 +1,9 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
-const sql=fs.readFileSync("supabase/migrations/20261225235900_payroll_owner_approval_gate.sql","utf8");
+const sql=[
+ "supabase/migrations/20261226003600_payroll_owner_approval_gate_20261225.sql",
+ "supabase/migrations/20261226003617_payroll_owner_approval_rpc_privileges_20261225.sql"
+].map(path=>fs.readFileSync(path,"utf8")).join("\\n");
 
 test("successor validation queues shortages for the owner instead of resolving automatically",()=>{
  assert.match(sql,/APROBACION_DUENO_PENDIENTE/);
