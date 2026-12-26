@@ -193,7 +193,7 @@ test("PWA loader: the core shell releases first, then Inventory workspace, then 
   assert.match(inventoryWorkspace, /window\.__BC_INVENTORY_MODULES_READY__ \|\| window\.__BC_BACKGROUND_MODULES_READY__/,
     "M77 must mount only when the Inventory priority group has settled");
   const backgroundFinishStart = app.indexOf("function terminarCargaComplementaria");
-  const backgroundFinishEnd = app.indexOf("complete.headerActions = normalizarAccionesHeader()", backgroundFinishStart);
+  const backgroundFinishEnd = app.indexOf("complete.headerActions=normalizarAccionesHeader()", backgroundFinishStart);
   assert.ok(backgroundFinishStart >= 0 && backgroundFinishEnd > backgroundFinishStart,
     "background completion must normalize the shared header once after supporting modules settle");
 });
