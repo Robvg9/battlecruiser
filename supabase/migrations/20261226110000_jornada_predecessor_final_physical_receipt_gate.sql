@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Step 7 fixtures may omit the delayed-opening support migration. Ensure the
 -- column/index exist here too; this is a no-op in LIVE where they already exist.
 ALTER TABLE public.turno_sesiones
@@ -858,3 +860,4 @@ $function$;
 REVOKE ALL ON FUNCTION public._bc7_crear_inicial_desde_entrega(uuid,uuid,uuid,text)
   FROM PUBLIC,anon,authenticated;
 
+COMMIT;
