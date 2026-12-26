@@ -244,13 +244,25 @@ test("M53 trims only redundant zero decimals in the inventory total and compacts
   ).textContent;
   assert.equal(totalValue(), "$45", "integer inventory totals must not show redundant .00");
 
-  const original = FIXTURES[0].valor_inventario;
+  const originalValues = FIXTURES.map((row) => row.valor_inventario);
+  const originalMoney = window.money;
   try {
     FIXTURES[0].valor_inventario = 40.25;
     await window.refrescarInventario();
     assert.equal(totalValue(), "$45.25", "real cents must remain visible");
+
+    window.money = (value) => Number(value || 0).toLocaleString("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+    FIXTURES[0].valor_inventario = 1234;
+    FIXTURES[1].valor_inventario = 2345;
+    FIXTURES[2].valor_inventario = 0;
+    await window.refrescarInventario();
+    assert.equal(totalValue(), "$3,579", "large grouped totals must also remove only redundant .00");
   } finally {
-    FIXTURES[0].valor_inventario = original;
+    FIXTURES.forEach((row, index) => { row.valor_inventario = originalValues[index]; });
+    window.money = originalMoney;
   }
 
   const style = window.document.getElementById("bc-m53-inventario-css");
