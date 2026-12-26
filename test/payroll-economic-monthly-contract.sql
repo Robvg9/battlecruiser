@@ -45,6 +45,13 @@ BEGIN
  jsonb_build_object('calculable',true,'diferencia',rr.diff,'lineas',jsonb_build_array(jsonb_build_object('bajas_aprobadas',2,'costo_unitario_estimado',20)))))),CASE WHEN rr.sucesor IS NULL THEN 'RETENIDO' ELSE 'LISTO_PARA_PAGO' END,rr.sucesor);
  PERFORM public.bc7_payroll_economic_capture(rr.turno);
  END LOOP;
+ -- Synthetic retained salary: an approved monthly row is not itself a CuevaCoin credit.
+ rejected:=false;
+ BEGIN PERFORM public.bc7_payroll_begin_credit(ne); EXCEPTION WHEN check_violation THEN rejected:=true; END;
+ IF NOT rejected OR (SELECT estado FROM public.bc_nomina_salarios WHERE id=ne)<>'RETENIDO'
+    OR (SELECT cuevacoin_transaccion_id FROM public.bc_nomina_salarios WHERE id=ne) IS NOT NULL THEN
+   RAISE EXCEPTION 'retained synthetic salary must remain unpaid';
+ END IF;
  -- Real predecessor gate: no accepted handover means no release.
  IF public.bc7_payroll_unlock_predecessor(tb)<>0 OR (SELECT estado FROM public.bc_nomina_salarios WHERE id=na)<>'RETENIDO' THEN
    RAISE EXCEPTION 'no handover must not release salary';
