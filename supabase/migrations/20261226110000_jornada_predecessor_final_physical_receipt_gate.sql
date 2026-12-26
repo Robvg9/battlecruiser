@@ -595,6 +595,7 @@ BEGIN
       e.origen_sesion_id,
       e.destino_sesion_id,
       e.origen_corte_id,
+      e.creado_por,
       destination.almacen_id,
       destination.jornada_programacion_id
     FROM public.turno_jornada_inventario_entregas e
@@ -638,6 +639,11 @@ BEGIN
       SELECT count(*)
       FROM public.turno_jornada_inventario_entrega_lineas
       WHERE entrega_id = v_delivery.entrega_id
+    ) OR v_lines <> (
+      SELECT count(*)
+      FROM public.turno_jornada_inventario_lineas initial_line
+      JOIN public.turno_jornada_inventario_cortes initial_cut ON initial_cut.id = initial_line.corte_id
+      WHERE initial_cut.turno_sesion_id = v_delivery.destino_sesion_id AND initial_cut.tipo = 'INICIAL'
     ) THEN
       RAISE EXCEPTION 'Legacy auto-inherited INITIAL % cannot be reopened safely: delivery and cut product sets differ.',
         v_delivery.destino_sesion_id
@@ -674,7 +680,7 @@ BEGIN
       VALUES(
         v_delivery.almacen_id,
         v_delivery.jornada_programacion_id,
-        NULL,
+        v_delivery.creado_por,
         'INVENTARIO_ENTREGA_REABIERTA_SIN_RECEPCION_FISICA',
         'La entrega figuraba como aceptada por el mecanismo de herencia automática, pero no existía ninguna recepción física. Se reabrió conservando los cortes históricos.',
         jsonb_build_object('entrega_id',v_delivery.entrega_id,'estado','ACEPTADA'),
