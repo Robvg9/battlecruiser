@@ -255,6 +255,6 @@ test("M53 trims only redundant zero decimals in the inventory total and compacts
 
   const style = window.document.getElementById("bc-m53-inventario-css");
   assert.ok(style, "M53 must install its inventory styles");
-  assert.match(style.textContent, /bc-m53-metrics>\\.bc-m53-metric:first-child\\s+\\.bc-m53-metric-value/);
-  assert.match(style.textContent, /font-size:\\.74rem!important/);
+  assert.ok(style.textContent.includes(".bc-m53-metrics>.bc-m53-metric:first-child .bc-m53-metric-value{font-size:1rem!important"), "the total card must receive its compact desktop font rule");
+  assert.ok(style.textContent.includes("font-size:.74rem!important"), "the total card must receive its compact mobile font rule");
 });
