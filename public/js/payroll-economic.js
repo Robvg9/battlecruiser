@@ -10,7 +10,7 @@
   const rpc=async(name,args)=>{if(!window.BCPayrollBridge)throw Error('Nómina no disponible');return window.BCPayrollBridge.rpc(name,args);};
   const balance=v=>v==null?'Sin balance certificado':Number(v)>0?'Faltante '+fmt(v):Number(v)<0?'Sobrante '+fmt(Math.abs(Number(v))):'Cuadre perfecto · '+fmt(0);
   const status=s=>({RETENIDO:'Esperando turno siguiente',LISTO_PARA_PAGO:'Listo para acreditar',REVISION_MANUAL:'Revisión requerida',PROCESANDO:'Conciliando',PAGADO:'Acreditado'}[s]||s||'Pendiente');
-  const reason=s=>({SOBRANTE_NO_DISPONIBLE:'El sobrante ya está comprometido',SUCESOR_SIN_SOBRANTE:'El turno siguiente no tuvo sobrante',FALTANTE_SUPERA_SALARIO:'El faltante supera el salario',SALARIO_CERO_REQUIERE_LIQUIDACION:'Salario cero; requiere cierre sin transferencia',DESCUENTOS_PREVIOS_REQUIEREN_CLASIFICACION:'Identificar descuentos anteriores',REVISION_ANTERIOR_PENDIENTE:'Resolver primero el turno anterior',EVIDENCIA_ANTERIOR_INCOMPLETA:'Hay turnos anteriores sin evidencia económica certificada',EVIDENCIA_INCOMPLETA:'Evidencia incompleta',COMPENSACION_CALCULADA:'Compensación calculada'}[s]||s||'');
+  const reason=s=>({SOBRANTE_NO_DISPONIBLE:'El sobrante ya está comprometido',SUCESOR_SIN_SOBRANTE:'El turno siguiente no tuvo sobrante',FALTANTE_SUPERA_SALARIO:'El faltante supera el salario',SALARIO_CERO_REQUIERE_LIQUIDACION:'Salario cero; requiere cierre sin transferencia',DESCUENTOS_PREVIOS_REQUIEREN_CLASIFICACION:'Identificar descuentos anteriores',REVISION_ANTERIOR_PENDIENTE:'Resolver primero el turno anterior',EVIDENCIA_ANTERIOR_INCOMPLETA:'Hay turnos anteriores sin evidencia económica certificada',EVIDENCIA_INCOMPLETA:'Evidencia incompleta',COMPENSACION_CALCULADA:'Compensación calculada',APROBACION_DUENO_PENDIENTE:'Pendiente de aprobación del Dueño. No se aplican compensaciones ni descuentos.'}[s]||s||'');
   let last=null, dashboardSeq=0, dashboardInFlight=false, lastFetch=0, lastOwner='', monthSeq=0;
   function reportHtml(report){
     const closed=report.filas||[], live=report.jornadas_en_curso||[], stores=report.almacenes||[], totals=report.resumen||{};
@@ -48,7 +48,8 @@
         const start=r.fecha_inicio||r.fecha, end=r.fecha_fin||start;
         const trace=(r.fuentes_compensacion||[]).map(x=>pair(x.fecha,fmt(x.importe))).join('');
         const state=active?(r.final_confirmado?'Por aprobar':'En curso'):status(r.estado);
-        const review=!active&&r.estado==='REVISION_MANUAL'&&r.revision?'<button type="button" class="cc-accion" data-bcecon-review="'+esc(r.salario_id)+'" data-bcecon-discounts="'+esc(r.descuentos)+'">Revisar liquidación</button>':'';
+        const review=!active&&r.estado==='REVISION_MANUAL'&&r.revision?'<button type="button" class="cc-accion" data-bcecon-review="'+esc(r.salario_id)+'" data-bcecon-discounts="'+esc(r.descuentos)+'">Ver propuesta y decidir</button>':'';
+        const reviewNotice=!active&&r.estado==='REVISION_MANUAL'&&r.revision==='APROBACION_DUENO_PENDIENTE'?'<p class="muted" role="status">Pendiente de tu aprobación. Puedes esperar a que cierren otras Jornadas: no se aplicará ningún descuento ni compensación mientras no confirmes.</p>':'';
         return '<details style="border-top:1px solid #8899aa40"><summary style="'+grid+';cursor:pointer"><span style="text-align:left;overflow-wrap:anywhere"><b>› '+esc(r.dependienta||'Jornada')+'</b><small style="display:block">'+esc(date(start)+'–'+date(end))+'</small>'+(active?'<small>'+esc(state)+'</small>':'')+'</span><span>'+amount(d)+'</span><span>'+amount(b)+'</span></summary><div style="padding:0 4px 12px">'+
           (r.aplica_ganancia_limpia===false?'<small>Anterior al corte</small>':'')+
           (active&&!r.final_confirmado?'<small>Jornadas en curso · avance provisional. Falta inventario final. El efectivo no equivale a las ventas totales.</small>'+
@@ -56,7 +57,7 @@
           info('Efectivo recibido',r.efectivo??r.efectivo_aprobado)+info('Ventas',r.ventas??r.ventas_totales_provisionales)+info('Gastos',r.gastos)+info('Reinversiones',r.reinversiones)+info('Bajas (venta)',r.bajas_venta)+
           (r.familias_total_costo?pair('Productos con costo',r.costos_con_cobertura+' / '+r.familias_total_costo):'')+
           info(active?'Ganancia limpia provisional':r.ganancia_limpia==null?'Ganancia estimada':'Ganancia limpia',r.ganancia_limpia??r.ganancia_limpia_estimada??r.ganancia_limpia_provisional)+
-          info(active?'Salario provisional':'Salario bruto',r.salario_bruto??r.salario_total_provisional)+info('Compensado',r.compensacion)+trace+info('Descuentos',r.descuentos)+info(['RETENIDO','REVISION_MANUAL'].includes(r.estado)?'Retenido · provisional':'Neto',r.salario_neto)+pair('Estado',state)+(r.revision?pair('Revisión',reason(r.revision)):'')+review+'</div></details>';
+          info(active?'Salario provisional':'Salario bruto',r.salario_bruto??r.salario_total_provisional)+info('Compensado',r.compensacion)+trace+info('Descuentos',r.descuentos)+info(['RETENIDO','REVISION_MANUAL'].includes(r.estado)?'Retenido · provisional':'Neto',r.salario_neto)+pair('Estado',state)+(r.revision?pair('Revisión',reason(r.revision)):'')+reviewNotice+review+'</div></details>';
       }
       for(const r of rows){
         const inside=store&&r.fecha_inicio>=store.inicio;
@@ -111,14 +112,49 @@
         finally{b.disabled=false;}return;
       }
       if(!b.hasAttribute('data-bcecon-review')||!canRead())return;
-      const note=prompt('Motivo de la revisión (obligatorio). No se acredita ningún salario directamente desde esta pantalla.');
+      const note=prompt('Motivo de tu decisión (obligatorio). La propuesta se mostrará antes de aplicar cualquier importe.');
       if(!note||note.trim().length<5)return;
-      const prior=prompt('De los descuentos salariales existentes, ¿qué importe ya recuperó el faltante? CUP. Si no corresponde, introduce 0.','0');
+      const prior=prompt('¿Qué importe de este faltante ya fue recuperado mediante descuentos anteriores y no debe cobrarse otra vez? CUP. Si nada, introduce 0.','0');
       if(prior===null)return;
       const amount=Number(prior);if(!Number.isFinite(amount)||amount<0||amount>Number(b.dataset.bceconDiscounts))return;
       b.disabled=true;
-      try{const r=await rpc('bc7_payroll_economic_review',{p_salary_id:b.dataset.bceconReview,p_prior_shortage_discount:amount,p_motivo:note.trim()});await refresh();host.querySelector('[data-bcecon-status]').textContent=r.estado==='RESUELTO'?'Revisión resuelta. El pago sigue el modo de Nómina.':reason(r.razon);}
-      catch(e){host.querySelector('[data-bcecon-status]').textContent=String(e.message||e);}
+      try{
+        const preview=await rpc('bc7_payroll_economic_preview',{p_salary_id:b.dataset.bceconReview,p_prior_shortage_discount:amount});
+        const proposal=preview?.propuesta||{};
+        if(String(preview?.estado||proposal.estado||'').toUpperCase()!=='RESUELTO'){
+          host.querySelector('[data-bcecon-status]').textContent='Aún no se puede aprobar: '+reason(preview?.razon||proposal.razon||'EVIDENCIA_INCOMPLETA')+'. El saldo permanece pendiente.';
+          return;
+        }
+        const compensation=Number(proposal.compensacion||0),discount=Number(proposal.descuento||0),available=Number(preview.sobrante_disponible||0);
+        const summary=[
+          'PROPUESTA DE AJUSTE DE JORNADA',
+          'Faltante a resolver: '+fmt(proposal.faltante),
+          'Sobrante acumulado disponible: '+fmt(available),
+          'Compensación con sobrantes: '+fmt(compensation),
+          'Descuento que se aplicaría: '+fmt(discount),
+          'Neto resultante: '+fmt(proposal.neto),
+          'Incluye Jornadas cerradas hasta: '+String(preview.cobertura_hasta||'fecha no disponible'),
+          '',
+          '¿APROBAR Y APLICAR ESTOS IMPORTES? Pulsa Cancelar para dejar todo pendiente.'
+        ].join('\\n');
+        if(!confirm(summary)){
+          host.querySelector('[data-bcecon-status]').textContent='No se aplicó nada. La decisión sigue pendiente.';
+          return;
+        }
+        const r=await rpc('bc7_payroll_economic_approve',{
+          p_salary_id:b.dataset.bceconReview,
+          p_prior_shortage_discount:amount,
+          p_motivo:note.trim(),
+          p_expected_compensation:compensation,
+          p_expected_discount:discount,
+          p_expected_available:available,
+          p_coverage_end:preview.cobertura_hasta
+        });
+        await refresh();await refreshDashboard();
+        host.querySelector('[data-bcecon-status]').textContent=r.estado==='RESUELTO'
+          ?'Aprobado por ti. Compensación: '+fmt(r.compensacion)+' · Descuento aplicado: '+fmt(r.descuento)+'. El pago conserva su aprobación manual.'
+          :reason(r.razon||'EVIDENCIA_INCOMPLETA');
+      }catch(e){host.querySelector('[data-bcecon-status]').textContent=String(e.message||e);}
       finally{b.disabled=false;}
     });
     host.querySelector('[data-bcecon-month]').addEventListener('change',refresh);
