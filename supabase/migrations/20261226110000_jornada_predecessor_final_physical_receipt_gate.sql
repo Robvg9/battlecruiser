@@ -506,6 +506,7 @@ inicial_diferido',v_s.inicial_diferido_de is not null,'puede_diferir',public.bc7
             AND c.tipo = 'FINAL'
             AND c.estado = 'CONFIRMADO'
         )
+        AND v_s.estado IN ('PENDIENTE','PROGRAMADA','EN_CURSO')
         AND NOT EXISTS (
           SELECT 1
           FROM public.turno_jornada_inventario_entregas delivery
@@ -614,6 +615,8 @@ BEGIN
      AND source_final.estado = 'CONFIRMADO'
     WHERE e.estado = 'ACEPTADA'
       AND e.destino_sesion_id IS NOT NULL
+      AND destination.fecha >= (now() AT TIME ZONE 'America/Havana')::date
+      AND destination.estado IN ('PENDIENTE','PROGRAMADA','EN_CURSO')
       AND NOT EXISTS (
         SELECT 1 FROM public.turno_jornada_inventario_recepciones receipt
         WHERE receipt.entrega_id = e.id
