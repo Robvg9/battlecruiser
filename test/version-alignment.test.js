@@ -215,7 +215,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(sw, /\.\/js\/network-core\.js\?v=20261211\.1/);
   assert.match(sw, /\.\/js\/offline\.js/, "offline queue coordinator must be precached for fast resume recovery");
   assert.ok(app.includes('// v' + releaseVersion));
-  assert.ok(index.includes('<script src="app.js?v=' + releaseVersion + '-ux2"></script>'));
+  assert.ok(index.includes('<script src="app.js?v=' + releaseVersion + '"></script>'));
   for (const asset of [
     'style.css?v=' + styleVersion,
     'js/centro-control.js?v=9.5.238-economics',
