@@ -1,4 +1,4 @@
-// BattleCruiser — M53.15: actualización de inventario sin parpadeo
+// BattleCruiser — M53.18: inventario compacto y humano, sin alterar la lógica de stock
 // Única autoridad visual de #tab-inventario. Reutiliza RPC inventario_enriquecido.
 // Mantiene inventario-detalle.js (modal) y mision-d-stock-reposicion.js (stock bajo).
 (function () {
@@ -16,7 +16,7 @@
   let _estado = 'todos';
   let _loading = false;
   let _lastError = null;
-  let _view = 'grid';
+  let _view = 'list';
   let _latestCountStatus = 'unavailable';
   let _hasLoadedInventory = false;
   let _loadedWarehouseId = null;
@@ -179,7 +179,36 @@
       '#tab-inventario.bc-m53 .bc-m53-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}',
       '#tab-inventario.bc-m53 #bc-stock-bajo-btn{font-weight:600}',
       '@media(max-width:980px){#tab-inventario.bc-m53 .bc-m53-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}',
-      '@media(max-width:640px){#tab-inventario.bc-m53 .bc-m53-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#tab-inventario.bc-m53 .bc-m53-metric{padding:8px 9px}#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}#tab-inventario.bc-m53 .bc-m53-filter:nth-child(3){grid-column:1/-1}#tab-inventario.bc-m53 .bc-m53-filters>.bc-m53-btn{width:auto;height:34px;padding:0 8px}#tab-inventario.bc-m53 .bc-m53-btn{width:auto}#tab-inventario.bc-m53 .bc-m53-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#tab-inventario.bc-m53 .bc-m53-view-btn{padding:0 7px;font-size:.63rem}}'
+      '@media(max-width:640px){#tab-inventario.bc-m53 .bc-m53-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#tab-inventario.bc-m53 .bc-m53-metric{padding:8px 9px}#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}#tab-inventario.bc-m53 .bc-m53-filter:nth-child(3){grid-column:1/-1}#tab-inventario.bc-m53 .bc-m53-filters>.bc-m53-btn{width:auto;height:34px;padding:0 8px}#tab-inventario.bc-m53 .bc-m53-btn{width:auto}#tab-inventario.bc-m53 .bc-m53-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#tab-inventario.bc-m53 .bc-m53-view-btn{padding:0 7px;font-size:.63rem}}',
+      '#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:7px;padding:7px;margin-bottom:6px}',
+      '#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(3){grid-column:1/-1;grid-row:1}',
+      '#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(1){grid-column:1;grid-row:2}',
+      '#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(2){grid-column:2;grid-row:2}',
+      '#tab-inventario.bc-m53 .bc-m53-filters #inv-refrescar-btn{grid-column:3;grid-row:2}',
+      '#tab-inventario.bc-m53 .bc-m53-filters #inv-limpiar-btn{grid-column:4;grid-row:2}',
+      '#tab-inventario.bc-m53 .bc-m53-toolbar{margin-bottom:6px}',
+      '#tab-inventario.bc-m53 .bc-m53-list{gap:4px}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-card{display:block;padding:8px 11px;border-radius:9px;min-height:0}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-thumb{display:none!important}',
+      '#tab-inventario.bc-m53 .bc-m53-card-head{align-items:center;gap:8px;margin:0}',
+      '#tab-inventario.bc-m53 .bc-m53-product-heading{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}',
+      '#tab-inventario.bc-m53 .bc-m53-total-stock{flex:0 0 auto;font-size:.92rem;font-weight:700;white-space:nowrap;color:var(--text)}',
+      '#tab-inventario.bc-m53 .bc-m53-badge{margin-top:0;flex:0 0 auto;white-space:nowrap;font-size:.58rem;letter-spacing:0;text-transform:none}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-stores{gap:0;margin-top:4px}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-warehouse-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid rgba(212,176,92,.08)}',
+      '#tab-inventario.bc-m53 .bc-m53-list .bc-m53-warehouse-name{font-size:.7rem;color:var(--mist)}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-facts{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-stock{display:flex;flex-direction:column;align-items:flex-end;gap:1px;line-height:1.05}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-current-label{font-size:.54rem;color:var(--mist);white-space:nowrap}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-qty{font-size:.74rem;font-weight:700;color:var(--text);white-space:nowrap}',
+      '#tab-inventario.bc-m53 .bc-m53-count-details{margin-top:5px;padding-top:4px;border-top:1px solid rgba(212,176,92,.07);font-size:.64rem}',
+      '#tab-inventario.bc-m53 .bc-m53-count-details summary{color:var(--mist);cursor:pointer;list-style-position:inside}',
+      '#tab-inventario.bc-m53 .bc-m53-count-list{display:flex;flex-direction:column;gap:3px;padding:5px 8px}',
+      '#tab-inventario.bc-m53 .bc-m53-count-row{display:flex;justify-content:space-between;gap:8px;color:var(--mist)}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-minimum{font-size:.62rem;color:var(--mist);white-space:nowrap}',
+      '#tab-inventario.bc-m53 .bc-m53-warehouse-status{font-size:.58rem;padding:2px 7px}',
+      '#tab-inventario.bc-m53 .bc-m53-variant-details{margin-top:5px;padding-top:5px}',
+      '@media(max-width:640px){#tab-inventario.bc-m53 .bc-m53-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(3){grid-column:1/-1;grid-row:1}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(1){grid-column:1;grid-row:2}#tab-inventario.bc-m53 .bc-m53-filters .bc-m53-filter:nth-child(2){grid-column:2;grid-row:2}#tab-inventario.bc-m53 .bc-m53-filters #inv-refrescar-btn{grid-column:1;grid-row:3}#tab-inventario.bc-m53 .bc-m53-filters #inv-limpiar-btn{grid-column:2;grid-row:3}#tab-inventario.bc-m53 .bc-m53-list .bc-m53-card{padding:7px 9px}#tab-inventario.bc-m53 .bc-m53-list .bc-m53-warehouse-row{gap:5px}#tab-inventario.bc-m53 .bc-m53-warehouse-facts{gap:5px}#tab-inventario.bc-m53 .bc-m53-warehouse-minimum{font-size:.59rem}#tab-inventario.bc-m53 .bc-m53-warehouse-status{font-size:.55rem;padding:2px 5px}#tab-inventario.bc-m53 .bc-m53-total-stock{font-size:.82rem}}'
     ].join('');
     document.head.appendChild(s);
   }
@@ -618,22 +647,28 @@
     window._invFilas = visibleRows;
     el.innerHTML = visibleRows.map(function (product, i) {
       const meta = estadoMeta(product.estado);
-      const img = imagenProducto(product.producto_id);
-      const thumb = img
-        ? '<img class="bc-m53-thumb" src="' + esc(img) + '" alt="" loading="lazy">'
-        : '<div class="bc-m53-thumb bc-m53-thumb-empty" aria-hidden="true">Sin imagen</div>';
       const unit = product.unidad || 'u';
       const storesHtml = product.almacenes.map(function (warehouse) {
         const status = estadoMeta(warehouse.estado);
+        const minimumLabel = warehouse.variantes.length
+          ? 'Por variantes'
+          : warehouse.minimo != null ? 'Mín. ' + qtyFmt(warehouse.minimo) : 'Mín. pendiente';
         return '<div class="bc-m53-warehouse-row">' +
-          '<div class="bc-m53-warehouse-main"><span class="bc-m53-warehouse-name">' + esc(warehouse.almacen) + '</span>' +
-          '<span><span class="bc-m53-balance-label">Saldo operativo</span><strong class="bc-m53-warehouse-qty">' + qtyFmt(warehouse.cantidad) + ' ' + esc(warehouse.unidad || unit) + '</strong></span></div>' +
-          '<span class="bc-m53-last-count">' + esc(warehouse.variantes.length ? 'Cuadre físico por variante: ver detalle' : textoUltimoCuadre(warehouse)) + '</span>' +
-          '<div class="bc-m53-warehouse-meta">' +
-          (warehouse.variantes.length ? (warehouse.minimo != null ? '<span>mín. compuesto ' + qtyFmt(warehouse.minimo) + '</span>' : '<span>mín. compuesto pendiente</span>') : (warehouse.minimo != null ? '<span>mín ' + qtyFmt(warehouse.minimo) + '</span>' : '')) +
+          '<span class="bc-m53-warehouse-name">' + esc(warehouse.almacen) + '</span>' +
+          '<span class="bc-m53-warehouse-facts">' +
+          '<span class="bc-m53-warehouse-stock"><span class="bc-m53-warehouse-current-label">Existencias</span>' +
+          '<strong class="bc-m53-warehouse-qty">' + qtyFmt(warehouse.cantidad) + ' ' + esc(warehouse.unidad || unit) + '</strong></span>' +
+          '<span class="bc-m53-warehouse-minimum">' + esc(minimumLabel) + '</span>' +
           '<span class="bc-m53-warehouse-status bc-m53-warehouse-status-' + status.cls + '">' + esc(status.label) + '</span>' +
-          '</div></div>';
+          '</span></div>';
       }).join('');
+      const countDetailsHtml = product.almacenes.length
+        ? '<details class="bc-m53-count-details"><summary>Ver último conteo físico</summary><div class="bc-m53-count-list">' +
+          product.almacenes.map(function (warehouse) {
+            return '<div class="bc-m53-count-row"><span>' + esc(warehouse.almacen) + '</span><span>' +
+              esc(textoUltimoCuadre(warehouse)) + '</span></div>';
+          }).join('') + '</div></details>'
+        : '';
       const variantWarehouses = product.almacenes.filter(function (warehouse) { return warehouse.variantes.length > 0; });
       const variantDetails = variantWarehouses.length
         ? '<details class="bc-m53-variant-details"><summary>Ver stock detallado por almacén</summary><div class="bc-m53-variant-list">' +
@@ -650,11 +685,12 @@
           }).join('') + '</div></details>'
         : '';
       return '<article class="bc-m53-card rep-fila" data-idx="' + i + '" data-inv-producto="' +
-        esc(product.producto_id || '') + '" role="button" tabindex="0">' + thumb +
+        esc(product.producto_id || '') + '" role="button" tabindex="0">' +
         '<div class="bc-m53-card-content"><div class="bc-m53-card-head">' +
-        '<h4 class="bc-m53-card-name">' + esc(product.producto || '—') + '</h4>' +
+        '<div class="bc-m53-product-heading"><h4 class="bc-m53-card-name">' + esc(product.producto || '—') + '</h4>' +
+        '<span class="bc-m53-total-stock">' + qtyFmt(product.cantidad) + ' ' + esc(unit) + '</span></div>' +
         '<span class="bc-m53-badge bc-m53-badge-' + meta.cls + '">' + esc(meta.label) + '</span></div>' +
-        '<div class="bc-m53-stores">' + storesHtml + '</div>' + variantDetails + '</div></article>';
+        '<div class="bc-m53-stores">' + storesHtml + '</div>' + countDetailsHtml + variantDetails + '</div></article>';
     }).join('');
     if (pag) {
       pag.innerHTML = '';
@@ -1023,7 +1059,7 @@
       const viewButton = e.target.closest('[data-m53-view]');
       if (viewButton) {
         _view = viewButton.getAttribute('data-m53-view') === 'list' ? 'list' : 'grid';
-        try { window.localStorage.setItem('bc_inventario_vista', _view); } catch (_) {}
+        try { window.localStorage.setItem('bc_inventario_vista_v2', _view); } catch (_) {}
         renderGrid();
         return;
       }
@@ -1131,7 +1167,7 @@
   }
 
   function boot() {
-    try { _view = window.localStorage.getItem('bc_inventario_vista') === 'list' ? 'list' : 'grid'; } catch (_) { _view = 'grid'; }
+    try { _view = window.localStorage.getItem('bc_inventario_vista_v2') === 'grid' ? 'grid' : 'list'; } catch (_) { _view = 'list'; }
     ensureShell();
     installHooks();
     bindEvents();

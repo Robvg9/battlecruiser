@@ -18,14 +18,14 @@ const countMigration = fs.readFileSync("supabase/migrations/20261206080000_bc_in
 
 test("M53 loads and is cached with one shared build key", () => {
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
-  assert.match(app, /\["m53-inventario-centro\.js","53\.17"\]/);
-  assert.match(sw, /\.\/js\/m53-inventario-centro\.js\?v=53\.17/);
-  assert.match(m53, /M53\.15/);
+  assert.match(app, /\["m53-inventario-centro\.js","53\.18"\]/);
+  assert.match(sw, /\.\/js\/m53-inventario-centro\.js\?v=53\.18/);
+  assert.match(m53, /M53\.18/);
 });
 
 test("inventory shows live balance separately from last confirmed physical count", () => {
   assert.match(m53, /inventario_ultimo_cuadre_final/);
-  assert.match(m53, /Saldo operativo/);
+  assert.match(m53, /Existencias/);
   assert.match(m53, /Último cuadre final/);
   assert.match(countMigration, /tiene_permiso\(\x27reportes\x27, \x27ver\x27\)/);
   assert.match(countMigration, /c\.tipo = \x27FINAL\x27/);

@@ -119,7 +119,7 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(app.includes('["m51-movimientos-centro.js","51.12"]'), 'M51 must load the refreshed data-change listener');
   assert.ok(sw.includes("./js/m51-movimientos-centro.js?v=51.12"), 'the offline shell must precache the refreshed movement listener');
   assert.ok(app.includes('["inventario-detalle.js","75"]'), 'the mixed minimum editor must refresh');
-  assert.ok(app.includes('["m53-inventario-centro.js","53.17"]'), 'M53 must resolve warehouse IDs for mixed variants');
+  assert.ok(app.includes('["m53-inventario-centro.js","53.18"]'), 'M53 must resolve warehouse IDs for mixed variants');
   assert.ok(app.includes('["ui-operaciones-hub.js","43.6"]'), 'the Operations hub must refresh');
   assert.ok(app.includes('["operaciones-financieras.js","20261220.2"]'), 'the finance operations form must refresh');
   const approvalVersion = '20261213.2';
@@ -198,8 +198,8 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(sw.includes("./js/m27-5-ventas-precio-politica.js?v=27.5b7"));
   assert.ok(sw.includes("./js/m27-6-ventas-presentaciones.js?v=27.6g"));
   assert.ok(app.includes('["m75-productos-ui-compacto.js","75.17"]'));
-  assert.ok(app.includes('["m76-movimientos-operaciones.js","76.5"]'), "M76 must group the movement history by operation");
-  assert.ok(sw.includes("./js/m76-movimientos-operaciones.js?v=76.5"), "M76 must be precached for offline use");
+  assert.ok(app.includes('["m76-movimientos-operaciones.js","76.6"]'), "M76 must group the movement history by operation");
+  assert.ok(sw.includes("./js/m76-movimientos-operaciones.js?v=76.6"), "M76 must be precached for offline use");
   assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.17"));
   assert.match(m26, /function fijarNomenclaturaSoloProductos\(\) \{ return false; \}/, "M26 must leave the single presentations panel in Administration");
   assert.match(index, /<script src="js\/productos\.js\?v=20261220.1"><\/script>/);

@@ -1,4 +1,4 @@
-// BattleCruiser — M76.2: listas guardadas, resumen diario y filtros compactos
+// BattleCruiser — M76.6: historial de operaciones más legible y compacto
 (function () {
   'use strict';
   if (window.__BC_M76_MOVEMENTS__) return;
@@ -275,7 +275,15 @@
       '.bc-m76-icon-only{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 38px;width:38px;min-width:38px;height:38px;min-height:38px;padding:0!important;border-radius:50%!important;line-height:1;white-space:nowrap}',
       '.bc-m76-icon-only svg{display:block;width:18px;height:18px}.bc-m76-sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}',
       '@media(max-width:980px){#tab-movimientos .bc-m76-filter-advanced{grid-template-columns:repeat(2,minmax(0,1fr))}}',
-      '@media(max-width:640px){#tab-movimientos .bc-m76-filter-advanced{grid-template-columns:repeat(2,minmax(0,1fr))}#tab-movimientos .bc-m76-category-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}#tab-movimientos .bc-m76-category{min-height:40px;padding:5px 1px;font-size:.58rem;letter-spacing:-.015em}#tab-movimientos .bc-m51-metric{padding:7px 3px!important}#tab-movimientos .bc-m51-metric-label{font-size:.56rem!important}#tab-movimientos .bc-m51-metric-value{font-size:.95rem!important}#tab-movimientos .bc-m76-op-card{grid-template-columns:minmax(0,1fr) auto;padding:9px}#tab-movimientos .bc-m76-modal-card{max-height:93vh;padding:11px}.bc-m76-modal{padding:8px}}'
+      '@media(max-width:640px){#tab-movimientos .bc-m76-filter-advanced{grid-template-columns:repeat(2,minmax(0,1fr))}#tab-movimientos .bc-m76-category-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}#tab-movimientos .bc-m76-category{min-height:40px;padding:5px 1px;font-size:.58rem;letter-spacing:-.015em}#tab-movimientos .bc-m51-metric{padding:7px 3px!important}#tab-movimientos .bc-m51-metric-label{font-size:.56rem!important}#tab-movimientos .bc-m51-metric-value{font-size:.95rem!important}#tab-movimientos .bc-m76-op-card{grid-template-columns:minmax(0,1fr) auto;padding:9px}#tab-movimientos .bc-m76-modal-card{max-height:93vh;padding:11px}.bc-m76-modal{padding:8px}}',
+      '#tab-movimientos .bc-m76-op-card{align-items:center;min-height:62px;padding:10px 12px;border-radius:10px;gap:7px 12px}',
+      '#tab-movimientos .bc-m76-op-name{display:block;font-size:.86rem;line-height:1.2}',
+      '#tab-movimientos .bc-m76-op-products{display:block;font-size:.72rem;line-height:1.25}',
+      '#tab-movimientos .bc-m76-op-meta{font-size:.7rem;line-height:1.3}',
+      '#tab-movimientos .bc-m76-op-total{font-size:.9rem}',
+      '#tab-movimientos .bc-m76-op-user{font-size:.68rem}',
+      '#tab-movimientos .bc-m76-category{min-height:36px;font-size:.66rem;padding:5px 7px;line-height:1.15}',
+      '@media(max-width:640px){#tab-movimientos .bc-m76-category{min-height:38px;font-size:.64rem;padding:5px 4px}#tab-movimientos .bc-m76-op-card{padding:9px 10px;min-height:58px;gap:6px 9px}#tab-movimientos .bc-m76-op-name{font-size:.82rem}#tab-movimientos .bc-m76-op-meta{font-size:.67rem}#tab-movimientos .bc-m76-op-products{font-size:.69rem}#tab-movimientos .bc-m76-op-total{font-size:.86rem}}'
     ].join('');
     document.head.appendChild(style);
   }
