@@ -16,7 +16,7 @@ test("a successor with no predecessor FINAL sees a blocked INITIAL, not an edita
   assert.match(ui,/session\.inicial_diferido\|\|session\.puede_diferir\|\|session\.espera_final_predecesora/);
   assert.match(ui,/Inventario inicial bloqueado/);
   assert.match(ui,/no se puede registrar ni aceptar un inventario inicial/);
-  assert.match(ui,/session\\.recepcion_fisica_pendiente/);
+  assert.match(ui,/session\.recepcion_fisica_pendiente/);
   assert.match(migration,/espera_final_predecesora/);
   assert.match(migration,/bc7_predecesora_jornada/);
 });
@@ -41,7 +41,7 @@ test("only the physical-receipt RPC resolves the deferred opening and its price 
   assert.match(migration,/_bc7_crear_inicial_desde_entrega/);
   assert.match(migration,/_bc7_resolver_cambios_precio_inicio/);
   assert.match(postgresContract,/PENDIENTE_RECEPCION/);
-  assert.match(postgresContract,/crea un INITIAL automáticamente/i);
+  assert.match(postgresContract,/still creates an INITIAL automatically/i);
   assert.match(migration,/INVENTARIO_ENTREGA_REABIERTA_SIN_RECEPCION_FISICA/);
   assert.match(migration,/Recepción física conciliada desde la entrega/);
   assert.match(migration,/DROP TRIGGER IF EXISTS bc7_heredar_ajuste/);
