@@ -86,9 +86,11 @@ test("M53 filters by category and keeps sale price when server status refreshes 
 test("M77 fully collapses legacy menu entries and moves Inventory into the visible flow", () => {
   assert.match(workspace, /button\.style\.setProperty\('display', 'none', 'important'\)/);
   assert.match(workspace, /function moveInventoryRouteToNaturalPosition\(\)/);
-  assert.match(workspace, /tabs\.insertBefore\(inventory, next\)/);
-  assert.match(workspace, /function ensureLegacyRouteStorage\(tabs\)/);
+  assert.match(workspace, /parent\.insertBefore\(inventory, next\)/);
+  assert.match(workspace, /function ensureLegacyRouteStorage\(\)/);
   assert.match(workspace, /bc-m77-legacy-route-storage/);
+  assert.match(workspace, /document\.body \|\| document\.documentElement/);
+  assert.match(workspace, /attributeFilter: \['hidden', 'data-bc-permiso'\]/);
   assert.match(workspace, /function restoreLegacyRoutes\(\)/);
   assert.match(workspace, /function watchSidebarNavigation\(\)/);
   assert.match(workspace, /state\.navigationObserver\.observe\(tabs/);

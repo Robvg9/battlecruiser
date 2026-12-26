@@ -1,11 +1,11 @@
-// BattleCruiser M77.3 — Inventario como espacio único, sin huecos en el menú lateral.
+// BattleCruiser M77.4 — Inventario como espacio único; rutas auxiliares fuera del árbol observado.
 // Cache contract synchronized: M53 53.20; PWA release remains 9.5.259.
 (function () {
   'use strict';
   if (window.__BC_M77_INVENTORY_WORKSPACE__) return;
   window.__BC_M77_INVENTORY_WORKSPACE__ = true;
 
-  var VERSION = '77.3';
+  var VERSION = '77.4';
   var ORDER = ['productos', 'inventario', 'movimientos'];
   var LABELS = { productos: 'Productos', inventario: 'Inventario', movimientos: 'Movimientos' };
   var state = { mounted: false, view: 'inventario', host: null, inventoryPane: null, nav: null, buttons: {}, productPanel: null, movementPanel: null, original: {}, legacyRouteStorage: null, legacyRouteLocations: {}, permissionObserver: null, navigationObserver: null, touchStart: null, suppressNextClick: false };
@@ -64,13 +64,13 @@
     var tabs = byId('tabs');
     var inventory = tabs && tabs.querySelector('.tab-btn[data-tab="inventario"]');
     var anchor = tabs && (tabs.querySelector('.tab-btn[data-tab="almacenes"]') || tabs.querySelector('.tab-btn[data-tab="ventas"]') || tabs.querySelector('.tab-btn[data-tab="reportes"]'));
-    if (!tabs || !inventory || !anchor) return;
-    // Keep Inventario beside Almacenes instead of leaving it at the old bottom position.
+    if (!tabs || !inventory || !anchor || !anchor.parentNode) return;
+    // Keep Inventario beside Almacenes in the same navigation group.
+    var parent = anchor.parentNode;
     var next = anchor.nextElementSibling;
-    if (next !== inventory) tabs.insertBefore(inventory, next);
+    if (next !== inventory) parent.insertBefore(inventory, next);
   }
-  function ensureLegacyRouteStorage(tabs) {
-    if (!tabs) return null;
+  function ensureLegacyRouteStorage() {
     var storage = byId('bc-m77-legacy-route-storage');
     if (!storage) {
       storage = document.createElement('div');
@@ -78,7 +78,9 @@
       storage.hidden = true;
       storage.setAttribute('aria-hidden', 'true');
       storage.style.setProperty('display', 'none', 'important');
-      tabs.appendChild(storage);
+      // Keep this outside #tabs so its mutation observer never watches its own
+      // hidden bookkeeping container.
+      (document.body || document.documentElement).appendChild(storage);
     }
     state.legacyRouteStorage = storage;
     return storage;
@@ -87,9 +89,10 @@
     var tabs = byId('tabs');
     if (!tabs) return;
     moveInventoryRouteToNaturalPosition();
-    var storage = ensureLegacyRouteStorage(tabs);
+    var storage = ensureLegacyRouteStorage();
     ['productos', 'movimientos'].forEach(function (name) {
-      var button = tabs.querySelector('.tab-btn[data-tab="' + name + '"]');
+      var button = tabs.querySelector('.tab-btn[data-tab="' + name + '"]') ||
+        document.querySelector('#bc-m77-legacy-route-storage .tab-btn[data-tab="' + name + '"]');
       if (!button) return;
       if (!state.legacyRouteLocations[name]) {
         state.legacyRouteLocations[name] = { parent: button.parentNode, next: button.nextSibling };
@@ -109,7 +112,7 @@
   function restoreLegacyRoutes() {
     var tabs = byId('tabs');
     ['productos', 'movimientos'].forEach(function (name) {
-      var button = tabs && tabs.querySelector('#bc-m77-legacy-route-storage .tab-btn[data-tab="' + name + '"]');
+      var button = document.querySelector('#bc-m77-legacy-route-storage .tab-btn[data-tab="' + name + '"]');
       if (!button && tabs) button = tabs.querySelector('.tab-btn[data-tab="' + name + '"]');
       if (!button) return;
       var location = state.legacyRouteLocations[name];
@@ -118,7 +121,12 @@
         location.parent.insertBefore(button, next);
       }
       button.classList.remove('bc-m77-internal-route');
-      var permitted = button.getAttribute('data-bc-permiso') === '1' &&
+      var panel = byId('tab-' + name);
+      var permission = panel && panel.hasAttribute('data-bc-permiso')
+        ? panel.getAttribute('data-bc-permiso')
+        : button.getAttribute('data-bc-permiso');
+      if (permission !== null) button.setAttribute('data-bc-permiso', permission);
+      var permitted = permission === '1' &&
         !button.hasAttribute('hidden') && !button.classList.contains('hidden') &&
         !button.classList.contains('tab-sin-permiso');
       if (permitted) {
