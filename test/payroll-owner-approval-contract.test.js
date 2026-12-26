@@ -31,4 +31,6 @@ test("old review RPC is fail-closed and automatic salary discounts need owner id
  assert.match(sql,/revisión directa fue sustituida por vista previa y aprobación explícita/i);
  assert.match(sql,/decision_descuento_por=auth\.uid\(\)/);
  assert.match(sql,/decision_descuento_en=now\(\)/);
+ assert.ok(sql.includes("REVOKE ALL ON FUNCTION public.bc7_payroll_economic_preview"));
+ assert.ok(sql.includes("REVOKE ALL ON FUNCTION public.bc7_payroll_economic_approve"));
 });
