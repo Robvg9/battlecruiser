@@ -1,0 +1,49 @@
+"use strict";
+
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const root=path.join(__dirname,"..");
+const read=file=>fs.readFileSync(path.join(root,file),"utf8");
+const ui=read("public/js/bc7-jornada-ui.js");
+const app=read("public/app.js");
+const sw=read("public/service-worker.js");
+const migration=read("supabase/migrations/20261226110000_jornada_predecessor_final_physical_receipt_gate.sql");
+const postgresContract=read("test/jornada-predecessor-final-physical-receipt-contract.sql");
+
+test("a successor with no predecessor FINAL sees a blocked INITIAL, not an editable count",()=>{
+  assert.match(ui,/session\.inicial_diferido\|\|session\.puede_diferir\|\|session\.espera_final_predecesora/);
+  assert.match(ui,/Inventario inicial bloqueado/);
+  assert.match(ui,/no se crea el inventario inicial/);
+  assert.match(migration,/espera_final_predecesora/);
+  assert.match(migration,/bc7_predecesora_jornada/);
+});
+
+test("a deferred successor cannot count FINAL until its physical INITIAL is confirmed",()=>{
+  assert.match(ui,/type==='FINAL'[\s\S]*?inicial_diferido[\s\S]*?recepción física/);
+  assert.match(migration,/Inventario final bloqueado/);
+  assert.match(migration,/bc7_predecesora_jornada\(v_s\.id\)/);
+});
+
+test("Bajas, reinversiones, gastos and price follow-ups remain present during deferred opening",()=>{
+  assert.match(ui,/Registrar baja de inventario|Registrar merma de inventario/);
+  assert.match(ui,/reinversiones/);
+  assert.match(ui,/gastos/);
+  assert.match(ui,/cambios_precio|seguimiento de precio|precio pendiente/i);
+  assert.match(ui,/Esperando el FINAL y la recepción física/);
+});
+
+test("only the physical-receipt RPC resolves the deferred opening and its price counts",()=>{
+  assert.match(migration,/public\.bc7_recibir_entrega_jornada/);
+  assert.match(migration,/_bc7_crear_inicial_desde_entrega/);
+  assert.match(migration,/_bc7_resolver_cambios_precio_inicio/);
+  assert.match(postgresContract,/PENDIENTE_RECEPCION/);
+  assert.match(postgresContract,/does not create|no crea|crea un INITIAL automáticamente/i);
+});
+
+test("dynamic Jornada assets use the refreshed cache key",()=>{
+  assert.match(ui,/^\/\/ v8\.20 - predecessor FINAL and physical receipt gate/m);
+  assert.match(app,/\["bc7-jornada-ui\.js","8\.20"\]/);
+  assert.match(sw,/bc7-jornada-ui\.js\?v=8\.20/);
+});
