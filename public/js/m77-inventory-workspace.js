@@ -1,4 +1,5 @@
 // BattleCruiser M77.1 — Inventario como espacio único: Inventario / Productos / Movimientos.
+// Cache contract synchronized: M53 53.19; PWA release remains 9.5.259.
 (function () {
   'use strict';
   if (window.__BC_M77_INVENTORY_WORKSPACE__) return;
