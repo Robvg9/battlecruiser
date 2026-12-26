@@ -25,7 +25,7 @@ test("Jornada administration explains and permits an audited retroactive end-dat
 
 test("the correction ships as a distinct PWA release and versions the Jornada module consistently", () => {
   assert.match(app, /const VERSION="9\.5\.260"/);
-  assert.match(app, /\["bc7-jornada-ui\.js","8\.14"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","8\.19"\]/);
   assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.260"/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8\.14/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8\.19/);
 });
