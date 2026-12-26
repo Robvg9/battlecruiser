@@ -3184,6 +3184,12 @@
     const inbound=type==='INICIAL'?(shared.entrada||null):null;
     const outgoing=type==='FINAL'?(shared.salida||null):null;
 
+    if(type==='FINAL'&&session.recepcion_fisica_pendiente)return '<div class="bc7-note"><b>Inventario final bloqueado · recepción física pendiente</b><p>Esta jornada tiene un INICIAL histórico generado automáticamente, pero no existe constancia de recepción física. Registra primero las cantidades realmente recibidas; esa recepción dejará una rectificación auditada sin borrar el corte histórico.</p></div>';
+    if(type==='FINAL'&&session.espera_final_predecesora)return '<div class="bc7-note"><b>Inventario final bloqueado · falta el FINAL anterior</b><p>La jornada anterior todavía no tiene un FINAL confirmado. Completa primero ese corte y después registra la recepción física.</p></div>';
+    if(type==='INICIAL'&&inbound&&inbound.estado==='PENDIENTE_REVISION')return '<div class="bc7-note"><b>Recepción pendiente de decisión del dueño</b><p>El conteo físico está guardado y requiere decisión. No se modificará el inventario inicial hasta resolverlo.</p></div>'+receiveInlineStatusHtml(getReceiveAttempt(inbound),inbound)+initialCorrectionsShareHtml(inbound);
+    if(type==='INICIAL'&&inbound&&['REQUIERE_RECUENTO','PENDIENTE_RECEPCION'].includes(inbound.estado))return receiveFormHtml(inbound,detail);
+    if(type==='INICIAL'&&session.espera_final_predecesora)return '<div class="bc7-note"><b>Inventario inicial bloqueado · falta el FINAL anterior</b><p>No se puede registrar ni aceptar un inventario inicial hasta que la jornada anterior confirme su inventario FINAL. Cuando esté disponible, registra lo que recibes físicamente o confirma que todo coincide.</p></div>';
+    if(type==='INICIAL'&&session.recepcion_fisica_pendiente&&!inbound)return '<div class="bc7-note"><b>Recepción física pendiente de vincular</b><p>Ya existe un FINAL anterior, pero la entrega todavía no está enlazada a esta jornada. El Dueño debe vincular la entrega antes de confirmar el inventario inicial.</p></div>';
     if(cut)return '<div class="bc7-note">El conteo '+(type==='INICIAL'?'inicial':'final')+' está confirmado e inmutable.</div>'+cutHtml(cut,arr(detail.productos),inbound||outgoing)+initialCorrectionsShareHtml(inbound);
     if(type==='INICIAL'&&shared.sin_vincular){
       const d=shared.sin_vincular;
@@ -3765,7 +3771,7 @@
   }
   function renderWorkspace(detail){
     state.detail=detail;
-    const s=detail.sesion,cuts=detail.cortes||{},initial=!!cuts.INICIAL,final=!!cuts.FINAL;
+    const s=detail.sesion,cuts=detail.cortes||{},recepcionPendiente=s.recepcion_fisica_pendiente===true,initial=!!cuts.INICIAL&&!recepcionPendiente,final=!!cuts.FINAL;
     const status=String(s.estado||'').toUpperCase();
     const continuityAlerts=arr(detail.alertas_continuidad).map(item=>item&&item.alerta?item.alerta:item).filter(item=>item&&Array.isArray(item.diferencias)&&item.diferencias.length);
     const continuityNotice=continuityAlerts.map(alert=>{
@@ -3843,11 +3849,11 @@
         (availableAdjustmentProducts.length?'':'<p class="bc7-msg error">El catálogo está completo, pero no hay existencias positivas para registrar una baja o merma.</p>')+
         '<div class="bc7-actions"><button class="bc7-btn" type="submit" '+(!availableAdjustmentProducts.length?'disabled':'')+'>'+(canCreateBaja?'Enviar solicitud a revisión':'Enviar merma a revisión')+'</button></div><p class="bc7-msg" data-bc7-ajust-msg></p></form></div></details>';
     }
-    const deferred=s.inicial_diferido&&!initial;
+    const deferred=(s.inicial_diferido||recepcionPendiente||s.espera_final_predecesora)&&!initial;
     const earlyStart=s.puede_diferir&&!initial&&!detail.workspaceLocal&&localAssignment&&!detail.entrega_compartida?.entrada&&['PROGRAMADA','PENDIENTE'].includes(status)
       ?'<div class="bc7-note"><b>La jornada anterior aún no ha entregado el inventario.</b><p>Puedes comenzar ahora y revisar la entrega después. El inventario inicial y el final quedarán bloqueados hasta que exista el FINAL anterior y registres su recepción física.</p><label class="bc7-field">Motivo si abres fuera de horario<input id="bc7-start-reason" maxlength="1000"></label><button type="button" class="bc7-btn primary" data-bc7-start="'+esc(s.id)+'">Comenzar sin conteo inicial</button><p id="bc7-start-msg"></p></div>':'';
     if(earlyStart)actionArea='<p class="bc7-note">Puedes comenzar desde Inventario sin rellenar el conteo inicial.</p>';
-    const handover=deferred?'<div class="bc7-note" role="status">'+(detail.entrega_compartida?.entrada?'Ya llegó el FINAL anterior. Registra la recepción física y confirma si coincide o anota las diferencias.':'Esperando el FINAL anterior. Puedes continuar con gastos, reinversiones, bajas/mermas y seguimientos de precios; el inventario inicial y final siguen bloqueados.')+'</div>':'';
+    const handover=deferred?'<div class="bc7-note" role="status">'+(detail.entrega_compartida?.entrada?'El FINAL anterior está listo. Registra la recepción física; el INICIAL histórico se rectificará con trazabilidad, sin sobrescribir el corte original.':'Esperando el FINAL anterior. Puedes continuar con gastos, reinversiones, bajas/mermas y seguimientos de precios; el inventario inicial y final siguen bloqueados.')+'</div>':'';
     const inv=earlyStart+handover+'<div class="bc7-panel-stack"><div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Inventario inicial</small><b>'+(initial?'Confirmado':'Pendiente')+'</b></div><div class="bc7-overview-item"><small>Inventario final</small><b>'+(final?'Confirmado':'Pendiente')+'</b></div><div class="bc7-overview-item"><small>Productos</small><b>'+arr(detail.productos).length+'</b></div></div>'+sharedApprovalHtml(detail)+'<details class="bc7-detail" '+(earlyStart?'':!initial?'open':'')+'><summary><span>1 · Inventario inicial</span><small>'+(initial?'Confirmado':'Pendiente')+'</small></summary><div class="bc7-detail-body">'+countFormHtml('INICIAL',detail)+'</div></details><div class="bc7-checklist-section-source" hidden><details class="bc7-detail" '+(initial&&!final?'open':'')+'><summary><span>2 · Inventario final</span><small>'+(final?'Confirmado':'Pendiente')+'</small></summary><div class="bc7-detail-body">'+countFormHtml('FINAL',detail)+'</div></details></div></div>';
     const fin=financeFormHtml(detail,isAssigned,status);
     const checks=checklistHtml(detail,isAssigned,status);
