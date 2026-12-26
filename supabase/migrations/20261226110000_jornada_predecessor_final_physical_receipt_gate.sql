@@ -11,6 +11,9 @@ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
   SELECT previous.id
   FROM public.turno_sesiones destination
+  JOIN public.almacenes destination_warehouse
+    ON destination_warehouse.id = destination.almacen_id
+   AND destination_warehouse.tipo = 'minorista'
   JOIN public.turno_jornada_programacion destination_program
     ON destination_program.id = destination.jornada_programacion_id
   JOIN public.turno_sesiones previous
