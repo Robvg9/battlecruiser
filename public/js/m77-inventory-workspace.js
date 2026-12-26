@@ -1,11 +1,11 @@
-// BattleCruiser M77.4 — Inventario como espacio único; rutas auxiliares fuera del árbol observado.
+// BattleCruiser M77.5 — Inventario como espacio único; rutas auxiliares fuera del árbol observado.
 // Cache contract synchronized: M53 53.20; PWA release remains 9.5.259.
 (function () {
   'use strict';
   if (window.__BC_M77_INVENTORY_WORKSPACE__) return;
   window.__BC_M77_INVENTORY_WORKSPACE__ = true;
 
-  var VERSION = '77.4';
+  var VERSION = '77.5';
   var ORDER = ['productos', 'inventario', 'movimientos'];
   var LABELS = { productos: 'Productos', inventario: 'Inventario', movimientos: 'Movimientos' };
   var state = { mounted: false, view: 'inventario', host: null, inventoryPane: null, nav: null, buttons: {}, productPanel: null, movementPanel: null, original: {}, legacyRouteStorage: null, legacyRouteLocations: {}, permissionObserver: null, navigationObserver: null, touchStart: null, suppressNextClick: false };
@@ -90,6 +90,7 @@
     if (!tabs) return;
     moveInventoryRouteToNaturalPosition();
     var storage = ensureLegacyRouteStorage();
+    if (!storage) return;
     ['productos', 'movimientos'].forEach(function (name) {
       var button = tabs.querySelector('.tab-btn[data-tab="' + name + '"]') ||
         document.querySelector('#bc-m77-legacy-route-storage .tab-btn[data-tab="' + name + '"]');
@@ -125,7 +126,7 @@
       var permission = panel && panel.hasAttribute('data-bc-permiso')
         ? panel.getAttribute('data-bc-permiso')
         : button.getAttribute('data-bc-permiso');
-      if (permission !== null) button.setAttribute('data-bc-permiso', permission);
+      if (permission !== null && button.getAttribute('data-bc-permiso') !== permission) button.setAttribute('data-bc-permiso', permission);
       var permitted = permission === '1' &&
         !button.hasAttribute('hidden') && !button.classList.contains('hidden') &&
         !button.classList.contains('tab-sin-permiso');
@@ -146,14 +147,15 @@
   function watchSidebarNavigation() {
     var tabs = byId('tabs');
     if (!tabs || state.navigationObserver || typeof MutationObserver !== 'function') return;
-    state.navigationObserver = new MutationObserver(function () {
+    state.navigationObserver = new MutationObserver(function (records) {
+      var relevant = records.some(function (record) {
+        return record.type === 'childList' || record.attributeName === 'hidden' || record.attributeName === 'data-bc-permiso';
+      });
+      if (!relevant) return;
       if (state.mounted) hideLegacyRoutes(); else showLegacyRoutes();
     });
     state.navigationObserver.observe(tabs, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-bc-permiso', 'hidden', 'class', 'style']
+      childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'data-bc-permiso']
     });
     if (state.mounted) hideLegacyRoutes();
   }
@@ -397,7 +399,16 @@
     var products = byId('tab-productos');
     var movements = byId('tab-movimientos');
     if (!root || !products || !movements) return;
-    state.permissionObserver = new MutationObserver(function () {
+    state.permissionObserver = new MutationObserver(function (records) {
+      var relevant = records.some(function (record) {
+        if (record.attributeName !== 'class') return true;
+        var oldClasses = ' ' + String(record.oldValue || '').trim().replace(/\s+/g, ' ') + ' ';
+        var newClasses = ' ' + String(record.target.className || '').trim().replace(/\s+/g, ' ') + ' ';
+        return ['hidden', 'tab-sin-permiso', 'oculto'].some(function (name) {
+          return (oldClasses.indexOf(' ' + name + ' ') >= 0) !== (newClasses.indexOf(' ' + name + ' ') >= 0);
+        });
+      });
+      if (!relevant) return;
       if (!rootAllowed()) {
         if (state.mounted) unmount();
         return;
@@ -406,8 +417,14 @@
       else updatePermissionState();
     });
     [root, products, movements].forEach(function (panel) {
-      state.permissionObserver.observe(panel, { attributes: true, attributeFilter: ['data-bc-permiso', 'hidden', 'class', 'style'] });
+      state.permissionObserver.observe(panel, { attributes: true, attributeOldValue: true, attributeFilter: ['data-bc-permiso', 'hidden', 'class'] });
     });
+  }
+  function disconnectObserversForPageHide() {
+    if (state.navigationObserver) state.navigationObserver.disconnect();
+    if (state.permissionObserver) state.permissionObserver.disconnect();
+    state.navigationObserver = null;
+    state.permissionObserver = null;
   }
   function boot() {
     injectStyles();
@@ -442,7 +459,12 @@
     window.dispatchEvent(new CustomEvent('bc:inventory-workspace-ready', { detail: { version: VERSION } }));
   }
 
-  var ready = window.__BC_BACKGROUND_MODULES_READY__;
+  window.addEventListener('pagehide', disconnectObserversForPageHide);
+  window.addEventListener('pageshow', function (event) {
+    if (event && event.persisted) { watchPermissions(); watchSidebarNavigation(); }
+  });
+
+  var ready = window.__BC_INVENTORY_MODULES_READY__ || window.__BC_BACKGROUND_MODULES_READY__;
   if (ready && typeof ready.then === 'function') ready.then(boot).catch(function () { boot(); });
   else if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
   else boot();
