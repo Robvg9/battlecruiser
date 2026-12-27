@@ -77,11 +77,12 @@ test('auth diagnostic stays internal and version updater changes only version la
 });
 
 
-test('index, Service Worker and offline E2E share the current Supabase UMD pin', () => {
-  const sdkUrl = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js';
-  assert.ok(index.includes('<script src="' + sdkUrl + '"></script>'), 'index.html must load the pinned Supabase SDK');
-  assert.ok(sw.includes(sdkUrl), 'Service Worker must precache the same Supabase SDK');
-  assert.ok(e2e.includes('const SUPABASE_CDN_URL = "' + sdkUrl + '";'), 'offline E2E must verify the same pinned SDK');
+test('index, Service Worker and offline E2E share the same-origin Supabase UMD pin', () => {
+  const sdkUrl = 'vendor/supabase.js?v=2.117.3';
+  assert.ok(index.includes('<script src="' + sdkUrl + '"></script>'), 'index.html must load the same-origin pinned Supabase SDK');
+  assert.ok(sw.includes('"./' + sdkUrl + '"'), 'Service Worker must precache the same-origin Supabase SDK');
+  assert.ok(sw.includes('var BC_OFFLINE_EXTERNAL = [];'), 'the offline shell must not require a third-party Supabase CDN');
+  assert.ok(e2e.includes('const SUPABASE_LOCAL_URL = "/' + sdkUrl + '";'), 'offline E2E must verify the same-origin local SDK');
 });
 
 
@@ -330,10 +331,10 @@ test('Administration UI modules refresh their cache keys', () => {
 test('Light theme cache is pinned and low-glare styles do not use white surfaces', () => {
   assert.match(index, /<script src="js\/m27-5-theme-dark-reset\.js\?v=27\.5a3"><\/script>/);
   assert.ok(sw.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(index.includes('js/core.js?v=9.5.264-auth-session-sync'));
-  assert.ok(index.includes('js/auth.js?v=9.5.264-update-version-gate'));
-  assert.ok(sw.includes('./js/core.js?v=9.5.264-auth-session-sync'));
-  assert.ok(sw.includes('./js/auth.js?v=9.5.264-update-version-gate'));
+  assert.ok(index.includes('js/core.js?v=9.5.265-auth-session-sync'));
+  assert.ok(index.includes('js/auth.js?v=9.5.265-update-version-gate'));
+  assert.ok(sw.includes('./js/core.js?v=9.5.265-auth-session-sync'));
+  assert.ok(sw.includes('./js/auth.js?v=9.5.265-update-version-gate'));
   assert.ok(theme.includes('--stone:#efede5;'));
   assert.ok(theme.includes('--stone-2:#e2ded3;'));
   assert.ok(theme.includes('--text:#202722;'));
