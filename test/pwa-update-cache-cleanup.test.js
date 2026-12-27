@@ -47,7 +47,7 @@ test("offline and failed server probes preserve the current local app and caches
       register: async () => { registrations += 1; return registration; }
     }
   };
-  const window = { location: { href: "https://battlecruiser.test/", origin: "https://battlecruiser.test" }, __BC_VERSION__: "9.5.264" };
+  const window = { location: { href: "https://battlecruiser.test/", origin: "https://battlecruiser.test" }, __BC_VERSION__: "9.5.265" };
   const failedFetch = async () => { attempted += 1; throw new Error("network unavailable"); };
   const fn = new Function("navigator", "window", "fetch", "setTimeout", updater + ";return actualizarApp;")(
     navigator, window, failedFetch, () => 0
