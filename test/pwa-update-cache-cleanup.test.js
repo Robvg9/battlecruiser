@@ -81,11 +81,11 @@ test("an active old Service Worker cannot prune caches while a new worker is wai
 });
 
 test("release assets use fresh immutable version keys", () => {
-  assert.match(app, /const VERSION="9\.5\.264"/);
+  assert.match(app, /const VERSION="9\.5\.265"/);
   assert.match(app, /\["cache-update-fix\.js","1\.2"\]/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.264"/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.265"/);
   assert.match(serviceWorker, /cache-update-fix\.js\?v=1\.2/);
-  assert.match(index, /style\.css\?v=9\.5\.264/);
-  assert.match(index, /app\.js\?v=9\.5\.264/);
-  assert.match(index, /auth\.js\?v=9\.5\.264-update-version-gate/);
+  assert.match(index, /style\.css\?v=9\.5\.265/);
+  assert.match(index, /app\.js\?v=9\.5\.265/);
+  assert.match(index, /auth\.js\?v=9\.5\.265-update-version-gate/);
 });
