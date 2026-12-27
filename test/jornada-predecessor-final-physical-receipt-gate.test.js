@@ -11,6 +11,7 @@ const app=read("public/app.js");
 const sw=read("public/service-worker.js");
 const migration=read("supabase/migrations/20261226110000_jornada_predecessor_final_physical_receipt_gate.sql");
 const postgresContract=read("test/jornada-predecessor-final-physical-receipt-contract.sql");
+const legacyInitialReceiptMigration=read("supabase/migrations/20261227223000_jornada_inherited_initial_receipt_fallback.sql");
 
 test("a successor with no predecessor FINAL sees a blocked INITIAL, not an editable count",()=>{
   assert.match(ui,/s\.inicial_diferido\|\|recepcionPendiente\|\|s\.espera_final_predecesora/);
@@ -29,6 +30,14 @@ test("a pending physical receipt is read from the RPC top-level field and routes
   assert.ok(ui.includes("const recepcionPendiente=detail.recepcion_fisica_pendiente===true||session.recepcion_fisica_pendiente===true"));
   assert.ok(ui.includes("type==='INICIAL'&&inbound&&['REQUIERE_RECUENTO','PENDIENTE_RECEPCION'].includes(inbound.estado))return receiveFormHtml"));
   assert.ok(ui.includes("type==='FINAL'&&recepcionPendiente"));
+});
+
+
+test("legacy inherited INITIAL linked to the exact predecessor FINAL can enter physical receipt reconciliation",()=>{
+  assert.match(legacyInitialReceiptMigration,/inherited_initial\\.origen_corte_id = v_source\\.id/);
+  assert.match(legacyInitialReceiptMigration,/inherited_initial\\.inicio_heredado_at IS NOT NULL/);
+  assert.match(legacyInitialReceiptMigration,/v_new\\.inicial_diferido_de IS NOT DISTINCT FROM v_old\\.id/);
+  assert.match(postgresContract,/legacy automatically inherited INITIAL must be accepted only when linked to the exact confirmed predecessor FINAL/);
 });
 
 test("a deferred successor cannot count FINAL until its physical INITIAL is confirmed",()=>{
