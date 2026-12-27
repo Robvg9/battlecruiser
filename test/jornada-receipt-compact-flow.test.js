@@ -21,9 +21,10 @@ test("difference receipt still preserves unchanged delivery quantities and requi
   assert.match(ui,/Cada producto seleccionado requiere una cantidad física válida/);
   assert.match(ui,/data-bc7-receive-continue/);
   assert.match(ui,/data-bc7-receive-count/);
-  const numericPattern=ui.match(/if\\(!((?:\\/\\^).*?\\$\\/)\\.test\\(raw\\)/);
-  assert.ok(numericPattern,"the physical quantity validation pattern must be present");
-  const acceptsQuantity=new Function("return "+numericPattern[1])();
+  const numericLine=ui.split("\n").find(line=>line.includes("if(!/^")&&line.includes(".test(raw)"));
+  assert.ok(numericLine,"the physical quantity validation pattern must be present");
+  const regexSource=numericLine.slice(numericLine.indexOf("if(!")+4,numericLine.indexOf(".test(raw)"));
+  const acceptsQuantity=new Function("return "+regexSource)();
   assert.equal(acceptsQuantity.test("12"),true);
   assert.equal(acceptsQuantity.test("12.5"),true);
   assert.equal(acceptsQuantity.test("12.345"),true);
