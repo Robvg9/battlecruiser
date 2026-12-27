@@ -65,7 +65,7 @@ test("Receipt and legacy recount accept valid decimal physical quantities",()=>{
   const receiptEnd=ui.indexOf("async function saveLegacyInitial(form){",receiptStart);
   assert.ok(receiptStart>=0&&receiptEnd>receiptStart,"saveReceipt handler missing");
   const receipt=ui.slice(receiptStart,receiptEnd);
-  const receiptValidation=receipt.split("\\n").find(line=>line.includes("raw===''")&&line.includes("Number.isFinite"));
+  const receiptValidation=receipt.split("\n").find(line=>line.includes("raw===''")&&line.includes("Number.isFinite"));
   assert.ok(receiptValidation,"receipt quantity validation missing");
   const digitEscape=String.fromCharCode(92)+"d";
   assert.ok(receiptValidation.includes(digitEscape+"+"),"receipt must accept regular decimal quantities");
@@ -73,7 +73,7 @@ test("Receipt and legacy recount accept valid decimal physical quantities",()=>{
 
   const legacyStart=receiptEnd;
   const legacy=ui.slice(legacyStart);
-  const legacyValidation=legacy.split("\\n").find(line=>line.includes("const bad=lines.find"));
+  const legacyValidation=legacy.split("\n").find(line=>line.includes("const bad=lines.find"));
   assert.ok(legacyValidation,"legacy recount quantity validation missing");
   assert.ok(legacyValidation.includes("!/^"+digitEscape+"+"),"legacy matcher must use one regex escape");
   assert.ok(!legacyValidation.includes("!/^"+digitEscape+digitEscape+"+"),"legacy matcher must not double-escape digits");
