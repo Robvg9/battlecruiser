@@ -46,25 +46,45 @@ test("auth request guard can reconcile a stored session without forcing refreshS
  assert.ok(events.some(event=>event.detail&&event.detail.event==="SESSION_REVALIDATED"));
 });
 
-test("permission denied for the Jornada function is not misclassified as an expired session",()=>{
- const start=jornada.indexOf("function isPersonalJornadaAuthFailure(");
+test("all Jornada RPCs recover only explicit missing or expired authentication",()=>{
+ const start=jornada.indexOf("function isJornadaAuthFailure(error){");
  const end=jornada.indexOf("  async function rpc(",start);
- assert.ok(start>=0&&end>start,"Jornada auth classifier must exist");
+ assert.ok(start>=0&&end>start,"shared Jornada auth classifier must exist");
  const classifier=jornada.slice(start,end);
- assert.match(classifier,/BC_AUTH_REQUIRED/);
- assert.doesNotMatch(classifier,/permission denied for function/);
- assert.doesNotMatch(classifier,/message\.includes\('bc7_mis_jornadas_personal'\)/);
+ const isFailure=new Function(classifier+"\\nreturn isJornadaAuthFailure;")();
+ assert.equal(isFailure({code:"BC_AUTH_REQUIRED",message:"Authenticated session required"}),true);
+ assert.equal(isFailure({code:"PGRST301",message:"JWT expired"}),true);
+ assert.equal(isFailure({code:"42501",message:"permission denied for function bc5_iniciar_jornada"}),false);
+ assert.equal(isFailure({code:"42501",message:"No tienes permiso para registrar el movimiento."}),false);
+ const rpcStart=jornada.indexOf("  async function rpc(name,params,options){");
+ const rpcEnd=jornada.indexOf("  function busy(",rpcStart);
+ const rpc=jornada.slice(rpcStart,rpcEnd);
+ assert.match(rpc,/if\\(r&&r\\.error&&isJornadaAuthFailure\\(r\\.error\\)\\)/);
+ assert.doesNotMatch(rpc,/name!==['"]bc7_mis_jornadas_personal/);
 });
 
-test("Jornada auth recovery re-reads the stored session and never forces refreshSession",()=>{
- const start=jornada.indexOf("function recoverJornadaSessionAfterAuthFailure()");
- const end=jornada.indexOf("function isPersonalJornadaAuthFailure",start);
- assert.ok(start>=0&&end>start,"Jornada recovery function must exist");
+test("Jornada recovery re-reads the persisted session and is guarded in offline mode",()=>{
+ const start=jornada.indexOf("function isJornadaOffline()");
+ const end=jornada.indexOf("function isJornadaAuthFailure",start);
+ assert.ok(start>=0&&end>start,"Jornada recovery helper must exist");
  const recovery=jornada.slice(start,end);
  assert.match(recovery,/refreshFromSession/);
  assert.match(recovery,/__BC_OFFLINE_AUTH__/);
  assert.match(recovery,/jornadaSessionRecoveryAt/);
  assert.doesNotMatch(recovery,/refreshSession/);
+ assert.match(recovery,/typeof navigator/);
+});
+
+test("late Jornada start checks its reason and server state without resubmitting an ambiguous open",()=>{
+ const start=jornada.indexOf("async function startSession(btn){");
+ const end=jornada.indexOf("  async function saveCashDeclaration(",start);
+ assert.ok(start>=0&&end>start,"startSession must be present");
+ const flow=jornada.slice(start,end);
+ assert.ok(flow.indexOf("bc7_obtener_inventario_jornada")<flow.indexOf("bc5_iniciar_jornada"));
+ assert.match(flow,/p_motivo_excepcion:reason/);
+ assert.equal((flow.match(/bc5_iniciar_jornada/g)||[]).length,1);
+ assert.match(flow,/rereadState==='EN_CURSO'/);
+ assert.match(flow,/No repitas la escritura/);
 });
 
 function offlineFixture({getSession, getUser}={}){
@@ -86,8 +106,8 @@ function offlineFixture({getSession, getUser}={}){
  const navigator={onLine:true};
  const client={auth:{
   onAuthStateChange(callback){authListener=callback;return {data:{subscription:{unsubscribe(){}}}};},
-  getSession:getSession||async()=>({data:{session:null},error:null}),
-  getUser:getUser||async()=>({data:{user:null},error:null})
+  getSession:getSession || (async()=>({data:{session:null},error:null})),
+  getUser:getUser || (async()=>({data:{user:null},error:null}))
  }};
  vm.runInNewContext(offline,{window,document,navigator,client,console:{warn(){}},Promise,Date,setTimeout,clearTimeout});
  return {window,status,emit(event,session){assert.equal(typeof authListener,"function");authListener(event,session);}};
