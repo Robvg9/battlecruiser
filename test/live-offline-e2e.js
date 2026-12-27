@@ -1552,7 +1552,13 @@ async function main() {
       30000
     );
   }
-  assert(registration && registration.scriptURL && registration.scriptURL.endsWith("/service-worker.js"), "La página no quedó controlada por el Service Worker correcto.");
+  const controlledWorkerURL = registration && registration.scriptURL
+    ? new URL(registration.scriptURL)
+    : null;
+  assert(controlledWorkerURL && controlledWorkerURL.pathname.endsWith("/service-worker.js"),
+    "La página no quedó controlada por el Service Worker correcto: " + JSON.stringify(registration));
+  assert(controlledWorkerURL.searchParams.get("bc_release") === expectedVersion,
+    "El controlador debe pertenecer al release web verificado y no a un script URL viejo: " + registration.scriptURL);
   report.evidence.serviceWorker = registration;
 
   const cacheExpression = "(async()=>{const names=await caches.keys();const paths=" + JSON.stringify(CORE_PATHS) + ";const external=" + JSON.stringify(SUPABASE_CDN_URL) + ";const result={};let supabase=null;for(const n of names){const c=await caches.open(n);if(!supabase){const ext=await c.match(external,{ignoreSearch:true});if(ext)supabase={cache:n,status:ext.status,type:ext.type};}for(const p of paths){if(result[p])continue;const r=await c.match(new URL(p,location.origin).href,{ignoreSearch:true});if(r)result[p]={cache:n,status:r.status};}}return {names:names,core:result,externalSupabase:supabase};})()";
@@ -1718,7 +1724,7 @@ async function main() {
   // An active registration alone is insufficient: the reloaded document must regain control.
   const controlledAfterReconnect = await waitUntil(
     "control de página por el Service Worker después de reconectar",
-    "(()=>{const c=navigator.serviceWorker&&navigator.serviceWorker.controller;return c&&c.scriptURL&&c.scriptURL.endsWith('/service-worker.js')?{controlled:true,scriptURL:c.scriptURL}:null})()",
+    "(()=>{const c=navigator.serviceWorker&&navigator.serviceWorker.controller;if(!c||!c.scriptURL)return null;const u=new URL(c.scriptURL);return u.pathname.endsWith('/service-worker.js')&&u.searchParams.get('bc_release')==="+JSON.stringify(expectedVersion)+"?{controlled:true,scriptURL:c.scriptURL}:null})()",
     10000
   ).catch(() => null);
   report.evidence.controllerAfterReconnect = controlledAfterReconnect;
@@ -1728,7 +1734,14 @@ async function main() {
   const serviceWorkerRegistrationAfterReconnect = await evaluate("(async()=>{if(!(\"serviceWorker\" in navigator))return {supported:false};const reg=await navigator.serviceWorker.getRegistration();return {supported:true,scope:reg?reg.scope:null,active:reg&&reg.active?{scriptURL:reg.active.scriptURL,state:reg.active.state}:null,waiting:reg&&reg.waiting?{scriptURL:reg.waiting.scriptURL,state:reg.waiting.state}:null,installing:reg&&reg.installing?{scriptURL:reg.installing.scriptURL,state:reg.installing.state}:null,controller:navigator.serviceWorker.controller?{scriptURL:navigator.serviceWorker.controller.scriptURL}:null}})()");
   report.evidence.serviceWorkerAfterReconnect = serviceWorkerRegistrationAfterReconnect;
   assert(serviceWorkerRegistrationAfterReconnect.supported, "La plataforma no ofrece Service Worker tras reconectar.");
-  assert(serviceWorkerRegistrationAfterReconnect.active && serviceWorkerRegistrationAfterReconnect.active.scriptURL.endsWith("/service-worker.js") && serviceWorkerRegistrationAfterReconnect.active.state === "activated", "No quedó un Service Worker activo después de reconectar.");
+  const activeWorkerAfterReconnectURL = serviceWorkerRegistrationAfterReconnect.active
+    ? new URL(serviceWorkerRegistrationAfterReconnect.active.scriptURL)
+    : null;
+  assert(activeWorkerAfterReconnectURL &&
+    activeWorkerAfterReconnectURL.pathname.endsWith("/service-worker.js") &&
+    activeWorkerAfterReconnectURL.searchParams.get("bc_release") === expectedVersion &&
+    serviceWorkerRegistrationAfterReconnect.active.state === "activated",
+    "No quedó un Service Worker activo del release esperado después de reconectar: " + JSON.stringify(serviceWorkerRegistrationAfterReconnect));
   assert(reconnected.bodyText.includes("CONECTADO"), "El indicador de la aplicación no volvió al estado CONECTADO tras recuperar internet.");
   const reconnectDoc = responses.slice(reconnectResponseStart).filter((item) => {
     try { const u = new URL(item.url); return u.origin === new URL(BASE_URL).origin && u.pathname === "/" && item.status === 200; } catch (_) { return false; }

@@ -81,7 +81,10 @@ test("PWA loader: app.js has one authoritative version per module", () => {
 
 test("Service Worker registration starts during Auth boot without waiting for window.load",()=>{
   assert.ok(auth.includes("function bcRegisterServiceWorker()"));
-  assert.ok(auth.includes('navigator.serviceWorker.register("./service-worker.js"'));
+  assert.ok(auth.includes("function bcRegisterServiceWorker()"));
+  assert.ok(auth.includes("bc-app-version"));
+  assert.ok(auth.includes('bcServiceWorkerURL.searchParams.set("bc_release", bcReleaseVersion)'));
+  assert.ok(auth.includes('navigator.serviceWorker.register(bcServiceWorkerURL.href, { updateViaCache: "none" })'));
   assert.ok(auth.includes("bcRegisterServiceWorker();"));
   assert.ok(!auth.includes('window.addEventListener("load", function() {\n    navigator.serviceWorker.register'),
     "Service Worker registration must not wait for window.load or optional dynamic modules");
@@ -312,13 +315,13 @@ test("Saved light/dark preference is applied before first paint", () => {
     "critical CSS must render the persisted light theme without waiting for body classes");
   assert.match(theme, /setAttribute\('data-bc-theme', appearance\)/,
     "runtime theme changes must keep the first-paint state synchronized");
-  assert.ok(indexHtml.includes('js/core.js?v=9.5.262-auth-session-sync'));
+  assert.ok(indexHtml.includes('js/core.js?v=9.5.263-auth-session-sync'));
   const authVersion=indexHtml.split('js/auth.js?v=')[1]?.split('"')[0];
   assert.ok(authVersion,'HTML must expose the current auth script cache version');
   assert.ok(serviceWorker.includes('./js/auth.js?v='+authVersion),
     'the PWA shell must precache the exact auth script version loaded by HTML');
   assert.ok(indexHtml.includes('js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.262-auth-session-sync'));
+  assert.ok(serviceWorker.includes('./js/core.js?v=9.5.263-auth-session-sync'));
   assert.ok(serviceWorker.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
 });
 

@@ -206,7 +206,8 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/productos\.js\?v=20261220.1"><\/script>/);
   assert.match(sw, /\.\/js\/productos\.js\?v=20261220.1/, "the offline shell must precache the updated product module version");
   assert.match(index, /<script src="js\/ventas\.js\?v=20261105\.2"><\/script>/);
-  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.238-auth-remember-access"><\/script>/);
+  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.263-update-version-gate"><\/script>/);
+  assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.263-update-version-gate/);
   assert.match(index, /<script src="js\/catalogos\.js\?v=20261106\.1"><\/script>/);
   assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>/);
@@ -329,10 +330,10 @@ test('Administration UI modules refresh their cache keys', () => {
 test('Light theme cache is pinned and low-glare styles do not use white surfaces', () => {
   assert.match(index, /<script src="js\/m27-5-theme-dark-reset\.js\?v=27\.5a3"><\/script>/);
   assert.ok(sw.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(index.includes('js/core.js?v=9.5.262-auth-session-sync'));
-  assert.ok(index.includes('js/auth.js?v=9.5.238-auth-remember-access'));
-  assert.ok(sw.includes('./js/core.js?v=9.5.262-auth-session-sync'));
-  assert.ok(sw.includes('./js/auth.js?v=9.5.238-auth-remember-access'));
+  assert.ok(index.includes('js/core.js?v=9.5.263-auth-session-sync'));
+  assert.ok(index.includes('js/auth.js?v=9.5.263-update-version-gate'));
+  assert.ok(sw.includes('./js/core.js?v=9.5.263-auth-session-sync'));
+  assert.ok(sw.includes('./js/auth.js?v=9.5.263-update-version-gate'));
   assert.ok(theme.includes('--stone:#efede5;'));
   assert.ok(theme.includes('--stone-2:#e2ded3;'));
   assert.ok(theme.includes('--text:#202722;'));
