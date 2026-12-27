@@ -1071,78 +1071,255 @@ safeInit("nuevo-usuario", () => {
 
 // Wait for the exact installing worker to finish. update() only starts/checks
 // the install; returning while it is downloading must not hide the update.
-function esperarServiceWorkerListo(registration, timeoutMs) {
-  return new Promise(function(resolve) {
-    var settled = false;
-    var worker = null;
-    var timer = setTimeout(function() {
-      finish(registration.waiting || null);
-    }, Number(timeoutMs) || 60000);
+function compararVersionesPWA(candidate, current) {
+  function parse(value) {
+    if (typeof value !== "string") return null;
+    var parts = value.trim().split(".");
+    if (parts.length < 2 || parts.length > 4) return null;
+    var numbers = parts.map(function(part) {
+      if (!/^\d+$/.test(part)) return NaN;
+      return Number(part);
+    });
+    return numbers.some(function(number) { return !Number.isFinite(number); }) ? null : numbers;
+  }
+  var next = parse(candidate), live = parse(current);
+  if (!next || !live) return null;
+  var length = Math.max(next.length, live.length);
+  for (var i = 0; i < length; i += 1) {
+    var a = next[i] || 0, b = live[i] || 0;
+    if (a > b) return 1;
+    if (a < b) return -1;
+  }
+  return 0;
+}
 
-    function finish(result) {
+function clasificarEstadoActualizacionPWA(documentVersion, publishedVersion, activeVersion, waitingVersion) {
+  if (compararVersionesPWA(documentVersion, documentVersion) === null ||
+      compararVersionesPWA(publishedVersion, publishedVersion) === null ||
+      compararVersionesPWA(activeVersion, activeVersion) === null) return "unknown-version";
+  var serverVsPage = compararVersionesPWA(publishedVersion, documentVersion);
+  if (serverVsPage < 0) return "server-behind-page";
+  if (serverVsPage > 0) {
+    if (waitingVersion === publishedVersion) return "waiting-update";
+    if (activeVersion === publishedVersion) return "reload-page";
+    return "update-installation-failed";
+  }
+  if (waitingVersion && waitingVersion !== publishedVersion &&
+      compararVersionesPWA(waitingVersion, publishedVersion) > 0) return "waiting-version-mismatch";
+  if (activeVersion !== publishedVersion) {
+    if (waitingVersion === publishedVersion) return "waiting-update";
+    return "active-worker-mismatch";
+  }
+  return "current";
+}
+
+function leerVersionDelWorker(worker, timeoutMs) {
+  return new Promise(function(resolve) {
+    if (!worker || typeof MessageChannel === "undefined") { resolve(null); return; }
+    var channel = new MessageChannel();
+    var settled = false;
+    var timer = setTimeout(function() { finish(null); }, Number(timeoutMs) || 2500);
+    function finish(value) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { channel.port1.close(); } catch (_) {}
+      try { channel.port2.close(); } catch (_) {}
+      resolve(value);
+    }
+    channel.port1.onmessage = function(event) {
+      var data = event && event.data;
+      finish(data && data.type === "BC_SW_VERSION" ? String(data.version || "") : null);
+    };
+    try { worker.postMessage({ type: "BC_GET_VERSION" }, [channel.port2]); }
+    catch (_) { finish(null); }
+  });
+}
+
+async function leerVersionPublicada(scriptURL) {
+  var probeURL = new URL(scriptURL, window.location.href);
+  if (probeURL.origin !== window.location.origin) throw new Error("El Service Worker registrado pertenece a otro origen.");
+  probeURL.search = "";
+  probeURL.hash = "";
+  probeURL.searchParams.set("bc_update_probe", String(Date.now()) + "-" + Math.random().toString(36).slice(2));
+  var response = await fetch(probeURL.href, {
+    method: "GET",
+    cache: "no-store",
+    credentials: "same-origin",
+    headers: {
+      "Cache-Control": "no-cache, no-store, max-age=0",
+      "Pragma": "no-cache"
+    }
+  });
+  if (!response || !response.ok) throw new Error("El servidor no permitió leer la versión publicada del Service Worker.");
+  var source = await response.text();
+  var match = source.match(/(?:var|let|const)\s+BC_SW_VERSION\s*=\s*["']([^"']+)["']/);
+  if (!match) throw new Error("La respuesta del servidor no contiene una versión reconocible del Service Worker.");
+  return match[1];
+}
+
+// Installation failures are errors; a missing waiting worker is never "up to date".
+function esperarServiceWorkerListo(registration, timeoutMs) {
+  return new Promise(function(resolve, reject) {
+    var settled = false;
+    var worker = registration.installing || null;
+    var timer = setTimeout(function() {
+      finish(new Error("La descarga del Service Worker superó el tiempo de espera."));
+    }, Number(timeoutMs) || 45000);
+    function finish(error, value) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       if (worker) worker.removeEventListener("statechange", inspect);
       if (registration.removeEventListener) registration.removeEventListener("updatefound", inspect);
-      resolve(result || null);
+      if (error) reject(error);
+      else resolve(value || null);
     }
-
+    function attach(candidate) {
+      if (!candidate || candidate === worker) return;
+      if (worker) worker.removeEventListener("statechange", inspect);
+      worker = candidate;
+      worker.addEventListener("statechange", inspect);
+    }
     function inspect() {
-      if (registration.waiting) {
-        finish(registration.waiting);
-        return;
-      }
-      var candidate = registration.installing;
-      if (candidate && candidate !== worker) {
-        if (worker) worker.removeEventListener("statechange", inspect);
-        worker = candidate;
-        worker.addEventListener("statechange", inspect);
-      }
-      if (worker && worker.state === "redundant") finish(registration.waiting || null);
-      else if (worker && worker.state === "installed" && registration.waiting) finish(registration.waiting);
+      if (!worker && registration.installing) attach(registration.installing);
+      if (!worker) return;
+      if (worker.state === "installed" && registration.waiting === worker) finish(null, worker);
+      else if (worker.state === "activated") finish(null, null);
+      else if (worker.state === "redundant") finish(new Error("El navegador rechazó la instalación del nuevo Service Worker."));
     }
-
     registration.addEventListener("updatefound", inspect);
+    if (worker) worker.addEventListener("statechange", inspect);
     inspect();
   });
 }
 
-// Manual update checks first; a complete waiting worker owns activation.
-// Never unregister a working service worker or delete the only offline shell.
 async function actualizarApp(btn) {
-  const original=btn?.textContent||"Comprobar actualizaciones";
-  const status=message=>{if(btn)btn.textContent=message;};
-  if(btn)btn.disabled=true;
+  const original = btn?.textContent || "Comprobar actualizaciones";
+  const status = function(message) { if (btn) btn.textContent = message; };
+  if (btn) btn.disabled = true;
   try {
-    if(!navigator.onLine){status("Sin conexión · versión conservada");return false;}
-    if(!("serviceWorker" in navigator)){status("No hay actualización disponible");return false;}
-    const registration=await navigator.serviceWorker.getRegistration();
-    if(!registration){status("Actualización desde la aplicación");return false;}
-    status("Comprobando…");
-    await registration.update();
-    let waiting = registration.waiting;
-    if(!waiting && registration.installing) {
-      status("Descargando nueva versión…");
-      waiting = await esperarServiceWorkerListo(registration, 60000);
+    if (!navigator.onLine) throw new Error("Sin conexión; se conserva la versión y todos los datos locales.");
+    if (!("serviceWorker" in navigator)) throw new Error("Este navegador no permite actualizar el Service Worker.");
+    var registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) {
+      var initialURL = new URL("./service-worker.js", window.location.href);
+      registration = await navigator.serviceWorker.register(initialURL.href, { updateViaCache: "none" });
     }
-    if(waiting) {
-      window.dispatchEvent(new CustomEvent("bc:pwa-update-ready",{detail:{registration}}));
-      status("Nueva versión lista");
+    if (!registration) throw new Error("No se encontró ni se pudo registrar el Service Worker.");
+
+    var existingWorker = registration.active || registration.waiting || registration.installing;
+    var scriptURL = existingWorker && existingWorker.scriptURL
+      ? existingWorker.scriptURL
+      : new URL("service-worker.js", registration.scope).href;
+    status("Consultando la versión publicada…");
+    var publishedVersion = await leerVersionPublicada(scriptURL);
+    var documentVersion = String(window.__BC_VERSION__ || "");
+    if (compararVersionesPWA(documentVersion, documentVersion) === null) {
+      throw new Error("La versión de esta pantalla no está identificada; no se declarará actualizada.");
+    }
+
+    // A release-specific script URL prevents reuse of an obsolete cached SW script URL.
+    var releaseURL = new URL(scriptURL, window.location.href);
+    releaseURL.search = "";
+    releaseURL.hash = "";
+    releaseURL.searchParams.set("bc_release", publishedVersion);
+    status("Preparando actualización " + publishedVersion + "…");
+    registration = await navigator.serviceWorker.register(releaseURL.href, {
+      scope: registration.scope,
+      updateViaCache: "none"
+    });
+
+    if (registration.installing) {
+      status("Descargando " + publishedVersion + "…");
+      await esperarServiceWorkerListo(registration, 60000);
+    } else {
+      await registration.update();
+      if (registration.installing) {
+        status("Descargando " + publishedVersion + "…");
+        await esperarServiceWorkerListo(registration, 60000);
+      }
+    }
+
+    var waiting = registration.waiting;
+    var waitingVersion = waiting ? await leerVersionDelWorker(waiting) : null;
+    var activeVersion = registration.active ? await leerVersionDelWorker(registration.active) : null;
+    var state = clasificarEstadoActualizacionPWA(documentVersion, publishedVersion, activeVersion, waitingVersion);
+
+    if (state === "waiting-update") {
+      if (typeof window.confirm === "function" &&
+          !window.confirm("La versión " + publishedVersion + " está descargada. Aplicarla recargará BattleCruiser, sin borrar los datos locales. ¿Actualizar ahora?")) {
+        status("Versión " + publishedVersion + " descargada; actualización pendiente.");
+        return true;
+      }
+      status("Aplicando " + publishedVersion + "…");
+      waiting.postMessage({ type: "SKIP_WAITING" });
+      await new Promise(function(resolve, reject) {
+        var timer = setTimeout(function() {
+          if (waiting) waiting.removeEventListener("statechange", inspect);
+          reject(new Error("La nueva versión no terminó de activarse."));
+        }, 20000);
+        function inspect() {
+          if (waiting.state === "activated") {
+            clearTimeout(timer);
+            waiting.removeEventListener("statechange", inspect);
+            resolve();
+          } else if (waiting.state === "redundant") {
+            clearTimeout(timer);
+            waiting.removeEventListener("statechange", inspect);
+            reject(new Error("La actualización fue reemplazada antes de activarse."));
+          }
+        }
+        waiting.addEventListener("statechange", inspect);
+        inspect();
+      });
+      window.location.reload();
       return true;
     }
-    if(registration.installing) {
-      status("La descarga continúa; te avisaremos cuando esté lista");
+
+    if (state === "reload-page") {
+      if (typeof window.confirm === "function" &&
+          !window.confirm("La versión " + publishedVersion + " ya está instalada. Recargar abrirá esa versión; los datos locales se conservan. ¿Recargar ahora?")) {
+        status("Versión " + publishedVersion + " instalada; falta recargar la pantalla.");
+        return true;
+      }
+      status("Abriendo " + publishedVersion + "…");
+      window.location.reload();
       return true;
     }
-    status("Ya tienes la versión más reciente");
-    return true;
-  } catch(error){
-    console.warn("[BattleCruiser] No se pudo comprobar la actualización",error);
-    status("No se pudo comprobar · versión conservada");
+
+    if (state === "current") {
+      status("Actualizado · versión " + publishedVersion);
+      return true;
+    }
+    if (state === "update-installation-failed") {
+      throw new Error("El servidor publica " + publishedVersion + ", pero el navegador mantiene " +
+        (activeVersion || "un Service Worker sin versión") + " y no instaló la actualización.");
+    }
+    if (state === "active-worker-mismatch") {
+      throw new Error("La pantalla y el Service Worker no coinciden. Activo: " +
+        (activeVersion || "desconocido") + "; servidor: " + publishedVersion + ".");
+    }
+    if (state === "waiting-version-mismatch") {
+      throw new Error("El navegador descargó " + (waitingVersion || "una versión desconocida") +
+        " en lugar de la versión publicada " + publishedVersion + ".");
+    }
+    if (state === "server-behind-page") {
+      throw new Error("El servidor anuncia " + publishedVersion + ", inferior a la pantalla " + documentVersion + ".");
+    }
+    throw new Error("No se pudo verificar la versión activa. Activa: " +
+      (activeVersion || "desconocida") + "; publicada: " + publishedVersion + ".");
+  } catch (error) {
+    console.warn("[BattleCruiser] Verificación/actualización PWA incompleta:", error);
+    status("No se pudo actualizar · " + String(error && error.message || "error").slice(0, 110));
     return false;
   } finally {
-    if(btn){btn.disabled=false;setTimeout(()=>{if(btn.isConnected)btn.textContent=original;},5000);}
+    if (btn) {
+      btn.disabled = false;
+      setTimeout(function() {
+        if (btn.isConnected) btn.textContent = original;
+      }, 7000);
+    }
   }
 }
 
@@ -1289,7 +1466,11 @@ if ("serviceWorker" in navigator && (location.protocol === "http:" || location.p
   var bcServiceWorkerRegistrationPromise = null;
   function bcRegisterServiceWorker() {
     if (bcServiceWorkerRegistrationPromise) return bcServiceWorkerRegistrationPromise;
-    bcServiceWorkerRegistrationPromise = navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).then(function(registration) {
+    var bcReleaseMeta = document.querySelector('meta[name="bc-app-version"]');
+    var bcReleaseVersion = bcReleaseMeta && bcReleaseMeta.content ? String(bcReleaseMeta.content) : "";
+    var bcServiceWorkerURL = new URL("./service-worker.js", window.location.href);
+    if (bcReleaseVersion) bcServiceWorkerURL.searchParams.set("bc_release", bcReleaseVersion);
+    bcServiceWorkerRegistrationPromise = navigator.serviceWorker.register(bcServiceWorkerURL.href, { updateViaCache: "none" }).then(function(registration) {
       var watchedWorkers = new WeakSet();
       function announceWaiting() {
         if (!registration.waiting || !navigator.serviceWorker.controller) return;

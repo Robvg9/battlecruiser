@@ -11,25 +11,56 @@ const app = read("public/app.js");
 const serviceWorker = read("public/service-worker.js");
 const index = read("public/index.html");
 
-test("manual PWA updater preserves the last working shell and asks the new worker to update", () => {
-  const start=auth.indexOf("async function actualizarApp(btn)");
-  const end=auth.indexOf('safeInit("actualizar-app-login"',start);
-  const handler=auth.slice(start,end);
-  assert.match(handler,/if\(!navigator\.onLine\)/);
-  assert.match(handler,/await registration\.update\(\)/);
-  assert.match(handler,/bc:pwa-update-ready/);
-  assert.doesNotMatch(handler,/\.unregister\(|caches\.delete|location\.replace/);
-  assert.doesNotMatch(cacheUpdater,/\.unregister\(|caches\.delete|location\.replace/);
-  assert.match(cacheUpdater,/return original\(btn\)/);
+const updaterStart = auth.indexOf("function compararVersionesPWA(");
+const updaterEnd = auth.indexOf('safeInit("actualizar-app-login"', updaterStart);
+const updater = auth.slice(updaterStart, updaterEnd);
+
+test("el actualizador compara la versión publicada con el worker activo y el documento", () => {
+  assert.match(updater, /await leerVersionPublicada\(scriptURL\)/);
+  assert.match(updater, /await navigator\.serviceWorker\.register\(releaseURL\.href/);
+  assert.match(updater, /var activeVersion = registration\.active/);
+  assert.match(updater, /var waitingVersion = waiting/);
+  assert.match(updater, /state === "current"/);
+  assert.match(updater, /state === "update-installation-failed"/);
+  assert.doesNotMatch(updater, /status\("Ya tienes la versión más reciente"\)/);
+  assert.doesNotMatch(updater, /\.unregister\(|caches\.delete|location\.replace/);
+  assert.doesNotMatch(cacheUpdater, /\.unregister\(|caches\.delete|location\.replace/);
+  assert.match(cacheUpdater, /return original\(btn\)/);
 });
-test("offline update and failed network update retain current cached app",async()=>{
-  const source=auth.slice(auth.indexOf("async function actualizarApp(btn)"),auth.indexOf('safeInit("actualizar-app-login"'));
-  let attempted=0,events=0;
-  const navigator={onLine:false,serviceWorker:{getRegistration:async()=>({update:async()=>{attempted++;throw Error("offline")}})}};
-  const window={dispatchEvent:()=>events++};
-  const fn=new Function("navigator","window","setTimeout",source+";return actualizarApp;")(navigator,window,()=>0);
-  assert.equal(await fn(null),false);assert.equal(attempted,0);
-  navigator.onLine=true;assert.equal(await fn(null),false);assert.equal(attempted,1);assert.equal(events,0);
+
+test("offline and failed server probes preserve the current local app and caches", async () => {
+  let attempted = 0;
+  let registrations = 0;
+  const registration = {
+    scope: "https://battlecruiser.test/",
+    active: { scriptURL: "https://battlecruiser.test/service-worker.js" },
+    waiting: null,
+    installing: null,
+    update: async () => { registrations += 1; },
+    addEventListener() {},
+    removeEventListener() {}
+  };
+  const navigator = {
+    onLine: false,
+    serviceWorker: {
+      getRegistration: async () => registration,
+      register: async () => { registrations += 1; return registration; }
+    }
+  };
+  const window = { location: { href: "https://battlecruiser.test/", origin: "https://battlecruiser.test" }, __BC_VERSION__: "9.5.263" };
+  const failedFetch = async () => { attempted += 1; throw new Error("network unavailable"); };
+  const fn = new Function("navigator", "window", "fetch", "setTimeout", updater + ";return actualizarApp;")(
+    navigator, window, failedFetch, () => 0
+  );
+
+  assert.equal(await fn(null), false);
+  assert.equal(attempted, 0);
+  assert.equal(registrations, 0);
+
+  navigator.onLine = true;
+  assert.equal(await fn(null), false);
+  assert.equal(attempted, 1);
+  assert.equal(registrations, 0);
 });
 
 test("an active old Service Worker cannot prune caches while a new worker is waiting", () => {
@@ -49,11 +80,12 @@ test("an active old Service Worker cannot prune caches while a new worker is wai
   );
 });
 
-test("cache updater and release assets use fresh immutable version keys", () => {
-  assert.match(app, /const VERSION="9.5.262"/);
+test("release assets use fresh immutable version keys", () => {
+  assert.match(app, /const VERSION="9\.5\.263"/);
   assert.match(app, /\["cache-update-fix\.js","1\.2"\]/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.262"/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.263"/);
   assert.match(serviceWorker, /cache-update-fix\.js\?v=1\.2/);
-  assert.match(index, /style\.css\?v=9\.5\.262/);
-  assert.match(index, /app\.js\?v=9\.5\.262/);
+  assert.match(index, /style\.css\?v=9\.5\.263/);
+  assert.match(index, /app\.js\?v=9\.5\.263/);
+  assert.match(index, /auth\.js\?v=9\.5\.263-update-version-gate/);
 });
