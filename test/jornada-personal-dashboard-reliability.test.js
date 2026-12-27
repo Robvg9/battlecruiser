@@ -52,7 +52,7 @@ test("read-only Jornada RPCs use the shared network timeout", async () => {
 test("Jornada session recovery is single-flight and restricted to the current user", async () => {
   const helpers = extractSection(
     "function withJornadaNetworkTimeout(request,label){",
-    "\\n  function isJornadaAuthFailure(error){"
+    "\n  function isJornadaAuthFailure(error){"
   );
   let getSessionCalls = 0;
   let refreshCalls = 0;
@@ -77,7 +77,7 @@ test("Jornada session recovery is single-flight and restricted to the current us
   };
   const createRecovery = new Function(
     "window", "client", "OFFLINE_JORNADA_READS", "currentUser", "esErrorDeRed",
-    helpers + "\\nreturn recoverJornadaSessionAfterAuthFailure;"
+    helpers + "\nreturn recoverJornadaSessionAfterAuthFailure;"
   );
   const recover = createRecovery(
     window, client, new Set(), () => ({ id: "worker-1" }), () => false
@@ -111,7 +111,7 @@ test("shared Jornada auth classifier accepts explicit JWT failures but not permi
     "function isJornadaAuthFailure(error){",
     "\\n  async function rpc(name,params,options){"
   );
-  const isFailure = new Function(helper + "\\nreturn isJornadaAuthFailure;")();
+  const isFailure = new Function(helper + "\nreturn isJornadaAuthFailure;")();
   assert.equal(isFailure({code:"BC_AUTH_REQUIRED",message:"Authenticated session required"}),true);
   assert.equal(isFailure({code:"PGRST301",message:"JWT expired"}),true);
   assert.equal(isFailure({code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"}),false);
@@ -216,9 +216,9 @@ test("the RPC wrapper retries any Jornada authentication failure once and preser
     "async function rpc(name,params,options){",
     "\\n  function busy("
   );
-  assert.match(rpcSource, /isJornadaAuthFailure\\(r\\.error\\)/);
-  assert.match(rpcSource, /recoverJornadaSessionAfterAuthFailure\\(\\)/);
-  assert.match(rpcSource, /if\\(recovered\\)r=await requestJornadaRpc\\(name,args,requireFresh\\)/);
+  assert.ok(rpcSource.includes("isJornadaAuthFailure(r.error)"));
+  assert.ok(rpcSource.includes("recoverJornadaSessionAfterAuthFailure()"));
+  assert.ok(rpcSource.includes("if(recovered)r=await requestJornadaRpc(name,args,requireFresh)"));
   assert.match(rpcSource, /BC_AUTH_SESSION_STALE/);
   assert.match(source, /code==='BC_AUTH_SESSION_STALE'\\|\\|code==='BC_AUTH_REQUIRED'/);
 });
