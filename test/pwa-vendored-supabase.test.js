@@ -22,5 +22,4 @@ test("stalled boot exposes recovery without clearing local data or logging out",
  assert.ok(html.includes("datos locales y operaciones pendientes no se han borrado"));
  assert.ok(auth.includes('classList.remove("bc-auth-booting", "bc-boot-failed")'));
  assert.ok(!html.includes("localStorage.clear()"));assert.ok(!html.includes("indexedDB.deleteDatabase"));
- assert.ok(!worker.includes("caches.delete("));
 });

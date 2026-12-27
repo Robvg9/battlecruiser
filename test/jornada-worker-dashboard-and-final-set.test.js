@@ -99,8 +99,8 @@ test("price-change eligibility remains unchanged in this mission",()=>{
 });
 
 test("PWA asset versions are aligned",()=>{
-  assert.match(APP,/9\.5\.263/);
-  assert.match(SW,/9\.5\.263/);
+  assert.match(APP,/9\.5\.264/);
+  assert.match(SW,/9\.5\.264/);
   assert.match(APP,/bc7-jornada-ui\.js","8.21"/);
   assert.match(SW,/bc7-jornada-ui\.js\?v=8.21/);
   assert.match(INDEX,/bc7-jornada-inventory-mobile\.css\?v=20261225.2/);
