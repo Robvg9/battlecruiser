@@ -762,7 +762,7 @@
         payload.p_idempotency_key=window.crypto.randomUUID();
       }
       const waitForInitial=(state.detail?.sesion?.inicial_diferido&&!state.detail?.cortes?.INICIAL ||
-        state.detail?.sesion?.recepcion_fisica_pendiente===true) &&
+        state.detail?.recepcion_fisica_pendiente===true || state.detail?.sesion?.recepcion_fisica_pendiente===true) &&
         state.detail.sesion.id===args.p_turno_sesion_id && ['baja_jornada','ajuste_jornada'].includes(queuedType);
       const queued=waitForInitial?await window.ejecutarOperacion(queuedType,payload,{waitForInitial:true}):await window.ejecutarOperacion(queuedType,payload);
       if(!queued||!queued.ok)throw (queued&&queued.error)||new Error('No se pudo registrar la operación.');
@@ -3182,15 +3182,16 @@
     const cut=detail.cortes&&detail.cortes[type];
     const session=detail.sesion;
     const shared=detail.entrega_compartida||{};
+    const recepcionPendiente=detail.recepcion_fisica_pendiente===true||session.recepcion_fisica_pendiente===true;
     const inbound=type==='INICIAL'?(shared.entrada||null):null;
     const outgoing=type==='FINAL'?(shared.salida||null):null;
 
-    if(type==='FINAL'&&session.recepcion_fisica_pendiente)return '<div class="bc7-note"><b>Inventario final bloqueado · recepción física pendiente</b><p>Esta jornada tiene un INICIAL histórico generado automáticamente, pero no existe constancia de recepción física. Registra primero las cantidades realmente recibidas; esa recepción dejará una rectificación auditada sin borrar el corte histórico.</p></div>';
+    if(type==='FINAL'&&recepcionPendiente)return '<div class="bc7-note"><b>Inventario final bloqueado · recepción física pendiente</b><p>Esta jornada tiene un INICIAL histórico generado automáticamente, pero no existe constancia de recepción física. Registra primero las cantidades realmente recibidas; esa recepción dejará una rectificación auditada sin borrar el corte histórico.</p></div>';
     if(type==='FINAL'&&session.espera_final_predecesora)return '<div class="bc7-note"><b>Inventario final bloqueado · falta el FINAL anterior</b><p>La jornada anterior todavía no tiene un FINAL confirmado. Completa primero ese corte y después registra la recepción física.</p></div>';
     if(type==='INICIAL'&&inbound&&inbound.estado==='PENDIENTE_REVISION')return '<div class="bc7-note"><b>Recepción pendiente de decisión del dueño</b><p>El conteo físico está guardado y requiere decisión. No se modificará el inventario inicial hasta resolverlo.</p></div>'+receiveInlineStatusHtml(getReceiveAttempt(inbound),inbound)+initialCorrectionsShareHtml(inbound);
     if(type==='INICIAL'&&inbound&&['REQUIERE_RECUENTO','PENDIENTE_RECEPCION'].includes(inbound.estado))return receiveFormHtml(inbound,detail);
     if(type==='INICIAL'&&session.espera_final_predecesora)return '<div class="bc7-note"><b>Inventario inicial bloqueado · falta el FINAL anterior</b><p>No se puede registrar ni aceptar un inventario inicial hasta que la jornada anterior confirme su inventario FINAL. Cuando esté disponible, registra lo que recibes físicamente o confirma que todo coincide.</p></div>';
-    if(type==='INICIAL'&&session.recepcion_fisica_pendiente&&!inbound)return '<div class="bc7-note"><b>Recepción física pendiente de vincular</b><p>Ya existe un FINAL anterior, pero la entrega todavía no está enlazada a esta jornada. El Dueño debe vincular la entrega antes de confirmar el inventario inicial.</p></div>';
+    if(type==='INICIAL'&&recepcionPendiente&&!inbound)return '<div class="bc7-note"><b>Recepción física pendiente de vincular</b><p>Ya existe un FINAL anterior, pero la entrega todavía no está enlazada a esta jornada. El Dueño debe vincular la entrega antes de confirmar el inventario inicial.</p></div>';
     if(cut)return '<div class="bc7-note">El conteo '+(type==='INICIAL'?'inicial':'final')+' está confirmado e inmutable.</div>'+cutHtml(cut,arr(detail.productos),inbound||outgoing)+initialCorrectionsShareHtml(inbound);
     if(type==='INICIAL'&&shared.sin_vincular){
       const d=shared.sin_vincular;
@@ -3772,7 +3773,7 @@
   }
   function renderWorkspace(detail){
     state.detail=detail;
-    const s=detail.sesion,cuts=detail.cortes||{},recepcionPendiente=s.recepcion_fisica_pendiente===true,initial=!!cuts.INICIAL&&!recepcionPendiente,final=!!cuts.FINAL;
+    const s=detail.sesion,cuts=detail.cortes||{},recepcionPendiente=detail.recepcion_fisica_pendiente===true||s.recepcion_fisica_pendiente===true,initial=!!cuts.INICIAL&&!recepcionPendiente,final=!!cuts.FINAL;
     const status=String(s.estado||'').toUpperCase();
     const continuityAlerts=arr(detail.alertas_continuidad).map(item=>item&&item.alerta?item.alerta:item).filter(item=>item&&Array.isArray(item.diferencias)&&item.diferencias.length);
     const continuityNotice=continuityAlerts.map(alert=>{
