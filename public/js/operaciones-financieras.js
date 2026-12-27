@@ -13,6 +13,7 @@
     if(document.getElementById('bc-finance-history-style'))return;
     const style=document.createElement('style');style.id='bc-finance-history-style';
     style.textContent='.bc-finance-legend{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 14px}.bc-finance-legend>span{display:flex;align-items:center;gap:6px;padding:6px 9px;border:1px solid rgba(212,176,92,.2);border-radius:999px;background:rgba(10,22,19,.2);font-size:.78rem}.bc-finance-legend b{color:var(--gold-bright,var(--gold))}.bc-finance-history-card{display:grid;gap:7px;margin:7px 0;padding:11px 12px;border:1px solid rgba(212,176,92,.18);border-radius:11px;background:var(--stone-2,#1a3830)}.bc-finance-history-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.bc-finance-history-head strong{font-variant-numeric:tabular-nums;white-space:nowrap}.bc-finance-history-card p{margin:0;overflow-wrap:anywhere}.bc-finance-history-title{font-weight:700}.bc-finance-history-meta{display:flex;flex-wrap:wrap;gap:5px 12px;color:var(--mist,#c9c0a8);font-size:.78rem}.bc-finance-history-badge{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;background:rgba(201,192,168,.14);font-size:.74rem;font-weight:750}.bc-finance-history-badge.is-in{color:#9fd2aa;background:rgba(90,160,112,.16)}.bc-finance-history-badge.is-out{color:#f0b1a8;background:rgba(196,73,69,.14)}.bc-finance-history-badge.is-annulled{color:#f0b1a8;background:rgba(196,73,69,.18);border:1px solid rgba(196,73,69,.35)}.bc-finance-history-card.is-annulled{border-color:rgba(196,73,69,.35)}.bc-finance-history-annulment{color:#f0b1a8}.bc-finance-history-card details{border-top:1px solid rgba(212,176,92,.12);padding-top:6px}.bc-finance-history-card summary{cursor:pointer;color:var(--gold-bright,var(--gold));font-size:.79rem;font-weight:700}.bc-finance-history-lines{display:grid;gap:5px;margin:8px 0 0;padding-left:18px;font-size:.82rem}.bc-finance-history-detail{color:var(--mist,#c9c0a8);font-size:.76rem}.bc-finance-history-card .bc-finance-history-date{color:var(--mist,#c9c0a8);font-size:.76rem}body.bc-theme-light .bc-finance-history-card{background:#f5f3ec;border-color:#c8bea8}body.bc-theme-light .bc-finance-history-meta,body.bc-theme-light .bc-finance-history-detail,body.bc-theme-light .bc-finance-history-date{color:#586157}';
+    style.textContent += '.bc-finance-history-actions{display:flex;justify-content:flex-end;padding-top:2px}.bc-finance-history-annul{min-height:36px;padding:7px 11px;border:1px solid rgba(210,95,85,.4);border-radius:8px;background:rgba(150,45,40,.12);color:#f0b1a8;font-size:.76rem;font-weight:750;cursor:pointer}.bc-finance-history-annul:disabled{opacity:.55;cursor:wait}';
     document.head.appendChild(style);
   }
 
@@ -24,6 +25,11 @@
     const b=document.createElement('div');b.className='cc-bloque';b.id=ID;
     b.innerHTML=`<h3>💰 Operaciones de caja e inventario</h3><div class="bc-finance-legend" aria-label="Resumen de operaciones"><span><b>Gasto</b><small>sale dinero</small></span><span><b>Baja</b><small>sale producto</small></span><span><b>Reinversión</b><small>dinero → inventario</small></span></div><div id="fin-gasto-wrap"></div><div id="fin-salida-wrap"></div><form id="form-reinversion" class="inline-form"><h4>🟢 Reinversión</h4><select id="rein-almacen" required><option value="" disabled selected hidden>Almacén</option></select><input id="rein-proveedor" placeholder="Proveedor (opcional)"><div id="rein-lineas" class="lista"></div><div class="btn-row"><button type="button" id="rein-add">+ Agregar producto</button><button type="submit">Registrar reinversión</button></div><p class="msg" id="rein-msg"></p></form><div class="cc-bloque" id="fin-historial"><h4>📒 Movimientos de caja</h4><div class="lista" id="fin-caja-lista"><p class="lista-estado">Cargando…</p></div><h4>📦 Reinversiones recientes</h4><div class="lista" id="fin-reinv-lista"><p class="lista-estado">Cargando…</p></div></div>`;
     tab.insertBefore(b,tab.firstChild);
+    const reinvList=document.getElementById('fin-reinv-lista');
+    if(reinvList && reinvList.dataset.bcAnnulBound!=='1'){
+      reinvList.dataset.bcAnnulBound='1';
+      reinvList.addEventListener('click',handleReinvestmentAnnulClick);
+    }
     const alm=document.getElementById('rein-almacen');alm.innerHTML='<option value="" disabled selected hidden>Almacén</option>'+almacenes().map(a=>`<option value="${esc(a.id)}">${esc(a.nombre)}</option>`).join('');
     document.getElementById('rein-add').onclick=addLine;
     document.getElementById('form-reinversion').onsubmit=submit;
@@ -84,7 +90,61 @@
         +(r.anulada_en?'<p class="bc-finance-history-detail">Anulada: '+esc(financeDate(r.anulada_en))+'</p>':'')
         +(r.anulacion_motivo?'<p class="bc-finance-history-detail"><strong>Motivo:</strong> '+esc(r.anulacion_motivo)+'</p>':'')
       : '';
-    return `<article class="bc-finance-history-card${annulled?' is-annulled':''}"><div class="bc-finance-history-head"><span class="bc-finance-history-badge${badgeClass}">${esc(badgeLabel)}</span><strong>${money(r.total)} CUP</strong></div><p class="bc-finance-history-title">${esc(r.almacen_nombre||'Almacén')} · ${esc(r.proveedor||'Sin proveedor')}</p><div class="bc-finance-history-meta"><span>${esc(r.usuario_nombre||'Usuario no disponible')}</span><span class="bc-finance-history-date">${esc(financeDate(r.fecha))}</span></div>${annulmentInfo}<details><summary>Ver productos · ${lines.length}</summary>${detail?'<ul class="bc-finance-history-lines">'+detail+'</ul>':'<p class="bc-finance-history-detail">Sin líneas de producto.</p>'}</details></article>`;
+    const annulAction=!annulled&&status==='APROBADA'&&canAnnulReinvestment()
+      ? '<div class="bc-finance-history-actions"><button type="button" class="bc-finance-history-annul" data-fin-reinv-annul="'+esc(r.id)+'">Anular reinversión</button></div>'
+      : '';
+    return `<article class="bc-finance-history-card${annulled?' is-annulled':''}"><div class="bc-finance-history-head"><span class="bc-finance-history-badge${badgeClass}">${esc(badgeLabel)}</span><strong>${money(r.total)} CUP</strong></div><p class="bc-finance-history-title">${esc(r.almacen_nombre||'Almacén')} · ${esc(r.proveedor||'Sin proveedor')}</p><div class="bc-finance-history-meta"><span>${esc(r.usuario_nombre||'Usuario no disponible')}</span><span class="bc-finance-history-date">${esc(financeDate(r.fecha))}</span></div>${annulmentInfo}${annulAction}<details><summary>Ver productos · ${lines.length}</summary>${detail?'<ul class="bc-finance-history-lines">'+detail+'</ul>':'<p class="bc-finance-history-detail">Sin líneas de producto.</p>'}</details></article>`;
+  }
+
+  function canAnnulReinvestment(){
+    // La UI solo ofrece la acción a quienes tienen permiso administrativo de edición;
+    // el RPC vuelve a validar bc_actor_is_admin() antes de tocar caja o inventario.
+    return can('reinversiones','editar_any');
+  }
+  async function handleReinvestmentAnnulClick(event){
+    const button=event.target&&event.target.closest?event.target.closest('[data-fin-reinv-annul]'):null;
+    if(!button)return;
+    event.preventDefault();
+    if(!canAnnulReinvestment()){
+      alert('Esta acción está reservada a Administración.');
+      return;
+    }
+    if(!navigator.onLine){
+      alert('Necesitas conexión para anular una reinversión y verificar su compensación en caja e inventario.');
+      return;
+    }
+    const reinversionId=String(button.dataset.finReinvAnnul||'').trim();
+    if(!reinversionId)return;
+    const card=button.closest('.bc-finance-history-card');
+    const detail=card?.querySelector('.bc-finance-history-title')?.textContent?.trim()||'esta reinversión';
+    if(!window.confirm('Vas a anular '+detail+'. BattleCruiser intentará retirar del inventario las unidades de esta operación y compensar la salida original de caja. El registro quedará conservado en el historial. ¿Continuar?'))return;
+    const reason=window.prompt('Escribe el motivo de la anulación (mínimo 12 caracteres):','Registro duplicado; no pertenece a esta jornada.');
+    if(reason===null)return;
+    const cleanReason=String(reason).trim();
+    if(cleanReason.length<12){
+      alert('El motivo debe tener al menos 12 caracteres. No se realizó ningún cambio.');
+      return;
+    }
+    button.disabled=true;
+    const oldLabel=button.textContent;
+    button.textContent='Anulando…';
+    try{
+      const result=await rpc('bc7_anular_reinversion_jornada',{
+        p_reinversion_id:reinversionId,
+        p_motivo:cleanReason
+      });
+      if(!result||result.ok!==true||result.estado!=='ANULADA'){
+        throw new Error('El servidor no confirmó la anulación. Actualiza el historial antes de repetir la acción.');
+      }
+      await refrescarFinanzas();
+      alert(result.ya_anulada
+        ? 'BattleCruiser confirmó que esta reinversión ya estaba anulada.'
+        : 'Reinversión anulada. Se compensaron caja e inventario y el registro quedó en el historial.');
+    }catch(error){
+      button.disabled=false;
+      button.textContent=oldLabel;
+      alert('No se pudo anular la reinversión: '+(error?.message||error));
+    }
   }
 
   async function refrescarFinanzas(){
