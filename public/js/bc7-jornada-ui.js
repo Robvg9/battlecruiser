@@ -720,7 +720,7 @@
     if(jornadaSessionRecoveryPromise)return jornadaSessionRecoveryPromise;
     // A burst of anonymous reads must not trigger a burst of one-use refresh
     // token rotations. Supabase JS already owns normal token refresh.
-    if(Date.now()-jornadaSessionRecoveryAt<3000)return Promise.resolve(jornadaSessionRecoveryResult);
+    if(Date.now()-jornadaSessionRecoveryAt<3000&&jornadaSessionRecoveryResult===false)return Promise.resolve(false);
     const expectedUserId=String((currentUser()||{}).id||'');
     const guard=window.__BC_AUTH_REQUEST_GUARD__;
     if(!expectedUserId||typeof client==='undefined'||!client||!client.auth||
