@@ -81,7 +81,10 @@ test("PWA loader: app.js has one authoritative version per module", () => {
 
 test("Service Worker registration starts during Auth boot without waiting for window.load",()=>{
   assert.ok(auth.includes("function bcRegisterServiceWorker()"));
-  assert.ok(auth.includes('navigator.serviceWorker.register("./service-worker.js"'));
+  assert.ok(auth.includes("function bcRegisterServiceWorker()"));
+  assert.ok(auth.includes("bc-app-version"));
+  assert.ok(auth.includes('bcServiceWorkerURL.searchParams.set("bc_release", bcReleaseVersion)'));
+  assert.ok(auth.includes('navigator.serviceWorker.register(bcServiceWorkerURL.href, { updateViaCache: "none" })'));
   assert.ok(auth.includes("bcRegisterServiceWorker();"));
   assert.ok(!auth.includes('window.addEventListener("load", function() {\n    navigator.serviceWorker.register'),
     "Service Worker registration must not wait for window.load or optional dynamic modules");
