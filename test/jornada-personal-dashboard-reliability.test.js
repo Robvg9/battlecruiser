@@ -109,9 +109,9 @@ test("Jornada session recovery is single-flight and restricted to the current us
 test("shared Jornada auth selector retries explicit JWT failures and only the observed anonymous read", () => {
   const helper = extractSection(
     "function isJornadaAuthFailure(error){",
-    "\\n  async function rpc(name,params,options){"
+    "\n  async function rpc(name,params,options){"
   );
-  const selectors = new Function(helper + "\\nreturn {isJornadaAuthFailure,shouldReconcileJornadaSession};")();
+  const selectors = new Function(helper + "\nreturn {isJornadaAuthFailure,shouldReconcileJornadaSession};")();
   assert.equal(selectors.isJornadaAuthFailure({code:"BC_AUTH_REQUIRED",message:"Authenticated session required"}),true);
   assert.equal(selectors.isJornadaAuthFailure({code:"PGRST301",message:"JWT expired"}),true);
   assert.equal(selectors.isJornadaAuthFailure({code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"}),false);
@@ -216,7 +216,7 @@ test("a failed personal Jornada read always releases the loading state", async (
 test("the RPC wrapper retries any Jornada authentication failure once and preserves permission denials", () => {
   const rpcSource = extractSection(
     "async function rpc(name,params,options){",
-    "\\n  function busy("
+    "\n  function busy("
   );
   assert.ok(rpcSource.includes("shouldReconcileJornadaSession(name,r.error)"));
   assert.ok(rpcSource.includes("recoverJornadaSessionAfterAuthFailure()"));
