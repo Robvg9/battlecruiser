@@ -1557,8 +1557,8 @@ async function main() {
     : null;
   assert(controlledWorkerURL && controlledWorkerURL.pathname.endsWith("/service-worker.js"),
     "La página no quedó controlada por el Service Worker correcto: " + JSON.stringify(registration));
-  assert.equal(controlledWorkerURL.searchParams.get("bc_release"), expectedVersion,
-    "El controlador debe pertenecer al release web verificado y no a un script URL viejo.");
+  assert(controlledWorkerURL.searchParams.get("bc_release") === expectedVersion,
+    "El controlador debe pertenecer al release web verificado y no a un script URL viejo: " + registration.scriptURL);
   report.evidence.serviceWorker = registration;
 
   const cacheExpression = "(async()=>{const names=await caches.keys();const paths=" + JSON.stringify(CORE_PATHS) + ";const external=" + JSON.stringify(SUPABASE_CDN_URL) + ";const result={};let supabase=null;for(const n of names){const c=await caches.open(n);if(!supabase){const ext=await c.match(external,{ignoreSearch:true});if(ext)supabase={cache:n,status:ext.status,type:ext.type};}for(const p of paths){if(result[p])continue;const r=await c.match(new URL(p,location.origin).href,{ignoreSearch:true});if(r)result[p]={cache:n,status:r.status};}}return {names:names,core:result,externalSupabase:supabase};})()";
