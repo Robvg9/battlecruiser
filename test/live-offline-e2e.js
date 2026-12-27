@@ -35,7 +35,7 @@ const SCREENSHOT_PATH = path.join(OUTPUT_DIR, "battlecruiser-live-offline-e2e.pn
 const ANDROID_HEADER_SCREENSHOT_PATH = path.join(OUTPUT_DIR, "battlecruiser-android-header-layout.png");
 const { exactReleaseStylesheet } = require("../scripts/exact-release-stylesheet.js");
 const CORE_PATHS = ["/", "/index.html", "/app.js", "/style.css"];
-const SUPABASE_CDN_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js";
+const SUPABASE_LOCAL_URL = "/vendor/supabase.js?v=2.117.3";
 const TIMEOUT_MS = 45000;
 const CDP_COMMAND_TIMEOUT_MS = 15000;
 const CDP_RUNTIME_EVALUATE_TIMEOUT_MS = 45000;
@@ -1561,11 +1561,11 @@ async function main() {
     "El controlador debe pertenecer al release web verificado y no a un script URL viejo: " + registration.scriptURL);
   report.evidence.serviceWorker = registration;
 
-  const cacheExpression = "(async()=>{const names=await caches.keys();const paths=" + JSON.stringify(CORE_PATHS) + ";const external=" + JSON.stringify(SUPABASE_CDN_URL) + ";const result={};let supabase=null;for(const n of names){const c=await caches.open(n);if(!supabase){const ext=await c.match(external,{ignoreSearch:true});if(ext)supabase={cache:n,status:ext.status,type:ext.type};}for(const p of paths){if(result[p])continue;const r=await c.match(new URL(p,location.origin).href,{ignoreSearch:true});if(r)result[p]={cache:n,status:r.status};}}return {names:names,core:result,externalSupabase:supabase};})()";
+  const cacheExpression = "(async()=>{const names=await caches.keys();const paths=" + JSON.stringify(CORE_PATHS) + ";const sdk=new URL(" + JSON.stringify(SUPABASE_LOCAL_URL) + ",location.origin).href;const result={};let localSupabase=null;for(const n of names){const c=await caches.open(n);if(!localSupabase){const local=await c.match(sdk,{ignoreSearch:true});if(local)localSupabase={cache:n,status:local.status,type:local.type};}for(const p of paths){if(result[p])continue;const r=await c.match(new URL(p,location.origin).href,{ignoreSearch:true});if(r)result[p]={cache:n,status:r.status};}}return {names:names,core:result,localSupabase:localSupabase};})()";
   const cacheInventory = await evaluate(cacheExpression);
   report.evidence.cacheBeforeOffline = cacheInventory;
   assert(cacheInventory.names.includes("battlecruiser-static-" + expectedVersion), "No existe la caché estática de la versión " + expectedVersion + ".");
-  assert(cacheInventory.externalSupabase && cacheInventory.externalSupabase.status === 200, "Supabase UMD no quedó precargado en CacheStorage.");
+  assert(cacheInventory.localSupabase && cacheInventory.externalSupabase.status === 200, "Supabase UMD no quedó precargado en CacheStorage.");
   for (const assetPath of CORE_PATHS) {
     const cached = cacheInventory.core[assetPath];
     assert(cached && cached.status === 200, "El recurso core " + assetPath + " no está en CacheStorage con HTTP 200.");
@@ -1687,7 +1687,7 @@ async function main() {
   const offlineSupabaseResponses = offlineResponses.filter((item) => {
     try {
       const parsed = new URL(item.url);
-      const expected = new URL(SUPABASE_CDN_URL);
+      const expected = new URL(SUPABASE_LOCAL_URL, BASE_URL);
       return parsed.origin === expected.origin && parsed.pathname === expected.pathname;
     } catch (_) { return false; }
   });
