@@ -21,6 +21,14 @@ test("difference receipt still preserves unchanged delivery quantities and requi
   assert.match(ui,/Cada producto seleccionado requiere una cantidad física válida/);
   assert.match(ui,/data-bc7-receive-continue/);
   assert.match(ui,/data-bc7-receive-count/);
+  const numericPattern=ui.match(/if\\(!((?:\\/\\^).*?\\$\\/)\\.test\\(raw\\)/);
+  assert.ok(numericPattern,"the physical quantity validation pattern must be present");
+  const acceptsQuantity=new Function("return "+numericPattern[1])();
+  assert.equal(acceptsQuantity.test("12"),true);
+  assert.equal(acceptsQuantity.test("12.5"),true);
+  assert.equal(acceptsQuantity.test("12.345"),true);
+  assert.equal(acceptsQuantity.test("12.3456"),false);
+  assert.equal(acceptsQuantity.test("abc"),false);
 });
 
 test("receipt errors are translated as inventory receipt errors, not scheduling conflicts",()=>{
