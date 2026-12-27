@@ -2,6 +2,12 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
 const ui=fs.readFileSync(path.join(__dirname,"../public/js/bc7-jornada-ui.js"),"utf8");
 const css=fs.readFileSync(path.join(__dirname,"../public/bc7-jornada-inventory-mobile.css"),"utf8");
+test("workspace gives live RPC reads a real mobile-network timeout even when the probe is stale",()=>{
+ assert.match(ui,/boundedWorkspaceRead\(read\(true\),Math\.max\(14000,Number\(window\.BC_NETWORK_TIMEOUT_MS\|\|12000\)\+2000\)\)/);
+ assert.doesNotMatch(ui,/boundedWorkspaceRead\(read\(true\),offlineReadAvailable\(\)\?1200:5000\)/);
+ assert.match(ui,/No se pudo actualizar la jornada\. Se conserva la última vista disponible/);
+ assert.match(ui,/bc:backend-reconnected/);
+});
 test("workspace prefers live status even when the local connectivity probe is stale",()=>{
  const start=ui.indexOf("function boundedWorkspaceRead"),end=ui.indexOf("async function openWorkspace",start);
  const state={workspaceOperationPrefetch:null},currentUser=()=>null;
