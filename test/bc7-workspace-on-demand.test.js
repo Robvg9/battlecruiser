@@ -14,8 +14,8 @@ test("release 9.5.263 versions the deferred Jornada UI consistently", () => {
   assert.match(app, /const VERSION="9.5.263"/);
   assert.match(serviceWorker, /BC_SW_VERSION = "9.5.263"/);
   assert.match(index, /app\.js\?v=9\.5\.263/);
-  assert.ok(app.includes('["bc7-jornada-ui.js","8.21"]'));
-  assert.ok(serviceWorker.includes("./js/bc7-jornada-ui.js?v=8.21"));
+  assert.ok(app.includes('["bc7-jornada-ui.js","8.22"]'));
+  assert.ok(serviceWorker.includes("./js/bc7-jornada-ui.js?v=8.22"));
 });
 
 test("opening a workspace defers Operation and liquidation data until that tab is active", () => {
