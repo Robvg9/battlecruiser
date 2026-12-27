@@ -47,7 +47,8 @@ test("offline queue confirmation never presents queued operations as applied or 
 });
 
 test("a legacy inherited INITIAL does not release queued losses before physical receipt acceptance",()=>{
-  assert.match(jornada,/state\.detail\?\.sesion\?\.recepcion_fisica_pendiente===true/);
-  assert.match(offline,/!check\.data\?\.cortes\?\.INICIAL \|\| check\.data\?\.sesion\?\.recepcion_fisica_pendiente===true/);
+  assert.match(jornada,/state\.detail\?\.recepcion_fisica_pendiente===true/);
+  assert.match(jornada,/detail\.recepcion_fisica_pendiente===true\|\|s\.recepcion_fisica_pendiente===true/);
+  assert.match(offline,/!check\.data\?\.cortes\?\.INICIAL \|\| check\.data\?\.recepcion_fisica_pendiente===true/);
   assert.match(offline,/if\(op\.waitForInitial && \["baja_jornada","ajuste_jornada"\]/);
 });
