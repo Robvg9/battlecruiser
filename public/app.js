@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.263 — Jornada dashboard completion and price pre-start alerts.
+// v9.5.264 — Jornada dashboard completion and price pre-start alerts.
 (function hotfixV9475(){
-  const VERSION="9.5.263";
+  const VERSION="9.5.264";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){

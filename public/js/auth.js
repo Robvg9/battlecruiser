@@ -428,7 +428,9 @@ document.documentElement.classList.add("bc-auth-booting");
 if (loginForm) loginForm.setAttribute("aria-busy", "true");
 
 function bcResolverBootSinSesion() {
-  document.documentElement.classList.remove("bc-auth-booting");
+  document.documentElement.classList.remove("bc-auth-booting", "bc-boot-failed");
+  var bootFailureNotice = document.getElementById("bc-boot-failed");
+  if (bootFailureNotice) { bootFailureNotice.hidden = true; bootFailureNotice.classList.add("hidden"); }
   if (loginForm) loginForm.removeAttribute("aria-busy");
   showLogin();
   if (typeof window.bcOfflineRestoreLastUser === "function") window.bcOfflineRestoreLastUser().catch(function () {});
@@ -437,7 +439,9 @@ function bcResolverBootSinSesion() {
 function bcResolverBootConSesion(session) {
   if (session && session.user) _bcAuthSessionDiscovered = true;
   const mostrar = () => {
-    document.documentElement.classList.remove("bc-auth-booting");
+    document.documentElement.classList.remove("bc-auth-booting", "bc-boot-failed");
+    var bootFailureNotice = document.getElementById("bc-boot-failed");
+    if (bootFailureNotice) { bootFailureNotice.hidden = true; bootFailureNotice.classList.add("hidden"); }
     if (loginForm) loginForm.removeAttribute("aria-busy");
     showApp(session);
   };
