@@ -117,7 +117,9 @@ test("shared Jornada auth selector retries explicit JWT failures and only the ob
   assert.equal(selectors.isJornadaAuthFailure({code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"}),false);
   const anonRead = {code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"};
   assert.equal(selectors.shouldReconcileJornadaSession("bc7_mis_jornadas_personal",anonRead),true);
-  assert.equal(selectors.shouldReconcileJornadaSession("bc5_iniciar_jornada",anonRead),false);
+  assert.equal(selectors.shouldReconcileJornadaSession("bc5_iniciar_jornada",anonRead),true);
+  assert.equal(selectors.shouldReconcileJornadaSession("bc5_iniciar_jornada",{code:"42501",message:"new row violates row-level security policy"}),false);
+  assert.equal(selectors.shouldReconcileJornadaSession("update_user_permissions",anonRead),false);
 });
 test("forced personal-dashboard refreshes coalesce behind one in-flight request", async () => {
   const loadSource = extractSection("function boundedWorkspaceRead(", "async function readWorkspacePair(") + extractSection(
