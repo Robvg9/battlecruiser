@@ -21,6 +21,16 @@ test("a successor with no predecessor FINAL sees a blocked INITIAL, not an edita
   assert.match(migration,/bc7_predecesora_jornada/);
 });
 
+
+test("a pending physical receipt is read from the RPC top-level field and routes to the receipt form, not start",()=>{
+  assert.ok(ui.includes("recepcionPendiente=detail.recepcion_fisica_pendiente===true||s.recepcion_fisica_pendiente===true"));
+  assert.ok(ui.includes("Recepción física pendiente · apertura bloqueada"));
+  assert.ok(ui.includes('data-bc7-workspace-tab="inventario"'));
+  assert.ok(ui.includes("const recepcionPendiente=detail.recepcion_fisica_pendiente===true||session.recepcion_fisica_pendiente===true"));
+  assert.ok(ui.includes("type==='INICIAL'&&inbound&&['REQUIERE_RECUENTO','PENDIENTE_RECEPCION'].includes(inbound.estado))return receiveFormHtml"));
+  assert.ok(ui.includes("type==='FINAL'&&recepcionPendiente"));
+});
+
 test("a deferred successor cannot count FINAL until its physical INITIAL is confirmed",()=>{
   assert.match(ui,/type==='FINAL'[\s\S]*?recepcion_fisica_pendiente[\s\S]*?recepción física/);
   assert.match(migration,/Inventario final bloqueado/);
