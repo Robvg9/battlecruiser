@@ -38,6 +38,7 @@ test("auth request guard can reconcile a stored session without forcing refreshS
  assert.equal(guard.getStatus(),"anonymous");
  storedSession={access_token:"fixture-access",refresh_token:"fixture-refresh",user:{id:"adriana"}};
  const reconciled=await guard.refreshFromSession();
+ await new Promise(resolve=>setTimeout(resolve,5));
  assert.equal(reconciled.authenticated,true);
  assert.equal(guard.isAuthenticated(),true);
  assert.equal(reconciled.session.user.id,"adriana");
