@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.22 - surface server-reported pending physical receipt before Jornada start.
+// v8.23 - one-tap physical receipt confirmation and streamlined differences flow.
 // Auth recovery: reuse the persisted Supabase session without forcing refresh-token rotation.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
@@ -632,6 +632,9 @@
     else if(code==='23505') message='Hay una jornada o asignación que se repite. Revisa las fechas y los responsables antes de volver a intentarlo.';
     else if(context==='inventory'&&code==='22023'&&/(\d+)\s+esperadas;\s*(\d+)\s+recibidas/i.test(raw)){const counts=raw.match(/(\d+)\s+esperadas;\s*(\d+)\s+recibidas/i);message='El conteo llegó incompleto: el servidor espera '+counts[1]+' productos/familias y recibió '+counts[2]+'. Actualiza la Jornada y revisa el listado antes de volver a guardar.';}
     else if(context==='inventory'&&code==='22023') message='El servidor rechazó el inventario porque faltan productos o hay líneas que no pertenecen a esta jornada. Actualiza la pantalla y revisa que estén todos los productos del listado.';
+    else if(context==='receive'&&code==='23514') message='La recepción está bloqueada por el estado actual de la entrega o del inventario. Actualiza la jornada y comprueba el estado antes de reintentar.';
+    else if(context==='receive'&&code==='22023') message='La recepción no coincide con el listado completo de productos. Actualiza el inventario y revisa las cantidades.';
+    else if(context==='receive'&&code==='42501') message='Esta cuenta no tiene permiso para registrar la recepción de este inventario.';
     else if(context==='inventory'&&code==='23514') message='El servidor no pudo confirmar el corte físico por el estado actual de la jornada. Actualiza la pantalla y revisa el estado del inventario.';
     else if(code==='22023'||/rango.*invalido|patron incompleto|entrada invalida|debe tener una entrada/.test(value)) message='Hay algún dato de la programación que debemos corregir. Revisa las fechas, la duración y que cada día de trabajo tenga una persona asignada.';
     else if(context==='transfer'&&/motivo/.test(value)) message=raw;
@@ -2970,9 +2973,9 @@
   }
   function getReceiveAttempt(delivery){
     const key=receiveAttemptKey(delivery&&delivery.id);
-    if(!key)return {key:'',mode:'fast',step:'select',search:'',marked:{},values:{},note:'',attestFast:false,attestDiff:false,inline:null,sending:false,idempotencyKey:'',lastSignature:''};
+    if(!key)return {key:'',mode:'fast',step:'select',search:'',marked:{},values:{},inline:null,sending:false,idempotencyKey:'',lastSignature:''};
     if(!state.receiveAttempts[key]){
-      state.receiveAttempts[key]={key,mode:'fast',step:'select',search:'',marked:{},values:{},note:'',attestFast:false,attestDiff:false,inline:null,sending:false,idempotencyKey:'',lastSignature:''};
+      state.receiveAttempts[key]={key,mode:'fast',step:'select',search:'',marked:{},values:{},inline:null,sending:false,idempotencyKey:'',lastSignature:''};
     }
     const attempt=state.receiveAttempts[key];
     if(!attempt.marked||typeof attempt.marked!=='object')attempt.marked={};
@@ -2998,65 +3001,37 @@
   }
   function receiveSummaryFromForm(form){
     const lines=arr(JSON.parse(form.dataset.bc7ReceiveLines||'[]'));
-    const deliveryId=form.dataset.bc7ReceiveDelivery||'';
-    const attempt=getReceiveAttempt({id:deliveryId});
+    const attempt=getReceiveAttempt({id:form.dataset.bc7ReceiveDelivery||''});
     const mode=form.querySelector('[data-bc7-receive-mode][aria-pressed="true"]')?.dataset.bc7ReceiveMode||attempt.mode||'fast';
-    let counted=0,matches=0,differences=0,invalid=0,pending=0;
-    if(mode==='fast'){
-      const attested=!!form.querySelector('[data-bc7-receive-attest-fast]')?.checked;
-      if(attested){counted=lines.length;matches=lines.length;}
-      else{pending=lines.length;}
-      return {total:lines.length,counted,matches,differences,pending,invalid,mode,attested,selectedCount:0,step:'fast'};
-    }
+    if(mode==='fast')return {mode,selectedCount:0,step:'fast',pending:0,invalid:0};
     const selected=lines.filter(l=>!!attempt.marked[String(l.producto_id)]);
-    const selectedCount=selected.length;
     const step=attempt.step==='values'?'values':'select';
-    if(step!=='values'){
-      return {total:lines.length,counted:0,matches:lines.length-selectedCount,differences:0,pending:selectedCount,invalid:0,mode,attested:false,selectedCount,step};
+    let pending=step==='select'?selected.length:0,invalid=0;
+    if(step==='values'){
+      selected.forEach(l=>{
+        const id=String(l.producto_id);
+        const input=form.querySelector('[data-bc7-receive-count="'+CSS.escape(id)+'"]');
+        const raw=String(input?input.value:(attempt.values[id]??'')).trim();
+        if(raw===''){pending++;return;}
+        if(!/^\\d+(?:\\.\\d{1,3})?$/.test(raw)||!Number.isFinite(Number(raw))||Number(raw)<0)invalid++;
+      });
     }
-    const attested=!!form.querySelector('[data-bc7-receive-attest-diff]')?.checked;
-    selected.forEach(l=>{
-      const id=String(l.producto_id);
-      const input=form.querySelector('[data-bc7-receive-count="'+CSS.escape(id)+'"]');
-      const raw=String(input?input.value:(attempt.values[id]??'')).trim();
-      if(raw===''){pending++;return;}
-      if(!/^\d+(?:\.\d{1,3})?$/.test(raw)||!Number.isFinite(Number(raw))||Number(raw)<0){invalid++;return;}
-      counted++;
-      const diff=Math.round((Number(raw)-Number(l.cantidad_declarada))*1000)/1000;
-      if(Math.abs(diff)<0.0005)matches++; else differences++;
-    });
-    if(!attested)pending+=selectedCount;
-    return {total:lines.length,counted,matches,differences,pending,invalid,mode,attested,selectedCount,step};
+    return {mode,selectedCount:selected.length,step,pending,invalid};
   }
   function renderReceiveSummary(form){
-    const s=receiveSummaryFromForm(form);
-    const el=form.querySelector('[data-bc7-receive-summary]');
-    if(el){
-      if(s.mode==='fast'){
-        el.textContent=s.attested
-          ?'✓ Coincidencia total confirmada · '+s.total+' productos · Sin diferencias'
-          :'Conteo completo pendiente de confirmación · '+s.total+' productos';
-        el.classList.toggle('is-confirmed',!!s.attested);
-      }else if(s.step==='select'){
-        el.textContent=s.total+' productos en la entrega · '+s.selectedCount+' diferencias seleccionadas';
-        el.classList.remove('is-confirmed');
-      }else{
-        el.textContent=s.selectedCount+' productos con diferencia · '+s.counted+' cantidades válidas · '+s.differences+' cantidades distintas del saldo anterior · '+s.pending+' pendientes'+(s.invalid?' · '+s.invalid+' inválidas':'');
-        el.classList.remove('is-confirmed');
-      }
-    }
+    const validation=receiveSummaryFromForm(form);
     const submit=form.querySelector('[data-bc7-receive-submit]');
     if(submit){
-      const canSend=!form.dataset.bc7Sending && s.mode==='fast'
-        ? !!s.attested && s.pending===0 && s.invalid===0
-        : !form.dataset.bc7Sending && s.mode==='diff' && s.step==='values' && s.selectedCount>0 && !!s.attested && s.invalid===0 && s.pending===0;
-      submit.disabled=!canSend;
-      submit.hidden=s.mode==='diff'&&s.step!=='values';
+      const ready=!form.dataset.bc7Sending&&validation.mode==='diff'&&validation.step==='values'&&validation.selectedCount>0&&validation.pending===0&&validation.invalid===0;
+      submit.hidden=!ready;
+      submit.disabled=!ready;
+      submit.textContent='Confirmar diferencias';
     }
     const next=form.querySelector('[data-bc7-receive-continue]');
-    if(next)next.disabled=s.selectedCount===0;
-    const fastState=form.querySelector('[data-bc7-receive-fast-state]');
-    if(fastState)fastState.classList.toggle('is-confirmed',s.mode==='fast'&&!!s.attested);
+    if(next){
+      next.disabled=validation.selectedCount===0;
+      next.textContent='Continuar con '+validation.selectedCount+' productos';
+    }
   }
   function receiveDiffPaneHtml(lines,attempt){
     const selected=lines.filter(l=>!!attempt.marked[String(l.producto_id)]);
@@ -3101,7 +3076,6 @@
       '<div class="bc7-receive-step-heading"><span class="bc7-receive-step-number">2</span><div><b>Corregir las cantidades encontradas</b><small>Solo aparecen los '+selected.length+' productos que seleccionaste.</small></div></div>'+
       '<div class="bc7-receive-correction-list">'+correctionRows+'</div>'+
       '<button type="button" class="bc7-btn bc7-receive-back-btn" data-bc7-receive-back>← Volver a seleccionar productos</button>'+
-      '<label class="bc7-check"><input type="checkbox" data-bc7-receive-attest-diff '+(attempt.attestDiff?'checked':'')+'> <span>Confirmo que conté físicamente los '+selected.length+' productos seleccionados. Los demás conservan el saldo del turno anterior.</span></label>'+
       '<p class="bc7-muted bc7-receive-footnote">Al guardar, el sistema incluirá internamente todos los productos. Los no seleccionados conservarán su cantidad anterior sin que tengas que volver a escribirla.</p>'+
     '</div>';
   }
@@ -3117,10 +3091,6 @@
     const deliveryId=form.dataset.bc7ReceiveDelivery||'';
     const attempt=getReceiveAttempt({id:deliveryId});
     attempt.mode=form.querySelector('[data-bc7-receive-mode][aria-pressed="true"]')?.dataset.bc7ReceiveMode||attempt.mode||'fast';
-    const note=form.querySelector('[data-bc7-receive-note]');
-    if(note)attempt.note=note.value||'';
-    const af=form.querySelector('[data-bc7-receive-attest-fast]'); if(af)attempt.attestFast=af.checked;
-    const ad=form.querySelector('[data-bc7-receive-attest-diff]'); if(ad)attempt.attestDiff=ad.checked;
     const search=form.querySelector('[data-bc7-receive-search]');
     if(search)attempt.search=search.value||'';
     form.querySelectorAll('[data-bc7-receive-count]').forEach(input=>{
@@ -3145,28 +3115,18 @@
   function receiveFormHtml(delivery,detail){
     const lines=arr(delivery&&delivery.lineas);
     const attempt=getReceiveAttempt(delivery);
-    const total=lines.length;
     const mode=attempt.mode||'fast';
-    const recount=delivery.estado==='REQUIERE_RECUENTO'?'<p class="bc7-note">El dueño rechazó el intento anterior. Realiza otro conteo físico completo. El intento rechazado y su motivo permanecen en el historial.</p>':'';
-    const modeTabs='<div class="bc7-actions bc7-receive-mode-tabs" role="tablist" aria-label="Modo de recepción">'+
+    const recount=delivery.estado==='REQUIERE_RECUENTO'
+      ?'<p class="bc7-note">El Dueño rechazó el conteo anterior. Realiza un nuevo conteo físico. El intento anterior y su motivo permanecen en el historial.</p>'
+      :'';
+    const actions='<div class="bc7-actions bc7-receive-mode-tabs" role="group" aria-label="Resultado del conteo">'+
       '<button type="button" class="bc7-btn '+(mode==='fast'?'primary':'')+'" data-bc7-receive-mode="fast" aria-pressed="'+(mode==='fast')+'">✓ Todo coincide</button>'+
       '<button type="button" class="bc7-btn '+(mode==='diff'?'primary':'')+'" data-bc7-receive-mode="diff" aria-pressed="'+(mode==='diff')+'">Registrar diferencias</button></div>';
-    const fastPane='<section class="bc7-receive-fast-pane" data-bc7-receive-pane="fast" '+(mode!=='fast'?'hidden':'')+'>'+
-      '<div class="bc7-receive-fast-state" data-bc7-receive-fast-state><span class="bc7-receive-fast-symbol">✓</span><div><b>Todo coincide</b><small>Cuenta todos los productos. Si no hay diferencias, confirma aquí y termina.</small></div></div>'+
-      '<label class="bc7-check"><input type="checkbox" data-bc7-receive-attest-fast '+(attempt.attestFast?'checked':'')+'> <span>Confirmo que conté físicamente los '+total+' productos y que todos coinciden con lo declarado.</span></label>'+
-      '</section>';
     const diffPane='<section class="bc7-receive-diff-pane" data-bc7-receive-pane="diff" '+(mode!=='diff'?'hidden':'')+'>'+receiveDiffPaneHtml(lines,attempt)+'</section>';
-    const selectedCount=lines.filter(l=>!!attempt.marked[String(l.producto_id)]).length;
-    const startSummary=mode==='fast'&&attempt.attestFast
-      ?'✓ Coincidencia total confirmada · '+total+' productos · Sin diferencias'
-      :mode==='diff'?total+' productos en la entrega · '+selectedCount+' diferencias seleccionadas'
-      :'Conteo completo pendiente de confirmación · '+total+' productos';
-    return '<div class="bc7-note"><b>Recepción física de inventario compartido</b><p class="bc7-muted">Confirma si todo coincide o registra únicamente las diferencias. No necesitas volver a introducir las cantidades que vienen iguales del turno anterior.</p>'+recount+'</div>'+
+    return '<div class="bc7-note"><b>¿Contaste la mercancía?</b><p class="bc7-muted">Elige una opción. Solo tendrás que introducir cantidades si encontraste diferencias.</p>'+recount+'</div>'+
       '<form data-bc7-receive-form="'+esc(detail.sesion.id)+'" data-bc7-receive-delivery="'+esc(delivery.id)+'" data-bc7-receive-lines="'+esc(JSON.stringify(lines.map(l=>({producto_id:String(l.producto_id),cantidad_declarada:Number(l.cantidad_declarada),nombre:l.nombre||''}))))+'">'+
-      modeTabs+fastPane+diffPane+
-      '<div class="bc7-note bc7-receive-summary" data-bc7-receive-summary role="status" aria-live="polite">'+startSummary+'</div>'+
-      '<label class="bc7-field">Observación de recepción (opcional)<input data-bc7-receive-note maxlength="1000" value="'+esc(attempt.note||'')+'" placeholder="Incidencias o diferencias observadas"></label>'+
-      '<div class="bc7-actions"><button class="bc7-btn primary" type="submit" data-bc7-receive-submit '+(mode==='diff'&&attempt.step!=='values'?'hidden':'disabled')+'>Guardar recepción física</button></div>'+
+      actions+diffPane+
+      '<div class="bc7-actions"><button class="bc7-btn primary" type="submit" data-bc7-receive-submit hidden disabled>Confirmar diferencias</button></div>'+
       receiveInlineStatusHtml(attempt,delivery)+
       '</form>';
   }
@@ -4133,23 +4093,19 @@
       msg(form.querySelector('[data-bc7-count-msg]'),(sealedAdmin?'No se confirmó el inventario final histórico. ':(sealedResponsible?'No se confirmó tu inventario final. ':'No se confirmó el conteo. '))+friendlyError(e,'inventory')+(sealedAdmin?' Conserva el mismo CSV y vuelve a consultar el estado; no uses otra clave manual.':(sealedResponsible?' Conserva las cantidades y la misma clave; actualiza el estado antes de repetir.':'')),'error');
     }finally{busy(btn,false);}
   }
-  async function saveReceipt(form){
+  async function saveReceipt(form,triggerButton){
     const sessionId=form.dataset.bc7ReceiveForm;
     const deliveryId=form.dataset.bc7ReceiveDelivery||'';
     const msgEl=form.querySelector('[data-bc7-receive-msg]');
-    const btn=form.querySelector('button[type="submit"]');
+    const btn=triggerButton||form.querySelector('[data-bc7-receive-submit]');
     if(form.dataset.bc7Sending==='1')return;
     syncReceiveFormState(form);
     const attempt=getReceiveAttempt({id:deliveryId});
     const lineDefs=arr(JSON.parse(form.dataset.bc7ReceiveLines||'[]'));
     const mode=attempt.mode||'fast';
-    const note=(form.querySelector('[data-bc7-receive-note]')?.value||'').trim()||null;
 
     let payloadLines=[];
     if(mode==='fast'){
-      if(!form.querySelector('[data-bc7-receive-attest-fast]')?.checked){
-        msg(msgEl,'Debes confirmar que contaste físicamente todos los productos y que todos coinciden.','error');return;
-      }
       payloadLines=lineDefs.map(l=>({producto_id:l.producto_id,cantidad:Number(l.cantidad_declarada)}));
     }else{
       if(attempt.step!=='values'){
@@ -4158,9 +4114,6 @@
       const markedCount=lineDefs.filter(l=>!!attempt.marked[String(l.producto_id)]).length;
       if(markedCount===0){
         msg(msgEl,'Selecciona al menos un producto con diferencia o utiliza la opción Todo coincide.','error');return;
-      }
-      if(!form.querySelector('[data-bc7-receive-attest-diff]')?.checked){
-        msg(msgEl,'Debes confirmar el conteo físico de los productos seleccionados.','error');return;
       }
       let bad=false;
       payloadLines=lineDefs.map(l=>{
@@ -4176,7 +4129,7 @@
       if(bad){msg(msgEl,'Cada producto seleccionado requiere una cantidad física válida (0 o hasta 3 decimales).','error');return;}
     }
 
-    const payload={p_destino_sesion_id:sessionId,p_lineas:payloadLines,p_observacion:note};
+    const payload={p_destino_sesion_id:sessionId,p_lineas:payloadLines,p_observacion:null};
     const signature=receiveSignature(payload);
     if(!attempt.idempotencyKey || attempt.lastSignature!==signature){
       try{attempt.idempotencyKey=freshIdempotencyKey();}catch(e){msg(msgEl,'No se pudo preparar el envío de forma segura. Actualiza e inténtalo de nuevo.','error');return;}
@@ -4232,11 +4185,11 @@
         }catch(_){/* keep uncertain */}
       }
       if(uncertain){
-        attempt.inline={text:'Respuesta incierta de la red. No se confirmó si se guardó. Pulsa "Guardar recepción física" para reintentar de forma segura (se reutilizará la misma clave si no cambiaste los datos).',kind:'error'};
+        attempt.inline={text:'Respuesta incierta de la red. No se confirmó si se guardó. Vuelve a pulsar «Todo coincide» o «Confirmar diferencias» para comprobar el mismo envío; no cambies las cantidades.',kind:'error'};
         msg(msgEl,attempt.inline.text,'error');
         setStatus('Respuesta incierta: reintenta de forma segura sin cambiar los datos.','error');
       }else{
-        attempt.inline={text:'No se confirmó la recepción. '+friendlyError(e,'create')+' Puedes corregir y reintentar; no se borraron tus selecciones.',kind:'error'};
+        attempt.inline={text:'No se confirmó la recepción. '+friendlyError(e,'receive')+' Puedes corregir y reintentar; no se borraron tus selecciones.',kind:'error'};
         msg(msgEl,attempt.inline.text,'error');
         setStatus('No se confirmó la recepción.','error');
       }
@@ -5647,8 +5600,12 @@
         const attempt=getReceiveAttempt({id:form.dataset.bc7ReceiveDelivery||''});
         form.querySelectorAll('[data-bc7-receive-mode]').forEach(b=>{const on=b===modeBtn;b.setAttribute('aria-pressed',on?'true':'false');b.classList.toggle('primary',on);});
         attempt.mode=modeBtn.dataset.bc7ReceiveMode||'fast';
+        if(attempt.mode==='fast'){
+          await saveReceipt(form,modeBtn);
+          return;
+        }
         form.querySelectorAll('[data-bc7-receive-pane]').forEach(p=>{p.hidden=p.getAttribute('data-bc7-receive-pane')!==attempt.mode;});
-        if(attempt.mode==='diff')renderReceiveDiffPane(form);
+        renderReceiveDiffPane(form);
         syncReceiveFormState(form);
       }
       return;
@@ -5660,7 +5617,6 @@
         const attempt=getReceiveAttempt({id:form.dataset.bc7ReceiveDelivery||''});
         attempt.marked[addDiff.dataset.bc7ReceiveAdd]=true;
         attempt.step='select';
-        attempt.attestDiff=false;
         renderReceiveDiffPane(form);
         syncReceiveFormState(form);
       }
@@ -5673,7 +5629,6 @@
         const attempt=getReceiveAttempt({id:form.dataset.bc7ReceiveDelivery||''});
         delete attempt.marked[removeDiff.dataset.bc7ReceiveRemove];
         attempt.step='select';
-        attempt.attestDiff=false;
         renderReceiveDiffPane(form);
         syncReceiveFormState(form);
       }
@@ -5687,7 +5642,6 @@
         const selected=Object.keys(attempt.marked).filter(id=>attempt.marked[id]);
         if(!selected.length)return;
         attempt.step='values';
-        attempt.attestDiff=false;
         renderReceiveDiffPane(form);
         syncReceiveFormState(form);
       }
@@ -5699,7 +5653,6 @@
       if(form){
         const attempt=getReceiveAttempt({id:form.dataset.bc7ReceiveDelivery||''});
         attempt.step='select';
-        attempt.attestDiff=false;
         renderReceiveDiffPane(form);
         syncReceiveFormState(form);
       }
@@ -5797,16 +5750,13 @@
   document.addEventListener('change',function(e){
     const t=e.target;
     if(t&&t.matches('#bc7-warehouse,#bc7-start-date,#bc7-days-count,#bc7-period-responsible')){state.lastPreview=null;if($('bc7-preview'))$('bc7-preview').innerHTML='';if(t.matches('#bc7-start-date,#bc7-days-count'))buildDayRows();}
-    if(t&&(t.matches('[data-bc7-receive-attest-fast]')||t.matches('[data-bc7-receive-attest-diff]'))){
-      const f=t.closest('form[data-bc7-receive-form]'); if(f)syncReceiveFormState(f);
-    }
     if(t&&t.matches('[data-bc7-period-start]')){syncPeriodMovePreview(t.closest('form'));return;}
     if(t&&t.matches('[data-bc7-ajust-product]'))validateAdjustmentPicker(t.closest('[data-bc7-adjust-form]'));
   });
   document.addEventListener('input',function(e){
     const t=e.target;
     if(t&&t.matches('#bc7-start-date,#bc7-days-count')){state.lastPreview=null;if($('bc7-preview'))$('bc7-preview').innerHTML='';buildDayRows();}
-    if(t&&(t.matches('[data-bc7-receive-count]')||t.matches('[data-bc7-receive-search]')||t.matches('[data-bc7-receive-note]'))){
+    if(t&&(t.matches('[data-bc7-receive-count]')||t.matches('[data-bc7-receive-search]'))){
       const receiveForm=t.closest('form[data-bc7-receive-form]');
       if(receiveForm)syncReceiveFormState(receiveForm);
     }
