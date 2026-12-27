@@ -39,3 +39,11 @@ test("physical receipt flag is read from the top-level RPC response, not only th
   assert.match(ui,/const recepcionPendiente=detail\.recepcion_fisica_pendiente===true\|\|session\.recepcion_fisica_pendiente===true/);
   assert.match(ui,/state\.detail\?\.recepcion_fisica_pendiente===true/);
 });
+
+
+test("an uncertain start is re-read automatically after backend reconnect without replaying the write",()=>{
+ assert.match(ui,/state\.workspaceStartVerificationSessionId=String\(sessionId\|\|''\)/);
+ assert.match(ui,/pendingStartVerification=String\(state\.workspaceStartVerificationSessionId\|\|''\)===sessionId/);
+ assert.match(ui,/Apertura comprobada al recuperar la conexión/);
+ assert.match(ui,/La conexión volvió, pero el servidor mantiene la jornada/);
+});
