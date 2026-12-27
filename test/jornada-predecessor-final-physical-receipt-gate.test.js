@@ -34,7 +34,7 @@ test("a pending physical receipt is read from the RPC top-level field and routes
 
 
 test("legacy inherited INITIAL linked to the exact predecessor FINAL can enter physical receipt reconciliation",()=>{
-  assert.match(legacyInitialReceiptMigration,/inherited_initial\\.origen_corte_id = v_source\\.id/);
+  assert.match(legacyInitialReceiptMigration,/inherited_initial\.origen_corte_id = v_source\.id/);
   assert.match(legacyInitialReceiptMigration,/inherited_initial\\.inicio_heredado_at IS NOT NULL/);
   assert.match(legacyInitialReceiptMigration,/v_new\\.inicial_diferido_de IS NOT DISTINCT FROM v_old\\.id/);
   assert.match(postgresContract,/legacy automatically inherited INITIAL must be accepted only when linked to the exact confirmed predecessor FINAL/);
