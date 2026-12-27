@@ -51,7 +51,7 @@ test("all Jornada RPCs recover only explicit missing or expired authentication",
  const end=jornada.indexOf("  async function rpc(",start);
  assert.ok(start>=0&&end>start,"shared Jornada auth classifier must exist");
  const classifier=jornada.slice(start,end);
- const isFailure=new Function(classifier+"\\nreturn isJornadaAuthFailure;")();
+ const isFailure=new Function(classifier+"\nreturn isJornadaAuthFailure;")();
  assert.equal(isFailure({code:"BC_AUTH_REQUIRED",message:"Authenticated session required"}),true);
  assert.equal(isFailure({code:"PGRST301",message:"JWT expired"}),true);
  assert.equal(isFailure({code:"42501",message:"permission denied for function bc5_iniciar_jornada"}),false);
@@ -59,7 +59,7 @@ test("all Jornada RPCs recover only explicit missing or expired authentication",
  const rpcStart=jornada.indexOf("  async function rpc(name,params,options){");
  const rpcEnd=jornada.indexOf("  function busy(",rpcStart);
  const rpc=jornada.slice(rpcStart,rpcEnd);
- assert.match(rpc,/if\\(r&&r\\.error&&isJornadaAuthFailure\\(r\\.error\\)\\)/);
+ assert.ok(rpc.includes("if(r&&r.error&&isJornadaAuthFailure(r.error)"));
  assert.doesNotMatch(rpc,/name!==['"]bc7_mis_jornadas_personal/);
 });
 
