@@ -60,7 +60,7 @@ test("all Jornada RPCs recover only explicit missing or expired authentication",
  const decisionEnd=jornada.indexOf("  async function rpc(",decisionStart);
  assert.ok(decisionStart>=0&&decisionEnd>decisionStart,"the safe reconciliation selector must exist");
  const decisionSource=jornada.slice(start,decisionEnd);
- const decision=new Function(decisionSource+"\\nreturn shouldReconcileJornadaSession;")();
+ const decision=new Function(decisionSource+"\nreturn shouldReconcileJornadaSession;")();
  const anonymousRead={code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"};
  assert.equal(decision("bc7_mis_jornadas_personal",anonymousRead),true);
  assert.equal(decision("bc5_iniciar_jornada",anonymousRead),false);
