@@ -1723,7 +1723,7 @@ async function procesarColaBajoBloqueo(leaseValid) {
         try{
           const check=await client.rpc("bc7_obtener_inventario_jornada",{p_turno_sesion_id:op.payload.p_turno_sesion_id});
           if(usuarioIdParaCola()!==usuarioIdSincronizacion || !(await leaseValid()))break;
-          if(!check.error && !check.data?.cortes?.INICIAL)continue;
+          if(!check.error && (!check.data?.cortes?.INICIAL || check.data?.recepcion_fisica_pendiente===true || check.data?.sesion?.recepcion_fisica_pendiente===true))continue;
           if(check.error && esErrorDeRed(check.error))break;
         }catch(_){break;}
       }

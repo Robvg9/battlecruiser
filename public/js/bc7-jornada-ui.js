@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.20 - predecessor FINAL and physical receipt gate for successor inventory.
+// v8.21 - mobile workspace recovery and safe opening while physical receipt is pending.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -761,7 +761,8 @@
         if(!window.crypto||typeof window.crypto.randomUUID!=='function')throw new Error('No se pudo preparar una clave segura anti-duplicados.');
         payload.p_idempotency_key=window.crypto.randomUUID();
       }
-      const waitForInitial=state.detail?.sesion?.inicial_diferido&&!state.detail?.cortes?.INICIAL &&
+      const waitForInitial=(state.detail?.sesion?.inicial_diferido&&!state.detail?.cortes?.INICIAL ||
+        state.detail?.recepcion_fisica_pendiente===true || state.detail?.sesion?.recepcion_fisica_pendiente===true) &&
         state.detail.sesion.id===args.p_turno_sesion_id && ['baja_jornada','ajuste_jornada'].includes(queuedType);
       const queued=waitForInitial?await window.ejecutarOperacion(queuedType,payload,{waitForInitial:true}):await window.ejecutarOperacion(queuedType,payload);
       if(!queued||!queued.ok)throw (queued&&queued.error)||new Error('No se pudo registrar la operación.');
@@ -3181,15 +3182,16 @@
     const cut=detail.cortes&&detail.cortes[type];
     const session=detail.sesion;
     const shared=detail.entrega_compartida||{};
+    const recepcionPendiente=detail.recepcion_fisica_pendiente===true||session.recepcion_fisica_pendiente===true;
     const inbound=type==='INICIAL'?(shared.entrada||null):null;
     const outgoing=type==='FINAL'?(shared.salida||null):null;
 
-    if(type==='FINAL'&&session.recepcion_fisica_pendiente)return '<div class="bc7-note"><b>Inventario final bloqueado · recepción física pendiente</b><p>Esta jornada tiene un INICIAL histórico generado automáticamente, pero no existe constancia de recepción física. Registra primero las cantidades realmente recibidas; esa recepción dejará una rectificación auditada sin borrar el corte histórico.</p></div>';
+    if(type==='FINAL'&&recepcionPendiente)return '<div class="bc7-note"><b>Inventario final bloqueado · recepción física pendiente</b><p>Esta jornada tiene un INICIAL histórico generado automáticamente, pero no existe constancia de recepción física. Registra primero las cantidades realmente recibidas; esa recepción dejará una rectificación auditada sin borrar el corte histórico.</p></div>';
     if(type==='FINAL'&&session.espera_final_predecesora)return '<div class="bc7-note"><b>Inventario final bloqueado · falta el FINAL anterior</b><p>La jornada anterior todavía no tiene un FINAL confirmado. Completa primero ese corte y después registra la recepción física.</p></div>';
     if(type==='INICIAL'&&inbound&&inbound.estado==='PENDIENTE_REVISION')return '<div class="bc7-note"><b>Recepción pendiente de decisión del dueño</b><p>El conteo físico está guardado y requiere decisión. No se modificará el inventario inicial hasta resolverlo.</p></div>'+receiveInlineStatusHtml(getReceiveAttempt(inbound),inbound)+initialCorrectionsShareHtml(inbound);
     if(type==='INICIAL'&&inbound&&['REQUIERE_RECUENTO','PENDIENTE_RECEPCION'].includes(inbound.estado))return receiveFormHtml(inbound,detail);
     if(type==='INICIAL'&&session.espera_final_predecesora)return '<div class="bc7-note"><b>Inventario inicial bloqueado · falta el FINAL anterior</b><p>No se puede registrar ni aceptar un inventario inicial hasta que la jornada anterior confirme su inventario FINAL. Cuando esté disponible, registra lo que recibes físicamente o confirma que todo coincide.</p></div>';
-    if(type==='INICIAL'&&session.recepcion_fisica_pendiente&&!inbound)return '<div class="bc7-note"><b>Recepción física pendiente de vincular</b><p>Ya existe un FINAL anterior, pero la entrega todavía no está enlazada a esta jornada. El Dueño debe vincular la entrega antes de confirmar el inventario inicial.</p></div>';
+    if(type==='INICIAL'&&recepcionPendiente&&!inbound)return '<div class="bc7-note"><b>Recepción física pendiente de vincular</b><p>Ya existe un FINAL anterior, pero la entrega todavía no está enlazada a esta jornada. El Dueño debe vincular la entrega antes de confirmar el inventario inicial.</p></div>';
     if(cut)return '<div class="bc7-note">El conteo '+(type==='INICIAL'?'inicial':'final')+' está confirmado e inmutable.</div>'+cutHtml(cut,arr(detail.productos),inbound||outgoing)+initialCorrectionsShareHtml(inbound);
     if(type==='INICIAL'&&shared.sin_vincular){
       const d=shared.sin_vincular;
@@ -3771,7 +3773,7 @@
   }
   function renderWorkspace(detail){
     state.detail=detail;
-    const s=detail.sesion,cuts=detail.cortes||{},recepcionPendiente=s.recepcion_fisica_pendiente===true,initial=!!cuts.INICIAL&&!recepcionPendiente,final=!!cuts.FINAL;
+    const s=detail.sesion,cuts=detail.cortes||{},recepcionPendiente=detail.recepcion_fisica_pendiente===true||s.recepcion_fisica_pendiente===true,initial=!!cuts.INICIAL&&!recepcionPendiente,final=!!cuts.FINAL;
     const status=String(s.estado||'').toUpperCase();
     const continuityAlerts=arr(detail.alertas_continuidad).map(item=>item&&item.alerta?item.alerta:item).filter(item=>item&&Array.isArray(item.diferencias)&&item.diferencias.length);
     const continuityNotice=continuityAlerts.map(alert=>{
@@ -3790,6 +3792,9 @@
     let actionArea='';
     if(detail.workspaceLocal&&['PENDIENTE','PROGRAMADA'].includes(status)){
       actionArea='<div class="bc7-note"><b>Estado guardado en este dispositivo.</b><p>Puede estar desactualizado. Consulta el estado real antes de iniciar la jornada; no se enviará una segunda apertura.</p><button type="button" class="bc7-btn primary" data-bc7-open="'+esc(s.id)+'">Consultar estado actual</button></div>';
+    }else if((status==='PENDIENTE'||status==='PROGRAMADA')&&recepcionPendiente&&s.es_minorista===true){
+      const lateStart=String(s.fecha||'').slice(0,10)<dateHavana();
+      actionArea='<div class="bc7-note"><b>Recepción física pendiente.</b><p>El FINAL anterior ya existe, pero el inventario todavía no se ha recibido físicamente. Puedes comenzar la Jornada para registrar gastos, reinversiones, bajas y efectivo. El inventario inicial y final seguirán bloqueados hasta registrar la recepción real; el corte heredado no se considerará un conteo físico.</p><form><label class="bc7-field">Motivo de excepción<input id="bc7-start-reason" maxlength="1000" '+(lateStart?'required':'')+' placeholder="Obligatorio si la jornada ya pasó o abres fuera de hora"></label><div class="bc7-actions"><button class="bc7-btn primary" type="button" data-bc7-start="'+esc(s.id)+'" '+(!isAssigned?'disabled':'')+'>Comenzar jornada (recepción pendiente)</button></div><p class="bc7-msg" id="bc7-start-msg"></p></form></div>';
     }else if((status==='PENDIENTE'||status==='PROGRAMADA')&&initial&&s.sucesora_retroactiva===true){
       actionArea='<div class="bc7-note"><b>Recepción física aceptada.</b><p>Esta jornada sucesora se habilita automáticamente al llegar su hora programada. No requiere aprobación ni activación manual del Dueño.</p></div>';
     }else if((status==='PENDIENTE'||status==='PROGRAMADA')&&initial){
@@ -3827,10 +3832,10 @@
       const canCreateBaja=can('bajas','crear'),canCreateMerma=can('mermas','crear');
       const adjustmentStorageType=canCreateBaja?'baja':'merma';
       const adjustmentTitle=canCreateBaja?'Registrar baja de inventario':'Registrar merma';
-      const availableAdjustmentProducts=products.filter(p=>Number(p.stock_actual)>0);
-      if(s.inicial_diferido&&!initial)availableAdjustmentProducts.push(...products.filter(p=>p.stock_actual===null));
+      const adjustmentInventoryPending=!!((s.inicial_diferido||recepcionPendiente)&&!initial);
+      const availableAdjustmentProducts=adjustmentInventoryPending?products:products.filter(p=>Number(p.stock_actual)>0);
       const adjustmentOptions='<option value="">Busca y selecciona un producto activo del almacén</option>'+products.map(p=>{
-        if(s.inicial_diferido&&!initial&&p.stock_actual===null)return '<option value="'+esc(p.producto_id)+'" data-pending-stock="1">'+esc(p.nombre)+' · saldo pendiente</option>';
+        if(adjustmentInventoryPending)return '<option value="'+esc(p.producto_id)+'" data-pending-stock="1">'+esc(p.nombre)+' · saldo pendiente de recepción</option>';
         const stock=Number(p.stock_actual||0),minimum=Number(p.minimo||0),hasStock=stock>0;
         return '<option value="'+esc(p.producto_id)+'" data-stock="'+esc(stock)+'" data-minimo="'+esc(minimum)+'">'+esc(p.nombre)+' · '+(hasStock?'stock '+esc(qty(stock)):'AGOTADO · stock 0')+(minimum>0?' · mínimo '+esc(qty(minimum)):'')+'</option>';
       }).join('');
@@ -3887,7 +3892,7 @@
       rpc('bc7_estado_entrega_inventario_jornada',args,{requireFresh:fresh})
     ]);
     try{
-      const pair=await boundedWorkspaceRead(read(true),offlineReadAvailable()?1200:5000);
+      const pair=await boundedWorkspaceRead(read(true),Math.max(14000,Number(window.BC_NETWORK_TIMEOUT_MS||12000)+2000));
       return {detail:pair[0],delivery:pair[1],local:false};
     }catch(error){
       if(!offlineReadAvailable()&&!error?.bcTimeout&&error?.name!=='AbortError'&&!(typeof esErrorDeRed==='function'&&esErrorDeRed(error)))throw error;
@@ -3907,15 +3912,22 @@
     workspaceInventoryProjectionRequest++;
     workspaceInventoryProjectionVerifiedAt=0;
     const isNewSelection=String(state.selected||'')!==String(sessionId||'');
-    state.detail=null;
+    const previousDetail=state.detail&&String(state.detail.sesion?.id||'')===String(sessionId||'')?state.detail:null;
+    if(isNewSelection)state.detail=null;
     state.workspaceOperationSessionId=String(sessionId||'');
     state.workspaceOperationPromise=null;
     state.workspaceOperationLoaded=false;
     state.workspaceOperationVerifiedAt=0;state.workspaceOperationViewerId='';
     state.inventorySettlement=null;
     if(isNewSelection){state.workspaceTab='inventario';state.dailyCashData=null;state.dailyCashSessionId=null;state.dailyCashStatus=null;}
-    setPageMode(true);$('bc7-workspace').hidden=false;$('bc7-workspace-title').textContent='Cargando jornada…';
-    $('bc7-workspace-body').innerHTML='<div class="bc7-empty">Cargando jornada…</div>';
+    setPageMode(true);$('bc7-workspace').hidden=false;
+    if(previousDetail){
+      $('bc7-workspace-title').textContent=String(previousDetail.sesion?.responsable_nombre||'Jornada');
+      setStatus('Actualizando los datos de la jornada…','');
+    }else{
+      $('bc7-workspace-title').textContent='Cargando jornada…';
+      $('bc7-workspace-body').innerHTML='<div class="bc7-empty">Cargando jornada…</div>';
+    }
     try{
       let {detail,delivery,local}=await readWorkspacePair(sessionId);
       if(state.workspaceRequestVersion!==requestVersion)return false;
@@ -3943,12 +3955,43 @@
       return true;
     }catch(e){
       if(state.workspaceRequestVersion!==requestVersion)return false;
+      if(previousDetail){
+        const staleDetail=Object.assign({},previousDetail,{workspaceLocal:true,is_admin:!!state.admin});
+        state.detail=staleDetail;
+        workspaceInventoryProjectionSessionId=String(sessionId||'');
+        workspaceInventoryProjectionVerifiedAt=0;
+        renderWorkspace(staleDetail);
+        setStatus('No se pudo actualizar la jornada. Se conserva la última vista disponible; actualiza cuando vuelva la conexión.','error');
+        return false;
+      }
       setStatus('No se pudo actualizar la jornada. Puedes reintentar sin cerrar sesión.','error');
       $('bc7-workspace-title').textContent='Jornada no disponible';
       $('bc7-workspace-body').innerHTML='<div class="bc7-empty">'+esc(e?.bcTimeout?'La conexión se interrumpió y no hay una copia completa disponible.':friendlyError(e,'calendar'))+' No se modificó ningún dato. <button type="button" class="bc7-btn" data-bc7-open="'+esc(sessionId)+'">Reintentar consulta</button></div>';
       return false;
     }
   }
+  window.addEventListener('bc:backend-reconnected',function(){
+    const sessionId=String(state.workspaceOperationSessionId||state.detail?.sesion?.id||state.selected||'');
+    const title=$('bc7-workspace-title')?.textContent||'';
+    const pendingStartVerification=String(state.workspaceStartVerificationSessionId||'')===sessionId;
+    const needsRefresh=state.detail?.workspaceLocal===true||title==='Jornada no disponible'||pendingStartVerification;
+    if(!sessionId||!needsRefresh||state.workspaceReconnectPending)return;
+    state.workspaceReconnectPending=true;
+    window.setTimeout(function(){
+      state.workspaceReconnectPending=false;
+      void openWorkspace(sessionId).then(function(ok){
+        if(!ok||state.detail?.workspaceLocal)return;
+        if(String(state.workspaceStartVerificationSessionId||'')===sessionId){
+          state.workspaceStartVerificationSessionId=null;
+          const currentState=String(state.detail?.sesion?.estado||'').toUpperCase();
+          setStatus(currentState==='EN_CURSO'
+            ?'Apertura comprobada al recuperar la conexión. La jornada está iniciada; no se repitió la escritura.'
+            :'La conexión volvió, pero el servidor mantiene la jornada en '+humanStatus(currentState)+'. Comprueba el motivo antes de volver a intentarlo.',currentState==='EN_CURSO'?'ok':'error');
+        }
+      });
+    },250);
+  });
+
   function parseSealedInventoryCsv(text,form){
     const source=String(text||'').replace(/^\uFEFF/,'');
     const firstLine=source.split(/\r?\n/).find(line=>line.trim())||'';
@@ -4292,10 +4335,13 @@
   async function startSession(btn){
     const sessionId=btn.dataset.bc7Start;if(!busy(btn,true))return;
     try{
-      const reason=$('bc7-start-reason')?.value||null;
+      const reason=String($('bc7-start-reason')?.value||'').trim()||null;
+      msg($('bc7-start-msg'),'','');
+      setStatus('Verificando responsable, secuencia e inventario con el servidor…','');
       const before=await rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true});
       const beforeState=String(before?.sesion?.estado||'').toUpperCase();
       if(beforeState==='EN_CURSO'){
+        state.workspaceStartVerificationSessionId=null;
         await openWorkspace(sessionId);
         setStatus('La jornada ya estaba iniciada en el servidor. No se repitió la apertura.','ok');return;
       }
@@ -4303,7 +4349,8 @@
         await openWorkspace(sessionId);
         setStatus('El estado cambió: '+humanStatus(beforeState)+'. No se envió una apertura.','error');return;
       }
-      if(String(state.detail?.sesion?.fecha||'').slice(0,10)<dateHavana()&&!String(reason||'').trim()){
+      const scheduledDate=String(before?.sesion?.fecha||state.detail?.sesion?.fecha||'').slice(0,10);
+      if(scheduledDate<dateHavana()&&!reason){
         msg($('bc7-start-msg'),'Esta jornada tiene fecha vencida. Escribe el motivo de la apertura atrasada; la fecha original no se cambiará.','error');
         return;
       }
@@ -4323,15 +4370,24 @@
         setStatus('La jornada todavía no aparece como iniciada. Estado: '+humanStatus(currentState)+'. Actualiza antes de volver a intentarlo.','error');
         return;
       }
+      state.workspaceStartVerificationSessionId=null;
       setStatus(archiveRefreshFailed
         ? 'Jornada iniciada y confirmada; no se pudo actualizar el archivo de caja.'
         : 'Jornada iniciada y confirmada.','ok');
     }catch(e){
+      state.workspaceStartVerificationSessionId=String(sessionId||'');
+      const transientStartError=!!(e?.bcTimeout||(typeof esErrorDeRed==='function'&&esErrorDeRed(e)));
+      if(transientStartError&&(!navigator.onLine||window.__BC_BACKEND_PROBE__?.status!=='online')){
+        setStatus('Se interrumpió la conexión con el servidor. La apertura no se ha podido confirmar; no repitas el envío todavía.','error');
+        msg($('bc7-start-msg'),'No se pudo validar la apertura con el servidor. Se conserva el motivo. Cuando vuelva la conexión, consulta la jornada: si el servidor la abrió, no se repetirá la operación.','error');
+        return;
+      }
       const errorText='No se pudo confirmar todavía el inicio. '+friendlyError(e,'create')+' Se comprobará el estado antes de permitir otro intento.';
       try{
         const d=await rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true});
         const rereadState=String(d?.sesion?.estado||'').toUpperCase();
-        await openWorkspace(sessionId);
+        const rereadOk=await openWorkspace(sessionId);
+        if(rereadOk&&!state.detail?.workspaceLocal)state.workspaceStartVerificationSessionId=null;
         if(rereadState==='EN_CURSO'){
           await loadCalendar();
           setStatus('Inicio confirmado al volver a consultar la jornada. No se repitió la escritura.','ok');
@@ -5359,6 +5415,13 @@
     event.preventDefault();
     void toggleChecklistBlock(button);
   },true);
+  document.addEventListener('input',function(e){
+    const target=e.target;
+    if(target&&target.id==='bc7-start-reason'&&String(target.value||'').trim()){
+      const message=$('bc7-start-msg');
+      if(message)msg(message,'','');
+    }
+  });
   document.addEventListener('click',async function(e){
     const helpOpen=e.target&&e.target.closest?e.target.closest('[data-bc7-help-open]'):null;
     if(helpOpen){e.preventDefault();const modal=$('bc7-help-modal');if(modal){modal.hidden=false;modal.querySelector('[data-bc7-help-close]')?.focus();}return;}

@@ -52,7 +52,16 @@ test("only the physical-receipt RPC resolves the deferred opening and its price 
 });
 
 test("dynamic Jornada assets use the refreshed cache key",()=>{
-  assert.match(ui,/^\/\/ v8\.20 - predecessor FINAL and physical receipt gate/m);
-  assert.match(app,/\["bc7-jornada-ui\.js","8\.20"\]/);
-  assert.match(sw,/bc7-jornada-ui\.js\?v=8\.20/);
+  assert.match(ui,/^\/\/ v8\.21 - mobile workspace recovery and safe opening while physical receipt is pending/m);
+  assert.match(app,/\["bc7-jornada-ui\.js","8\.21"\]/);
+  assert.match(sw,/bc7-jornada-ui\.js\?v=8\.21/);
+});
+
+
+test("pending physical receipt permits opening the work period without unlocking inventory counts",()=>{
+  assert.match(ui,/recepcionPendiente&&s\.es_minorista===true/);
+  assert.match(ui,/Comenzar jornada \(recepción pendiente\)/);
+  assert.match(ui,/adjustmentInventoryPending/);
+  assert.match(ui,/saldo pendiente de recepción/);
+  assert.match(ui,/type==='FINAL'[\s\S]*?recepcion_fisica_pendiente[\s\S]*?recepción física/);
 });

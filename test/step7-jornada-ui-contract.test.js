@@ -108,7 +108,7 @@ test("Step 7 interface uses the canonical jornada RPCs and explicit safe-write c
   assert.match(ui,/detail\.productos_ajuste/,"the adjustment picker loads every active catalog product for the current warehouse");
   assert.match(ui,/AGOTADO · stock 0/,"out-of-stock products remain visible and searchable in the picker");
   assert.match(ui,/stock<=0/,"the form refuses to add a Baja when the selected product has no stock");
-  assert.match(ui,/availableAdjustmentProducts=products\.filter\(p=>Number\(p\.stock_actual\)>0\)/,"only positive-stock products enable Baja/Merma submission");
+  assert.match(ui,/availableAdjustmentProducts=adjustmentInventoryPending\?products:products\.filter\(p=>Number\(p\.stock_actual\)>0\)/,"only pending physical handover may expose catalog entries without an accepted opening balance");
   assert.match(ui,/bc7_productos_ajuste_jornada/,"the full catalog is loaded from a warehouse-scoped server RPC");
   assert.match(ui,/new Set\(lines\.map\(line=>line\.producto_id\)\)/,"duplicate products in one list are blocked before submission");
   assert.match(ui,/data-bc7-reinvestment-unit-cost/,"reinvestment captures the unit cost");
@@ -183,7 +183,7 @@ test("The Step 7 bundle is version aligned and available in the offline shell",(
   const valueStart = start + marker.length;
   const end = app.indexOf('"', valueStart);
   const moduleVersion = app.slice(valueStart, end);
-  assert.equal(moduleVersion,"8.20");
+  assert.equal(moduleVersion,"8.21");
   assert.match(ui,/data-bc7-save-cash-day/);
   assert.match(ui,/Enviar este día a Administración/);
   assert.ok(sw.includes("./js/bc7-jornada-ui.js?v=" + moduleVersion));

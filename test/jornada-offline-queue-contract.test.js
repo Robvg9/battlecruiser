@@ -45,3 +45,10 @@ test("offline queue confirmation never presents queued operations as applied or 
   assert.match(jornada,/Los gastos se guardarán con la fecha y responsable de esta Jornada y quedarán pendientes de aprobación administrativa/);
   assert.match(jornada,/Reinversión aplicada: stock, lote FIFO y salida de caja actualizados\. No requiere aprobación administrativa/);
 });
+
+test("a legacy inherited INITIAL does not release queued losses before physical receipt acceptance",()=>{
+  assert.match(jornada,/state\.detail\?\.recepcion_fisica_pendiente===true/);
+  assert.match(jornada,/detail\.recepcion_fisica_pendiente===true\|\|s\.recepcion_fisica_pendiente===true/);
+  assert.match(offline,/!check\.data\?\.cortes\?\.INICIAL \|\| check\.data\?\.recepcion_fisica_pendiente===true/);
+  assert.match(offline,/if\(op\.waitForInitial && \["baja_jornada","ajuste_jornada"\]/);
+});

@@ -1,6 +1,6 @@
 // ==== Battlecruiser · js/auth.js ====
 // Autenticación, sesión, actualizar app, ajustes de cuenta, SW, atajos.
-// v9.2.80 — M26.4: boot sin flash de login; sesión pendiente hasta que exista cargarContextoUsuario.
+// v9.2.81 — auth recovery: transient session failures no longer force an unnecessary logout.
 
 const loginForm = document.getElementById("login-form");
 const loginBtn = document.getElementById("login-btn");
@@ -215,8 +215,9 @@ function bcHandleGetSessionError(error) {
   bcScheduleGetSessionRetry();
 }
 function bcScheduleGetSessionRetry() {
-  if (_bcAuthBootResolved || _bcAuthSessionDiscovered || _bcAuthGetSessionRetryPending || _bcAuthGetSessionRetryAttempts >= 2) return;
+  if (_bcAuthBootResolved || _bcAuthSessionDiscovered || _bcAuthGetSessionRetryPending || bcAuthStoragePresence() !== 'PRESENT') return;
   var attempt = ++_bcAuthGetSessionRetryAttempts;
+  var retryDelay = attempt === 1 ? 650 : attempt === 2 ? 1400 : Math.min(30000, 2000 * Math.pow(2, Math.min(attempt - 3, 4)));
   _bcAuthGetSessionRetryPending = true;
   window.setTimeout(function () {
     _bcAuthGetSessionRetryPending = false;
@@ -239,12 +240,18 @@ function bcScheduleGetSessionRetry() {
         bcHandleGetSessionError(res.error);
         return;
       }
-      bcAuthDiagnostic("GETSESSION_RETRY_EMPTY", true, "NONE");
-      if (_bcAuthGetSessionRetryAttempts < 2) bcScheduleGetSessionRetry();
+      if (bcAuthStoragePresence() === "PRESENT") {
+        bcAuthDiagnostic("GETSESSION_RETRY_EMPTY_WITH_STORED_KEY", true, "NONE");
+        bcScheduleGetSessionRetry();
+      } else {
+        bcAuthDiagnostic("GETSESSION_RETRY_EMPTY", true, "NONE");
+        bcResolverBootSinSesion();
+        window.setTimeout(bcTryRememberedLogin, 300);
+      }
     }).catch(function (error) {
       bcHandleGetSessionError(error);
     });
-  }, attempt === 1 ? 650 : 1400);
+  }, retryDelay);
 }
 function bcAuthDiagnostic(code, visible, cause, shape, fingerprint, trace) {
   var storage = bcAuthStoragePresence();
@@ -624,6 +631,9 @@ client.auth.getSession().then(function (res) {
   } else if (!_bcAuthBootResolved) {
     if (res && res.error) {
       bcHandleGetSessionError(res.error);
+    } else if (bcAuthStoragePresence() === "PRESENT") {
+      bcAuthDiagnostic("GETSESSION_EMPTY_WITH_STORED_KEY", true, "NONE");
+      bcScheduleGetSessionRetry();
     } else {
       bcAuthDiagnostic("GETSESSION_EMPTY", true);
       bcResolverBootSinSesion();
@@ -638,11 +648,34 @@ client.auth.getSession().then(function (res) {
 setTimeout(function () {
   if (!_bcAuthBootResolved && !_bcAuthSessionDiscovered && !_bcPendingSession) {
     bcAuthDiagnostic("BOOT_TIMEOUT", true, _bcAuthLastGetSessionErrorKind || "NONE", _bcAuthLastGetSessionErrorShape || "NONE", _bcAuthLastGetSessionErrorFingerprint || "NONE", _bcAuthLastGetSessionErrorTrace || "NONE");
-    bcResolverBootSinSesion();
+    var storedSession = bcAuthStoragePresence() === "PRESENT";
+    var terminalAuthError = ["AUTH_ERROR", "REFRESH_TOKEN_ERROR", "STORAGE_ERROR"].indexOf(_bcAuthLastGetSessionErrorKind) !== -1;
+    if (storedSession && !terminalAuthError) {
+      // A network/lock timeout is not proof that the user signed out. Keep the
+      // saved Auth state intact and keep retrying; a real SIGNED_OUT event still
+      // returns the app to the login screen.
+      document.documentElement.classList.remove("bc-auth-booting");
+      if (loginForm) loginForm.removeAttribute("aria-busy");
+      if (loginError) loginError.textContent = "No se pudo validar la sesión por una interrupción de conexión. Tu sesión guardada no se ha borrado; BattleCruiser seguirá intentando restaurarla automáticamente.";
+      bcScheduleGetSessionRetry();
+    } else {
+      bcResolverBootSinSesion();
+    }
   } else if (!_bcAuthBootResolved) {
     console.warn("[BattleCruiser] arranque de sesión aún pendiente; no se fuerza login porque ya se detectó una sesión");
   }
 }, 8000);
+
+function bcRetryStoredSession() {
+  if (!_bcAuthBootResolved && !_bcAuthSessionDiscovered && bcAuthStoragePresence() === "PRESENT") {
+    bcScheduleGetSessionRetry();
+  }
+}
+window.addEventListener("online", bcRetryStoredSession);
+window.addEventListener("bc:backend-reconnected", bcRetryStoredSession);
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden) bcRetryStoredSession();
+});
 
 client.auth.onAuthStateChange(function (event, session) {
   // A recovery URL marker blocks the app even if Auth first emits SIGNED_IN.
@@ -670,9 +703,10 @@ client.auth.onAuthStateChange(function (event, session) {
   } else if (event === "SIGNED_OUT") {
     bcAuthDiagnostic("AUTH_SIGNED_OUT_EVENT", true);
     showLogin();
-  } else if (_bcAuthBootResolved && event !== "INITIAL_SESSION") {
-    bcAuthDiagnostic("AUTH_EVENT_" + String(event || "UNKNOWN") + "_NO_SESSION", true);
-    showLogin();
+  } else {
+    // A non-terminal Auth event without a session does not prove SIGNED_OUT.
+    // Keep the current workspace; protected requests remain guarded until Auth
+    // emits a valid session again or an explicit SIGNED_OUT event.
   }
 });
 

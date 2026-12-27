@@ -52,11 +52,11 @@ test("session restoration reports only a safe diagnostic code and storage-key pr
   assert.doesNotMatch(auth, /Diagnóstico de sesión:/);
   assert.ok(auth.includes("function bcAuthErrorShape(error)"));
   assert.ok(auth.includes("function bcScheduleGetSessionRetry()"));
-  assert.ok(auth.includes("_bcAuthGetSessionRetryAttempts >= 2"));
+  assert.ok(auth.includes("Math.min(30000, 2000 * Math.pow(2, Math.min(attempt - 3, 4)))"));
   assert.ok(auth.includes("bcAuthDiagnostic(\"GETSESSION_ERROR\", true, kind, shape, fingerprint, trace)"));
   assert.ok(auth.includes("function bcHandleGetSessionError(error)"));
   assert.ok(auth.includes('if (storage !== "PRESENT")'));
-  assert.ok(auth.includes("bounded retry scheduled"));
+  assert.ok(auth.includes("GETSESSION_EMPTY_WITH_STORED_KEY"));
   assert.ok(auth.includes('_bcAuthLastGetSessionErrorKind || "NONE"'));
   assert.doesNotMatch(auth, /textContent\s*=\s*[^;]*(?:access_token|refresh_token)/);
 });
