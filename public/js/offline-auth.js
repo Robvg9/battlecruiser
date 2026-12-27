@@ -99,18 +99,62 @@ window.bcOfflineShowOnlineLogin=function(){
  window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;removeBanner();
  if(typeof showLogin==="function")showLogin();msg("Entra online para validar tu identidad y sincronizar las operaciones pendientes.");return true;
 };
+function bcOfflineIsTransientNetworkError(error){
+ try{if(typeof esErrorDeRed==="function"&&esErrorDeRed(error))return true;}catch(_){}
+ var message=String((error&&(error.message||error.code||error.name))||error||"").toLowerCase();
+ return Number(error&&error.status)===0||/failed to fetch|fetch failed|networkerror|network request failed|load failed|timeout|aborterror|err_internet_disconnected|err_network|econn|connection reset|connection refused|dns/.test(message);
+}
 async function bcOfflineReconnectOnce(interactive){
  if(window.__BC_OFFLINE_AUTH__!==true)return false;
  if(!navigator.onLine){bannerMsg("Todavía no hay conexión. Las operaciones siguen guardadas localmente.");return false;}
+ var expectedUserId=String(window.__BC_OFFLINE_AUTH_USER_ID__||"");
  try{
-  var pack=await client.auth.getSession(),session=pack&&pack.data&&pack.data.session;
-  if(!session||!session.user||String(session.user.id)!==String(window.__BC_OFFLINE_AUTH_USER_ID__)){if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("Internet disponible. Entra online para validar tu identidad y sincronizar.");return false;}
-  var verified=await client.auth.getUser(),user=verified&&verified.data&&verified.data.user;
-  if(!user||verified.error||String(user.id)!==String(session.user.id)){if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("La sesión necesita validación. Entra online.");return false;}
+  var pack=await client.auth.getSession();
+  if(pack&&pack.error){
+   if(bcOfflineIsTransientNetworkError(pack.error)){bannerMsg("No se pudo comprobar la conexión con el servidor. Tu acceso local y las operaciones pendientes se conservan.");return false;}
+   if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("La sesión online necesita validación. Tu copia local permanece disponible.");
+   return false;
+  }
+  var session=pack&&pack.data&&pack.data.session;
+  if(!session||!session.user||String(session.user.id)!==expectedUserId){
+   if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("Internet disponible. Entra online para validar tu identidad y sincronizar.");
+   return false;
+  }
+  var verified=await client.auth.getUser();
+  if(verified&&verified.error&&bcOfflineIsTransientNetworkError(verified.error)){
+   bannerMsg("El servidor no respondió a la validación. Se mantiene tu acceso local y la cola no se modifica.");
+   return false;
+  }
+  var user=verified&&verified.data&&verified.data.user;
+  if(!user||verified.error||String(user.id)!==String(session.user.id)){
+   if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("La sesión necesita validación online. La copia local permanece disponible.");
+   return false;
+  }
+  // Keep the local fallback until both identity and user context are verified.
   window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;removeBanner();
-  if(typeof cargarContextoUsuario==="function")await cargarContextoUsuario(session);
-  if(interactive&&typeof sincronizarCola==="function")await sincronizarCola();else if(typeof window.bcAutoSyncQueue==="function")await window.bcAutoSyncQueue("reconnect");return true;
- }catch(e){console.warn("[BattleCruiser] No se pudo revalidar la sesión online:",e);if(interactive)window.bcOfflineShowOnlineLogin();else bannerMsg("Internet disponible; la sesión aún no se pudo validar. Pulsa «Validar sesión y sincronizar».");return false;}
+  try{
+   if(typeof cargarContextoUsuario==="function")await cargarContextoUsuario(session);
+  }catch(contextError){
+   window.__BC_OFFLINE_AUTH__=true;window.__BC_OFFLINE_AUTH_USER_ID__=expectedUserId;banner();
+   bannerMsg("La identidad fue validada, pero no se pudo cargar el contexto. Se conserva el modo local; vuelve a validar cuando la conexión se estabilice.");
+   return false;
+  }
+  try{
+   if(interactive&&typeof sincronizarCola==="function")await sincronizarCola();
+   else if(typeof window.bcAutoSyncQueue==="function")await window.bcAutoSyncQueue("reconnect");
+  }catch(syncError){
+   bannerMsg("Sesión validada. La sincronización sigue pendiente y se reintentará cuando el servidor responda.");
+  }
+  return true;
+ }catch(e){
+  console.warn("[BattleCruiser] No se pudo revalidar la sesión online:",e);
+  if(bcOfflineIsTransientNetworkError(e)){
+   bannerMsg("La red interrumpió la validación. Tu acceso local y las operaciones pendientes se conservan.");
+   return false;
+  }
+  bannerMsg("No se completó la validación online. Tu acceso local permanece activo; vuelve a intentarlo cuando el servidor responda.");
+  return false;
+ }
 }
 var bcReconnectPending=null,bcReconnectTimer=null,bcReconnectAttempts=0;
 window.bcOfflineTryReconnect=function(interactive){
@@ -139,7 +183,15 @@ if(typeof client!=="undefined"&&client.auth&&typeof client.auth.onAuthStateChang
    window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;removeBanner();
    setTimeout(function(){if(typeof window.bcAutoSyncQueue==="function")window.bcAutoSyncQueue("open").catch(function(){});},250);
   }
-  if(event==="SIGNED_OUT"){window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;removeBanner();}
+  if(event==="SIGNED_OUT"){
+   // An auth refresh failure is not an explicit logout. Preserve the locally
+   // verified identity and queued work until the user chooses to sign out.
+   if(window.__BC_OFFLINE_AUTH__===true&&window.__BC_OFFLINE_EXPLICIT_LOGOUT__!==true){
+    bannerMsg("La sesión online se interrumpió. Tu acceso local y la cola siguen conservados.");
+    return;
+   }
+   window.__BC_OFFLINE_AUTH__=false;window.__BC_OFFLINE_AUTH_USER_ID__=null;window.__BC_OFFLINE_EXPLICIT_LOGOUT__=false;removeBanner();
+  }
  });
 }
 window.addEventListener("online",function(){scheduleOfflineReconnect(true);});
