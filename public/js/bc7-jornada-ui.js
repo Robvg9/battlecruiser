@@ -3973,12 +3973,22 @@
   window.addEventListener('bc:backend-reconnected',function(){
     const sessionId=String(state.workspaceOperationSessionId||state.detail?.sesion?.id||state.selected||'');
     const title=$('bc7-workspace-title')?.textContent||'';
-    const needsRefresh=state.detail?.workspaceLocal===true||title==='Jornada no disponible';
+    const pendingStartVerification=String(state.workspaceStartVerificationSessionId||'')===sessionId;
+    const needsRefresh=state.detail?.workspaceLocal===true||title==='Jornada no disponible'||pendingStartVerification;
     if(!sessionId||!needsRefresh||state.workspaceReconnectPending)return;
     state.workspaceReconnectPending=true;
     window.setTimeout(function(){
       state.workspaceReconnectPending=false;
-      void openWorkspace(sessionId);
+      void openWorkspace(sessionId).then(function(ok){
+        if(!ok||state.detail?.workspaceLocal)return;
+        if(String(state.workspaceStartVerificationSessionId||'')===sessionId){
+          state.workspaceStartVerificationSessionId=null;
+          const currentState=String(state.detail?.sesion?.estado||'').toUpperCase();
+          setStatus(currentState==='EN_CURSO'
+            ?'Apertura comprobada al recuperar la conexión. La jornada está iniciada; no se repitió la escritura.'
+            :'La conexión volvió, pero el servidor mantiene la jornada en '+humanStatus(currentState)+'. Comprueba el motivo antes de volver a intentarlo.',currentState==='EN_CURSO'?'ok':'error');
+        }
+      });
     },250);
   });
 
@@ -4331,6 +4341,7 @@
       const before=await rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true});
       const beforeState=String(before?.sesion?.estado||'').toUpperCase();
       if(beforeState==='EN_CURSO'){
+        state.workspaceStartVerificationSessionId=null;
         await openWorkspace(sessionId);
         setStatus('La jornada ya estaba iniciada en el servidor. No se repitió la apertura.','ok');return;
       }
@@ -4359,10 +4370,12 @@
         setStatus('La jornada todavía no aparece como iniciada. Estado: '+humanStatus(currentState)+'. Actualiza antes de volver a intentarlo.','error');
         return;
       }
+      state.workspaceStartVerificationSessionId=null;
       setStatus(archiveRefreshFailed
         ? 'Jornada iniciada y confirmada; no se pudo actualizar el archivo de caja.'
         : 'Jornada iniciada y confirmada.','ok');
     }catch(e){
+      state.workspaceStartVerificationSessionId=String(sessionId||'');
       const transientStartError=!!(e?.bcTimeout||(typeof esErrorDeRed==='function'&&esErrorDeRed(e)));
       if(transientStartError&&(!navigator.onLine||window.__BC_BACKEND_PROBE__?.status!=='online')){
         setStatus('Se interrumpió la conexión con el servidor. La apertura no se ha podido confirmar; no repitas el envío todavía.','error');
@@ -4373,7 +4386,8 @@
       try{
         const d=await rpc('bc7_obtener_inventario_jornada',{p_turno_sesion_id:sessionId},{requireFresh:true});
         const rereadState=String(d?.sesion?.estado||'').toUpperCase();
-        await openWorkspace(sessionId);
+        const rereadOk=await openWorkspace(sessionId);
+        if(rereadOk&&!state.detail?.workspaceLocal)state.workspaceStartVerificationSessionId=null;
         if(rereadState==='EN_CURSO'){
           await loadCalendar();
           setStatus('Inicio confirmado al volver a consultar la jornada. No se repitió la escritura.','ok');
