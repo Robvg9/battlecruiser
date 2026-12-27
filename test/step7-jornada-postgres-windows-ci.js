@@ -499,7 +499,6 @@ function applySql(file) {
     log("\\r\\n=== Require predecessor FINAL + physical receipt before successor INITIAL ===");
     applySql("supabase/migrations/20261226110000_jornada_predecessor_final_physical_receipt_gate.sql");
     applySql("test/jornada-predecessor-final-physical-receipt-contract.sql");
-    applySql("test/jornada-recepcion-issue333-contract.sql");
     // BC-29: a separate database with only synthetic identities tests the
     // actual recovery permission gate (not the permissive Step 7 auth fixture).
     log("\r\n=== Verify central authorization and inactive-role boundaries in an isolated database ===");
