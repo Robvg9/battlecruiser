@@ -11,8 +11,8 @@ test("workspace gives live RPC reads a real mobile-network timeout even when the
 test("workspace prefers live status even when the local connectivity probe is stale",()=>{
  const start=ui.indexOf("function boundedWorkspaceRead"),end=ui.indexOf("async function openWorkspace",start);
  const state={workspaceOperationPrefetch:null},currentUser=()=>null;
- const factory=new Function("rpc","offlineReadAvailable","esErrorDeRed","state","quickPortal","currentUser",ui.slice(start,end)+";return readWorkspacePair");
- const calls=[];const read=factory(async(name,args,options)=>{calls.push(options.requireFresh);return {name}},()=>true,()=>true,state,null,currentUser);
+ const factory=new Function("rpc","offlineReadAvailable","esErrorDeRed","state","quickPortal","currentUser","readJornadaSnapshot","window",ui.slice(start,end)+";return readWorkspacePair");
+ const calls=[];const read=factory(async(name,args,options)=>{calls.push(options.requireFresh);return {name}},()=>true,()=>true,state,null,currentUser,async()=>null,{BC_NETWORK_TIMEOUT_MS:12000});
  return read("session").then(result=>{assert.equal(result.local,false);assert.deepEqual(calls,[true,true]);});
 });
 test("offline fallback cannot authorize an opening, and start checks server before writing",()=>{
