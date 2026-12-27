@@ -1565,7 +1565,7 @@ async function main() {
   const cacheInventory = await evaluate(cacheExpression);
   report.evidence.cacheBeforeOffline = cacheInventory;
   assert(cacheInventory.names.includes("battlecruiser-static-" + expectedVersion), "No existe la caché estática de la versión " + expectedVersion + ".");
-  assert(cacheInventory.localSupabase && cacheInventory.externalSupabase.status === 200, "Supabase UMD no quedó precargado en CacheStorage.");
+  assert(cacheInventory.localSupabase && cacheInventory.localSupabase.status === 200, "Supabase UMD no quedó precargado en CacheStorage.");
   for (const assetPath of CORE_PATHS) {
     const cached = cacheInventory.core[assetPath];
     assert(cached && cached.status === 200, "El recurso core " + assetPath + " no está en CacheStorage con HTTP 200.");
