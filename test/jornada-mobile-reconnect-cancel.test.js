@@ -33,3 +33,9 @@ test("header X cancels a new record without a redundant confirmation, preserves 
  assert.match(body,/ref\?\.value&&form.dataset.bc7AttemptSent==='1'/);
  assert.doesNotMatch(body,/confirm\('¿Descartar los datos todavía no guardados\?'/);
 });
+
+test("physical receipt flag is read from the top-level RPC response, not only the nested session",()=>{
+  assert.match(ui,/recepcionPendiente=detail\.recepcion_fisica_pendiente===true\|\|s\.recepcion_fisica_pendiente===true/);
+  assert.match(ui,/const recepcionPendiente=detail\.recepcion_fisica_pendiente===true\|\|session\.recepcion_fisica_pendiente===true/);
+  assert.match(ui,/state\.detail\?\.recepcion_fisica_pendiente===true/);
+});
