@@ -49,26 +49,25 @@ test("read-only Jornada RPCs use the shared network timeout", async () => {
   assert.equal(calls.length, 2, "requireFresh calls keep their existing bounded request path");
 });
 
-test("personal Jornada session recovery is single-flight and user-scoped", async () => {
+test("Jornada session recovery is single-flight and restricted to the current user", async () => {
   const helpers = extractSection(
     "function withJornadaNetworkTimeout(request,label){",
-    "\n  function isPersonalJornadaAuthFailure(name,error){"
+    "\n  function isJornadaAuthFailure(error){"
   );
   let getSessionCalls = 0;
   let refreshCalls = 0;
-  let resolveRefresh;
   const client = {
     auth: {
       getSession: async () => {
         getSessionCalls++;
         return {
-          data: { session: { refresh_token: "fixture-refresh", user: { id: "worker-1" } } },
+          data: { session: { access_token: "fixture-access", refresh_token: "fixture-refresh", user: { id: "worker-1" } } },
           error: null
         };
       },
-      refreshSession: () => {
+      refreshSession: async () => {
         refreshCalls++;
-        return new Promise(resolve => { resolveRefresh = resolve; });
+        throw new Error("forced refresh must not be called");
       }
     }
   };
@@ -85,25 +84,19 @@ test("personal Jornada session recovery is single-flight and user-scoped", async
   );
   const first = recover();
   const second = recover();
-  assert.strictEqual(first, second, "simultaneous auth failures must share one refresh");
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(getSessionCalls, 1);
-  assert.equal(refreshCalls, 1);
-
-  resolveRefresh({
-    data: { session: { access_token: "fixture-fresh-access", user: { id: "worker-1" } } },
-    error: null
-  });
+  assert.strictEqual(first, second, "concurrent auth failures share one session reconciliation");
   assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.equal(getSessionCalls, 1);
+  assert.equal(refreshCalls, 0, "recovery must never force a refresh-token rotation");
 
   const mismatchedClient = {
     auth: {
       getSession: async () => ({
-        data: { session: { refresh_token: "other-refresh", user: { id: "other-user" } } },
+        data: { session: { access_token: "other-access", user: { id: "other-user" } } },
         error: null
       }),
       refreshSession: async () => {
-        throw new Error("A different user's session must never be refreshed");
+        throw new Error("a different user's session must never be refreshed");
       }
     }
   };
@@ -113,31 +106,22 @@ test("personal Jornada session recovery is single-flight and user-scoped", async
   assert.equal(await mismatchRecovery(), false);
 });
 
-test("only personal Jornada auth failures trigger session recovery", () => {
+test("shared Jornada auth selector retries explicit JWT failures and only the observed anonymous read", () => {
   const helper = extractSection(
-    "function isPersonalJornadaAuthFailure(name,error){",
+    "function isJornadaAuthFailure(error){",
     "\n  async function rpc(name,params,options){"
   );
-  const isFailure = new Function(helper + "\nreturn isPersonalJornadaAuthFailure;")();
-
-  assert.equal(isFailure("bc7_mis_jornadas_personal", {
-    code: "42501",
-    message: "permission denied for function bc7_mis_jornadas_personal"
-  }), true);
-  assert.equal(isFailure("bc7_mis_jornadas_personal", {
-    code: "BC_AUTH_REQUIRED",
-    message: "Authenticated session required"
-  }), true);
-  assert.equal(isFailure("bc7_mis_jornadas_personal", {
-    code: "42501",
-    message: "No tienes permiso para consultar tus jornadas."
-  }), false);
-  assert.equal(isFailure("bc7_crear_jornada_unica", {
-    code: "42501",
-    message: "permission denied for function bc7_crear_jornada_unica"
-  }), false);
+  const selectors = new Function(helper + "\nreturn {isJornadaAuthFailure,shouldReconcileJornadaSession};")();
+  assert.equal(selectors.isJornadaAuthFailure({code:"BC_AUTH_REQUIRED",message:"Authenticated session required"}),true);
+  assert.equal(selectors.isJornadaAuthFailure({code:"PGRST301",message:"JWT expired"}),true);
+  assert.equal(selectors.isJornadaAuthFailure({code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"}),false);
+  const anonRead = {code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"};
+  assert.equal(selectors.shouldReconcileJornadaSession("bc7_mis_jornadas_personal",anonRead),true);
+  const anonStart = {code:"42501",message:"permission denied for function bc5_iniciar_jornada"};
+  assert.equal(selectors.shouldReconcileJornadaSession("bc5_iniciar_jornada",anonStart),true);
+  assert.equal(selectors.shouldReconcileJornadaSession("bc5_iniciar_jornada",{code:"42501",message:"new row violates row-level security policy"}),false);
+  assert.equal(selectors.shouldReconcileJornadaSession("update_user_permissions",anonRead),false);
 });
-
 test("forced personal-dashboard refreshes coalesce behind one in-flight request", async () => {
   const loadSource = extractSection("function boundedWorkspaceRead(", "async function readWorkspacePair(") + extractSection(
     "async function loadWorkerPersonalJornadas(forceRefresh){",
@@ -232,13 +216,14 @@ test("a failed personal Jornada read always releases the loading state", async (
   assert.equal(state.personalLoadError, "NETWORK_TIMEOUT");
 });
 
-test("the RPC wrapper retries only the personal Jornada auth failure and shows a safe re-login message", () => {
+test("the RPC wrapper retries any Jornada authentication failure once and preserves permission denials", () => {
   const rpcSource = extractSection(
     "async function rpc(name,params,options){",
     "\n  function busy("
   );
-  assert.match(rpcSource, /isPersonalJornadaAuthFailure\(name,r\.error\)/);
-  assert.match(rpcSource, /recoverJornadaSessionAfterAuthFailure\(\)/);
-  assert.match(rpcSource, /if\(recovered\)r=await requestJornadaRpc\(name,args,requireFresh\)/);
-  assert.match(source, /code==='BC_AUTH_SESSION_STALE'\|\|code==='BC_AUTH_REQUIRED'/);
+  assert.ok(rpcSource.includes("shouldReconcileJornadaSession(name,r.error)"));
+  assert.ok(rpcSource.includes("recoverJornadaSessionAfterAuthFailure()"));
+  assert.ok(rpcSource.includes("if(recovered)r=await requestJornadaRpc(name,args,requireFresh)"));
+  assert.match(rpcSource, /BC_AUTH_SESSION_STALE/);
+  assert.match(source, /code==='BC_AUTH_SESSION_STALE'\\|\\|code==='BC_AUTH_REQUIRED'/);
 });

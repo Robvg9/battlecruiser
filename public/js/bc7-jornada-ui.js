@@ -1,5 +1,6 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.20 - predecessor FINAL and physical receipt gate for successor inventory.
+// v8.21 - predecessor FINAL and physical receipt gate for successor inventory.
+// Auth recovery: reuse the persisted Supabase session without forcing refresh-token rotation.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -708,42 +709,70 @@
     return await client.rpc(name,args);
   }
   let jornadaSessionRecoveryPromise=null;
+  let jornadaSessionRecoveryAt=0;
+  let jornadaSessionRecoveryResult=false;
+  function isJornadaOffline(){
+    return window.__BC_OFFLINE_AUTH__===true||
+      (typeof navigator!=='undefined'&&navigator.onLine===false);
+  }
   function recoverJornadaSessionAfterAuthFailure(){
+    if(isJornadaOffline())return Promise.resolve(false);
     if(jornadaSessionRecoveryPromise)return jornadaSessionRecoveryPromise;
+    // A burst of anonymous reads must not trigger a burst of one-use refresh
+    // token rotations. Supabase JS already owns normal token refresh.
+    if(Date.now()-jornadaSessionRecoveryAt<3000&&jornadaSessionRecoveryResult===false)return Promise.resolve(false);
     const expectedUserId=String((currentUser()||{}).id||'');
+    const guard=window.__BC_AUTH_REQUEST_GUARD__;
     if(!expectedUserId||typeof client==='undefined'||!client||!client.auth||
-      typeof client.auth.getSession!=='function'||typeof client.auth.refreshSession!=='function')
-      return Promise.resolve(false);
+      typeof client.auth.getSession!=='function')return Promise.resolve(false);
     jornadaSessionRecoveryPromise=(async()=>{
-      const current=await withJornadaNetworkTimeout(()=>client.auth.getSession(),'jornada-auth-session');
+      const current=guard&&typeof guard.refreshFromSession==='function'
+        ?await withJornadaNetworkTimeout(()=>guard.refreshFromSession(),'jornada-auth-session')
+        :await withJornadaNetworkTimeout(()=>client.auth.getSession(),'jornada-auth-session');
       if(current&&current.error){
         if(typeof esErrorDeRed==='function'&&esErrorDeRed(current.error))throw current.error;
         return false;
       }
-      const session=current&&current.data&&current.data.session;
-      if(!session||!session.refresh_token||
+      const session=current&&(current.session||(current.data&&current.data.session));
+      if(!session||!session.access_token||
         String(session.user&&session.user.id||'')!==expectedUserId)return false;
-      const refreshed=await withJornadaNetworkTimeout(()=>client.auth.refreshSession(),'jornada-auth-refresh');
-      if(refreshed&&refreshed.error){
-        if(typeof esErrorDeRed==='function'&&esErrorDeRed(refreshed.error))throw refreshed.error;
-        return false;
-      }
-      const next=refreshed&&refreshed.data&&refreshed.data.session;
-      return !!(next&&next.access_token&&
-        String(next.user&&next.user.id||'')===expectedUserId);
-    })().catch(error=>{
+      // The server remains the authorization authority; this only reconciles
+      // the local pre-request gate with the SDK's persisted session.
+      return !guard||typeof guard.isAuthenticated!=='function'||guard.isAuthenticated();
+    })().then(result=>{
+      jornadaSessionRecoveryResult=!!result;
+      return !!result;
+    }).catch(error=>{
+      jornadaSessionRecoveryResult=false;
       if(typeof esErrorDeRed==='function'&&esErrorDeRed(error))throw error;
       return false;
-    }).finally(()=>{jornadaSessionRecoveryPromise=null;});
+    }).finally(()=>{
+      jornadaSessionRecoveryAt=Date.now();
+      jornadaSessionRecoveryPromise=null;
+    });
     return jornadaSessionRecoveryPromise;
   }
-  function isPersonalJornadaAuthFailure(name,error){
-    if(name!=='bc7_mis_jornadas_personal')return false;
+  function isJornadaAuthFailure(error){
     const code=String(error&&error.code||'').toUpperCase();
     const message=String(error&&error.message||'').toLowerCase();
-    return code==='BC_AUTH_REQUIRED'||
-      (code==='42501'&&message.includes('permission denied for function')&&
-        message.includes('bc7_mis_jornadas_personal'));
+    const status=Number(error&&error.status||0);
+    // Only explicit missing/expired/invalid authentication signals qualify.
+    // PostgreSQL 42501 "permission denied" is not itself proof of expiry.
+    return code==='BC_AUTH_REQUIRED'||code==='PGRST301'||code==='PGRST302'||
+      /usuario no autenticado|not authenticated|jwt.{0,24}(missing|expired|invalid)|token.{0,24}(expired|invalid)|session.{0,24}(missing|expired|invalid)/.test(message)||
+      (status===401&&/(jwt|token|auth|session)/.test(message));
+  }
+  function shouldReconcileJornadaSession(name,error){
+    if(isJornadaAuthFailure(error))return true;
+    const code=String(error&&error.code||'').toUpperCase();
+    const rpcName=String(name||'').toLowerCase();
+    const message=String(error&&error.message||'').toLowerCase();
+    // LIVE evidence showed Jornada RPCs arriving as anon despite a persisted
+    // authenticated session. A 42501 EXECUTE denial proves PostgreSQL did not
+    // enter the function. Reconcile the same user's session, retry once, and
+    // preserve any second denial (or an RLS/business denial) unchanged.
+    return /^bc(?:5|7)_/.test(rpcName)&&code==='42501'&&
+      message.includes('permission denied for function')&&message.includes(rpcName);
   }
   async function rpc(name,params,options){
     const args=params||{};
@@ -768,22 +797,25 @@
       if(queued.offline)return {__bcOfflineQueued:true,queueId:queued.operacion&&queued.operacion.id||null,operationType:queuedType};
       return queued.data;
     }
-    if(requireFresh&&(!navigator.onLine||window.__BC_OFFLINE_AUTH__===true))
+    if(requireFresh&&isJornadaOffline())
       throw new Error('Se necesita una respuesta actual del servidor para confirmar la entrega.');
     if(!requireFresh&&offlineReadAvailable()){
       const snapshot=await readJornadaSnapshot(name,args);
       if(snapshot)return snapshot.data;
-      if(!navigator.onLine||window.__BC_OFFLINE_AUTH__===true)
+      if(isJornadaOffline())
         throw new Error('Sin conexión: esta lectura de Jornada todavía no tiene una copia guardada en este dispositivo.');
     }
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente Supabase no disponible.');
     try{
       let r=await requestJornadaRpc(name,args,requireFresh);
-      if(r&&r.error&&isPersonalJornadaAuthFailure(name,r.error)){
+      if(r&&r.error&&shouldReconcileJornadaSession(name,r.error)){
+        // Retry any Jornada RPC once after reconciling the SDK's persisted session.
+        // A rejected/ambiguous write is never retried unless the server explicitly
+        // rejected it for authentication; that response proves it was not applied.
         const recovered=await recoverJornadaSessionAfterAuthFailure();
         if(recovered)r=await requestJornadaRpc(name,args,requireFresh);
-        if(!recovered||(r&&r.error&&isPersonalJornadaAuthFailure(name,r.error))){
-          const authError=new Error('No pudimos validar la sesión para cargar tus jornadas. Vuelve a iniciar sesión y actualiza la pantalla; no hace falta cambiar tu rol ni conceder permisos administrativos.');
+        if(!recovered||(r&&r.error&&isJornadaAuthFailure(r.error))){
+          const authError=new Error('No pudimos validar la sesión para completar esta acción de Jornada. Comprueba la conexión y vuelve a consultar el estado; no hace falta cambiar tu rol ni conceder permisos administrativos.');
           authError.code='BC_AUTH_SESSION_STALE';authError.rpc=name;
           throw authError;
         }

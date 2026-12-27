@@ -104,13 +104,13 @@ test("worker quick actions are complete circular icon buttons, not numbered dots
 test("worker dashboard and owner review release versions are aligned with the precache", () => {
   assert.match(app, /\["permisos-navegacion\.js","67\.13"\]/);
   assert.match(serviceWorker, /permisos-navegacion\.js\?v=67\.13/);
-  assert.match(app, /\["bc7-jornada-ui\.js","8.20"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","8.21"\]/);
   assert.match(app, /\["jornada-owner-review\.js","1.32"\]/);
-  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.261"/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8.20/);
+  assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.262"/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8.21/);
   assert.match(serviceWorker, /jornada-owner-review\.js\?v=1.32/);
-  assert.match(index, /style\.css\?v=9\.5\.261/);
-  assert.match(index, /app\.js\?v=9\.5\.261/);
+  assert.match(index, /style\.css\?v=9\.5\.262/);
+  assert.match(index, /app\.js\?v=9\.5\.262/);
 });
 
 test("Mis jornadas shows an explicit state while session and calendar startup are pending or failing", () => {

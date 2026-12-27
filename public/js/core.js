@@ -137,7 +137,24 @@ function installBCAuthRequestGuard(dbClient, target) {
     });
   }
 
+  async function refreshFromSession() {
+    if (!dbClient.auth || typeof dbClient.auth.getSession !== "function") {
+      return { session: null, error: new Error("Supabase Auth no está disponible."), authenticated: false };
+    }
+    // Re-read the persisted session and synchronize the local request gate.
+    // getSession() uses the SDK's normal refresh lifecycle when necessary;
+    // do not force a new one-use refresh token for every failed RPC.
+    var result = await dbClient.auth.getSession();
+    if (result && result.error) {
+      return { session: null, error: result.error, authenticated: false };
+    }
+    var session = result && result.data ? result.data.session : result && result.session;
+    publishAuthState("SESSION_REVALIDATED", session || null);
+    return { session: session || null, error: null, authenticated: status === "authenticated" };
+  }
+
   return {
+    refreshFromSession: refreshFromSession,
     isAuthenticated: function () { return status === "authenticated"; },
     getStatus: function () { return status; },
     getRevision: function () { return revision; },
