@@ -29,20 +29,20 @@ test("un Service Worker igual o más antiguo no genera un aviso falso", () => {
   assert.equal(compare("9.5.244", "9.5.243"), true);
 });
 
-test("la entrega PWA 9.5.263 alinea HTML, app y Service Worker", () => {
-  assert.match(APP, /const VERSION="9\.5\.263"/);
-  assert.match(SW, /BC_SW_VERSION = "9\.5\.263"/);
-  assert.match(INDEX, /v9\.5\.263 — BattleCruiser/);
-  assert.match(INDEX, /app\.js\?v=9\.5\.263/);
+test("la entrega PWA 9.5.264 alinea HTML, app y Service Worker", () => {
+  assert.match(APP, /const VERSION="9\.5\.264"/);
+  assert.match(SW, /BC_SW_VERSION = "9\.5\.264"/);
+  assert.match(INDEX, /v9\.5\.264 — BattleCruiser/);
+  assert.match(INDEX, /app\.js\?v=9\.5\.264/);
 });
 
 test("el actualizador nunca llama latest si hay una discrepancia", () => {
-  assert.equal(classify("9.5.261", "9.5.263", "9.5.261", null), "update-installation-failed");
-  assert.equal(classify("9.5.261", "9.5.263", "9.5.263", null), "reload-page");
-  assert.equal(classify("9.5.261", "9.5.263", "9.5.261", "9.5.263"), "waiting-update");
-  assert.equal(classify("9.5.263", "9.5.263", "9.5.263", null), "current");
-  assert.equal(classify("9.5.263", "9.5.263", "9.5.262", null), "active-worker-mismatch");
-  assert.equal(classify("9.5.263", "9.5.262", "9.5.262", null), "server-behind-page");
+  assert.equal(classify("9.5.261", "9.5.264", "9.5.261", null), "update-installation-failed");
+  assert.equal(classify("9.5.261", "9.5.264", "9.5.264", null), "reload-page");
+  assert.equal(classify("9.5.261", "9.5.264", "9.5.261", "9.5.264"), "waiting-update");
+  assert.equal(classify("9.5.264", "9.5.264", "9.5.264", null), "current");
+  assert.equal(classify("9.5.264", "9.5.264", "9.5.262", null), "active-worker-mismatch");
+  assert.equal(classify("9.5.264", "9.5.262", "9.5.262", null), "server-behind-page");
 });
 
 test("el actualizador consulta servidor sin caché y fija el script URL a la versión publicada", () => {
@@ -63,6 +63,6 @@ test("el aviso de instalación valida la versión antes de mostrarla y activarla
 });
 
 test("el registro inicial también usa el número de release en el script URL", () => {
-  assert.match(INDEX, /meta name="bc-app-version" content="9\.5\.263"/);
+  assert.match(INDEX, /meta name="bc-app-version" content="9\.5\.264"/);
   assert.match(AUTH, /bcServiceWorkerURL\.searchParams\.set\("bc_release", bcReleaseVersion\)/);
 });
