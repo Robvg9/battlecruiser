@@ -106,16 +106,18 @@ test("Jornada session recovery is single-flight and restricted to the current us
   assert.equal(await mismatchRecovery(), false);
 });
 
-test("shared Jornada auth classifier accepts explicit JWT failures but not permission denials", () => {
+test("shared Jornada auth selector retries explicit JWT failures and only the observed anonymous read", () => {
   const helper = extractSection(
     "function isJornadaAuthFailure(error){",
     "\\n  async function rpc(name,params,options){"
   );
-  const isFailure = new Function(helper + "\nreturn isJornadaAuthFailure;")();
-  assert.equal(isFailure({code:"BC_AUTH_REQUIRED",message:"Authenticated session required"}),true);
-  assert.equal(isFailure({code:"PGRST301",message:"JWT expired"}),true);
-  assert.equal(isFailure({code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"}),false);
-  assert.equal(isFailure({code:"42501",message:"No tienes permiso para consultar tus jornadas."}),false);
+  const selectors = new Function(helper + "\\nreturn {isJornadaAuthFailure,shouldReconcileJornadaSession};")();
+  assert.equal(selectors.isJornadaAuthFailure({code:"BC_AUTH_REQUIRED",message:"Authenticated session required"}),true);
+  assert.equal(selectors.isJornadaAuthFailure({code:"PGRST301",message:"JWT expired"}),true);
+  assert.equal(selectors.isJornadaAuthFailure({code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"}),false);
+  const anonRead = {code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"};
+  assert.equal(selectors.shouldReconcileJornadaSession("bc7_mis_jornadas_personal",anonRead),true);
+  assert.equal(selectors.shouldReconcileJornadaSession("bc5_iniciar_jornada",anonRead),false);
 });
 test("forced personal-dashboard refreshes coalesce behind one in-flight request", async () => {
   const loadSource = extractSection("function boundedWorkspaceRead(", "async function readWorkspacePair(") + extractSection(
@@ -216,7 +218,7 @@ test("the RPC wrapper retries any Jornada authentication failure once and preser
     "async function rpc(name,params,options){",
     "\\n  function busy("
   );
-  assert.ok(rpcSource.includes("isJornadaAuthFailure(r.error)"));
+  assert.ok(rpcSource.includes("shouldReconcileJornadaSession(name,r.error)"));
   assert.ok(rpcSource.includes("recoverJornadaSessionAfterAuthFailure()"));
   assert.ok(rpcSource.includes("if(recovered)r=await requestJornadaRpc(name,args,requireFresh)"));
   assert.match(rpcSource, /BC_AUTH_SESSION_STALE/);
