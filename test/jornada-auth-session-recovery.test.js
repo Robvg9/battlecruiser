@@ -56,10 +56,18 @@ test("all Jornada RPCs recover only explicit missing or expired authentication",
  assert.equal(isFailure({code:"PGRST301",message:"JWT expired"}),true);
  assert.equal(isFailure({code:"42501",message:"permission denied for function bc5_iniciar_jornada"}),false);
  assert.equal(isFailure({code:"42501",message:"No tienes permiso para registrar el movimiento."}),false);
+ const decisionStart=jornada.indexOf("function shouldReconcileJornadaSession(name,error){");
+ const decisionEnd=jornada.indexOf("  async function rpc(",decisionStart);
+ assert.ok(decisionStart>=0&&decisionEnd>decisionStart,"the safe reconciliation selector must exist");
+ const decisionSource=jornada.slice(start,decisionEnd);
+ const decision=new Function(decisionSource+"\\nreturn shouldReconcileJornadaSession;")();
+ const anonymousRead={code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"};
+ assert.equal(decision("bc7_mis_jornadas_personal",anonymousRead),true);
+ assert.equal(decision("bc5_iniciar_jornada",anonymousRead),false);
  const rpcStart=jornada.indexOf("  async function rpc(name,params,options){");
  const rpcEnd=jornada.indexOf("  function busy(",rpcStart);
  const rpc=jornada.slice(rpcStart,rpcEnd);
- assert.ok(rpc.includes("if(r&&r.error&&isJornadaAuthFailure(r.error)"));
+ assert.ok(rpc.includes("if(r&&r.error&&shouldReconcileJornadaSession(name,r.error)"));
  assert.doesNotMatch(rpc,/name!==['"]bc7_mis_jornadas_personal/);
 });
 
