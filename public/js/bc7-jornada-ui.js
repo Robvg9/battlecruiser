@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.20 - predecessor FINAL and physical receipt gate for successor inventory.
+// v8.21 - prevent forced refresh loops and preserve safe Jornada session recovery.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
