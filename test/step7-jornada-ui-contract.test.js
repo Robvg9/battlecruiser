@@ -293,6 +293,7 @@ test("shared inventory receipt uses two direct decisions and preserves the full 
   const correctionPane=pane.slice(correctionStart);
   assert.match(correctionPane,/data-bc7-receive-count=/);
   assert.doesNotMatch(correctionPane,/lines\.map/,"step 2 renders only selected products");
+  assert.doesNotMatch(pane,/data-bc7-receive-attest-diff/,"the discrepancy path has no second attestation checkbox");
 
   const saveStart=ui.indexOf("async function saveReceipt(form,triggerButton)");
   const payloadStart=ui.indexOf("let payloadLines=[];",saveStart);
@@ -302,7 +303,7 @@ test("shared inventory receipt uses two direct decisions and preserves the full 
   assert.match(savePayload,/if\(!marked\)return \{producto_id:l\.producto_id,cantidad:Number\(l\.cantidad_declarada\)\}/,
     "unselected products preserve the quantity declared by the previous jornada");
   assert.match(ui,/bc7_recibir_entrega_jornada/,"the existing server RPC remains authoritative");
-  assert.match(ui,/await saveReceipt\\(form,modeBtn\\)/,"Todo coincide submits directly in one action");
+  assert.match(ui,/await saveReceipt\(form,modeBtn\)/,"Todo coincide submits directly in one action");
   assert.match(ui,/p_observacion:null/,"the normal receipt never asks for an observation");
   assert.doesNotMatch(form,/data-bc7-receive-attest-fast|data-bc7-receive-summary|data-bc7-receive-note/,"the normal path has no second confirmation or observation");
   assert.match(ui,/No se pudo actualizar la vista automáticamente\. La recepción ya fue registrada en el servidor/,
