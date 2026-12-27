@@ -33,7 +33,7 @@ test('shared inventory receipt is one-tap for matches and selective for differen
     'unselected products must keep the previous declared quantity');
   assert.match(savePayload, /markedCount===0/, 'cannot submit an empty discrepancy selection');
   assert.match(ui, /Todo coincide/);
-  assert.match(ui, /await saveReceipt\\(form,modeBtn\\)/);
+  assert.match(ui, /await saveReceipt\(form,modeBtn\)/);
   assert.match(ui, /p_observacion:null/);
   assert.doesNotMatch(ui, /data-bc7-receive-attest-fast|data-bc7-receive-attest-diff|data-bc7-receive-note|data-bc7-receive-summary/);
 
