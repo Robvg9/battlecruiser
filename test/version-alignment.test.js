@@ -186,7 +186,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(sw.includes("./js/bc-modal-manager.js?v=1.1"), "the modal back handler must be available offline");
   assert.match(index, /<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/);
   assert.ok(index.indexOf("js/bc-modal-manager.js?v=1.1") < index.indexOf("js/mi-cuenta.js?v=1.3"));
-  assert.match(app, /\["bc7-jornada-ui\.js","8.21"\]/, "the Step 7 jornada UI must be loaded dynamically");
+  assert.match(app, /\["bc7-jornada-ui\.js","8.23"\]/, "the Step 7 jornada UI must be loaded dynamically");
   assert.match(app, /\["bc7-visual-intelligent-planner\.js","1.13"\]/, "the planner must load its refreshed responsive/touch implementation");
   assert.match(sw, /\.\/js\/bc7-visual-intelligent-planner\.js\?v=1.13/, "the offline shell must precache the refreshed planner");
   assert.match(app, /\["m26-ui-integridad\.js","26\.41"\]/);
@@ -206,8 +206,8 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/productos\.js\?v=20261220.1"><\/script>/);
   assert.match(sw, /\.\/js\/productos\.js\?v=20261220.1/, "the offline shell must precache the updated product module version");
   assert.match(index, /<script src="js\/ventas\.js\?v=20261105\.2"><\/script>/);
-  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.263-update-version-gate"><\/script>/);
-  assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.263-update-version-gate/);
+  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.264-update-version-gate"><\/script>/);
+  assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.264-update-version-gate/);
   assert.match(index, /<script src="js\/catalogos\.js\?v=20261106\.1"><\/script>/);
   assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>/);
@@ -236,7 +236,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/reportes\.js\?v=20261210\.2"><\/script>/, "Reportes renderer must use a fresh cache key");
   assert.match(sw, /\.\/js\/bc-modal-manager\.js\?v=1\.1/);
   assert.match(sw, /\.\/js\/mi-cuenta\.js\?v=1\.3/);
-  assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=8.21/, "the Step 7 workflow is available in the offline static cache");
+  assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=8.23/, "the Step 7 workflow is available in the offline static cache");
   assert.match(sw, /\.\/js\/hotfix-configuracion-20260902\.js\?v=20261020\.4/);
 
   const networkCore = fs.readFileSync('public/js/network-core.js', 'utf8');
@@ -330,10 +330,10 @@ test('Administration UI modules refresh their cache keys', () => {
 test('Light theme cache is pinned and low-glare styles do not use white surfaces', () => {
   assert.match(index, /<script src="js\/m27-5-theme-dark-reset\.js\?v=27\.5a3"><\/script>/);
   assert.ok(sw.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
-  assert.ok(index.includes('js/core.js?v=9.5.263-auth-session-sync'));
-  assert.ok(index.includes('js/auth.js?v=9.5.263-update-version-gate'));
-  assert.ok(sw.includes('./js/core.js?v=9.5.263-auth-session-sync'));
-  assert.ok(sw.includes('./js/auth.js?v=9.5.263-update-version-gate'));
+  assert.ok(index.includes('js/core.js?v=9.5.264-auth-session-sync'));
+  assert.ok(index.includes('js/auth.js?v=9.5.264-update-version-gate'));
+  assert.ok(sw.includes('./js/core.js?v=9.5.264-auth-session-sync'));
+  assert.ok(sw.includes('./js/auth.js?v=9.5.264-update-version-gate'));
   assert.ok(theme.includes('--stone:#efede5;'));
   assert.ok(theme.includes('--stone-2:#e2ded3;'));
   assert.ok(theme.includes('--text:#202722;'));

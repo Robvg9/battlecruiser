@@ -9,6 +9,7 @@ DECLARE
   v_detail text;
   v_initial_reconcile text;
   v_predecessor text;
+  v_reconcile text;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
@@ -75,6 +76,13 @@ BEGIN
       AND NOT tgisinternal
   ) THEN
     RAISE EXCEPTION 'FAIL: unsafe automatic FINAL-to-INITIAL propagation trigger remains active';
+  END IF;
+
+  SELECT pg_get_functiondef('public._bc7_rectificar_final_anterior_desde_recepcion(uuid,uuid,uuid)'::regprocedure) INTO v_reconcile;
+  IF position('v_new.inicial_diferido_de IS NOT DISTINCT FROM v_old.id' IN v_reconcile) = 0
+     OR position('inherited_initial.origen_corte_id = v_source.id' IN v_reconcile) = 0
+     OR position('inherited_initial.inicio_heredado_at IS NOT NULL' IN v_reconcile) = 0 THEN
+    RAISE EXCEPTION 'FAIL: legacy automatically inherited INITIAL must be accepted only when linked to the exact confirmed predecessor FINAL';
   END IF;
 
   SELECT pg_get_functiondef('public.bc7_obtener_inventario_jornada(uuid)'::regprocedure) INTO v_detail;

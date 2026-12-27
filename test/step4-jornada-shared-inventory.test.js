@@ -55,21 +55,28 @@ test("Only owner resolves discrepancies; legacy initial inventory recovery is au
 });
 
 test("Jornada interface exposes assigned receipt, owner review, next-session linking and legacy recovery",()=>{
-  for(const marker of ["bc7_estado_entrega_inventario_jornada","bc7_recibir_entrega_jornada","bc7_resolver_entrega_jornada","bc7_vincular_entrega_jornada","bc7_regularizar_inicial_jornada_legacy","data-bc7-receive-form","data-bc7-delivery-decision","data-bc7-link-delivery","data-bc7-legacy-initial-form","cantidad_efectiva","Recepción física de inventario compartido","Regularización legacy","randomUUID"]){
+  for(const marker of ["bc7_estado_entrega_inventario_jornada","bc7_recibir_entrega_jornada","bc7_resolver_entrega_jornada","bc7_vincular_entrega_jornada","bc7_regularizar_inicial_jornada_legacy","data-bc7-receive-form","data-bc7-delivery-decision","data-bc7-link-delivery","data-bc7-legacy-initial-form","cantidad_efectiva","¿Contaste la mercancía?","Regularización legacy","randomUUID"]){
     assert.ok(ui.includes(marker),"missing Jornada UI element: "+marker);
   }
 });
 
 test("Receipt and legacy recount accept valid decimal physical quantities",()=>{
-  for(const fn of ["saveReceipt","saveLegacyInitial"]){
-    const start=ui.indexOf("async function "+fn+"(form){");
-    assert.notEqual(start,-1,fn+" handler missing");
-    const validation=ui.slice(start).split("\n").find(line=>line.includes("const bad=lines.find"));
-    assert.ok(validation,fn+" quantity validation missing");
-    const digitEscape=String.fromCharCode(92)+"d";
-    assert.ok(validation.includes("!/^"+digitEscape+"+"),"valid number matcher must use a single regex escape");
-    assert.ok(!validation.includes("!/^"+digitEscape+digitEscape+"+"),"double-escaped digit matcher would reject valid numbers");
-  }
+  const receiptStart=ui.indexOf("async function saveReceipt(form,triggerButton){");
+  const receiptEnd=ui.indexOf("async function saveLegacyInitial(form){",receiptStart);
+  assert.ok(receiptStart>=0&&receiptEnd>receiptStart,"saveReceipt handler missing");
+  const receipt=ui.slice(receiptStart,receiptEnd);
+  const receiptValidation=receipt.split("\n").find(line=>line.includes("raw===''")&&line.includes("Number.isFinite"));
+  assert.ok(receiptValidation,"receipt quantity validation missing");
+  const digitEscape=String.fromCharCode(92)+"d";
+  assert.ok(receiptValidation.includes(digitEscape+"+"),"receipt must accept regular decimal quantities");
+  assert.ok(!receiptValidation.includes(digitEscape+digitEscape+"+"),"receipt matcher must not double-escape digits");
+
+  const legacyStart=receiptEnd;
+  const legacy=ui.slice(legacyStart);
+  const legacyValidation=legacy.split("\n").find(line=>line.includes("const bad=lines.find"));
+  assert.ok(legacyValidation,"legacy recount quantity validation missing");
+  assert.ok(legacyValidation.includes("!/^"+digitEscape+"+"),"legacy matcher must use one regex escape");
+  assert.ok(!legacyValidation.includes("!/^"+digitEscape+digitEscape+"+"),"legacy matcher must not double-escape digits");
 });
 
 test("Shared inventory foreign-key index migration covers all six new references",()=>{

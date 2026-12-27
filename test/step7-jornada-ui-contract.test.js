@@ -183,7 +183,7 @@ test("The Step 7 bundle is version aligned and available in the offline shell",(
   const valueStart = start + marker.length;
   const end = app.indexOf('"', valueStart);
   const moduleVersion = app.slice(valueStart, end);
-  assert.equal(moduleVersion,"8.21");
+  assert.equal(moduleVersion,"8.23");
   assert.match(ui,/data-bc7-save-cash-day/);
   assert.match(ui,/Enviar este día a Administración/);
   assert.ok(sw.includes("./js/bc7-jornada-ui.js?v=" + moduleVersion));
@@ -262,7 +262,7 @@ test("Daily cash approvals display the feminine state labels returned by the ser
 
 
 
-test("shared inventory receipt uses a compact two-step discrepancy flow and preserves the full payload",()=>{
+test("shared inventory receipt uses two direct decisions and preserves the full payload",()=>{
   const formStart=ui.indexOf("function receiveFormHtml(delivery,detail){");
   const formEnd=ui.indexOf("function updateReceivePreview(form){",formStart);
   assert.ok(formStart>=0&&formEnd>formStart,"shared receipt form and preview helper must be present");
@@ -270,9 +270,10 @@ test("shared inventory receipt uses a compact two-step discrepancy flow and pres
   for(const token of [
     'data-bc7-receive-mode="fast"',
     'data-bc7-receive-mode="diff"',
-    "data-bc7-receive-attest-fast",
-    "data-bc7-receive-summary",
-    "Todo coincide"
+    "Todo coincide",
+    "¿Contaste la mercancía?",
+    "Registrar diferencias",
+    "data-bc7-receive-submit"
   ]) assert.ok(form.includes(token),"receipt form must include "+token);
 
   const paneStart=ui.indexOf("function receiveDiffPaneHtml(lines,attempt){");
@@ -282,7 +283,7 @@ test("shared inventory receipt uses a compact two-step discrepancy flow and pres
   for(const token of [
     "data-bc7-receive-search","data-bc7-receive-add","data-bc7-receive-remove",
     "data-bc7-receive-continue","data-bc7-receive-count","data-bc7-receive-back",
-    "data-bc7-receive-attest-diff","selected.map"
+    "selected.map"
   ]) assert.ok(pane.includes(token),"discrepancy pane must include "+token);
   const pickerStart=pane.indexOf("if(attempt.step!=='values'){");
   const correctionStart=pane.indexOf("const correctionRows=selected.map",pickerStart);
@@ -291,10 +292,10 @@ test("shared inventory receipt uses a compact two-step discrepancy flow and pres
     "step 1 must select products without asking for quantities");
   const correctionPane=pane.slice(correctionStart);
   assert.match(correctionPane,/data-bc7-receive-count=/);
-  assert.match(correctionPane,/data-bc7-receive-attest-diff/);
   assert.doesNotMatch(correctionPane,/lines\.map/,"step 2 renders only selected products");
+  assert.doesNotMatch(pane,/data-bc7-receive-attest-diff/,"the discrepancy path has no second attestation checkbox");
 
-  const saveStart=ui.indexOf("async function saveReceipt(form)");
+  const saveStart=ui.indexOf("async function saveReceipt(form,triggerButton)");
   const payloadStart=ui.indexOf("let payloadLines=[];",saveStart);
   const payloadEnd=ui.indexOf("const payload={p_destino_sesion_id",payloadStart);
   const savePayload=ui.slice(payloadStart,payloadEnd);
@@ -302,6 +303,9 @@ test("shared inventory receipt uses a compact two-step discrepancy flow and pres
   assert.match(savePayload,/if\(!marked\)return \{producto_id:l\.producto_id,cantidad:Number\(l\.cantidad_declarada\)\}/,
     "unselected products preserve the quantity declared by the previous jornada");
   assert.match(ui,/bc7_recibir_entrega_jornada/,"the existing server RPC remains authoritative");
+  assert.match(ui,/await saveReceipt\(form,modeBtn\)/,"Todo coincide submits directly in one action");
+  assert.match(ui,/p_observacion:null/,"the normal receipt never asks for an observation");
+  assert.doesNotMatch(form,/data-bc7-receive-attest-fast|data-bc7-receive-summary|data-bc7-receive-note/,"the normal path has no second confirmation or observation");
   assert.match(ui,/No se pudo actualizar la vista automáticamente\. La recepción ya fue registrada en el servidor/,
     "a failed view refresh must not be presented as a failed physical receipt");
   assert.match(jornadaCss,/input\[type="checkbox"\][\s\S]*?width:18px!important/);

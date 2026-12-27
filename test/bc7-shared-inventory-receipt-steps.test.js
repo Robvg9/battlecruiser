@@ -7,7 +7,7 @@ const root = process.cwd();
 const ui = fs.readFileSync(path.join(root, 'public/js/bc7-jornada-ui.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'public/bc7-jornada-inventory-mobile.css'), 'utf8');
 
-test('shared inventory discrepancy receipt is a compact two-step flow', () => {
+test('shared inventory receipt is one-tap for matches and selective for differences', () => {
   const pickerStart = ui.indexOf("if(attempt.step!=='values'){", ui.indexOf('function receiveDiffPaneHtml'));
   const correctionsStart = ui.indexOf('const correctionRows=selected.map', pickerStart);
   assert.ok(pickerStart >= 0 && correctionsStart > pickerStart, 'both receipt steps must exist');
@@ -33,7 +33,9 @@ test('shared inventory discrepancy receipt is a compact two-step flow', () => {
     'unselected products must keep the previous declared quantity');
   assert.match(savePayload, /markedCount===0/, 'cannot submit an empty discrepancy selection');
   assert.match(ui, /Todo coincide/);
-  assert.match(ui, /Coincidencia total confirmada/);
+  assert.match(ui, /await saveReceipt\(form,modeBtn\)/);
+  assert.match(ui, /p_observacion:null/);
+  assert.doesNotMatch(ui, /data-bc7-receive-attest-fast|data-bc7-receive-attest-diff|data-bc7-receive-note|data-bc7-receive-summary/);
 
   assert.match(css, /input\[type="checkbox"\][\s\S]*?width:18px!important/);
   assert.match(css, /bc7-receive-pick-row/);
