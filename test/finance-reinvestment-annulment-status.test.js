@@ -8,10 +8,16 @@ const read=file=>fs.readFileSync(path.join(root,file),"utf8");
 
 test("financial reinvestment history retrieves and displays annulled status",()=>{
   const migration=read("supabase/migrations/20261220191500_reinversion_historial_estado_anulacion.sql");
+  const annulMigration=read("supabase/migrations/20261220190000_jornada_anular_reinversiones_aprobadas.sql");
   const ui=read("public/js/operaciones-financieras.js");
   const app=read("public/app.js");
   const sw=read("public/service-worker.js");
 
+  assert.match(annulMigration,/CREATE OR REPLACE FUNCTION public\.bc7_anular_reinversion_jornada/);
+  assert.match(annulMigration,/public\.bc_actor_is_admin\(\)/);
+  assert.match(annulMigration,/length\(btrim\(p_motivo\)\) < 12/);
+  assert.match(annulMigration,/v_lote\.cantidad_restante <> v_line\.cantidad_base/);
+  assert.match(annulMigration,/referencia_tipo='anulacion_reinversion'/);
   assert.match(migration,/CREATE OR REPLACE FUNCTION public\.listar_reinversiones_historial/);
   assert.match(migration,/PERFORM public\._validar_usuario_operacion\('reinversiones','ver'\)/);
   assert.match(migration,/r\.estado[\s\S]*r\.anulada_en[\s\S]*r\.anulacion_motivo/);
@@ -22,6 +28,15 @@ test("financial reinvestment history retrieves and displays annulled status",()=
   assert.match(ui,/no computa como reinversión aprobada/);
   assert.match(ui,/r\.anulacion_motivo/);
   assert.match(ui,/bc-finance-history-badge\.is-annulled/);
-  assert.match(app,/\["operaciones-financieras\.js","20261220\.2"\]/);
-  assert.match(sw,/operaciones-financieras\.js\?v=20261220\.2/);
+  assert.match(ui,/canAnnulReinvestment/);
+  assert.match(ui,/can\('reinversiones','editar_any'\)/);
+  assert.match(ui,/data-fin-reinv-annul/);
+  assert.match(ui,/bc7_anular_reinversion_jornada/);
+  assert.match(ui,/p_reinversion_id/);
+  assert.match(ui,/p_motivo/);
+  assert.match(ui,/window\.confirm/);
+  assert.match(ui,/window\.prompt/);
+  assert.match(ui,/cleanReason\.length<12/);
+  assert.match(app,/\["operaciones-financieras\.js","20261227\.1"\]/);
+  assert.match(sw,/operaciones-financieras\.js\?v=20261227\.1/);
 });
