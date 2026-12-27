@@ -182,9 +182,12 @@ test('install retries transient network and server failures before rejecting the
   }});
   await dispatchInstall(worker);
   assert.equal(coreAttempts, 2);
-  const coreAsset = source.match(/"\\.\\/js\\/core\\.js\\?v=([^"]+)"/);
-  assert.ok(coreAsset);
-  assert.ok(worker.entries.has(new URL('/js/core.js?v=' + coreAsset[1], ORIGIN).href));
+  const corePrefix = '"./js/core.js?v=';
+  const coreStart = source.indexOf(corePrefix);
+  const coreEnd = coreStart < 0 ? -1 : source.indexOf('"', coreStart + corePrefix.length);
+  const coreVersion = coreEnd < 0 ? null : source.slice(coreStart + corePrefix.length, coreEnd);
+  assert.ok(coreVersion, 'the Service Worker must pin core.js');
+  assert.ok(worker.entries.has(new URL('/js/core.js?v=' + coreVersion, ORIGIN).href));
 });
 
 test('install does not waste retries on a permanent HTTP 403 response', async () => {
