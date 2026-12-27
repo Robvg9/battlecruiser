@@ -765,12 +765,14 @@
   function shouldReconcileJornadaSession(name,error){
     if(isJornadaAuthFailure(error))return true;
     const code=String(error&&error.code||'').toUpperCase();
+    const rpcName=String(name||'').toLowerCase();
     const message=String(error&&error.message||'').toLowerCase();
-    // LIVE evidence showed this read arriving as anon despite a persisted
-    // authenticated session. Reconcile once, retry once, and preserve a
-    // second 42501 as a genuine server permission error.
-    return name==='bc7_mis_jornadas_personal'&&code==='42501'&&
-      message.includes('permission denied for function bc7_mis_jornadas_personal');
+    // LIVE evidence showed Jornada RPCs arriving as anon despite a persisted
+    // authenticated session. A 42501 EXECUTE denial proves PostgreSQL did not
+    // enter the function. Reconcile the same user's session, retry once, and
+    // preserve any second denial (or an RLS/business denial) unchanged.
+    return /^bc(?:5|7)_/.test(rpcName)&&code==='42501'&&
+      message.includes('permission denied for function')&&message.includes(rpcName);
   }
   async function rpc(name,params,options){
     const args=params||{};
