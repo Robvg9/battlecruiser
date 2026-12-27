@@ -757,10 +757,20 @@
     const message=String(error&&error.message||'').toLowerCase();
     const status=Number(error&&error.status||0);
     // Only explicit missing/expired/invalid authentication signals qualify.
-    // PostgreSQL 42501 "permission denied" is a real authorization failure.
+    // PostgreSQL 42501 "permission denied" is not itself proof of expiry.
     return code==='BC_AUTH_REQUIRED'||code==='PGRST301'||code==='PGRST302'||
       /usuario no autenticado|not authenticated|jwt.{0,24}(missing|expired|invalid)|token.{0,24}(expired|invalid)|session.{0,24}(missing|expired|invalid)/.test(message)||
       (status===401&&/(jwt|token|auth|session)/.test(message));
+  }
+  function shouldReconcileJornadaSession(name,error){
+    if(isJornadaAuthFailure(error))return true;
+    const code=String(error&&error.code||'').toUpperCase();
+    const message=String(error&&error.message||'').toLowerCase();
+    // LIVE evidence showed this read arriving as anon despite a persisted
+    // authenticated session. Reconcile once, retry once, and preserve a
+    // second 42501 as a genuine server permission error.
+    return name==='bc7_mis_jornadas_personal'&&code==='42501'&&
+      message.includes('permission denied for function bc7_mis_jornadas_personal');
   }
   async function rpc(name,params,options){
     const args=params||{};
@@ -796,7 +806,7 @@
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente Supabase no disponible.');
     try{
       let r=await requestJornadaRpc(name,args,requireFresh);
-      if(r&&r.error&&isJornadaAuthFailure(r.error)){
+      if(r&&r.error&&shouldReconcileJornadaSession(name,r.error)){
         // Retry any Jornada RPC once after reconciling the SDK's persisted session.
         // A rejected/ambiguous write is never retried unless the server explicitly
         // rejected it for authentication; that response proves it was not applied.
