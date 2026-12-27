@@ -3013,7 +3013,7 @@
         const input=form.querySelector('[data-bc7-receive-count="'+CSS.escape(id)+'"]');
         const raw=String(input?input.value:(attempt.values[id]??'')).trim();
         if(raw===''){pending++;return;}
-        if(!/^\\d+(?:\\.\\d{1,3})?$/.test(raw)||!Number.isFinite(Number(raw))||Number(raw)<0)invalid++;
+        if(!/^\d+(?:\.\d{1,3})?$/.test(raw)||!Number.isFinite(Number(raw))||Number(raw)<0)invalid++;
       });
     }
     return {mode,selectedCount:selected.length,step,pending,invalid};
