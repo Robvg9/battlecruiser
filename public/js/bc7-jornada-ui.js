@@ -708,33 +708,43 @@
     return await client.rpc(name,args);
   }
   let jornadaSessionRecoveryPromise=null;
+  let jornadaSessionRecoveryAt=0;
+  let jornadaSessionRecoveryResult=false;
   function recoverJornadaSessionAfterAuthFailure(){
+    if(window.__BC_OFFLINE_AUTH__===true||!navigator.onLine)return Promise.resolve(false);
     if(jornadaSessionRecoveryPromise)return jornadaSessionRecoveryPromise;
+    // A burst of anonymous reads must not trigger a burst of one-use refresh
+    // token rotations. Supabase JS already owns normal token refresh.
+    if(Date.now()-jornadaSessionRecoveryAt<3000)return Promise.resolve(jornadaSessionRecoveryResult);
     const expectedUserId=String((currentUser()||{}).id||'');
+    const guard=window.__BC_AUTH_REQUEST_GUARD__;
     if(!expectedUserId||typeof client==='undefined'||!client||!client.auth||
-      typeof client.auth.getSession!=='function'||typeof client.auth.refreshSession!=='function')
-      return Promise.resolve(false);
+      typeof client.auth.getSession!=='function')return Promise.resolve(false);
     jornadaSessionRecoveryPromise=(async()=>{
-      const current=await withJornadaNetworkTimeout(()=>client.auth.getSession(),'jornada-auth-session');
+      const current=guard&&typeof guard.refreshFromSession==='function'
+        ?await withJornadaNetworkTimeout(()=>guard.refreshFromSession(),'jornada-auth-session')
+        :await withJornadaNetworkTimeout(()=>client.auth.getSession(),'jornada-auth-session');
       if(current&&current.error){
         if(typeof esErrorDeRed==='function'&&esErrorDeRed(current.error))throw current.error;
         return false;
       }
-      const session=current&&current.data&&current.data.session;
-      if(!session||!session.refresh_token||
+      const session=current&&(current.session||(current.data&&current.data.session));
+      if(!session||!session.access_token||
         String(session.user&&session.user.id||'')!==expectedUserId)return false;
-      const refreshed=await withJornadaNetworkTimeout(()=>client.auth.refreshSession(),'jornada-auth-refresh');
-      if(refreshed&&refreshed.error){
-        if(typeof esErrorDeRed==='function'&&esErrorDeRed(refreshed.error))throw refreshed.error;
-        return false;
-      }
-      const next=refreshed&&refreshed.data&&refreshed.data.session;
-      return !!(next&&next.access_token&&
-        String(next.user&&next.user.id||'')===expectedUserId);
-    })().catch(error=>{
+      // The server remains the authorization authority; this only reconciles
+      // the local pre-request gate with the SDK's persisted session.
+      return !guard||typeof guard.isAuthenticated!=='function'||guard.isAuthenticated();
+    })().then(result=>{
+      jornadaSessionRecoveryResult=!!result;
+      return !!result;
+    }).catch(error=>{
+      jornadaSessionRecoveryResult=false;
       if(typeof esErrorDeRed==='function'&&esErrorDeRed(error))throw error;
       return false;
-    }).finally(()=>{jornadaSessionRecoveryPromise=null;});
+    }).finally(()=>{
+      jornadaSessionRecoveryAt=Date.now();
+      jornadaSessionRecoveryPromise=null;
+    });
     return jornadaSessionRecoveryPromise;
   }
   function isPersonalJornadaAuthFailure(name,error){
@@ -742,8 +752,7 @@
     const code=String(error&&error.code||'').toUpperCase();
     const message=String(error&&error.message||'').toLowerCase();
     return code==='BC_AUTH_REQUIRED'||
-      (code==='42501'&&message.includes('permission denied for function')&&
-        message.includes('bc7_mis_jornadas_personal'));
+      (code==='42501'&&/usuario no autenticado|not authenticated|jwt.*missing/.test(message));
   }
   async function rpc(name,params,options){
     const args=params||{};
