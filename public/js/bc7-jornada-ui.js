@@ -1,5 +1,6 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.21 - prevent forced refresh loops and preserve safe Jornada session recovery.
+// v8.21 - predecessor FINAL and physical receipt gate for successor inventory.
+// Auth recovery: reuse the persisted Supabase session without forcing refresh-token rotation.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
   'use strict';
@@ -710,8 +711,12 @@
   let jornadaSessionRecoveryPromise=null;
   let jornadaSessionRecoveryAt=0;
   let jornadaSessionRecoveryResult=false;
+  function isJornadaOffline(){
+    return window.__BC_OFFLINE_AUTH__===true||
+      (typeof navigator!=='undefined'&&navigator.onLine===false);
+  }
   function recoverJornadaSessionAfterAuthFailure(){
-    if(window.__BC_OFFLINE_AUTH__===true||!navigator.onLine)return Promise.resolve(false);
+    if(isJornadaOffline())return Promise.resolve(false);
     if(jornadaSessionRecoveryPromise)return jornadaSessionRecoveryPromise;
     // A burst of anonymous reads must not trigger a burst of one-use refresh
     // token rotations. Supabase JS already owns normal token refresh.
@@ -747,12 +752,15 @@
     });
     return jornadaSessionRecoveryPromise;
   }
-  function isPersonalJornadaAuthFailure(name,error){
-    if(name!=='bc7_mis_jornadas_personal')return false;
+  function isJornadaAuthFailure(error){
     const code=String(error&&error.code||'').toUpperCase();
     const message=String(error&&error.message||'').toLowerCase();
-    return code==='BC_AUTH_REQUIRED'||
-      (code==='42501'&&/usuario no autenticado|not authenticated|jwt.*missing/.test(message));
+    const status=Number(error&&error.status||0);
+    // Only explicit missing/expired/invalid authentication signals qualify.
+    // PostgreSQL 42501 "permission denied" is a real authorization failure.
+    return code==='BC_AUTH_REQUIRED'||code==='PGRST301'||code==='PGRST302'||
+      /usuario no autenticado|not authenticated|jwt.{0,24}(missing|expired|invalid)|token.{0,24}(expired|invalid)|session.{0,24}(missing|expired|invalid)/.test(message)||
+      (status===401&&/(jwt|token|auth|session)/.test(message));
   }
   async function rpc(name,params,options){
     const args=params||{};
@@ -777,22 +785,25 @@
       if(queued.offline)return {__bcOfflineQueued:true,queueId:queued.operacion&&queued.operacion.id||null,operationType:queuedType};
       return queued.data;
     }
-    if(requireFresh&&(!navigator.onLine||window.__BC_OFFLINE_AUTH__===true))
+    if(requireFresh&&isJornadaOffline())
       throw new Error('Se necesita una respuesta actual del servidor para confirmar la entrega.');
     if(!requireFresh&&offlineReadAvailable()){
       const snapshot=await readJornadaSnapshot(name,args);
       if(snapshot)return snapshot.data;
-      if(!navigator.onLine||window.__BC_OFFLINE_AUTH__===true)
+      if(isJornadaOffline())
         throw new Error('Sin conexión: esta lectura de Jornada todavía no tiene una copia guardada en este dispositivo.');
     }
     if(typeof client==='undefined'||!client||typeof client.rpc!=='function')throw new Error('Cliente Supabase no disponible.');
     try{
       let r=await requestJornadaRpc(name,args,requireFresh);
-      if(r&&r.error&&isPersonalJornadaAuthFailure(name,r.error)){
+      if(r&&r.error&&isJornadaAuthFailure(r.error)){
+        // Retry any Jornada RPC once after reconciling the SDK's persisted session.
+        // A rejected/ambiguous write is never retried unless the server explicitly
+        // rejected it for authentication; that response proves it was not applied.
         const recovered=await recoverJornadaSessionAfterAuthFailure();
         if(recovered)r=await requestJornadaRpc(name,args,requireFresh);
-        if(!recovered||(r&&r.error&&isPersonalJornadaAuthFailure(name,r.error))){
-          const authError=new Error('No pudimos validar la sesión para cargar tus jornadas. Vuelve a iniciar sesión y actualiza la pantalla; no hace falta cambiar tu rol ni conceder permisos administrativos.');
+        if(!recovered||(r&&r.error&&isJornadaAuthFailure(r.error))){
+          const authError=new Error('No pudimos validar la sesión para completar esta acción de Jornada. Comprueba la conexión y vuelve a consultar el estado; no hace falta cambiar tu rol ni conceder permisos administrativos.');
           authError.code='BC_AUTH_SESSION_STALE';authError.rpc=name;
           throw authError;
         }
