@@ -761,7 +761,8 @@
         if(!window.crypto||typeof window.crypto.randomUUID!=='function')throw new Error('No se pudo preparar una clave segura anti-duplicados.');
         payload.p_idempotency_key=window.crypto.randomUUID();
       }
-      const waitForInitial=state.detail?.sesion?.inicial_diferido&&!state.detail?.cortes?.INICIAL &&
+      const waitForInitial=(state.detail?.sesion?.inicial_diferido&&!state.detail?.cortes?.INICIAL ||
+        state.detail?.sesion?.recepcion_fisica_pendiente===true) &&
         state.detail.sesion.id===args.p_turno_sesion_id && ['baja_jornada','ajuste_jornada'].includes(queuedType);
       const queued=waitForInitial?await window.ejecutarOperacion(queuedType,payload,{waitForInitial:true}):await window.ejecutarOperacion(queuedType,payload);
       if(!queued||!queued.ok)throw (queued&&queued.error)||new Error('No se pudo registrar la operación.');
