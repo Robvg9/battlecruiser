@@ -63,7 +63,8 @@ test("all Jornada RPCs recover only explicit missing or expired authentication",
  const decision=new Function(decisionSource+"\nreturn shouldReconcileJornadaSession;")();
  const anonymousRead={code:"42501",message:"permission denied for function bc7_mis_jornadas_personal"};
  assert.equal(decision("bc7_mis_jornadas_personal",anonymousRead),true);
- assert.equal(decision("bc5_iniciar_jornada",anonymousRead),true);
+ const anonymousStart={code:"42501",message:"permission denied for function bc5_iniciar_jornada"};
+ assert.equal(decision("bc5_iniciar_jornada",anonymousStart),true);
  assert.equal(decision("bc5_iniciar_jornada",{code:"42501",message:"new row violates row-level security policy"}),false);
  assert.equal(decision("update_user_permissions",anonymousRead),false);
  const rpcStart=jornada.indexOf("  async function rpc(name,params,options){");
