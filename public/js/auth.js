@@ -1460,7 +1460,7 @@ safeInit("cambiar-contraseña", () => {
   });
 });
 
-if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
+if ("serviceWorker" in navigator && !bcUsesPreviewAuthProxy() && window.__BC_PREVIEW_READ_ONLY__ !== true && (location.protocol === "http:" || location.protocol === "https:")) {
   // Start registration as soon as Auth is parsed. Waiting for window.load lets optional
   // dynamic modules delay installation and leaves first-time PWA visits uncontrolled.
   var bcServiceWorkerRegistrationPromise = null;
