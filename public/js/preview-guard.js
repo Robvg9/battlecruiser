@@ -20,7 +20,7 @@
   // retain or register a Service Worker. Unregister only this preview origin;
   // never clear Cache Storage, IndexedDB, LocalStorage or queued operations.
   function disablePreviewServiceWorker() {
-    var serviceWorker = navigator && navigator.serviceWorker;
+    var serviceWorker = window.navigator && window.navigator.serviceWorker;
     if (!serviceWorker || typeof serviceWorker.getRegistrations !== "function") return;
     var currentUrl;
     try { currentUrl = new URL(window.location.href); } catch (_) { return; }
