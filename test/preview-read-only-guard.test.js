@@ -19,7 +19,7 @@ function bootGuard(origin){
 test("the current branch preview installs its read-only boundary before Supabase starts",()=>{
   const html=read("public/index.html"),sw=read("public/service-worker.js"),guard=read("public/js/preview-guard.js");
   assert.ok(html.indexOf("js/preview-guard.js?v=1.5")<html.indexOf("vendor/supabase.js?v=2.117.3"));
-  assert.match(sw, /\.\/js\/preview-guard\.js\?v=1\.4/);
+  assert.match(sw, /\.\/js\/preview-guard\.js\?v=1\.5/);
   assert.match(guard,/PREVIEW_HOST_PATTERN/);
   assert.match(guard,/__BC_PREVIEW_READ_ONLY__ = true/);
   assert.match(guard,/__BC_PREVIEW_GUARD_VERSION__ = "1.5"/);
