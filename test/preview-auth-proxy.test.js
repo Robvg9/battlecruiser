@@ -336,7 +336,7 @@ test("versioned preview Worker does not accept a different preview's Origin", as
 });
 
 test("preview auth proxy repair uses a fresh cache-busted script URL in HTML and the Service Worker", () => {
-  const asset = "auth.js?v=9.5.265-update-version-gate";
+  const asset = "auth.js?v=9.5.266-update-version-gate";
   assert.ok(indexSource.includes('src="js/' + asset + '"'));
   assert.ok(serviceWorkerSource.includes('"./js/' + asset + '"'));
   assert.doesNotMatch(indexSource, /js\/auth\.js\?v=9\.5\.120/);
