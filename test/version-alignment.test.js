@@ -207,8 +207,8 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/productos\.js\?v=20261220.1"><\/script>/);
   assert.match(sw, /\.\/js\/productos\.js\?v=20261220.1/, "the offline shell must precache the updated product module version");
   assert.match(index, /<script src="js\/ventas\.js\?v=20261105\.2"><\/script>/);
-  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.265-update-version-gate"><\/script>/);
-  assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.265-update-version-gate/);
+  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.266-update-version-gate"><\/script>/);
+  assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.266-update-version-gate/);
   assert.match(index, /<script src="js\/catalogos\.js\?v=20261106\.1"><\/script>/);
   assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>/);
