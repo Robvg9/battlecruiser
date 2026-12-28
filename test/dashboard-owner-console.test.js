@@ -19,6 +19,7 @@ const payroll=read("public/js/payroll-economic.js");
 
 test("owner dashboard keeps a compact header and a single monthly economics disclosure",()=>{
   assert.doesNotMatch(index,/Estado, prioridades e inventario en una sola vista/);
+  assert.equal((index.match(/class="rule-orn"/g)||[]).length,1,"only the login ornament remains; the dashboard separator is removed");
   assert.match(index,/<section id="bc-economic-summary"[^>]*>/);
   assert.match(index,/<button[^>]*data-bc-econ-toggle[^>]*aria-expanded="false"/);
   assert.match(index,/id="bc-economic-summary-value"/);
