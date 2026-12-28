@@ -4,6 +4,7 @@
 <script>
 (function () {
   var root = document.documentElement;
+  var isPreview = /^https:\/\/[a-z0-9][a-z0-9-]*-battlecruiser\.robvg9\.workers\.dev$/i.test(String(window.location.origin || ""));
   root.classList.add("bc-auth-booting");
   var timer = window.setTimeout(function () {
     if (!root.classList.contains("bc-auth-booting")) return;
@@ -13,7 +14,6 @@
     var error = document.getElementById("login-error");
     var retry = document.getElementById("bc-boot-retry");
     var failures = Array.isArray(window.__BC_BOOT_FAILURES__) ? window.__BC_BOOT_FAILURES__ : [];
-    var isPreview = /^https:\/\/[a-z0-9][a-z0-9-]*-battlecruiser\.robvg9\.workers\.dev$/i.test(String(window.location.origin || ""));
     if (error) {
       error.textContent = failures.length
         ? "No se pudo cargar un recurso (" + failures.slice(0, 3).join(", ") + "). Reintenta la carga."
@@ -28,7 +28,13 @@
       retry.hidden = false;
       if (!retry.dataset.bcBootHandler) {
         retry.dataset.bcBootHandler = "1";
-        retry.addEventListener("click", function () { window.location.reload(); });
+        retry.addEventListener("click", function () {
+          if (isPreview && typeof window.location.assign === "function") {
+            window.location.assign(new URL("/__bc_preview/start", window.location.href).href);
+          } else {
+            window.location.reload();
+          }
+        });
       }
     }
   }, 20000);
