@@ -1384,6 +1384,7 @@ body.bc-bajas-modal-open{overflow:hidden;overscroll-behavior:none}
 }
 .bc-admin-approval-summary strong{color:var(--text);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
 .bc-admin-approval-summary span{color:var(--mist);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.bc-admin-approval-card-jornada{border-color:rgba(117,177,148,.58);border-left:3px solid var(--sage);background:linear-gradient(135deg,rgba(41,89,68,.22),var(--stone-2))}
 .bc-admin-approval-lines{display:grid;gap:9px;min-width:0}
 .bc-admin-approval-line{
   display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,150px);

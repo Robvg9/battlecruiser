@@ -202,10 +202,12 @@
     }
     syncSummaryVisibility();
   }
-  document.addEventListener('click',event=>{
-    const button=event.target&&event.target.closest?event.target.closest('[data-bc-econ-toggle]'):null;
-    if(button)bindDashboardDisclosure();
-  },true);
+  if(typeof document!=='undefined'&&document.addEventListener){
+    document.addEventListener('click',event=>{
+      const button=event.target&&event.target.closest?event.target.closest('[data-bc-econ-toggle]'):null;
+      if(button)bindDashboardDisclosure();
+    },true);
+  }
   async function refreshDashboard(){
     const el=document.getElementById('bc-economic-dashboard');if(!el)return;
     bindDashboardDisclosure();
