@@ -357,7 +357,7 @@ test("versioned preview Worker does not accept a different preview's Origin", as
 });
 
 test("preview auth and startup guards are versioned consistently and keep the PWA worker out of previews", () => {
-  const authAsset = "auth.js?v=9.5.266-update-version-gate";
+  const authAsset = "auth.js?v=9.5.267-update-version-gate";
   const guardAsset = "preview-guard.js?v=1.5";
   assert.ok(indexSource.includes('src="js/' + authAsset + '"'));
   assert.ok(serviceWorkerSource.includes('"./js/' + authAsset + '"'));

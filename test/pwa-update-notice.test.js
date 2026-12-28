@@ -29,11 +29,11 @@ test("un Service Worker igual o más antiguo no genera un aviso falso", () => {
   assert.equal(compare("9.5.244", "9.5.243"), true);
 });
 
-test("la entrega PWA 9.5.266 alinea HTML, app y Service Worker", () => {
-  assert.match(APP, /const VERSION="9\.5\.266"/);
-  assert.match(SW, /BC_SW_VERSION = "9\.5\.266"/);
-  assert.match(INDEX, /v9\.5\.266 — BattleCruiser/);
-  assert.match(INDEX, /app\.js\?v=9\.5\.266/);
+test("la entrega PWA 9.5.267 alinea HTML, app y Service Worker", () => {
+  assert.match(APP, /const VERSION="9\.5\.267"/);
+  assert.match(SW, /BC_SW_VERSION = "9\.5\.267"/);
+  assert.match(INDEX, /v9\.5\.267 — BattleCruiser/);
+  assert.match(INDEX, /app\.js\?v=9\.5\.267/);
 });
 
 test("el actualizador nunca llama latest si hay una discrepancia", () => {
@@ -63,6 +63,6 @@ test("el aviso de instalación valida la versión antes de mostrarla y activarla
 });
 
 test("el registro inicial también usa el número de release en el script URL", () => {
-  assert.match(INDEX, /meta name="bc-app-version" content="9\.5\.266"/);
+  assert.match(INDEX, /meta name="bc-app-version" content="9\.5\.267"/);
   assert.match(AUTH, /bcServiceWorkerURL\.searchParams\.set\("bc_release", bcReleaseVersion\)/);
 });

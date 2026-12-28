@@ -207,8 +207,8 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/productos\.js\?v=20261220.1"><\/script>/);
   assert.match(sw, /\.\/js\/productos\.js\?v=20261220.1/, "the offline shell must precache the updated product module version");
   assert.match(index, /<script src="js\/ventas\.js\?v=20261105\.2"><\/script>/);
-  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.266-update-version-gate"><\/script>/);
-  assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.266-update-version-gate/);
+  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.267-update-version-gate"><\/script>/);
+  assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.267-update-version-gate/);
   assert.match(index, /<script src="js\/catalogos\.js\?v=20261106\.1"><\/script>/);
   assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>/);
@@ -221,14 +221,14 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(index.includes('<script src="app.js?v=' + releaseVersion + '"></script>'));
   for (const asset of [
     'style.css?v=' + styleVersion,
-    'js/centro-control.js?v=9.5.266-dashboard',
+    'js/centro-control.js?v=9.5.267-dashboard',
     'js/navegacion.js?v=9.5.66',
     'js/mando.js?v=9.5.139',
     'js/operacion-humana.js?v=9.5.65',
     'js/comunicacion.js?v=9.5.238-alerts',
   ]) assert.ok(index.includes(asset), 'index must load versioned preview asset ' + asset);
   for (const asset of [
-    './js/centro-control.js?v=9.5.266-dashboard',
+    './js/centro-control.js?v=9.5.267-dashboard',
     './js/navegacion.js?v=9.5.66',
     './js/mando.js?v=9.5.139',
     './js/operacion-humana.js?v=9.5.65',
@@ -332,9 +332,9 @@ test('Light theme cache is pinned and low-glare styles do not use white surfaces
   assert.match(index, /<script src="js\/m27-5-theme-dark-reset\.js\?v=27\.5a3"><\/script>/);
   assert.ok(sw.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
   assert.ok(index.includes('js/core.js?v=9.5.267-currency-compact'));
-  assert.ok(index.includes('js/auth.js?v=9.5.266-update-version-gate'));
+  assert.ok(index.includes('js/auth.js?v=9.5.267-update-version-gate'));
   assert.ok(sw.includes('./js/core.js?v=9.5.267-currency-compact'));
-  assert.ok(sw.includes('./js/auth.js?v=9.5.266-update-version-gate'));
+  assert.ok(sw.includes('./js/auth.js?v=9.5.267-update-version-gate'));
   assert.ok(theme.includes('--stone:#efede5;'));
   assert.ok(theme.includes('--stone-2:#e2ded3;'));
   assert.ok(theme.includes('--text:#202722;'));
