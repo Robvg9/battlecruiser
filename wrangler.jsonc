@@ -11,6 +11,13 @@
       "/app.js",
       "/service-worker.js",
       "/style.css",
+      "/js/preview-guard.js",
+      "/vendor/supabase.js",
+      "/js/core.js",
+      "/js/auth.js",
+      "/js/offline.js",
+      "/js/network-core.js",
+      "/js/loading-guard.js",
       "/__bc_preview/*"
     ]
   }
