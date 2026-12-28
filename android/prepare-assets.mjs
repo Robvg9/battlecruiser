@@ -28,7 +28,7 @@ let sw=fs.readFileSync(swPath,"utf8");
 if(!sw.includes("var BC_OFFLINE_EXTERNAL = [];") || !sw.includes('"./'+sdk+'"'))throw new Error("Same-origin SDK offline cache configuration is missing");
 const authPath=path.join(dest,"js/auth.js");
 let auth=fs.readFileSync(authPath,"utf8");
-const gate='if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {';
+const gate='if ("serviceWorker" in navigator && !bcUsesPreviewAuthProxy() && window.__BC_PREVIEW_READ_ONLY__ !== true && (location.protocol === "http:" || location.protocol === "https:")) {';
 if(!auth.includes(gate))throw new Error("Native SW isolation gate not found");
 auth=auth.replace(gate,"if (false) { // Android serves a complete local release; never mix versions via a PWA worker.");
 fs.writeFileSync(authPath,auth);
