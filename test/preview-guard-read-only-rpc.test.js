@@ -38,7 +38,7 @@ test("preview allows the exact read-only pending-transfer lookup RPC", async () 
   const { dom, window, calls } = createGuardContext(PREVIEW_ORIGIN);
   try {
     assert.equal(window.__BC_PREVIEW_READ_ONLY__, true);
-    assert.equal(window.__BC_PREVIEW_GUARD_VERSION__, "1.4");
+    assert.equal(window.__BC_PREVIEW_GUARD_VERSION__, "1.5");
     const response = await window.fetch(rpcUrl("bc7_transferencias_pendientes_vinculo_jornada"), {
       method: "POST",
     });
@@ -153,8 +153,8 @@ test("preview read-only guard remains scoped to preview origins", async () => {
 test("the bumped preview-guard asset is referenced by the document and Service Worker", () => {
   const indexHtml = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
   const serviceWorker = fs.readFileSync(path.join(ROOT, "public/service-worker.js"), "utf8");
-  assert.ok(indexHtml.includes('src="js/preview-guard.js?v=1.4"'));
-  assert.ok(serviceWorker.includes('"./js/preview-guard.js?v=1.4"'));
+  assert.ok(indexHtml.includes('src="js/preview-guard.js?v=1.5"'));
+  assert.ok(serviceWorker.includes('"./js/preview-guard.js?v=1.5"'));
   assert.ok(!indexHtml.includes('src="js/preview-guard.js?v=1.2"'));
   assert.ok(!serviceWorker.includes('"./js/preview-guard.js?v=1.2"'));
 });
