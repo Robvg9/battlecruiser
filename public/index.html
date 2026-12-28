@@ -211,18 +211,32 @@
       <header class="cc-dashboard-header">
         <div>
           <h2>Centro de Control</h2>
-          <p class="muted">Estado, prioridades e inventario en una sola vista.</p>
         </div>
       </header>
       <div class="cc-estado" id="cc-estado"></div>
-      <section id="bc-economic-dashboard" class="cc-bloque" hidden aria-live="polite"></section>
-      <section id="bc-markup-dashboard" class="cc-bloque" hidden aria-live="polite"></section>
+      <section id="bc-economic-summary" class="cc-bloque bc-economic-summary" hidden aria-label="Balance económico mensual">
+        <div class="bc-economic-summary-head">
+          <button type="button" class="bc-economic-summary-toggle" data-bc-econ-toggle aria-expanded="false" aria-controls="bc-economic-summary-content">
+            <span class="bc-economic-summary-copy">
+              <strong>Balance económico mensual</strong>
+              <span id="bc-economic-summary-value" class="bc-economic-summary-value">Consultando balance…</span>
+            </span>
+            <span class="bc-economic-summary-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <button type="button" class="bc-economic-summary-payroll" data-bcpay-open-admin data-bcpay-open-section="economy">Nómina</button>
+        </div>
+        <div id="bc-economic-summary-content" class="bc-economic-summary-content" hidden>
+          <section id="bc-economic-dashboard" class="bc-economic-dashboard-detail" hidden aria-live="polite"></section>
+          <section id="bc-markup-dashboard" class="bc-markup-dashboard-detail" hidden aria-live="polite"></section>
+        </div>
+      </section>
       <div class="resumen-grid cc-dashboard-kpis" id="resumen-grid">
         <div class="resumen-card"><div class="valor">—</div><div class="etiqueta">Resumen</div></div>
       </div>
       <div class="cc-grid">
         <div class="cc-col-ppal">
           <div class="cc-bloque"><h3>Requiere atención</h3><div id="cc-atencion" class="lista"></div></div>
+          <p id="cc-atencion-status" class="cc-atencion-feedback" role="status" aria-live="polite" hidden></p>
           <div class="cc-bloque"><h3>Operaciones pendientes</h3><div id="cc-pendientes" class="lista"></div></div>
           <div class="cc-bloque"><h3>Jornada y comunicación</h3><div id="cc-avisos-operativos" class="cc-avisos-lista lista"></div></div>
         </div>
