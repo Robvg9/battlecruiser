@@ -2727,3 +2727,21 @@ a.bc-pending-share{display:inline-flex;min-height:44px;align-items:center;justif
     margin-bottom: 7px !important;
   }
 }
+
+/* Compact payroll cards: dense desktop layout, readable mobile stacking. */
+.bc-payroll-salary{margin:0 0 8px;padding:9px 11px;border:1px solid var(--gold-dim,rgba(212,176,92,.28));border-radius:9px;background:var(--panel,rgba(0,0,0,.08));min-width:0}
+.bc-payroll-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
+.bc-payroll-person{min-width:0}.bc-payroll-person h5{margin:0;font-size:13px;line-height:1.2;font-weight:750}.bc-payroll-person p{margin:2px 0 0;font-size:10px;line-height:1.25;color:var(--muted,#999)}
+.bc-payroll-status{flex:0 0 auto;padding:3px 7px;border:1px solid var(--gold-dim,rgba(212,176,92,.3));border-radius:999px;font-size:9px;line-height:1.2;font-weight:750;white-space:nowrap}
+.bc-payroll-status.is-ready,.bc-payroll-status.is-paid{color:var(--success,#67c58b);border-color:rgba(60,180,110,.35)}.bc-payroll-status.is-review{color:var(--warning,#e8b45d);border-color:rgba(232,180,93,.4)}.bc-payroll-status.is-processing{color:var(--muted,#999)}
+.bc-payroll-compact-values{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,.78fr) minmax(0,1fr);gap:9px;align-items:center;min-width:0}
+.bc-payroll-amount{display:flex;flex-direction:column;gap:3px;min-width:0}.bc-payroll-amount>small{color:var(--muted,#999);font-size:9px;line-height:1.15;font-weight:700;text-transform:uppercase;letter-spacing:.02em}
+.bc-payroll-amount>strong,.bc-payroll-static-money{font-size:13px;line-height:1.2;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bc-payroll-editable-money{display:flex;align-items:center;gap:3px;min-height:30px;padding:2px 6px;border:1px solid var(--gold-dim,rgba(212,176,92,.35));border-radius:6px;background:rgba(0,0,0,.07);color:inherit}
+.bc-payroll-editable-money>span{font-size:12px;font-weight:750}.bc-payroll-editable-money input{width:100%;min-width:0;padding:2px 0;border:0!important;outline:0;background:transparent!important;color:inherit;font:inherit;font-size:12px;font-weight:750;font-variant-numeric:tabular-nums}
+.bc-payroll-payable>strong{color:var(--success,#67c58b);font-size:14px}
+.bc-payroll-payment-row{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:8px}.bc-payroll-payment-hint{min-width:0;flex:1}.bc-payroll-payment-hint small{display:block;color:var(--muted,#999);font-size:9px;line-height:1.25}
+.bc-payroll-payment-row .bc-payroll-primary{min-width:82px;min-height:30px;padding:5px 13px;border-radius:6px;font-size:10px;font-weight:800;letter-spacing:.035em}.bc-payroll-payment-row .bc-payroll-primary:disabled{opacity:.42;cursor:not-allowed;filter:saturate(.35)}
+.bc-payroll-more{margin-top:6px;border-top:1px solid var(--gold-dim,rgba(212,176,92,.18));padding-top:5px}.bc-payroll-more>summary{cursor:pointer;list-style:none;color:var(--muted,#aaa);font-size:9px;line-height:1.3;font-weight:800;letter-spacing:.04em}.bc-payroll-more>summary::-webkit-details-marker{display:none}.bc-payroll-more[open]>summary{margin-bottom:6px;color:var(--gold,var(--gold-bright,#d4b05c))}
+.bc-payroll-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}.bc-payroll-detail-grid p{display:flex;flex-direction:column;gap:2px;margin:0;min-width:0}.bc-payroll-detail-grid p small{font-size:9px;color:var(--muted,#999)}.bc-payroll-detail-grid p strong{font-size:10px;line-height:1.3;overflow-wrap:anywhere}.bc-payroll-detail-grid .bc-payroll-detail-note{grid-column:1/-1}.bc-payroll-detail-note.is-review{color:var(--warning,#e8b45d)}
+@media(max-width:520px){.bc-payroll-salary{padding:8px 9px}.bc-payroll-compact-values{grid-template-columns:minmax(0,1fr) minmax(100px,.82fr);gap:7px}.bc-payroll-payable{grid-column:1/-1;padding-top:1px}.bc-payroll-payment-row{align-items:flex-end}.bc-payroll-detail-grid{grid-template-columns:1fr 1fr;gap:6px 9px}}

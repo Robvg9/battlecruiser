@@ -1,0 +1,32 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),s=fs.readFileSync("public/js/core.js","utf8");
+const a=s.indexOf("function compactCurrencyText(value){"),b=s.indexOf("\nwindow.compactCurrencyText",a);assert.ok(a>=0&&b>a);
+const compact=new Function(s.slice(a,b)+"\nreturn compactCurrencyText;")();
+test("money with CUP suffix is rendered with dollar prefix",()=>{assert.equal(compact("Venta total: 211,150.00 CUP"),"Venta total: $211,150.00");assert.equal(compact("10 557.50 CUP"),"$10 557.50");assert.equal(compact("$5,000.00 CUP"),"$5,000.00");assert.equal(compact("12 CUP/u"),"$12/u");});
+test("currency names remain labels when they have no amount",()=>{assert.equal(compact("Importe (CUP)"),"Importe (CUP)");assert.equal(compact("Cantidad recibida en CUP"),"Cantidad recibida en CUP");});
+test("HTML, app loader and Service Worker cache the new assets",()=>{const i=fs.readFileSync("public/index.html","utf8"),app=fs.readFileSync("public/app.js","utf8"),sw=fs.readFileSync("public/service-worker.js","utf8");assert.match(i,/core\.js\?v=9\.5\.267-currency-compact/);assert.match(app,/\["payroll-bridge\.js","2\.0"\]/);assert.match(sw,/core\.js\?v=9\.5\.267-currency-compact/);assert.match(sw,/payroll-bridge\.js\?v=2\.0/);});
+const {JSDOM}=require("jsdom");
+const coreSource=fs.readFileSync("public/js/core.js","utf8");
+const displayStart=coreSource.indexOf("function compactCurrencyText(value){");
+const displayEnd=coreSource.indexOf("function fechaCorta(fecha){",displayStart);
+assert.ok(displayStart>=0&&displayEnd>displayStart,"currency display bootstrap is present");
+const displayBootstrap=coreSource.slice(displayStart,displayEnd);
+test("DOM display normalizer handles inline CUP and split sibling CUP nodes",async()=>{
+  const dom=new JSDOM('<div id="same">Venta: 211,150.00 CUP</div><div id="split"><strong>10 557.50</strong> <em>CUP</em></div>',{runScripts:"outside-only"});
+  dom.window.eval(displayBootstrap);
+  const doc=dom.window.document;
+  const dollar=String.fromCharCode(36);
+  assert.equal(doc.getElementById("same").textContent,"Venta: "+dollar+"211,150.00");
+  assert.equal(doc.getElementById("split").textContent,dollar+"10 557.50 ");
+  const dynamic=doc.createElement("p");dynamic.textContent="Cierre: 5 CUP";doc.body.appendChild(dynamic);
+  await new Promise(resolve=>setTimeout(resolve,0));
+  assert.equal(dynamic.textContent,"Cierre: "+dollar+"5");
+  dom.window.close();
+});
+const bridgeSource=fs.readFileSync("public/js/payroll-bridge.js","utf8");
+test("single PAGAR action records discount decision before requesting credit",()=>{
+  const p=bridgeSource.indexOf("if(button.hasAttribute('data-bcpay-pay'))");
+  const d=bridgeSource.indexOf("await rpc('bc7_payroll_confirm_discount_decision'",p);
+  const c=bridgeSource.indexOf("await invoke({action:'credit_salary',salary_id:salaryId})",p);
+  assert.ok(p>=0&&d>p&&c>d,"discount decision RPC must precede the existing protected credit action");
+});
