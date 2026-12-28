@@ -29,6 +29,7 @@ async function runGuard(origin, options) {
       href: options.href || origin + "/",
       replace(value) { replacedUrl = value; }
     },
+    navigator: { serviceWorker },
     fetch: async () => new Response("ok"),
     addEventListener() {}
   };
@@ -40,7 +41,6 @@ async function runGuard(origin, options) {
   vm.runInNewContext(guardSource, {
     window,
     document,
-    navigator: { serviceWorker },
     URL,
     Set,
     Promise,
