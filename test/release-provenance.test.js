@@ -258,6 +258,10 @@ test("Chromium LIVE E2E uses the same run-bound artifact but keeps byte-exact co
   assert.match(selfHosted, /- name: Full automated suite/,
     "the hosted Windows regression must keep the complete application suite");
   assert.match(quality, /github\.event_name == 'workflow_run' && github\.event\.workflow_run\.conclusion == 'success'/);
+  const e2eBlockEnd = quality.indexOf("\n      - name:", e2eStep + 1);
+  const e2eBlock = quality.slice(e2eStep, e2eBlockEnd > e2eStep ? e2eBlockEnd : undefined);
+  assert.doesNotMatch(e2eBlock, /github\.event_name == 'pull_request'/,
+    'the shared PR preview disables Service Workers; full offline recovery must run only after a successful production deploy');
 });
 
 test("hosted Windows regression does not race exact-SHA release verification against deploy", () => {
