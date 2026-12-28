@@ -149,7 +149,9 @@ function renderRequiereAtencion(asuntos) {
     const fecha = op.creado_en
       ? fechaHora(op.creado_en)
       : "—";
-    const errorTxt = op.ultimo_error ? escHtml(String(op.ultimo_error)) : "Error de negocio.";
+    const errorTxt = typeof bcPendingErrorText === "function"
+      ? escHtml(bcPendingErrorText(op))
+      : "No se pudo completar la operación. Abre el detalle para revisar el motivo.";
     const div = document.createElement("div");
     div.className = "cc-asunto cc-prioridad-critico" + (a.visto ? " visto" : "");
     div.dataset.id = op.id;
@@ -363,6 +365,30 @@ window.bcActualizarBadgeAprobacionesAdmin = function (cantidad) {
 
 // existentes y la navegación por tabs. Un solo listener delegado (no uno
 // por botón, los items se recrean en cada refresco). Evita botones muertos.
+function setAtencionFeedback(message, ok) {
+  const status=document.getElementById("cc-atencion-status");
+  if(!status)return;
+  status.textContent=message||"";
+  status.hidden=!message;
+  status.classList.toggle("is-success",!!ok);
+  status.classList.toggle("is-error",!!message&&!ok);
+}
+async function abrirDetalleAtencion(id) {
+  const op=await obtenerOperacionPendiente(id);
+  if(!op){setAtencionFeedback("La operación ya no está disponible en la cola local.",false);await refrescarCentroControl();return;}
+  if(typeof window.irATab==="function")window.irATab("pendientes");
+  else{
+    const tab=document.querySelector('.tab-btn[data-tab="pendientes"]');
+    if(tab)tab.click();
+  }
+  await new Promise(resolve=>window.setTimeout(resolve,0));
+  const panel=document.getElementById("tab-pendientes");
+  if(!panel||!panel.classList.contains("visible")){
+    setAtencionFeedback("No se pudo abrir la bandeja de Pendientes. Comprueba los permisos de navegación.",false);
+    return;
+  }
+  mostrarDetalleOperacion(op);
+}
 safeInit("centro-control-acciones", () => {
   const cont = document.getElementById("tab-resumen");
   if (!cont) return;
@@ -370,16 +396,21 @@ safeInit("centro-control-acciones", () => {
     const ver = e.target.closest(".cc-ver-btn");
     if (ver) {
       e.stopPropagation();
-      const op = await obtenerOperacionPendiente(ver.dataset.id);
-      if (op) mostrarDetalleOperacion(op);
-      else await refrescarCentroControl();
+      await abrirDetalleAtencion(ver.dataset.id);
       return;
     }
     const reintentar = e.target.closest(".cc-reintentar-btn");
     if (reintentar) {
       e.stopPropagation();
-      await reintentarOperacionPendiente(reintentar.dataset.id, reintentar);
-      await refrescarCentroControl();
+      reintentar.disabled=true;
+      setAtencionFeedback("Reintentando la operación con la misma clave de idempotencia…",false);
+      try{
+        const result=await reintentarOperacionPendiente(reintentar.dataset.id,reintentar);
+        await refrescarCentroControl();
+        setAtencionFeedback(result&&result.message?result.message:"El reintento terminó. Comprueba el estado de la operación en Pendientes.",!!(result&&result.ok));
+      }catch(error){
+        setAtencionFeedback("No se pudo reintentar: "+String(error&&error.message||error),false);
+      }finally{reintentar.disabled=false;}
       return;
     }
     const eliminar = e.target.closest(".cc-eliminar-btn");
@@ -392,22 +423,21 @@ safeInit("centro-control-acciones", () => {
     const irPendientes = e.target.closest(".cc-ir-pendientes-btn");
     if (irPendientes) {
       e.stopPropagation();
-      const btnTab = document.querySelector('.tab-btn[data-tab="pendientes"]');
-      if (btnTab) btnTab.click();
+      if(typeof window.irATab==="function")window.irATab("pendientes");
+      else {const btnTab=document.querySelector('.tab-btn[data-tab="pendientes"]');if(btnTab)btnTab.click();}
       return;
     }
     const irInventario = e.target.closest(".cc-ir-inventario-btn");
     if (irInventario) {
       e.stopPropagation();
-      const btnTab = document.querySelector('.tab-btn[data-tab="almacenes"]');
-      if (btnTab) btnTab.click();
+      if(typeof window.irATab==="function")window.irATab("almacenes");
+      else {const btnTab=document.querySelector('.tab-btn[data-tab="almacenes"]');if(btnTab)btnTab.click();}
       return;
     }
-    // Click en un item de atención/pendiente (no en un botón): detalle.
     const item = e.target.closest(".cc-asunto");
     if (item && item.dataset.id) {
-      const op = await obtenerOperacionPendiente(item.dataset.id);
-      if (op) mostrarDetalleOperacion(op);
+      e.stopPropagation();
+      await abrirDetalleAtencion(item.dataset.id);
     }
   });
 });
@@ -418,12 +448,10 @@ function renderResumen() {
 
   const bajoMinimo = (_cache.stock || []).filter((s) => s.minimo != null && s.cantidad <= s.minimo);
 
-  // R2: el Centro de Control (pantalla inicial) ahora refleja la actividad
-
+  // Centro de Control: indicadores principales, sin duplicar el acceso Stock bajo.
   grid.innerHTML = `
     <div class="resumen-card"><div class="valor">${fmtNumCC((_cache.productos || []).length)}</div><div class="etiqueta">Productos</div></div>
     <div class="resumen-card"><div class="valor">${fmtNumCC((_cache.almacenes || []).length)}</div><div class="etiqueta">Almacenes</div></div>
-    <div class="resumen-card ${bajoMinimo.length ? "alerta resumen-card-accion" : ""}" ${bajoMinimo.length ? 'data-ir-tab="inventario" role="button" tabindex="0"' : ""}><div class="valor">${fmtNumCC(bajoMinimo.length)}</div><div class="etiqueta">Bajo mínimo</div>${bajoMinimo.length ? '<div class="muted">Tocá para ver inventario</div>' : ""}</div>
     <div class="resumen-card"><div class="valor">${fmtNumCC((_cache.transferencias || []).length + (_cache.vales || []).length)}</div><div class="etiqueta">Otros movimientos</div></div>
   `;
 
