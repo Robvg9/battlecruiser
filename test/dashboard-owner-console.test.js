@@ -48,7 +48,7 @@ test("summary KPIs omit Bajo mínimo while the dedicated stock alert remains",()
   assert.ok(start>=0&&end>start);
   const kpis=center.slice(start,end);
   assert.doesNotMatch(kpis,/class="etiqueta">Bajo mínimo/);
-  assert.match(center,/producto\\(s\\) bajo mínimo/);
+  assert.match(center,/producto[(]s[)] bajo mínimo/);
   assert.match(center,/data-ir-tab="inventario"/);
 });
 
