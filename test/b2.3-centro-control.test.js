@@ -212,7 +212,7 @@ test("B2.3-B: el Centro de Atención aparece con REQUIERE_ATENCION y desaparece 
 
   const atencion = document.getElementById("cc-atencion");
   assert.ok(atencion.innerHTML.includes("Requiere atención") || atencion.querySelector(".cc-asunto"), "debe aparecer el asunto crítico");
-  assert.ok(atencion.innerHTML.includes("Stock insuficiente."), "debe mostrar el motivo");
+  assert.ok(atencion.innerHTML.includes("Stock insuficiente en el almacén de origen"), "debe mostrar un motivo de stock comprensible");
   assert.equal(atencion.closest(".cc-bloque").hidden, false, "el bloque debe estar visible cuando hay una operación crítica");
 
   // Resolver: eliminar la operación (reutiliza eliminarOperacionPendiente).
