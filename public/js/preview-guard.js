@@ -12,7 +12,48 @@
   if (!PREVIEW_ORIGINS.has(currentOrigin) && !PREVIEW_HOST_PATTERN.test(currentOrigin)) return;
 
   window.__BC_PREVIEW_READ_ONLY__ = true;
-  window.__BC_PREVIEW_GUARD_VERSION__ = "1.4";
+  window.__BC_PREVIEW_SW_DISABLED__ = true;
+  window.__BC_PREVIEW_GUARD_VERSION__ = "1.5";
+
+  // Branch-preview URLs are reused between commits. A persistent PWA worker can
+  // keep serving an older shell/assets on that same origin, so previews must not
+  // retain or register a Service Worker. Unregister only this preview origin;
+  // never clear Cache Storage, IndexedDB, LocalStorage or queued operations.
+  function disablePreviewServiceWorker() {
+    var serviceWorker = navigator && navigator.serviceWorker;
+    if (!serviceWorker || typeof serviceWorker.getRegistrations !== "function") return;
+    var currentUrl;
+    try { currentUrl = new URL(window.location.href); } catch (_) { return; }
+    var bypassParam = "__bc_preview_sw_bypass";
+    if (currentUrl.searchParams.get(bypassParam) === "1") return;
+
+    Promise.resolve(serviceWorker.getRegistrations()).then(function (registrations) {
+      var localRegistrations = (registrations || []).filter(function (registration) {
+        try { return new URL(registration.scope).origin === currentOrigin; }
+        catch (_) { return false; }
+      });
+      if (!localRegistrations.length) return;
+      return Promise.all(localRegistrations.map(function (registration) {
+        return Promise.resolve(registration.unregister()).then(function (unregistered) {
+          return unregistered === true;
+        }, function () { return false; });
+      })).then(function (results) {
+        var removed = results.some(function (unregistered) { return unregistered; });
+        if (!removed) {
+          console.warn("[BattleCruiser Preview] No se pudo retirar el Service Worker anterior; la vista previa puede estar controlada por una versión vieja.");
+          return;
+        }
+        if (serviceWorker.controller && typeof window.location.replace === "function") {
+          currentUrl.searchParams.set(bypassParam, "1");
+          window.location.replace(currentUrl.href);
+        }
+      });
+    }).catch(function (error) {
+      console.warn("[BattleCruiser Preview] No se pudo comprobar el Service Worker:", error && error.name ? error.name : "error");
+    });
+  }
+
+  disablePreviewServiceWorker();
 
   // RPCs whose contracts are read-only. Every other PostgREST RPC is denied
   // in preview rather than risking a write to the single LIVE Supabase project.
