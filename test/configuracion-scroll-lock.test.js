@@ -62,6 +62,24 @@ test("long mobile sections clear stale Ajustes locks and become their own touch-
   }
 });
 
+test("preferences keeps its scroll region on desktop and CSS provides a scrollable main container", () => {
+  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="app-shell" class="visible"><main class="main-content"><section id="tab-preferencias" class="tab-panel visible"><div style="height:2000px">Preferencias</div></section></main></div></body></html>', { runScripts: "outside-only" });
+  try {
+    const win = dom.window, doc = win.document;
+    Object.defineProperty(doc, "readyState", { configurable: true, value: "complete" });
+    win.matchMedia = () => ({ matches: false, media: "(max-width: 759px)" });
+    win.eval(read("public/js/hotfix-configuracion-20260902.js"));
+    const preferences = doc.getElementById("tab-preferencias");
+    assert.equal(preferences.classList.contains("bc-config-scroll-region"), true);
+    assert.equal(doc.body.classList.contains("bc-config-scroll-unlocked"), false, "desktop uses the main content scroller");
+    const css = doc.getElementById("bc-config-unified-css").textContent;
+    assert.match(css, /main\.main-content[^{]*\{[^}]*overflow-y:auto!important/s);
+    assert.match(css, /tab-panel\.bc-config-scroll-region/);
+  } finally {
+    dom.window.close();
+  }
+});
+
 test("the header does not render the retired Ajustes drawer; navigation exposes two clear sections", () => {
   const index = read("public/index.html");
   const app = read("public/app.js");

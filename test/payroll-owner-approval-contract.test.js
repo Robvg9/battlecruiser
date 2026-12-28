@@ -2,7 +2,8 @@
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
 const sql=[
  "supabase/migrations/20261226003600_payroll_owner_approval_gate_20261225.sql",
- "supabase/migrations/20261226003617_payroll_owner_approval_rpc_privileges_20261225.sql"
+ "supabase/migrations/20261226003617_payroll_owner_approval_rpc_privileges_20261225.sql",
+ "supabase/migrations/20261228215811_payroll_manual_discount_after_economic_review.sql"
 ].map(path=>fs.readFileSync(path,"utf8")).join("\\n");
 
 test("successor validation queues shortages for the owner instead of resolving automatically",()=>{
@@ -33,4 +34,12 @@ test("old review RPC is fail-closed and automatic salary discounts need owner id
  assert.match(sql,/decision_descuento_en=now\(\)/);
  assert.ok(sql.includes("REVOKE ALL ON FUNCTION public.bc7_payroll_economic_preview"));
  assert.ok(sql.includes("REVOKE ALL ON FUNCTION public.bc7_payroll_economic_approve"));
+});
+
+test("a first economic approval leaves a separate additional manual discount decision pending",()=>{
+ assert.match(sql,/v_prior_resolution_state text/);
+ assert.match(sql,/SELECT estado INTO v_prior_resolution_state[\s\S]*?FOR UPDATE/);
+ assert.match(sql,/IF v_prior_resolution_state IS DISTINCT FROM 'RESUELTO'[\s\S]*?decision_descuento='PENDIENTE'[\s\S]*?estado='LISTO_PARA_PAGO'[\s\S]*?pagado_en IS NULL[\s\S]*?cuevacoin_transaccion_id IS NULL/);
+ assert.match(sql,/'decision_descuento','PENDIENTE'/);
+ assert.match(sql,/'manual_discount_required',true/);
 });

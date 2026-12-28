@@ -88,8 +88,8 @@ test("PWA shell and module cache versions are aligned with release 9.5.267",()=>
   assert.match(sw,/BC_SW_VERSION = "9\.5\.267"/);
   assert.match(index,/<meta name="bc-app-version" content="9\.5\.267">/);
   assert.match(index,/<span class="app-footer-version">v9\.5\.267 — BattleCruiser<\/span>/);
-  assert.match(app,/\["payroll-economic\.js","1\.6"\]/);
-  assert.match(sw,/\.\/js\/payroll-economic\.js\?v=1\.6/);
+  assert.match(app,/\["payroll-economic\.js","1\.7"\]/);
+  assert.match(sw,/\.\/js\/payroll-economic\.js\?v=1\.7/);
   assert.match(app,/\["aprobaciones-admin\.js","20261228\.1"\]/);
   assert.match(sw,/\.\/js\/aprobaciones-admin\.js\?v=20261228\.1/);
   assert.match(app,/\["bc-owner-quick-actions\.js","1\.4"\]/);

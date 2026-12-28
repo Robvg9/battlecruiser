@@ -96,11 +96,11 @@
     const canPay=mode!=='AUTOMATICO'&&status==='LISTO_PARA_PAGO'&&item.cc_vinculado===true&&validNet,editable=canPay&&decision==='PENDIENTE';
     const savedDiscount=Number(item.descuento_adicional_monto||0),displayDiscount=decision==='CON_DESCUENTO'?savedDiscount:0;
     const discountControl=editable
-      ?'<div class="bc-payroll-editable-money"><span>'+DOLLAR+'</span><input type="number" inputmode="decimal" min="0" max="'+maxDiscount.toFixed(2)+'" step="0.01" value="0.00" aria-label="Descuento adicional para '+esc(item.empleado_nombre||'la dependienta')+'" data-bcpay-discount-input data-base-net="'+net.toFixed(2)+'" autocomplete="off"></div>'
+      ?'<div class="bc-payroll-editable-money"><span>'+DOLLAR+'</span><input type="number" inputmode="decimal" min="0" max="'+maxDiscount.toFixed(2)+'" step="0.01" value="0.00" aria-label="Descuento manual adicional para '+esc(item.empleado_nombre||'la dependienta')+'" data-bcpay-discount-input data-base-net="'+net.toFixed(2)+'" autocomplete="off"></div><small class="bc-payroll-discount-help">Introduce el descuento adicional que tú decidas. Se restará del neto que ya incluye los ajustes económicos y verás el resultado antes de pagar.</small>'
       :'<strong class="bc-payroll-static-money">'+DOLLAR+esc(money(displayDiscount))+'</strong>';
     const payButton=status==='PAGADO'?'':'<button type="button" class="cc-accion bc-payroll-primary" data-bcpay-pay="'+esc(item.id)+'" data-decision="'+esc(decision)+'" data-base-net="'+(validNet?net.toFixed(2):'0.00')+'" data-allowed="'+(canPay?'true':'false')+'" '+(canPay?'':'disabled')+'>PAGAR</button>';
     let blockedReason='';
-    if(status==='REVISION_MANUAL')blockedReason='Resolver la revisión económica antes de pagar.';
+    if(status==='REVISION_MANUAL')blockedReason='Resuelve primero la revisión en Economía. Después podrás añadir aquí tu descuento manual antes de pagar.';
     else if(status==='RETENIDO')blockedReason='Esperando la validación de la Jornada sucesora.';
     else if(status==='PROCESANDO')blockedReason='Pago en conciliación.';
     else if(status==='LISTO_PARA_PAGO'&&!item.cc_vinculado)blockedReason='Falta vincular la cuenta CuevaCoin.';
@@ -114,12 +114,12 @@
     const detailProblem=status==='REVISION_MANUAL'?'<p class="bc-payroll-detail-note is-review">No se habilita el pago mientras el cálculo sea inválido o exista una revisión económica pendiente.</p>':'';
     const lastError=item.ultimo_error?'<p class="bc-payroll-detail-note is-review">'+esc(item.ultimo_error)+'</p>':'';
     const decisionDetail=decision==='PENDIENTE'?'':'<p><small>Decisión de descuento</small><strong>'+(decision==='CON_DESCUENTO'?'Descuento aplicado':'Sin descuento adicional')+'</strong></p>';
-    const priorDiscountDetail=priorDiscount>0?'<p><small>Descuentos previamente aprobados</small><strong>'+DOLLAR+esc(money(priorDiscount))+'</strong></p>':'';
+    const priorDiscountDetail=priorDiscount>0?'<p><small>Descuentos ya incluidos en el neto</small><strong>'+DOLLAR+esc(money(priorDiscount))+'</strong></p>':'';
     const instruction=canPay?(decision==='PENDIENTE'?'Escribe el descuento que corresponda; el salario se recalcula automáticamente.':''):blockedReason||state.message;
     const netLabel=validNet?DOLLAR+money(net):'Requiere revisión';
     return '<article class="bc-payroll-salary" data-bcpay-salary-card="'+esc(item.id)+'">'+
       '<header class="bc-payroll-card-head"><div class="bc-payroll-person"><h5>'+esc(item.empleado_nombre||'Dependienta')+'</h5><p>'+esc(payrollPeriod(item.fecha_inicio,item.fecha_fin))+' · '+esc(item.almacen_nombre||'Almacén')+'</p></div><span class="bc-payroll-status is-'+state.kind+'">'+esc(state.label)+'</span></header>'+
-      '<div class="bc-payroll-compact-values"><div class="bc-payroll-amount"><small>Venta total</small><strong>'+DOLLAR+esc(money(item.ventas_total))+'</strong></div><div class="bc-payroll-amount"><small>Descuento</small>'+discountControl+'</div><div class="bc-payroll-amount bc-payroll-payable"><small>Salario a acreditar</small><strong data-bcpay-net-preview>'+esc(netLabel)+'</strong></div></div>'+
+      '<div class="bc-payroll-compact-values"><div class="bc-payroll-amount"><small>Venta total</small><strong>'+DOLLAR+esc(money(item.ventas_total))+'</strong></div><div class="bc-payroll-amount"><small>Descuento manual adicional</small>'+discountControl+'</div><div class="bc-payroll-amount bc-payroll-payable"><small>Salario a acreditar</small><strong data-bcpay-net-preview>'+esc(netLabel)+'</strong></div></div>'+
       '<div class="bc-payroll-payment-row"><div class="bc-payroll-payment-hint">'+(instruction?'<small>'+esc(instruction)+'</small>':'')+'</div>'+(payButton||'')+'</div>'+
       '<details class="bc-payroll-more"><summary>DETALLES</summary><div class="bc-payroll-detail-grid"><p><small>Porcentaje de pago</small><strong>'+esc(rateText)+'</strong></p><p><small>Cuenta CuevaCoin</small><strong class="'+(item.cc_vinculado?'is-ok':'is-review')+'">'+(item.cc_vinculado?'Vinculada':'Falta vincular')+'</strong></p><p class="bc-payroll-successor"><small>Jornada sucesora</small><strong>'+esc(successor)+'</strong></p><p class="bc-payroll-successor"><small>Jornada antecesora</small><strong>'+esc(predecessor)+'</strong></p>'+(priorDiscountDetail||'')+(decisionDetail||'')+(detailProblem||'')+(lastError||'')+'</div></details></article>';
   }
