@@ -25,7 +25,7 @@
     var currentUrl;
     try { currentUrl = new URL(window.location.href); } catch (_) { return; }
     var bypassParam = "__bc_preview_sw_bypass";
-    if (currentUrl.searchParams.get(bypassParam) === "1") return;
+    var bypassReload = currentUrl.searchParams.get(bypassParam) === "1";
 
     Promise.resolve(serviceWorker.getRegistrations()).then(function (registrations) {
       var localRegistrations = (registrations || []).filter(function (registration) {
@@ -43,7 +43,7 @@
           console.warn("[BattleCruiser Preview] No se pudo retirar el Service Worker anterior; la vista previa puede estar controlada por una versión vieja.");
           return;
         }
-        if (serviceWorker.controller && typeof window.location.replace === "function") {
+        if (!bypassReload && serviceWorker.controller && typeof window.location.replace === "function") {
           currentUrl.searchParams.set(bypassParam, "1");
           window.location.replace(currentUrl.href);
         }
