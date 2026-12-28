@@ -12,12 +12,11 @@ const edge=read("supabase/functions/bc-payroll-bridge/index.ts");
 
 test("manual salary discount is a single amount field with an explicit no-discount option and no reason field",()=>{
   const card=bridge.slice(bridge.indexOf("function salaryCard"),bridge.indexOf("function withdrawalCard"));
-  assert.match(card,/Aplicar descuento/);
-  assert.match(card,/Continuar sin descuento/);
-  assert.match(card,/Importe del descuento \(CUP\)/);
-  assert.match(card,/name="amount"/);
+  assert.match(card,/data-bcpay-discount-input/);
+  assert.match(card,/>PAGAR</);
+  assert.doesNotMatch(card,/Aplicar descuento|Continuar sin descuento|Importe del descuento/);
   assert.doesNotMatch(card,/Motivo|motivo|name="reason"/i);
-  assert.match(card,/data-bcpay-discount-form/);
+  assert.doesNotMatch(card,/data-bcpay-discount-form/);
   assert.match(bridge,/data-bcpay-discount-none/);
   assert.match(bridge,/bc7_payroll_confirm_discount_decision/);
 });
@@ -61,6 +60,6 @@ test("automatic CuevaCoin credit requires the owner decision as well as a ready 
 });
 
 test("the payroll bridge cache version is bumped together across app and service worker",()=>{
-  assert.match(app,/\["payroll-bridge\.js","1\.9"\]/);
-  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=1\.9/);
+  assert.match(app,/\["payroll-bridge\.js","2\.0"\]/);
+  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=2\.0/);
 });

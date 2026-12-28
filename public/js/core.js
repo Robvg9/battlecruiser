@@ -178,6 +178,49 @@ function esperar(ms){return new Promise(r=>setTimeout(r,ms));}
 function numberFmt(value,options){const v=Number(value);if(!Number.isFinite(v))return "0";const config=Object.assign({useGrouping:true,maximumFractionDigits:2},options||{});return new Intl.NumberFormat("es-ES",config).formatToParts(v).map(function(part){return part.type==="group"?"\u202f":part.value;}).join("");}
 window.numberFmt=numberFmt;
 function money(n){const v=Number(n);if(!Number.isFinite(v)||Math.abs(v)<0.005)return "0.00";return new Intl.NumberFormat("en-US",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:true}).formatToParts(v).map(function(part){return part.type==="group"?"\u202f":part.value;}).join("");}
+function compactCurrencyText(value){
+  const DOLLAR=String.fromCharCode(36);
+  return String(value??'').replace(/(^|[^\w$])(\$)?(-?\d[\d \u00a0\u202f,.]*)\s*CUP\b/gi,function(_match,prefix,_symbol,amount){return prefix+DOLLAR+amount.trim();});
+}
+window.compactCurrencyText=compactCurrencyText;
+(function installCompactCurrencyDisplay(){
+  if(window.__BC_COMPACT_CURRENCY_DISPLAY__)return;
+  window.__BC_COMPACT_CURRENCY_DISPLAY__=true;
+  function normalizeTextNode(node){
+    if(!node||node.nodeType!==3)return;
+    const original=node.nodeValue||'',normalized=compactCurrencyText(original);
+    if(normalized!==original){node.nodeValue=normalized;return;}
+    if(!/^\s*CUP\b/i.test(original))return;
+    let cursor=node,previous=null;
+    while(cursor&&!previous){
+      previous=cursor.previousSibling;
+      if(previous){
+        while(previous&&previous.nodeType===3&&!(previous.nodeValue||'').trim())previous=previous.previousSibling;
+        if(!previous)cursor=cursor.parentNode;
+      }else cursor=cursor.parentNode;
+    }
+    if(previous&&previous.nodeType===1){previous=previous.lastChild;while(previous&&previous.nodeType===3&&!(previous.nodeValue||'').trim())previous=previous.previousSibling;}
+    if(previous&&previous.nodeType===3){
+      const raw=previous.nodeValue||'',match=raw.match(/(^|[^\w$])(\$)?(-?\d[\d \u00a0\u202f,.]*)\s*$/);
+      if(match){previous.nodeValue=raw.slice(0,match.index)+match[1]+String.fromCharCode(36)+match[3].trim();node.nodeValue=original.replace(/^(\s*)CUP\b/i,'$1');}
+    }
+  }
+  function walk(node){
+    if(!node)return;if(node.nodeType===3){normalizeTextNode(node);return;}
+    if(node.nodeType!==1&&node.nodeType!==9&&node.nodeType!==11)return;
+    if(node.nodeType===1&&/^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(node.tagName))return;
+    for(let child=node.firstChild;child;){const next=child.nextSibling;walk(child);child=next;}
+  }
+  const root=document.documentElement;
+  if(root){
+    walk(root);
+    if(typeof MutationObserver==='function'){
+      const observer=new MutationObserver(records=>records.forEach(record=>{if(record.type==='characterData')normalizeTextNode(record.target);else record.addedNodes.forEach(walk);}));
+      observer.observe(root,{subtree:true,childList:true,characterData:true});window.__BC_COMPACT_CURRENCY_OBSERVER__=observer;
+    }
+  }
+  ['alert','confirm','prompt'].forEach(name=>{const original=window[name];if(typeof original!=='function')return;window[name]=function(message,...args){return original.call(window,compactCurrencyText(message),...args);};});
+})();
 function fechaCorta(fecha){return new Date(fecha).toLocaleDateString("es",{day:"2-digit",month:"2-digit",year:"numeric"});}
 function fechaHora(fecha){return new Date(fecha).toLocaleString("es",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});}
 function fechaHoraCompleta(fecha){return new Date(fecha).toLocaleString("es",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});}

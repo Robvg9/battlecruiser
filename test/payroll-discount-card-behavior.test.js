@@ -1,74 +1,29 @@
 "use strict";
-const test=require("node:test");
-const assert=require("node:assert/strict");
-const fs=require("node:fs");
-
-const bridge=fs.readFileSync("public/js/payroll-bridge.js","utf8");
-const cardStart=bridge.indexOf("  function salaryCard(item,mode){");
-const cardEnd=bridge.indexOf("  function withdrawalCard(item){",cardStart);
-assert.ok(cardStart>=0&&cardEnd>cardStart,"salaryCard is present");
-
-const render=new Function(
-  "esc","money","payrollPeriod",
-  bridge.slice(cardStart,cardEnd)+"\nreturn salaryCard;"
-)(
-  value=>String(value??""),
-  value=>Number(value||0).toFixed(2),
-  ()=>"14/12–18/12"
-);
-
-const readySalary={
-  id:"salary-test",
-  estado:"LISTO_PARA_PAGO",
-  decision_descuento:"PENDIENTE",
-  cc_vinculado:true,
-  salario_neto:1000,
-  salario_bruto:1000,
-  descuentos_aprobados:0,
-  ventas_total:20000,
-  fecha_inicio:"2026-12-14",
-  fecha_fin:"2026-12-18",
-  empleado_nombre:"Dependienta de prueba",
-  almacen_nombre:"Almacén de prueba",
-  porcentaje_resumen:[{porcentaje:5}],
-  sucesor_turno_id:"successor-test",
-  sucesor_empleado:"Responsable de prueba",
-  sucesor_almacen:"Almacén de prueba",
-  sucesor_fecha:"2026-12-19"
-};
-
-test("a ready salary cannot be credited until the owner decides the discount",()=>{
-  const html=render(readySalary,"MANUAL");
-  assert.match(html,/Aplicar descuento/);
-  assert.match(html,/Continuar sin descuento/);
-  assert.match(html,/Importe del descuento \(CUP\)/);
-  assert.doesNotMatch(html,/Aprobar y acreditar/);
-});
-
-test("a saved discount shows the recalculated net and enables manual credit",()=>{
-  const html=render({
-    ...readySalary,
-    decision_descuento:"CON_DESCUENTO",
-    descuentos_aprobados:125,
-    salario_neto:875,
-    descuento_adicional_monto:125
-  },"MANUAL");
-  assert.match(html,/875\.00 CUP/);
-  assert.match(html,/Aprobar y acreditar/);
-  assert.match(html,/125\.00 CUP/);
-  assert.doesNotMatch(html,/data-bcpay-discount-form/);
-});
-
-test("automatic mode also hides the pay button and relies on the server-approved decision",()=>{
-  const html=render({...readySalary,decision_descuento:"SIN_DESCUENTO"},"AUTOMATICO");
-  assert.doesNotMatch(html,/Aprobar y acreditar/);
-  assert.match(html,/continuar sin descuento adicional/i);
-});
-
-test("discount form remains limited to the amount and has no motive field",()=>{
-  const html=render(readySalary,"MANUAL");
-  const form=html.slice(html.indexOf('<form class="bc-payroll-discount-form"'),html.indexOf("</form>")+7);
-  assert.match(form,/name="amount"/);
-  assert.doesNotMatch(form,/Motivo|motivo|name="reason"/i);
-  assert.equal((form.match(/<input\b/g)||[]).length,1);
+const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs");
+const bridge=fs.readFileSync("public/js/payroll-bridge.js","utf8"),a=bridge.indexOf("  function salaryCard(item,mode){"),b=bridge.indexOf("  function withdrawalCard(item){",a);assert.ok(a>=0&&b>a);
+const render=new Function("esc","money","payrollPeriod","payrollShortPeriod",bridge.slice(a,b)+"\nreturn salaryCard;")(v=>String(v??""),v=>Number(v||0).toFixed(2),()=>"19–20 diciembre",(s,e)=>s&&e?Number(s.slice(8,10))+"–"+Number(e.slice(8,10))+" DIC":"—");
+const base={id:"salary-test",estado:"LISTO_PARA_PAGO",decision_descuento:"PENDIENTE",cc_vinculado:true,salario_neto:10557.50,salario_bruto:10557.50,descuentos_aprobados:0,ventas_total:211150,fecha_inicio:"2026-12-19",fecha_fin:"2026-12-20",empleado_nombre:"Adriana",almacen_nombre:"Cafetería La Cueva",porcentaje_resumen:[{porcentaje:5}],sucesor_turno_id:"successor-test",sucesor_jornada_empleado:"Rosalba",sucesor_fecha_inicio:"2026-12-21",sucesor_fecha_fin:"2026-12-22",antecesor_nombre:"Sheyla",antecesor_fecha_inicio:"2026-12-17",antecesor_fecha_fin:"2026-12-18"};
+test("ready salary card is compact and editable with PAGAR",()=>{const h=render(base,"MANUAL");assert.match(h,/Venta total/);assert.match(h,/Descuento/);assert.match(h,/Salario a acreditar/);assert.match(h,/data-bcpay-discount-input/);assert.match(h,/>PAGAR</);assert.match(h,/data-bcpay-pay="salary-test"/);assert.doesNotMatch(h,/Aplicar descuento|Continuar sin descuento|Aprobar y acreditar|data-bcpay-discount-form/);});
+test("review state is blocked",()=>{const h=render({...base,estado:"REVISION_MANUAL"},"MANUAL");assert.match(h,/Requiere revisión/);assert.match(h,/data-bcpay-pay="salary-test"[^>]*disabled/);assert.doesNotMatch(h,/data-bcpay-discount-input/);});
+test("details show percentage, CuevaCoin and predecessor/successor",()=>{const h=render(base,"MANUAL");assert.match(h,/Porcentaje de pago/);assert.match(h,/5%/);assert.match(h,/Cuenta CuevaCoin/);assert.match(h,/Rosalba · 21–22 DIC/);assert.match(h,/Sheyla · 17–18 DIC/);assert.match(h,/<summary>DETALLES<\/summary>/);});
+test("automatic mode and missing CuevaCoin account remain blocked",()=>{assert.match(render({...base,decision_descuento:"SIN_DESCUENTO"},"AUTOMATICO"),/data-bcpay-pay="salary-test"[^>]*disabled/);const h=render({...base,cc_vinculado:false},"MANUAL");assert.match(h,/data-bcpay-pay="salary-test"[^>]*disabled/);});
+test("paid salary never shows a second pay button",()=>{const h=render({...base,estado:"PAGADO",decision_descuento:"CON_DESCUENTO"},"MANUAL");assert.match(h,/Pagado/);assert.doesNotMatch(h,/data-bcpay-pay=/);});
+const helperStart=bridge.indexOf("  function payrollShortPeriod(start,end){");
+const helperEnd=bridge.indexOf("  function salaryCard(item,mode){",helperStart);
+assert.ok(helperStart>=0&&helperEnd>helperStart,"salary predecessor/successor helpers are present");
+const helpers=new Function(bridge.slice(helperStart,helperEnd)+"\nreturn withSalaryNeighbors;")();
+test("salary details resolve the closest prior shift and linked successor within the same warehouse",()=>{
+  const rows=[
+    {id:"before-old",turno_id:"old",almacen_id:"store-1",fecha_inicio:"2026-12-15",fecha_fin:"2026-12-16",empleado_nombre:"Elena"},
+    {id:"before-near",turno_id:"near",almacen_id:"store-1",fecha_inicio:"2026-12-17",fecha_fin:"2026-12-18",empleado_nombre:"Sheyla"},
+    {id:"current",turno_id:"current-turn",sucesor_turno_id:"next-turn",almacen_id:"store-1",fecha_inicio:"2026-12-19",fecha_fin:"2026-12-20",empleado_nombre:"Adriana"},
+    {id:"successor",turno_id:"next-turn",almacen_id:"store-1",fecha_inicio:"2026-12-21",fecha_fin:"2026-12-22",empleado_nombre:"Rosalba"},
+    {id:"other-store",turno_id:"other",almacen_id:"store-2",fecha_inicio:"2026-12-18",fecha_fin:"2026-12-19",empleado_nombre:"Other"}
+  ];
+  const current=helpers(rows).find(row=>row.id==="current");
+  assert.equal(current.antecesor_nombre,"Sheyla");
+  assert.equal(current.antecesor_fecha_inicio,"2026-12-17");
+  assert.equal(current.sucesor_jornada_empleado,"Rosalba");
+  assert.equal(current.sucesor_fecha_inicio,"2026-12-21");
+  assert.equal(current.sucesor_fecha_fin,"2026-12-22");
 });
