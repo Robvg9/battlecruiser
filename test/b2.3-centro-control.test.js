@@ -535,19 +535,22 @@ test("R3: cada ítem de stock bajo es accionable (data-ir-tab + role button)", a
   assert.strictEqual(item.getAttribute("tabindex"), "0");
 });
 
-test("R3: el card 'Bajo mínimo' del grid es accionable solo cuando hay alertas", async () => {
+test("R3: Stock bajo mínimo aparece en alertas y no duplica un KPI del resumen", async () => {
   const { window, document } = montarEntorno();
   marcarOnline(window);
   await esperar(30);
   window._cache.stock = [{ productos: { nombre: "Tornillos" }, almacenes: { nombre: "Depósito" }, cantidad: 2, minimo: 10 }];
   window.renderResumen();
   const grid = document.getElementById("resumen-grid");
-  const cardAccion = grid.querySelector(".resumen-card-accion[data-ir-tab='inventario']");
-  assert.ok(cardAccion, "card accionable cuando hay alertas");
+  const alerts = document.getElementById("resumen-alertas-lista");
+  assert.ok(!grid.textContent.includes("Bajo mínimo"), "el resumen principal no debe duplicar el KPI");
+  assert.ok(alerts.querySelector(".alerta-ir-btn[data-ir-tab='inventario']"), "el bloque de alertas conserva el acceso al inventario");
+  assert.ok(alerts.querySelector(".alerta-item[data-ir-tab='inventario']"), "cada producto bajo mínimo conserva su fila accionable");
+  assert.match(alerts.textContent, /Tornillos/);
   window._cache.stock = [];
   window.renderResumen();
-  const grid2 = document.getElementById("resumen-grid");
-  assert.ok(!grid2.querySelector(".resumen-card-accion"), "sin card accionable cuando no hay alertas");
+  assert.ok(!alerts.querySelector(".alerta-item"), "sin alertas no se muestran filas de stock bajo");
+  assert.match(alerts.textContent, /Nada bajo el mínimo/);
 });
 
 test("R3: el helper irATab es idempotente (tab inexistente no lanza)", async () => {
