@@ -13,15 +13,18 @@
     var error = document.getElementById("login-error");
     var retry = document.getElementById("bc-boot-retry");
     var failures = Array.isArray(window.__BC_BOOT_FAILURES__) ? window.__BC_BOOT_FAILURES__ : [];
+    var isPreview = /^https:\/\/[a-z0-9][a-z0-9-]*-battlecruiser\.robvg9\.workers\.dev$/i.test(String(window.location.origin || ""));
     if (error) {
       error.textContent = failures.length
-        ? "No se pudo cargar un recurso de la vista previa (" + failures.slice(0, 3).join(", ") + "). Recarga para intentarlo otra vez."
-        : "La vista previa no terminó de iniciar. Recarga la página para intentarlo de nuevo.";
+        ? "No se pudo cargar un recurso (" + failures.slice(0, 3).join(", ") + "). Reintenta la carga."
+        : (isPreview
+          ? "La vista previa no terminó de iniciar. Recarga la página para intentarlo de nuevo."
+          : "BattleCruiser no terminó de iniciar. Reintenta la carga.");
       error.dataset.bcBootFailsafe = "1";
       error.hidden = false;
     }
     if (retry) {
-      retry.textContent = "Recargar vista previa";
+      retry.textContent = isPreview ? "Recargar vista previa" : "Reintentar inicio";
       retry.hidden = false;
       if (!retry.dataset.bcBootHandler) {
         retry.dataset.bcBootHandler = "1";
