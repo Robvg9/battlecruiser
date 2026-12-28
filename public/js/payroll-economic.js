@@ -168,22 +168,14 @@
     const csv='\ufeff'+[fields.join(';'),...(report.filas||[]).map(r=>fields.map(k=>cell(r[k],k)).join(';'))].join('\r\n');
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='battlecruiser-economia-'+String(report.mes).slice(0,7)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
-  function summaryAmount(value){
+    function summaryAmount(value){
     if(value==null||!Number.isFinite(Number(value)))return 'Saldo sin certificar';
     const amount=Math.abs(Number(value));
-    const formatted=new Intl.NumberFormat('es-CU',{minimumFractionDigits:2,maximumFractionDigits:2}).format(amount);
-    if(Number(value)>0)return 'Faltante 
-  window.BCPayrollEconomic={mount,refreshDashboard,reportHtml,balance};
-})();
-+formatted;
-    if(Number(value)<0)return 'Sobrante 
-  window.BCPayrollEconomic={mount,refreshDashboard,reportHtml,balance};
-})();
-+formatted;
-    return 'Cuadre perfecto 
-  window.BCPayrollEconomic={mount,refreshDashboard,reportHtml,balance};
-})();
-+formatted;
+    const formatted=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(amount);
+    const dollar=String.fromCharCode(36);
+    if(Number(value)>0)return 'Faltante '+dollar+formatted;
+    if(Number(value)<0)return 'Sobrante '+dollar+formatted;
+    return 'Cuadre perfecto '+dollar+formatted;
   }
   function syncSummaryVisibility(){
     const summary=document.getElementById('bc-economic-summary');
@@ -232,7 +224,7 @@
       const r=await rpc('bc7_payroll_economic_month',{p_mes:monthKey()+'-01'});
       if(seq!==dashboardSeq||uid!==owner()||!canRead())return;
       const stores=Array.isArray(r.almacenes)?r.almacenes:[];
-      const cueStores=stores.filter(s=>/la\\s+cueva|cueva/i.test(String(s.almacen||'')));
+      const cueStores=stores.filter(s=>/cueva/i.test(String(s.almacen||'')));
       const cue=cueStores[0]||stores[0]||null;
       if(summaryValue)summaryValue.textContent=cue?String(cue.almacen||'Cafetería La Cueva')+' · '+summaryAmount(cue.saldo_cierre):'Balance pendiente de certificación';
       el.hidden=false;
