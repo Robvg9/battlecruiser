@@ -38,6 +38,25 @@ export default {
     if (!isPreviewOrigin(url.origin)) {
       return env.ASSETS.fetch(request);
     }
+    // A stable branch-preview origin may already have an old Service Worker
+    // controlling its root navigation. This non-shell path bypasses its cached
+    // "/" response, then redirects to a query-marked document the old worker
+    // cannot satisfy from its unversioned shell cache.
+    if (url.pathname === "/__bc_preview/start") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return json({ error: "Método no permitido." }, 405);
+      }
+      const destination = new URL("/index.html?__bc_preview_sw_bypass=1", url.origin);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          "Location": destination.href,
+          "Cache-Control": "no-store, no-cache, must-revalidate",
+          "Pragma": "no-cache",
+        },
+      });
+    }
+
     // Force the preview shell and versioned core assets through the same
     // Worker asset manifest. Cloudflare may otherwise serve a cached bare "/"
     // separately from a fresh "/index.html" or query-versioned script.
