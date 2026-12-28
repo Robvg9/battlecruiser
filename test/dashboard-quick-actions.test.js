@@ -83,7 +83,7 @@ test("Owner dashboard quick actions open their actual destination or show a work
 
   const rootEl = window.document.getElementById("bc-owner-quick-actions");
   assert.ok(rootEl, "the dashboard shortcuts container must mount");
-  assert.match(ownerQuickActions,/grid-template-columns:repeat\\(3,minmax\\(0,1fr)\\)/,"the owner dashboard must use three shortcut columns");
+  assert.match(ownerQuickActions,/grid-template-columns:repeat\\(3,minmax\\(0,1fr\\)\\)/,"the owner dashboard must use three shortcut columns");
   assert.match(ownerQuickActions,/aspect-ratio:1\\/1/,"each owner shortcut must remain square");
   assert.match(ownerQuickActions,/flex-direction:column/,"shortcut icon and label must be vertically centered");
   const keys = ["purchase", "transfer", "price-changes", "low-stock", "jornada", "pending"];
