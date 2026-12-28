@@ -64,10 +64,10 @@ test("preview config invokes Worker first for root and every versioned core asse
   const worker = fs.readFileSync(path.join(ROOT, "preview-worker.mjs"), "utf8");
   const verifier = fs.readFileSync(path.join(ROOT, "test/verify-pr-preview-assets.js"), "utf8");
 
-  for (const route of ["/", "/index.html", "/app.js", "/service-worker.js", "/style.css", "/__bc_preview/*"]) {
+  for (const route of ["/", "/index.html", "/app.js", "/service-worker.js", "/style.css", "/js/preview-guard.js", "/vendor/supabase.js", "/js/core.js", "/js/auth.js", "/js/offline.js", "/js/network-core.js", "/js/loading-guard.js", "/__bc_preview/*"]) {
     assert.ok(config.includes('"'+route+'"'), "missing Worker-first route " + route);
   }
-  assert.deepEqual(connectedConfig.assets.run_worker_first, ["/", "/index.html", "/app.js", "/service-worker.js", "/style.css", "/__bc_preview/*"]);
+  assert.deepEqual(connectedConfig.assets.run_worker_first, ["/", "/index.html", "/app.js", "/service-worker.js", "/style.css", "/js/preview-guard.js", "/vendor/supabase.js", "/js/core.js", "/js/auth.js", "/js/offline.js", "/js/network-core.js", "/js/loading-guard.js", "/__bc_preview/*"]);
   assert.match(worker, /PREVIEW_CORE_ASSETS/);
   assert.match(worker, /url\.pathname === "\/" \? "\/index\.html"/);
   assert.match(worker, /__bc_preview_asset/);
