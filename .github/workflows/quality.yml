@@ -197,8 +197,10 @@ jobs:
           fetch-depth: 1
           clean: true
 
+      # Cold/warm samples require an active Service Worker; the shared PR preview intentionally disables it.
+      # Run the full six-profile benchmark against the successfully deployed production origin.
       - name: Run repeatable 3x cold / 3x warm startup benchmark
-        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
         shell: cmd
         run: npm run benchmark:startup
 

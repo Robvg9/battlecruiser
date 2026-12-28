@@ -262,6 +262,12 @@ test("Chromium LIVE E2E uses the same run-bound artifact but keeps byte-exact co
   const e2eBlock = quality.slice(e2eStep, e2eBlockEnd > e2eStep ? e2eBlockEnd : undefined);
   assert.doesNotMatch(e2eBlock, /github\.event_name == 'pull_request'/,
     'the shared PR preview disables Service Workers; full offline recovery must run only after a successful production deploy');
+  const benchmarkStep = quality.indexOf("- name: Run repeatable 3x cold / 3x warm startup benchmark");
+  const benchmarkBlockEnd = quality.indexOf("\n      - name:", benchmarkStep + 1);
+  const benchmarkBlock = quality.slice(benchmarkStep, benchmarkBlockEnd > benchmarkStep ? benchmarkBlockEnd : undefined);
+  assert.match(benchmarkBlock, /if: github\.event_name == 'workflow_run' && github\.event\.workflow_run\.conclusion == 'success'/);
+  assert.doesNotMatch(benchmarkBlock, /github\.event_name == 'pull_request'/,
+    'the cold/warm benchmark requires Service Worker control and therefore runs on the deployed production origin, not the guarded PR preview');
 });
 
 test("hosted Windows regression does not race exact-SHA release verification against deploy", () => {
