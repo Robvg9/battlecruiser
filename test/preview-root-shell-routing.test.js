@@ -73,3 +73,14 @@ test("preview config invokes Worker first for root and every versioned core asse
   assert.match(worker, /__bc_preview_asset/);
   assert.match(verifier, /sha256\(root\.body\) === sha256\(index\.body\)/);
 });
+
+test("stable branch preview has a non-shell entry that bypasses an old active worker", async () => {
+  const worker = (await workerModule).default;
+  const response = await worker.fetch(
+    new Request(PREVIEW_ORIGIN + "/__bc_preview/start", { method: "GET" }),
+    { ASSETS: { fetch: async () => new Response("unexpected static asset", { status: 200 }) } }
+  );
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), PREVIEW_ORIGIN + "/index.html?__bc_preview_sw_bypass=1");
+  assert.match(response.headers.get("cache-control"), /no-store/);
+});
