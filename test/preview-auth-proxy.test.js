@@ -183,6 +183,25 @@ test("non-proxy paths remain static assets", async () => {
   assert.equal(await response.text(), "static asset");
 });
 
+test("preview bootstrap route bypasses an old worker's cached root shell", async () => {
+  let staticAssetCalls = 0;
+  const response = await worker.fetch(new Request(PREVIEW_ORIGIN + "/__bc_preview/start", {
+    method: "GET",
+  }), {
+    ASSETS: {
+      fetch: async () => {
+        staticAssetCalls += 1;
+        return new Response("unexpected static asset", { status: 200 });
+      },
+    },
+  });
+
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), PREVIEW_ORIGIN + "/index.html?__bc_preview_sw_bypass=1");
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.equal(staticAssetCalls, 0, "bootstrap must be handled before the static asset binding");
+});
+
 test("versioned Cloudflare preview host passes preflight through its isolated Worker", async (t) => {
   const originalFetch = globalThis.fetch;
   let upstreamCalls = 0;
