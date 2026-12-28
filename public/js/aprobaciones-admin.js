@@ -41,7 +41,7 @@ function ensurePanel(){
   return b;
 }
 const listEl=()=>{const p=ensurePanel();return p&&p.querySelector('#admin-aprobaciones-lista')};
-function ensureApprovalCardStyles(){if(document.getElementById('bc-admin-approval-card-style'))return;const style=document.createElement('style');style.id='bc-admin-approval-card-style';style.textContent='#admin-aprobaciones .bc-admin-approval-card{display:grid;gap:7px;margin:8px 0;padding:12px;border:1px solid rgba(212,176,92,.22);border-radius:12px;background:var(--stone-2,#1a3830)}#admin-aprobaciones .bc-admin-approval-card-head{display:flex;align-items:center;gap:8px}#admin-aprobaciones .bc-admin-approval-card-head strong{font-size:.94rem;line-height:1.3}#admin-aprobaciones .bc-admin-approval-detail{margin:0;color:var(--mist,#c9c0a8);font-size:.84rem;line-height:1.45;overflow-wrap:anywhere}#admin-aprobaciones .bc-admin-approval-card .btn-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:2px}#admin-aprobaciones .bc-admin-approval-card .cc-accion{flex:1 1 120px;margin:0}#admin-aprobaciones .bc-admin-approval-card .bc-admin-approval-primary{border-color:var(--gold-bright,var(--gold));font-weight:750}body.bc-theme-light #admin-aprobaciones .bc-admin-approval-card{background:#f5f3ec;border-color:#c8bea8}body.bc-theme-light #admin-aprobaciones .bc-admin-approval-detail{color:#586157}';document.head.appendChild(style)}
+function ensureApprovalCardStyles(){if(document.getElementById('bc-admin-approval-card-style'))return;const style=document.createElement('style');style.id='bc-admin-approval-card-style';style.textContent='#admin-aprobaciones .bc-admin-approval-card{display:grid;gap:7px;margin:8px 0;padding:12px;border:1px solid rgba(212,176,92,.22);border-radius:12px;background:var(--stone-2,#1a3830)}#admin-aprobaciones .bc-admin-approval-card-jornada{border-color:rgba(117,177,148,.58);background:linear-gradient(135deg,rgba(41,89,68,.34),var(--stone-2,#1a3830))}#admin-aprobaciones .bc-admin-approval-card-jornada .bc-admin-approval-card-head strong{color:var(--sage,#9dc9a9)}body.bc-theme-light #admin-aprobaciones .bc-admin-approval-card-jornada{background:#eaf3eb;border-color:#91b59a}body.bc-theme-light #admin-aprobaciones .bc-admin-approval-card-jornada .bc-admin-approval-card-head strong{color:#315f42}#admin-aprobaciones .bc-admin-approval-card-head{display:flex;align-items:center;gap:8px}#admin-aprobaciones .bc-admin-approval-card-head strong{font-size:.94rem;line-height:1.3}#admin-aprobaciones .bc-admin-approval-detail{margin:0;color:var(--mist,#c9c0a8);font-size:.84rem;line-height:1.45;overflow-wrap:anywhere}#admin-aprobaciones .bc-admin-approval-card .btn-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:2px}#admin-aprobaciones .bc-admin-approval-card .cc-accion{flex:1 1 120px;margin:0}#admin-aprobaciones .bc-admin-approval-card .bc-admin-approval-primary{border-color:var(--gold-bright,var(--gold));font-weight:750}body.bc-theme-light #admin-aprobaciones .bc-admin-approval-card{background:#f5f3ec;border-color:#c8bea8}body.bc-theme-light #admin-aprobaciones .bc-admin-approval-detail{color:#586157}';document.head.appendChild(style)}
 function row(title,detail,buttons){ensureApprovalCardStyles();const d=document.createElement('article');d.className='bc-admin-approval-card';d.innerHTML='<div class="bc-admin-approval-card-head"><strong>'+esc(title)+'</strong></div><p class="bc-admin-approval-detail">'+esc(detail)+'</p>';const box=document.createElement('div');box.className='btn-row';buttons.forEach((b,index)=>{const x=document.createElement('button');x.type='button';x.className='cc-accion'+(index===0?' bc-admin-approval-primary':'');x.textContent=b.text;x.disabled=!!b.disabled;if(!b.disabled)x.onclick=event=>b.fn.call(x,event,x);box.appendChild(x)});d.appendChild(box);return d}
 async function load(){
   if(!canAdmin()){hideApprovalPanel();return}
@@ -79,7 +79,7 @@ async function load(){
     if(job.k==='c')data.filter(x=>['CON_DIFERENCIA','EN_REVISION'].includes(x.estado)).forEach(x=>rows.push({rank:2,node:renderCuadre(x)}));
     if(job.k==='pw')data.forEach(x=>rows.push({rank:3,node:renderPayrollWithdrawal(x)}));
     if(job.k==='td')data.forEach(x=>rows.push({rank:2,node:renderTransferDiscrepancy(x)}));
-    if(job.k==='o')data.filter(x=>!(String(x.tipo||'').toLowerCase()==='gasto'&&payrollIds.has(String(x.id)))).forEach(x=>rows.push({rank:3,node:renderOperativa(x)}));
+    if(job.k==='o')data.filter(x=>!(String(x.tipo||'').toLowerCase()==='gasto'&&payrollIds.has(String(x.id)))).forEach(x=>rows.push({rank:x.tipo==='jornada_revision'?-1:3,node:renderOperativa(x)}));
   });
   rows.sort((a,b)=>a.rank-b.rank);
   if(typeof window.bcActualizarBadgeAprobacionesAdmin==='function')window.bcActualizarBadgeAprobacionesAdmin(rows.length);
@@ -141,9 +141,11 @@ function showStockMinimumAction(error){
 function renderOperativa(x){
   const user=x.usuario_nombre||'La responsable';
   if(x.tipo==='jornada_revision'){
-    return row('📊 Jornada completa · revisión pendiente',
+    const card=row('📊 Jornada completa · revisión pendiente',
       (x.almacen_nombre||'Almacén')+' · '+(x.resumen||'Liquidación por revisar')+' · Estado '+(x.estado||'EN_CURSO'),
       [{text:'Abrir liquidación',fn:()=>{if(typeof window.bcAbrirRevisionJornada==='function')window.bcAbrirRevisionJornada(x.id);else alert('No se ha cargado el módulo de revisión. Actualiza BattleCruiser.')}}]);
+    card.classList.add('bc-admin-approval-card-jornada');
+    return card;
   }
   if(x.tipo==='recepcion_inventario_jornada'){
     return row('📦 Recepción inventario compartido · revisión pendiente',
