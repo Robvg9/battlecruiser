@@ -66,6 +66,28 @@ async function fetchText(assetPath, attempt) {
   };
 }
 
+async function verifyPreviewBootstrapEntry() {
+  const response = await fetch(base + "/__bc_preview/start", {
+    method: "GET",
+    cache: "no-store",
+    redirect: "manual",
+    headers: { "cache-control": "no-cache", pragma: "no-cache" },
+    signal: AbortSignal.timeout(15000),
+  });
+  const expected = base + "/index.html?__bc_preview_sw_bypass=1";
+  if (
+    response.status !== 302 ||
+    response.headers.get("location") !== expected ||
+    !/no-store/i.test(String(response.headers.get("cache-control") || ""))
+  ) {
+    throw new Error(
+      "Preview startup entry failed: status=" + response.status +
+      " location=" + String(response.headers.get("location") || "missing")
+    );
+  }
+  console.log("[preview-boot] PASS — stale-Service-Worker bypass entry redirects to the current HTML");
+}
+
 async function verifyPreviewBootAssets() {
   for (const assetPath of REQUIRED_BOOT_ASSETS) {
     const sourcePath = path.join(publicDirectory, assetPath);
@@ -161,6 +183,7 @@ async function verifyPreviewAuthProxies() {
           "[preview] PASS — / and /index.html share the exact shell; app.js and Service Worker HTTP 200; app=" +
           expectedAppVersion + " sw=" + expectedSwVersion
         );
+        await verifyPreviewBootstrapEntry();
         await verifyPreviewBootAssets();
         await verifyPreviewAuthProxies();
         // Return normally so Undici/Node can close completed fetch sockets cleanly.
