@@ -1,7 +1,67 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<script>document.documentElement.classList.add('bc-auth-booting');setTimeout(function(){if(!document.getElementById('login-form')?.hasAttribute('aria-busy'))document.documentElement.classList.remove('bc-auth-booting')},15000)</script>
+<script>
+(function () {
+  var root = document.documentElement;
+  root.classList.add("bc-auth-booting");
+  var timer = window.setTimeout(function () {
+    if (!root.classList.contains("bc-auth-booting")) return;
+    root.classList.remove("bc-auth-booting");
+    var form = document.getElementById("login-form");
+    if (form) form.removeAttribute("aria-busy");
+    var error = document.getElementById("login-error");
+    var retry = document.getElementById("bc-boot-retry");
+    var failures = Array.isArray(window.__BC_BOOT_FAILURES__) ? window.__BC_BOOT_FAILURES__ : [];
+    if (error) {
+      error.textContent = failures.length
+        ? "No se pudo cargar un recurso de la vista previa (" + failures.slice(0, 3).join(", ") + "). Recarga para intentarlo otra vez."
+        : "La vista previa no terminó de iniciar. Recarga la página para intentarlo de nuevo.";
+      error.dataset.bcBootFailsafe = "1";
+      error.hidden = false;
+    }
+    if (retry) {
+      retry.textContent = "Recargar vista previa";
+      retry.hidden = false;
+      if (!retry.dataset.bcBootHandler) {
+        retry.dataset.bcBootHandler = "1";
+        retry.addEventListener("click", function () { window.location.reload(); });
+      }
+    }
+  }, 20000);
+
+  window.__BC_CLEAR_BOOT_FAILSAFE__ = function () {
+    window.clearTimeout(timer);
+    root.classList.remove("bc-auth-booting");
+    var form = document.getElementById("login-form");
+    if (form) form.removeAttribute("aria-busy");
+    var error = document.getElementById("login-error");
+    if (error && error.dataset.bcBootFailsafe === "1") {
+      error.textContent = "";
+      error.hidden = true;
+      delete error.dataset.bcBootFailsafe;
+    }
+    var retry = document.getElementById("bc-boot-retry");
+    if (retry) retry.hidden = true;
+  };
+
+  window.__BC_BOOT_FAILURES__ = [];
+  window.addEventListener("error", function (event) {
+    var target = event && event.target;
+    if (target && target.tagName === "SCRIPT" && target.src) {
+      try {
+        var path = new URL(target.src, window.location.href).pathname.split("/").slice(-2).join("/");
+        if (path && window.__BC_BOOT_FAILURES__.indexOf(path) === -1) window.__BC_BOOT_FAILURES__.push(path);
+      } catch (_) {}
+    } else if (event && event.filename) {
+      try {
+        var failedPath = new URL(event.filename, window.location.href).pathname.split("/").slice(-2).join("/");
+        if (failedPath && window.__BC_BOOT_FAILURES__.indexOf(failedPath) === -1) window.__BC_BOOT_FAILURES__.push(failedPath);
+      } catch (_) {}
+    }
+  }, true);
+})();
+</script>
 <style>.bc-auth-booting #login-form{visibility:hidden!important;pointer-events:none}.bc-auth-booting .center-col:before{content:"Abriendo BattleCruiser…";color:var(--gold);padding:2rem}</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -99,7 +159,8 @@
       <label class="bc-remember-access" for="bc-remember-access"><input id="bc-remember-access" type="checkbox"><span>Recordar mi acceso en este dispositivo</span></label>
       <p class="footnote bc-remember-help">Recuerda tu usuario y permite guardar la contrase&ntilde;a en el gestor seguro del dispositivo, si est&aacute; disponible. Act&iacute;valo solo en tu dispositivo personal.</p>
       <button type="submit" id="login-btn">Entrar</button>
-      <p class="error" id="login-error"></p>
+      <p class="error" id="login-error" role="alert" hidden></p>
+      <button type="button" class="login-utility" id="bc-boot-retry" hidden>Recargar vista previa</button>
       <p class="footnote">¿Perdiste el acceso? Escribe tu usuario para solicitar recuperación a Administración.</p>
       <button type="button" class="login-utility" id="password-recovery-request-btn">Enviar solicitud a Administración</button>
       <p class="msg" id="password-recovery-msg" role="status" aria-live="polite"></p>
@@ -729,7 +790,7 @@
     </footer>
   </div>
 
-<script src="js/preview-guard.js?v=1.4"></script>
+<script src="js/preview-guard.js?v=1.5"></script>
 <script src="vendor/supabase.js?v=2.117.3"></script>
 <script src="js/core.js?v=9.5.265-auth-session-sync"></script>
 <script src="js/auth.js?v=9.5.266-update-version-gate"></script>
