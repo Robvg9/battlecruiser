@@ -48,16 +48,17 @@
         const start=r.fecha_inicio||r.fecha, end=r.fecha_fin||start;
         const trace=(r.fuentes_compensacion||[]).map(x=>pair(x.fecha,fmt(x.importe))).join('');
         const state=active?(r.final_confirmado?'Por aprobar':'En curso'):status(r.estado);
-        const review=!active&&r.estado==='REVISION_MANUAL'&&r.revision?'<button type="button" class="cc-accion" data-bcecon-review="'+esc(r.salario_id)+'" data-bcecon-discounts="'+esc(r.descuentos)+'">Ver propuesta y decidir</button>':'';
-        const reviewNotice=!active&&r.estado==='REVISION_MANUAL'&&r.revision==='APROBACION_DUENO_PENDIENTE'?'<p class="muted" role="status">Pendiente de tu aprobación. Puedes esperar a que cierren otras Jornadas: no se aplicará ningún descuento ni compensación mientras no confirmes.</p>':'';
-        return '<details style="border-top:1px solid #8899aa40"><summary style="'+grid+';cursor:pointer"><span style="text-align:left;overflow-wrap:anywhere"><b>› '+esc(r.dependienta||'Jornada')+'</b><small style="display:block">'+esc(date(start)+'–'+date(end))+'</small>'+(active?'<small>'+esc(state)+'</small>':'')+'</span><span>'+amount(d)+'</span><span>'+amount(b)+'</span></summary><div style="padding:0 4px 12px">'+
+        const review=!active&&r.estado==='REVISION_MANUAL'&&r.revision?'<button type="button" class="cc-accion" data-bcecon-review="'+esc(r.salario_id)+'" data-bcecon-discounts="'+esc(r.descuentos)+'">Resolver revisión</button>':'';
+        const reviewNotice=!active&&r.estado==='REVISION_MANUAL'&&r.revision==='APROBACION_DUENO_PENDIENTE'?'<p class="muted" role="status">No se aplicará ningún descuento ni compensación hasta que confirmes la propuesta.</p>':'';
+        const reviewAction=review?'<div class="bc-economic-review-action" role="group" aria-label="Revisión económica pendiente" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 10px;padding:10px 12px;border:1px solid rgba(212,176,92,.28);border-radius:10px;background:rgba(212,176,92,.07)"><span><strong style="display:block">Revisión pendiente</strong><small>Debes decidir antes de acreditar este salario.</small></span>'+review+'</div>':'';
+        return reviewAction+'<details style="border-top:1px solid #8899aa40"><summary style="'+grid+';cursor:pointer"><span style="text-align:left;overflow-wrap:anywhere"><b>› '+esc(r.dependienta||'Jornada')+'</b><small style="display:block">'+esc(date(start)+'–'+date(end))+'</small>'+(active?'<small>'+esc(state)+'</small>':'')+'</span><span>'+amount(d)+'</span><span>'+amount(b)+'</span></summary><div style="padding:0 4px 12px">'+
           (r.aplica_ganancia_limpia===false?'<small>Anterior al corte</small>':'')+
           (active&&!r.final_confirmado?'<small>Jornadas en curso · avance provisional. Falta inventario final. El efectivo no equivale a las ventas totales.</small>'+
           (Number(r.tramos)>0?info('Ventas atribuidas',r.ventas_atribuidas)+info('Salario parcial',r.salario_sobre_atribuidas)+'<small>'+esc(r.tramos_con_costo)+'/'+esc(r.tramos)+' tramos con costo. El importe no es el salario total ni está listo para pagar.</small>':''):'')+
           info('Efectivo recibido',r.efectivo??r.efectivo_aprobado)+info('Ventas',r.ventas??r.ventas_totales_provisionales)+info('Gastos',r.gastos)+info('Reinversiones',r.reinversiones)+info('Bajas (venta)',r.bajas_venta)+
           (r.familias_total_costo?pair('Productos con costo',r.costos_con_cobertura+' / '+r.familias_total_costo):'')+
           info(active?'Ganancia limpia provisional':r.ganancia_limpia==null?'Ganancia estimada':'Ganancia limpia',r.ganancia_limpia??r.ganancia_limpia_estimada??r.ganancia_limpia_provisional)+
-          info(active?'Salario provisional':'Salario bruto',r.salario_bruto??r.salario_total_provisional)+info('Compensado',r.compensacion)+trace+info('Descuentos',r.descuentos)+info(['RETENIDO','REVISION_MANUAL'].includes(r.estado)?'Retenido · provisional':'Neto',r.salario_neto)+pair('Estado',state)+(r.revision?pair('Revisión',reason(r.revision)):'')+reviewNotice+review+'</div></details>';
+          info(active?'Salario provisional':'Salario bruto',r.salario_bruto??r.salario_total_provisional)+info('Compensado',r.compensacion)+trace+info('Descuentos',r.descuentos)+info(['RETENIDO','REVISION_MANUAL'].includes(r.estado)?'Retenido · provisional':'Neto',r.salario_neto)+pair('Estado',state)+(r.revision?pair('Revisión',reason(r.revision)):'')+reviewNotice+'</div></details>';
       }
       for(const r of rows){
         const inside=store&&r.fecha_inicio>=store.inicio;
@@ -152,7 +153,7 @@
         });
         await refresh();await refreshDashboard();
         host.querySelector('[data-bcecon-status]').textContent=r.estado==='RESUELTO'
-          ?'Aprobado por ti. Compensación: '+fmt(r.compensacion)+' · Descuento aplicado: '+fmt(r.descuento)+'. El pago conserva su aprobación manual.'
+          ?'Revisión económica aprobada. Compensación: '+fmt(r.compensacion)+' · Descuento económico: '+fmt(r.descuento)+'. En Nómina → Salarios puedes decidir ahora un descuento manual adicional antes de pagar.'
           :reason(r.razon||'EVIDENCIA_INCOMPLETA');
       }catch(e){host.querySelector('[data-bcecon-status]').textContent=String(e.message||e);}
       finally{b.disabled=false;}

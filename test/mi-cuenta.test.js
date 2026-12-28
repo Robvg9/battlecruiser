@@ -104,7 +104,7 @@ test("Mi Cuenta loads its shared modal dependency before the profile module and 
   assert.ok(index.includes('id="mi-cuenta-btn"'), "header must expose Mi Cuenta");
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>[\s\S]*?<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/,
     "the shared manager must execute before the directly loaded profile feature");
-  assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/,
+  assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261228\.1"><\/script>/,
     "critical Configuración scroll fix must load directly from the shell");
   assert.ok(css.includes(".bc-modal-overlay"), "shared overlay structure must be defined centrally");
   assert.ok(css.includes(".bc-modal-dialog"), "shared dialog scrolling primitive must be defined centrally");

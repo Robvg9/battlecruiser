@@ -60,6 +60,6 @@ test("automatic CuevaCoin credit requires the owner decision as well as a ready 
 });
 
 test("the payroll bridge cache version is bumped together across app and service worker",()=>{
-  assert.match(app,/\["payroll-bridge\.js","2\.0"\]/);
-  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=2\.0/);
+  assert.match(app,/\["payroll-bridge\.js","2\.1"\]/);
+  assert.match(sw,/\.\/js\/payroll-bridge\.js\?v=2\.1/);
 });

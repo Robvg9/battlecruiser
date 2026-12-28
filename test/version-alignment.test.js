@@ -177,7 +177,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(sw, /\.\/js\/hotfix-pulido-20260903b\.js\?v=20261105\.2/);
   assert.match(sw, /\.\/js\/section-scope-fix\.js\?v=20261030\.1/);
   assert.doesNotMatch(app, /\["ui-ajustes-panel\.js","96\.2"\]/, "legacy settings drawer must not load with the Preferences tab");
-  assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
+  assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261228\.1"><\/script>/);
   assert.match(app, /\["configuracion\.js","20261209\.1"\]/, "connectivity panel must bypass stale cached layout");
   assert.ok(index.includes('<script src="js/navegacion.js?v=9.5.66"></script>'), "canonical Jornada navigation needs a cache-busted script");
   assert.match(index, /<script src="js\/operacion-humana\.js\?v=9\.5\.65"><\/script>/, "Turnos history must load the fixed warehouse-filter script");
@@ -210,7 +210,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.267-update-version-gate"><\/script>/);
   assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.267-update-version-gate/);
   assert.match(index, /<script src="js\/catalogos\.js\?v=20261106\.1"><\/script>/);
-  assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
+  assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261228\.1"><\/script>/);
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>/);
   assert.match(index, /<script src="js\/mi-cuenta\.js\?v=1\.3"><\/script>/);
   assert.ok(index.indexOf("js/bc-modal-manager.js?v=1.1") < index.indexOf("js/mi-cuenta.js?v=1.3"));
@@ -238,7 +238,7 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(sw, /\.\/js\/bc-modal-manager\.js\?v=1\.1/);
   assert.match(sw, /\.\/js\/mi-cuenta\.js\?v=1\.3/);
   assert.match(sw, /\.\/js\/bc7-jornada-ui\.js\?v=8.23/, "the Step 7 workflow is available in the offline static cache");
-  assert.match(sw, /\.\/js\/hotfix-configuracion-20260902\.js\?v=20261020\.4/);
+  assert.match(sw, /\.\/js\/hotfix-configuracion-20260902\.js\?v=20261228\.1/);
 
   const networkCore = fs.readFileSync('public/js/network-core.js', 'utf8');
   const config = fs.readFileSync('public/js/configuracion.js', 'utf8');

@@ -20,6 +20,18 @@ test("monthly summary shows payment states, source traces and unknown clean prof
  assert.match(markup,/Ganancia limpia/);assert.match(markup,/Pendiente/);assert.match(markup,/Listo para acreditar/);
  assert.match(markup,/2026-12-03/);assert.match(markup,/Faltante/);assert.doesNotMatch(markup,/<img src=x/);
 });
+test("economic review action is visible without expanding the jornada row",t=>{
+ const {api}=fixture(t);
+ const markup=api.reportHtml({resumen:{},almacenes:[{almacen_id:"store",almacen:"Cafetería La Cueva",inicio:"2026-12-07",saldo_cierre:11769}],filas:[{almacen_id:"store",salario_id:"salary-review",dependienta:"Adriana",fecha_inicio:"2026-12-19",fecha_fin:"2026-12-20",diferencia:11570,descuentos:0,salario_bruto:10557.5,salario_neto:10557.5,estado:"REVISION_MANUAL",revision:"APROBACION_DUENO_PENDIENTE"}]});
+ const button=markup.indexOf('data-bcecon-review="salary-review"');
+ const row=markup.indexOf('<details');
+ assert.ok(button>=0,"the owner must have a visible action for the pending review");
+ assert.ok(button<row,"the review action must appear before the collapsed details element");
+ assert.match(markup,/Resolver revisión/);
+ assert.match(markup,/Revisión pendiente/);
+ assert.match(markup,/Debes decidir antes de acreditar este salario/);
+});
+
 test("dashboard discards delayed reports from previous account, never reveals them to worker",async t=>{
  const {w,api,change}=fixture(t);
  let finish;w.BCPayrollBridge={rpc:()=>new Promise(resolve=>{finish=resolve;})};
@@ -39,7 +51,7 @@ test("dashboard and monthly report call read-only admin RPC, not credit actions"
 });
 test("loader and Service Worker use same economic module",()=>{
  const a=fs.readFileSync("public/app.js","utf8"),s=fs.readFileSync("public/service-worker.js","utf8");
- assert.match(a,/\["payroll-economic\.js","1\.6"\]/);assert.match(s,/payroll-economic\.js\?v=1\.6/);
+ assert.match(a,/\["payroll-economic\.js","1\.7"\]/);assert.match(s,/payroll-economic\.js\?v=1\.7/);
 });
 test("an owner can defer the decision; canceling the proposal never applies money",async t=>{
  const {w,api}=fixture(t),host=w.document.getElementById("host"),calls=[];
@@ -80,7 +92,7 @@ test("explicit approval sends the exact previewed amounts and coverage date",asy
  assert.equal(approval[1].p_expected_discount,4570);
  assert.equal(approval[1].p_expected_available,7000);
  assert.equal(approval[1].p_coverage_end,"2026-12-25");
- assert.match(host.querySelector("[data-bcecon-status]").textContent,/Aprobado por ti/);
+ assert.match(host.querySelector("[data-bcecon-status]").textContent,/Revisión económica aprobada/);assert.match(host.querySelector("[data-bcecon-status]").textContent,/descuento manual adicional/);
 });
 
 test("partial coverage is explicit and retained wage is provisional",t=>{
