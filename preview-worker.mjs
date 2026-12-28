@@ -16,7 +16,7 @@ const LOGIN_FUNCTION_URL = "https://papxnkkjtkxsitcsvcme.supabase.co/functions/v
 const LOGIN_PROXY_PATH = "/__bc_preview/functions/v1/bc-username-login";
 const RECOVERY_FUNCTION_URL = "https://papxnkkjtkxsitcsvcme.supabase.co/functions/v1/bc-password-recovery-admin";
 const RECOVERY_PROXY_PATH = "/__bc_preview/functions/v1/bc-password-recovery-admin";
-const PREVIEW_CORE_ASSETS = new Set(["/", "/index.html", "/app.js", "/service-worker.js", "/style.css"]);
+const PREVIEW_CORE_ASSETS = new Set(["/", "/index.html", "/app.js", "/service-worker.js", "/style.css", "/js/preview-guard.js", "/vendor/supabase.js", "/js/core.js", "/js/auth.js", "/js/offline.js", "/js/network-core.js", "/js/loading-guard.js"]);
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
