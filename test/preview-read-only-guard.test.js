@@ -58,7 +58,7 @@ test("branch and commit previews use the same-origin auth proxy; LIVE does not",
   assert.match(auth,/PREVIEW_HOST_PATTERN/);
   assert.match(worker,/PREVIEW_HOST_PATTERN/);
   const workerFirst=JSON.parse(config).assets.run_worker_first;
-  for(const route of ["/","/index.html","/app.js","/service-worker.js","/style.css","/__bc_preview/*"])assert.ok(workerFirst.includes(route),"missing Worker-first route "+route);
+  for(const route of ["/","/index.html","/app.js","/service-worker.js","/style.css","/js/preview-guard.js","/vendor/supabase.js","/js/core.js","/js/auth.js","/js/offline.js","/js/network-core.js","/js/loading-guard.js","/__bc_preview/*"])assert.ok(workerFirst.includes(route),"missing Worker-first route "+route);
   const previewWorker=(await import("../preview-worker.mjs")).default;
   const env={ASSETS:{fetch:async()=>new Response("ASSETS")}};
   for(const origin of [BRANCH,COMMIT_PREVIEW]){
