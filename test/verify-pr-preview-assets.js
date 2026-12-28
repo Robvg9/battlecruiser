@@ -10,8 +10,38 @@ if (!previewName || !/^[a-z0-9-]+$/.test(previewName)) {
 const base = "https://" + previewName + ".robvg9.workers.dev";
 const appSource = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
 const swSource = fs.readFileSync(path.join(__dirname, "..", "public", "service-worker.js"), "utf8");
-const indexSource = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
+const publicDirectory = path.join(__dirname, "..", "public");
+const indexSource = fs.readFileSync(path.join(publicDirectory, "index.html"), "utf8");
 const sha256 = (value) => require("node:crypto").createHash("sha256").update(String(value).replace(/\r\n/g, "\n")).digest("hex");
+const REQUIRED_BOOT_ASSETS = [
+  "js/preview-guard.js",
+  "vendor/supabase.js",
+  "js/core.js",
+  "js/auth.js",
+  "js/offline.js",
+  "js/network-core.js",
+  "js/loading-guard.js",
+];
+
+function extractBootAssetUrls(html) {
+  const urls = new Map();
+  const scriptPattern = /<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi;
+  let match;
+  while ((match = scriptPattern.exec(html))) {
+    const parsed = new URL(match[1], base);
+    const relativePath = decodeURIComponent(parsed.pathname).replace(/^\/+/, "");
+    if (REQUIRED_BOOT_ASSETS.includes(relativePath)) {
+      urls.set(relativePath, parsed.pathname + parsed.search);
+    }
+  }
+  const missing = REQUIRED_BOOT_ASSETS.filter((asset) => !urls.has(asset));
+  if (missing.length) {
+    throw new Error("Preview HTML is missing boot-critical script tags: " + missing.join(", "));
+  }
+  return urls;
+}
+
+const bootAssetUrls = extractBootAssetUrls(indexSource);
 const expectedAppVersion = (appSource.match(/const VERSION="([^"]*)"/) || [])[1];
 const expectedSwVersion = (swSource.match(/BC_SW_VERSION = "([^"]*)"/) || [])[1];
 if (!expectedAppVersion || !expectedSwVersion) {
@@ -28,7 +58,53 @@ async function fetchText(assetPath, attempt) {
     redirect: "follow",
   });
   const body = await response.text();
-  return { status: response.status, body, url: response.url };
+  return {
+    status: response.status,
+    body,
+    url: response.url,
+    contentType: String(response.headers.get("content-type") || ""),
+  };
+}
+
+async function verifyPreviewBootstrapEntry() {
+  const response = await fetch(base + "/__bc_preview/start", {
+    method: "GET",
+    cache: "no-store",
+    redirect: "manual",
+    headers: { "cache-control": "no-cache", pragma: "no-cache" },
+    signal: AbortSignal.timeout(15000),
+  });
+  const expected = base + "/index.html?__bc_preview_sw_bypass=1";
+  if (
+    response.status !== 302 ||
+    response.headers.get("location") !== expected ||
+    !/no-store/i.test(String(response.headers.get("cache-control") || ""))
+  ) {
+    throw new Error(
+      "Preview startup entry failed: status=" + response.status +
+      " location=" + String(response.headers.get("location") || "missing")
+    );
+  }
+  console.log("[preview-boot] PASS — stale-Service-Worker bypass entry redirects to the current HTML");
+}
+
+async function verifyPreviewBootAssets() {
+  for (const assetPath of REQUIRED_BOOT_ASSETS) {
+    const sourcePath = path.join(publicDirectory, assetPath);
+    const localSource = fs.readFileSync(sourcePath, "utf8");
+    const assetUrl = bootAssetUrls.get(assetPath);
+    const result = await fetchText(assetUrl, 1);
+    if (result.status !== 200) {
+      throw new Error(assetPath + " failed to load in preview: HTTP " + result.status);
+    }
+    if (!/javascript|ecmascript/i.test(result.contentType)) {
+      throw new Error(assetPath + " has an unexpected content-type: " + (result.contentType || "missing"));
+    }
+    if (sha256(result.body) !== sha256(localSource)) {
+      throw new Error(assetPath + " bytes do not match the reviewed commit; preview may be serving stale JavaScript.");
+    }
+    console.log("[preview-boot] PASS — " + assetPath + " HTTP 200, JavaScript MIME, exact source SHA");
+  }
 }
 
 async function verifyPreviewAuthProxy(functionSlug) {
@@ -107,6 +183,8 @@ async function verifyPreviewAuthProxies() {
           "[preview] PASS — / and /index.html share the exact shell; app.js and Service Worker HTTP 200; app=" +
           expectedAppVersion + " sw=" + expectedSwVersion
         );
+        await verifyPreviewBootstrapEntry();
+        await verifyPreviewBootAssets();
         await verifyPreviewAuthProxies();
         // Return normally so Undici/Node can close completed fetch sockets cleanly.
         return;

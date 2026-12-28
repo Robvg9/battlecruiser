@@ -834,7 +834,7 @@ function bcPendingErrorText(op) {
   if(op.estado!=="REQUIERE_ATENCION")return "";
   const raw=String(op.ultimo_error||"").toLowerCase();
   if(/permiso|permission|denied|42501|autoriz/.test(raw))return "El servidor no autorizó la operación. Revisa tus permisos.";
-  if(/stock|existencia|insuficiente/.test(raw))return "Revisa las existencias disponibles antes de reintentar.";
+  if(/stock|existencia|insuficiente/.test(raw))return "Stock insuficiente en el almacén de origen. Comprueba las existencias confirmadas antes de reintentar.";
   if(/receptor|recibido|usuario inactivo/.test(raw))return "Revisa la persona que recibe y su estado.";
   return "No se pudo confirmar la operación. Revísala antes de reintentar.";
 }
@@ -980,6 +980,7 @@ function detalleOperacionPendiente(op) {
     '<div class="bc-pending-detail-body">'+body+'</div>'+
     '<p class="bc-pending-note">'+(attention?'<strong>Motivo de atención</strong><br>':'')+escHtml(hint)+'</p>'+
     (attention&&Number(op.intentos)>0?'<p class="bc-pending-sub">Intentos: '+Number(op.intentos)+'</p>':'')+
+    (attention&&op.ultimo_error?'<details class="bc-pending-technical"><summary>Motivo técnico devuelto por el servidor</summary><pre>'+escHtml(String(op.ultimo_error))+'</pre></details>':'')+
     (op.tipo==="transferencia"&&!attention?'<div class="bc-pending-share-row" data-bc-pending-share></div>':'')+
     (attention?'<div class="detalle-acciones bc-pending-actions"><button type="button" class="pendiente-accion-btn pendiente-reintentar-btn" data-id="'+escHtml(op.id)+'">Reintentar</button><button type="button" class="pendiente-accion-btn pendiente-eliminar-btn" data-id="'+escHtml(op.id)+'">Eliminar operación</button></div>':'');
 }
@@ -1010,43 +1011,74 @@ function cerrarDetalleOperacion() {
 // Reintentar una operacion en REQUIERE_ATENCION: la baja a PENDIENTE usando
 let _reintentandoPanel = false; // anti doble accion rapida sobre el mismo boton
 async function reintentarOperacionPendiente(id, btn) {
+  const failure=message=>({ok:false,state:null,message});
   if (_reintentandoPanel || _sincronizando) {
-    setMsg("msg-pendientes", "Ya hay una sincronizaci\u00f3n en curso. Esper\u00e1 un momento.", false);
-    return;
+    const message="Ya hay una sincronización en curso. Espera a que termine.";
+    setMsg("msg-pendientes",message,false);
+    return failure(message);
   }
   const op = await obtenerOperacionPendiente(id);
   if (!op) {
-    setMsg("msg-pendientes", "La operaci\u00f3n ya no existe.", false);
+    const message="La operación ya no existe en la cola local.";
+    setMsg("msg-pendientes",message,false);
     await refrescarPanelPendientes();
-    return;
+    return failure(message);
   }
   if (op.estado !== "REQUIERE_ATENCION") {
-    setMsg("msg-pendientes", "Esta operaci\u00f3n no requiere reintento manual ahora mismo.", false);
-    return;
+    const message="No requiere reintento: la operación ya está sincronizándose o dejó de estar en estado de atención.";
+    setMsg("msg-pendientes",message,false);
+    return failure(message);
   }
   if (!navigator.onLine) {
-    setMsg("msg-pendientes", "Sin conexi\u00f3n ahora mismo. Se sincronizar\u00e1 solo al recuperar Internet.", false);
-    return;
+    const message="No hay conexión. La operación se conserva y no se ha vuelto a enviar.";
+    setMsg("msg-pendientes",message,false);
+    return failure(message);
   }
   _reintentandoPanel = true;
   if (btn) { btn.disabled = true; }
   try {
-    const actualizada = await actualizarOperacionPendiente(id, {
-      estado: "PENDIENTE",
-    });
+    const actualizada = await actualizarOperacionPendiente(id, { estado: "PENDIENTE" });
     if (!actualizada) {
-      setMsg("msg-pendientes", "No se pudo reintentar la operaci\u00f3n.", false);
-      return;
+      const message="No se pudo preparar el reintento. La operación original se conserva.";
+      setMsg("msg-pendientes",message,false);
+      return failure(message);
     }
     cerrarDetalleOperacion();
     await refrescarPanelPendientes();
-    // Delegar al flujo de sincronizacion existente (respeta _sincronizando).
-    // El finally de sincronizarCola ya refresca el panel; no hace falta
-    // una llamada explicita extra aca (seria duplicada).
+    // Reutiliza el sincronizador canónico y la misma clave de idempotencia.
     await sincronizarCola();
-    setMsg("msg-pendientes", "Operaci\u00f3n reintentada.", true);
+    await refrescarPanelPendientes();
+    const finalState=typeof bcConsultarEstadoOperacionPendiente==="function"
+      ?await bcConsultarEstadoOperacionPendiente(id):null;
+    if(finalState&&finalState.estado==="SINCRONIZADA"){
+      const result={ok:true,state:"SINCRONIZADA",message:"La operación se sincronizó correctamente."};
+      setMsg("msg-pendientes",result.message,true);
+      return result;
+    }
+    if(finalState&&finalState.estado==="REQUIERE_ATENCION"){
+      const current=await obtenerOperacionPendiente(id);
+      const reason=typeof bcPendingErrorText==="function"?bcPendingErrorText(current):"Revisa el motivo del rechazo antes de volver a intentarlo.";
+      const result={ok:false,state:"REQUIERE_ATENCION",message:"El servidor volvió a rechazar la operación. "+reason};
+      setMsg("msg-pendientes",result.message,false);
+      return result;
+    }
+    if(finalState&&finalState.estado==="PENDIENTE"){
+      const result={ok:false,state:"PENDIENTE",message:"La operación sigue pendiente de sincronización. No se ha confirmado su registro en el servidor."};
+      setMsg("msg-pendientes",result.message,false);
+      return result;
+    }
+    if(finalState&&finalState.estado==="SINCRONIZANDO"){
+      const result={ok:false,state:"SINCRONIZANDO",message:"La operación continúa sincronizándose. Todavía no hay confirmación final."};
+      setMsg("msg-pendientes",result.message,false);
+      return result;
+    }
+    const result={ok:false,state:null,message:"El sincronizador terminó, pero no se pudo confirmar el resultado. Revisa Pendientes antes de volver a intentarlo."};
+    setMsg("msg-pendientes",result.message,false);
+    return result;
   } catch (e) {
-    setMsg("msg-pendientes", "No se pudo completar el reintento.", false);
+    const message="No se pudo completar el reintento: "+String(e&&e.message||e);
+    setMsg("msg-pendientes",message,false);
+    return failure(message);
   } finally {
     _reintentandoPanel = false;
     if (btn) { btn.disabled = false; }

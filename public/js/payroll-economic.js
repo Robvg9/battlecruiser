@@ -168,20 +168,80 @@
     const csv='\ufeff'+[fields.join(';'),...(report.filas||[]).map(r=>fields.map(k=>cell(r[k],k)).join(';'))].join('\r\n');
     const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='battlecruiser-economia-'+String(report.mes).slice(0,7)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
+      function summaryAmount(value){
+    if(value==null||!Number.isFinite(Number(value)))return 'Saldo sin certificar';
+    const amount=Math.abs(Number(value));
+    const formatted=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(amount);
+    if(Number(value)>0)return 'Faltante $'+formatted;
+    if(Number(value)<0)return 'Sobrante $'+formatted;
+    return 'Cuadre perfecto $'+formatted;
+  }
+  function syncSummaryVisibility(){
+    const summary=document.getElementById('bc-economic-summary');
+    const economic=document.getElementById('bc-economic-dashboard');
+    const markup=document.getElementById('bc-markup-dashboard');
+    if(!summary||!economic||!markup)return;
+    summary.hidden=!!economic.hidden&&!!markup.hidden;
+  }
+  function bindDashboardDisclosure(){
+    const toggle=document.querySelector('[data-bc-econ-toggle]');
+    const content=document.getElementById('bc-economic-summary-content');
+    if(!toggle||!content||toggle.dataset.bound==='1')return;
+    toggle.dataset.bound='1';
+    toggle.addEventListener('click',()=>{
+      const expanded=toggle.getAttribute('aria-expanded')==='true';
+      toggle.setAttribute('aria-expanded',expanded?'false':'true');
+      content.hidden=expanded;
+    });
+    if(typeof MutationObserver==='function'){
+      const observer=new MutationObserver(syncSummaryVisibility);
+      ['bc-economic-dashboard','bc-markup-dashboard'].forEach(id=>{
+        const node=document.getElementById(id);
+        if(node)observer.observe(node,{attributes:true,attributeFilter:['hidden']});
+      });
+    }
+    syncSummaryVisibility();
+  }
+  if(typeof document!=='undefined'&&document.addEventListener){
+    document.addEventListener('click',event=>{
+      const button=event.target&&event.target.closest?event.target.closest('[data-bc-econ-toggle]'):null;
+      if(button)bindDashboardDisclosure();
+    },true);
+  }
   async function refreshDashboard(){
     const el=document.getElementById('bc-economic-dashboard');if(!el)return;
-    const uid=owner();if(!uid||!canRead()){el.hidden=true;el.textContent='';last=null;lastOwner='';lastFetch=0;dashboardSeq++;return;}
+    bindDashboardDisclosure();
+    const wrapper=document.getElementById('bc-economic-summary');
+    const summaryValue=document.getElementById('bc-economic-summary-value');
+    const uid=owner();
+    if(!uid||!canRead()){
+      el.hidden=true;el.textContent='';if(summaryValue)summaryValue.textContent='Sin acceso al balance económico';
+      last=null;lastOwner='';lastFetch=0;dashboardSeq++;syncSummaryVisibility();return;
+    }
     if(uid!==lastOwner){el.hidden=true;el.textContent='';lastOwner=uid;lastFetch=0;dashboardSeq++;dashboardInFlight=false;}
-    if(dashboardInFlight||Date.now()-lastFetch<60000)return;
+    if(dashboardInFlight||Date.now()-lastFetch<60000){syncSummaryVisibility();return;}
     const seq=++dashboardSeq;dashboardInFlight=true;
     try{
       const r=await rpc('bc7_payroll_economic_month',{p_mes:monthKey()+'-01'});
       if(seq!==dashboardSeq||uid!==owner()||!canRead())return;
-      const stores=r.almacenes||[];el.hidden=false;
-      el.innerHTML='<h3>Balance económico mensual</h3>'+ (stores.length?stores.map(s=>'<p><strong>'+esc(s.almacen)+'</strong> · '+esc(balance(s.saldo_cierre))+'<br><small>Sobrante antes de reservas pendientes: '+esc(fmt(s.sobrante_disponible))+'</small></p>').join(''):'<p>Balance acumulado pendiente de saldo inicial certificado.</p>')+'<p class="muted">Ganancia limpia: '+esc(Number(r.resumen?.ganancia_jornadas_en_politica)===0?'Sin jornadas desde el corte':fmt(r.resumen?.ganancia_limpia))+' · Bajas (precio de venta): '+esc(Number(r.resumen?.ganancia_jornadas_en_politica)===0?'Sin jornadas desde el corte':fmt(r.resumen?.bajas_venta))+'</p><button type="button" class="cc-accion" data-bcpay-open-admin data-bcpay-open-section="economy">Ver detalle en Nómina</button>';
+      const stores=Array.isArray(r.almacenes)?r.almacenes:[];
+      const cueStores=stores.filter(s=>/cueva/i.test(String(s.almacen||'')));
+      const cue=cueStores[0]||stores[0]||null;
+      if(summaryValue)summaryValue.textContent=cue?String(cue.almacen||'Cafetería La Cueva')+' · '+summaryAmount(cue.saldo_cierre):'Balance pendiente de certificación';
+      el.hidden=false;
+      el.innerHTML=(stores.length?stores.map(s=>'<section class="bc-economic-store"><strong>'+esc(s.almacen)+'</strong><p>'+esc(balance(s.saldo_cierre))+'</p><small>Sobrante antes de reservas pendientes: '+esc(fmt(s.sobrante_disponible))+'</small></section>').join(''):'<p>Balance acumulado pendiente de saldo inicial certificado.</p>')+'<p class="muted">Ganancia limpia: '+esc(Number(r.resumen?.ganancia_jornadas_en_politica)===0?'Sin jornadas desde el corte':fmt(r.resumen?.ganancia_limpia))+' · Bajas (precio de venta): '+esc(Number(r.resumen?.ganancia_jornadas_en_politica)===0?'Sin jornadas desde el corte':fmt(r.resumen?.bajas_venta))+'</p>';
+      if(wrapper)wrapper.hidden=false;
       lastFetch=Date.now();
-    }catch(e){if(seq===dashboardSeq&&uid===owner()){el.hidden=true;el.textContent='';lastFetch=Date.now();}}
-    finally{if(seq===dashboardSeq)dashboardInFlight=false;}
+    }catch(e){
+      if(seq===dashboardSeq&&uid===owner()){
+        el.hidden=true;el.textContent='';
+        if(summaryValue)summaryValue.textContent='No se pudo consultar el balance';
+        lastFetch=Date.now();
+      }
+    }finally{
+      if(seq===dashboardSeq)dashboardInFlight=false;
+      syncSummaryVisibility();
+    }
   }
   window.BCPayrollEconomic={mount,refreshDashboard,reportHtml,balance};
 })();

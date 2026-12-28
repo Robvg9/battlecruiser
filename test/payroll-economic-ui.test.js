@@ -39,7 +39,7 @@ test("dashboard and monthly report call read-only admin RPC, not credit actions"
 });
 test("loader and Service Worker use same economic module",()=>{
  const a=fs.readFileSync("public/app.js","utf8"),s=fs.readFileSync("public/service-worker.js","utf8");
- assert.match(a,/\["payroll-economic\.js","1\.5"\]/);assert.match(s,/payroll-economic\.js\?v=1\.5/);
+ assert.match(a,/\["payroll-economic\.js","1\.6"\]/);assert.match(s,/payroll-economic\.js\?v=1\.6/);
 });
 test("an owner can defer the decision; canceling the proposal never applies money",async t=>{
  const {w,api}=fixture(t),host=w.document.getElementById("host"),calls=[];

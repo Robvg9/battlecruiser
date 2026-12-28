@@ -1,12 +1,81 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<script>document.documentElement.classList.add('bc-auth-booting');setTimeout(function(){if(!document.getElementById('login-form')?.hasAttribute('aria-busy'))document.documentElement.classList.remove('bc-auth-booting')},15000)</script>
+<script>
+(function () {
+  var root = document.documentElement;
+  var isPreview = /^https:\/\/[a-z0-9][a-z0-9-]*-battlecruiser\.robvg9\.workers\.dev$/i.test(String(window.location.origin || ""));
+  root.classList.add("bc-auth-booting");
+  var timer = window.setTimeout(function () {
+    if (!root.classList.contains("bc-auth-booting")) return;
+    root.classList.remove("bc-auth-booting");
+    var form = document.getElementById("login-form");
+    if (form) form.removeAttribute("aria-busy");
+    var error = document.getElementById("login-error");
+    var retry = document.getElementById("bc-boot-retry");
+    var failures = Array.isArray(window.__BC_BOOT_FAILURES__) ? window.__BC_BOOT_FAILURES__ : [];
+    if (error) {
+      error.textContent = failures.length
+        ? "No se pudo cargar un recurso (" + failures.slice(0, 3).join(", ") + "). Reintenta la carga."
+        : (isPreview
+          ? "La vista previa no terminó de iniciar. Recarga la página para intentarlo de nuevo."
+          : "BattleCruiser no terminó de iniciar. Reintenta la carga.");
+      error.dataset.bcBootFailsafe = "1";
+      error.hidden = false;
+    }
+    if (retry) {
+      retry.textContent = isPreview ? "Recargar vista previa" : "Reintentar inicio";
+      retry.hidden = false;
+      if (!retry.dataset.bcBootHandler) {
+        retry.dataset.bcBootHandler = "1";
+        retry.addEventListener("click", function () {
+          if (isPreview && typeof window.location.assign === "function") {
+            window.location.assign(new URL("/__bc_preview/start", window.location.href).href);
+          } else {
+            window.location.reload();
+          }
+        });
+      }
+    }
+  }, 20000);
+
+  window.__BC_CLEAR_BOOT_FAILSAFE__ = function () {
+    window.clearTimeout(timer);
+    root.classList.remove("bc-auth-booting");
+    var form = document.getElementById("login-form");
+    if (form) form.removeAttribute("aria-busy");
+    var error = document.getElementById("login-error");
+    if (error && error.dataset.bcBootFailsafe === "1") {
+      error.textContent = "";
+      error.hidden = true;
+      delete error.dataset.bcBootFailsafe;
+    }
+    var retry = document.getElementById("bc-boot-retry");
+    if (retry) retry.hidden = true;
+  };
+
+  window.__BC_BOOT_FAILURES__ = [];
+  window.addEventListener("error", function (event) {
+    var target = event && event.target;
+    if (target && target.tagName === "SCRIPT" && target.src) {
+      try {
+        var path = new URL(target.src, window.location.href).pathname.split("/").slice(-2).join("/");
+        if (path && window.__BC_BOOT_FAILURES__.indexOf(path) === -1) window.__BC_BOOT_FAILURES__.push(path);
+      } catch (_) {}
+    } else if (event && event.filename) {
+      try {
+        var failedPath = new URL(event.filename, window.location.href).pathname.split("/").slice(-2).join("/");
+        if (failedPath && window.__BC_BOOT_FAILURES__.indexOf(failedPath) === -1) window.__BC_BOOT_FAILURES__.push(failedPath);
+      } catch (_) {}
+    }
+  }, true);
+})();
+</script>
 <style>.bc-auth-booting #login-form{visibility:hidden!important;pointer-events:none}.bc-auth-booting .center-col:before{content:"Abriendo BattleCruiser…";color:var(--gold);padding:2rem}</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BattleCruiser</title>
-<meta name="bc-app-version" content="9.5.265">
+<meta name="bc-app-version" content="9.5.266">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="icons/icon-192x192.png">
@@ -32,7 +101,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9.5.265">
+<link rel="stylesheet" href="style.css?v=9.5.266">
 <link rel="stylesheet" href="bc7-jornada-inventory-mobile.css?v=20261225.2">
 <style>
 .app-shell{display:none}.card.hidden,.lantern-wrap.hidden{display:none}
@@ -99,12 +168,13 @@
       <label class="bc-remember-access" for="bc-remember-access"><input id="bc-remember-access" type="checkbox"><span>Recordar mi acceso en este dispositivo</span></label>
       <p class="footnote bc-remember-help">Recuerda tu usuario y permite guardar la contrase&ntilde;a en el gestor seguro del dispositivo, si est&aacute; disponible. Act&iacute;valo solo en tu dispositivo personal.</p>
       <button type="submit" id="login-btn">Entrar</button>
-      <p class="error" id="login-error"></p>
+      <p class="error" id="login-error" role="alert" hidden></p>
+      <button type="button" class="login-utility" id="bc-boot-retry" hidden>Recargar vista previa</button>
       <p class="footnote">¿Perdiste el acceso? Escribe tu usuario para solicitar recuperación a Administración.</p>
       <button type="button" class="login-utility" id="password-recovery-request-btn">Enviar solicitud a Administración</button>
       <p class="msg" id="password-recovery-msg" role="status" aria-live="polite"></p>
       <button type="button" class="login-utility" id="update-app-btn-login">Comprobar actualizaciones</button>
-      <p class="footnote app-version-label">v9.5.265 — BattleCruiser</p>
+      <p class="footnote app-version-label">v9.5.266 — BattleCruiser</p>
     </form>
   </div>
 
@@ -172,10 +242,6 @@
 
     <main class="main-content">
     <div id="bc-context-notice" role="status" hidden><span>Preparando tus secciones…</span> <button type="button" hidden>Reintentar</button></div>
-    <div class="rule-orn">
-      <svg width="8" height="8" viewBox="0 0 10 10"><path d="M5 0 L10 5 L5 10 L0 5 Z" fill="#c9a24d"/></svg>
-    </div>
-
     <div class="pass-panel hidden" id="pass-panel">
       <h3>Cambiar contraseña</h3>
       <form id="form-pass">
@@ -211,18 +277,32 @@
       <header class="cc-dashboard-header">
         <div>
           <h2>Centro de Control</h2>
-          <p class="muted">Estado, prioridades e inventario en una sola vista.</p>
         </div>
       </header>
       <div class="cc-estado" id="cc-estado"></div>
-      <section id="bc-economic-dashboard" class="cc-bloque" hidden aria-live="polite"></section>
-      <section id="bc-markup-dashboard" class="cc-bloque" hidden aria-live="polite"></section>
+      <section id="bc-economic-summary" class="cc-bloque bc-economic-summary" hidden aria-label="Balance económico mensual">
+        <div class="bc-economic-summary-head">
+          <button type="button" class="bc-economic-summary-toggle" data-bc-econ-toggle aria-expanded="false" aria-controls="bc-economic-summary-content">
+            <span class="bc-economic-summary-copy">
+              <strong>Balance económico mensual</strong>
+              <span id="bc-economic-summary-value" class="bc-economic-summary-value">Consultando balance…</span>
+            </span>
+            <span class="bc-economic-summary-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <button type="button" class="bc-economic-summary-payroll" data-bcpay-open-admin data-bcpay-open-section="economy">Nómina</button>
+        </div>
+        <div id="bc-economic-summary-content" class="bc-economic-summary-content" hidden>
+          <section id="bc-economic-dashboard" class="bc-economic-dashboard-detail" hidden aria-live="polite"></section>
+          <section id="bc-markup-dashboard" class="bc-markup-dashboard-detail" hidden aria-live="polite"></section>
+        </div>
+      </section>
       <div class="resumen-grid cc-dashboard-kpis" id="resumen-grid">
         <div class="resumen-card"><div class="valor">—</div><div class="etiqueta">Resumen</div></div>
       </div>
       <div class="cc-grid">
         <div class="cc-col-ppal">
           <div class="cc-bloque"><h3>Requiere atención</h3><div id="cc-atencion" class="lista"></div></div>
+          <p id="cc-atencion-status" class="cc-atencion-feedback" role="status" aria-live="polite" hidden></p>
           <div class="cc-bloque"><h3>Operaciones pendientes</h3><div id="cc-pendientes" class="lista"></div></div>
           <div class="cc-bloque"><h3>Jornada y comunicación</h3><div id="cc-avisos-operativos" class="cc-avisos-lista lista"></div></div>
         </div>
@@ -715,18 +795,18 @@
 
     <footer class="app-footer">
       <span>Salón Privado Battlecruiser</span>
-      <span class="app-footer-version">v9.5.265 — BattleCruiser</span>
+      <span class="app-footer-version">v9.5.266 — BattleCruiser</span>
     </footer>
   </div>
 
-<script src="js/preview-guard.js?v=1.4"></script>
+<script src="js/preview-guard.js?v=1.5"></script>
 <script src="vendor/supabase.js?v=2.117.3"></script>
 <script src="js/core.js?v=9.5.265-auth-session-sync"></script>
-<script src="js/auth.js?v=9.5.265-update-version-gate"></script>
-<script src="js/offline.js?v=9.5.265"></script>
+<script src="js/auth.js?v=9.5.266-update-version-gate"></script>
+<script src="js/offline.js?v=9.5.266"></script>
 <script src="js/network-core.js?v=20261211.1"></script>
 <script src="js/loading-guard.js?v=1.0"></script>
-<script src="js/centro-control.js?v=9.5.238-economics"></script>
+<script src="js/centro-control.js?v=9.5.266-dashboard"></script>
 <script src="js/navegacion.js?v=9.5.66"></script>
 <script src="js/productos.js?v=20261220.1"></script>
 <script src="js/presentaciones.js?v=20261221.1"></script>
@@ -750,6 +830,6 @@
 <script src="js/mi-cuenta.js?v=1.3"></script>
 <script src="js/m27-5-theme-dark-reset.js?v=27.5a3"></script>
 <script src="js/offline-auth.js?v=1.5"></script>
-<script src="app.js?v=9.5.265"></script>
+<script src="app.js?v=9.5.266"></script>
 </body>
 </html>

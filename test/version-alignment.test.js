@@ -124,7 +124,7 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(app.includes('["ui-operaciones-hub.js","43.6"]'), 'the Operations hub must refresh');
   assert.ok(app.includes('["operaciones-financieras.js","20261227.1"]'), 'the finance operations form must refresh');
   assert.ok(sw.includes("./js/operaciones-financieras.js?v=20261227.1"), "offline finance operations must use the refreshed module");
-  const approvalVersion = '20261213.2';
+  const approvalVersion = '20261228.1';
   assert.ok(app.includes(`["aprobaciones-admin.js","${approvalVersion}"]`), 'the approval form must refresh');
   assert.ok(sw.includes(`"./js/aprobaciones-admin.js?v=${approvalVersion}"`), 'offline approvals must match the loader');
   assert.ok(app.includes('["bc7-periodo-apertura-ui.js","1.11"]'), 'the retroactive Jornada opening form must load');
@@ -132,8 +132,8 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(app.includes('["bajas-multiple.js","1.9"]'), 'Bajas list payload must be refreshed');
   assert.ok(sw.includes('./js/bajas-multiple.js?v=1.9'), 'the updated Bajas list module must be precached');
   assert.ok(sw.includes("./js/inventario-detalle.js?v=75"), 'the offline shell must precache the mixed minimum editor');
-  assert.ok(app.includes('["bc-owner-quick-actions.js","1.3"]'), 'the Control Center shortcuts must load');
-  assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.3"), 'the Control Center shortcuts must be available offline');
+  assert.ok(app.includes('["bc-owner-quick-actions.js","1.4"]'), 'the Control Center shortcuts must load');
+  assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.4"), 'the Control Center shortcuts must be available offline');
   assert.ok(index.includes('js/productos.js?v=20261220.1'), 'the product editor must refresh saved mixed-family state');
   assert.ok(index.includes('js/almacenes.js?v=20261220.3'), 'the warehouse view must refresh its tab subscriber');
   assert.ok(sw.includes("./js/productos.js?v=20261220.1"), 'the product view must refresh offline');
@@ -207,8 +207,8 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(index, /<script src="js\/productos\.js\?v=20261220.1"><\/script>/);
   assert.match(sw, /\.\/js\/productos\.js\?v=20261220.1/, "the offline shell must precache the updated product module version");
   assert.match(index, /<script src="js\/ventas\.js\?v=20261105\.2"><\/script>/);
-  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.265-update-version-gate"><\/script>/);
-  assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.265-update-version-gate/);
+  assert.match(index, /<script src="js\/auth\.js\?v=9\.5\.266-update-version-gate"><\/script>/);
+  assert.match(sw, /\.\/js\/auth\.js\?v=9\.5\.266-update-version-gate/);
   assert.match(index, /<script src="js\/catalogos\.js\?v=20261106\.1"><\/script>/);
   assert.match(index, /<script src="js\/hotfix-configuracion-20260902\.js\?v=20261020\.4"><\/script>/);
   assert.match(index, /<script src="js\/bc-modal-manager\.js\?v=1\.1"><\/script>/);
@@ -221,14 +221,14 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.ok(index.includes('<script src="app.js?v=' + releaseVersion + '"></script>'));
   for (const asset of [
     'style.css?v=' + styleVersion,
-    'js/centro-control.js?v=9.5.238-economics',
+    'js/centro-control.js?v=9.5.266-dashboard',
     'js/navegacion.js?v=9.5.66',
     'js/mando.js?v=9.5.139',
     'js/operacion-humana.js?v=9.5.65',
     'js/comunicacion.js?v=9.5.238-alerts',
   ]) assert.ok(index.includes(asset), 'index must load versioned preview asset ' + asset);
   for (const asset of [
-    './js/centro-control.js?v=9.5.238-economics',
+    './js/centro-control.js?v=9.5.266-dashboard',
     './js/navegacion.js?v=9.5.66',
     './js/mando.js?v=9.5.139',
     './js/operacion-humana.js?v=9.5.65',
@@ -332,9 +332,9 @@ test('Light theme cache is pinned and low-glare styles do not use white surfaces
   assert.match(index, /<script src="js\/m27-5-theme-dark-reset\.js\?v=27\.5a3"><\/script>/);
   assert.ok(sw.includes('./js/m27-5-theme-dark-reset.js?v=27.5a3'));
   assert.ok(index.includes('js/core.js?v=9.5.265-auth-session-sync'));
-  assert.ok(index.includes('js/auth.js?v=9.5.265-update-version-gate'));
+  assert.ok(index.includes('js/auth.js?v=9.5.266-update-version-gate'));
   assert.ok(sw.includes('./js/core.js?v=9.5.265-auth-session-sync'));
-  assert.ok(sw.includes('./js/auth.js?v=9.5.265-update-version-gate'));
+  assert.ok(sw.includes('./js/auth.js?v=9.5.266-update-version-gate'));
   assert.ok(theme.includes('--stone:#efede5;'));
   assert.ok(theme.includes('--stone-2:#e2ded3;'));
   assert.ok(theme.includes('--text:#202722;'));

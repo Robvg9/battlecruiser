@@ -110,7 +110,7 @@ test("Administrator quick access includes price changes and follows the same ser
   assert.match(priceChanges, /ownerActionAvailable = isAdmin === true/);
   assert.match(priceChanges, /canOpenOwnerModal: function \(\) \{ return ownerActionAvailable; \}/);
   assert.match(priceChanges, /rpc\('bc_actor_is_admin', \{\}\)/);
-  assert.match(quickActions, /repeat\(6,minmax\(0,1fr\)\)/);
+  assert.match(quickActions, /repeat\(3,minmax\(0,1fr\)\)/);
 });
 
 test("Empty dashboard queues disappear, but live approval, cash and communication workflows remain actionable", () => {
@@ -134,13 +134,13 @@ test("Empty dashboard queues disappear, but live approval, cash and communicatio
   assert.match(humanOperations, /function construirAlertasB7\(\)/);
 });
 
-test("All revised modules use matching online/offline cache keys in release 9.5.265", () => {
-  assert.equal(assertPwaReleaseAligned(assert, { app, serviceWorker, index }).appVersion, "9.5.265");
+test("All revised modules use matching online/offline cache keys in release 9.5.266", () => {
+  assert.equal(assertPwaReleaseAligned(assert, { app, serviceWorker, index }).appVersion, "9.5.266");
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "ui-operaciones-hub.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "bc-owner-quick-actions.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "jornada-price-changes.js" });
   assertModuleCacheAligned(assert, { app, serviceWorker, moduleName: "aprobaciones-admin.js" });
-  assert.match(index, /centro-control\.js\?v=9\.5\.238-economics/);
+  assert.match(index, /centro-control\.js\?v=9\.5\.266-dashboard/);
   assert.match(serviceWorker, /comunicacion\.js\?v=9\.5\.238-alerts/);
   assert.match(index, /operacion-humana\.js\?v=9\.5\.65/);
 });

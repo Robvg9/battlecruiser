@@ -18,11 +18,11 @@ function bootGuard(origin){
 }
 test("the current branch preview installs its read-only boundary before Supabase starts",()=>{
   const html=read("public/index.html"),sw=read("public/service-worker.js"),guard=read("public/js/preview-guard.js");
-  assert.ok(html.indexOf("js/preview-guard.js?v=1.4")<html.indexOf("vendor/supabase.js?v=2.117.3"));
-  assert.match(sw, /\.\/js\/preview-guard\.js\?v=1\.4/);
+  assert.ok(html.indexOf("js/preview-guard.js?v=1.5")<html.indexOf("vendor/supabase.js?v=2.117.3"));
+  assert.match(sw, /\.\/js\/preview-guard\.js\?v=1\.5/);
   assert.match(guard,/PREVIEW_HOST_PATTERN/);
   assert.match(guard,/__BC_PREVIEW_READ_ONLY__ = true/);
-  assert.match(guard,/__BC_PREVIEW_GUARD_VERSION__ = "1.4"/);
+  assert.match(guard,/__BC_PREVIEW_GUARD_VERSION__ = "1.5"/);
   assert.match(guard,/"bc_actor_is_admin"/);
   assert.match(guard,/"tiene_permiso"/);
   assert.match(guard,/PREVIEW · consulta de datos LIVE/);
@@ -58,7 +58,7 @@ test("branch and commit previews use the same-origin auth proxy; LIVE does not",
   assert.match(auth,/PREVIEW_HOST_PATTERN/);
   assert.match(worker,/PREVIEW_HOST_PATTERN/);
   const workerFirst=JSON.parse(config).assets.run_worker_first;
-  for(const route of ["/","/index.html","/app.js","/service-worker.js","/style.css","/__bc_preview/*"])assert.ok(workerFirst.includes(route),"missing Worker-first route "+route);
+  for(const route of ["/","/index.html","/app.js","/service-worker.js","/style.css","/js/preview-guard.js","/vendor/supabase.js","/js/core.js","/js/auth.js","/js/offline.js","/js/network-core.js","/js/loading-guard.js","/__bc_preview/*"])assert.ok(workerFirst.includes(route),"missing Worker-first route "+route);
   const previewWorker=(await import("../preview-worker.mjs")).default;
   const env={ASSETS:{fetch:async()=>new Response("ASSETS")}};
   for(const origin of [BRANCH,COMMIT_PREVIEW]){

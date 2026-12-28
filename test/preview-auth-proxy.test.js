@@ -4,6 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const worker = require("../preview-worker.mjs").default;
 const authSource = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "public", "js", "auth.js"), "utf8");
+const previewGuardSource = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "public", "js", "preview-guard.js"), "utf8");
+const previewWorkerSource = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "preview-worker.mjs"), "utf8");
 const indexSource = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "public", "index.html"), "utf8");
 const serviceWorkerSource = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "public", "service-worker.js"), "utf8");
 const fs = require("node:fs");
@@ -181,6 +183,25 @@ test("non-proxy paths remain static assets", async () => {
   assert.equal(await response.text(), "static asset");
 });
 
+test("preview bootstrap route bypasses an old worker's cached root shell", async () => {
+  let staticAssetCalls = 0;
+  const response = await worker.fetch(new Request(PREVIEW_ORIGIN + "/__bc_preview/start", {
+    method: "GET",
+  }), {
+    ASSETS: {
+      fetch: async () => {
+        staticAssetCalls += 1;
+        return new Response("unexpected static asset", { status: 200 });
+      },
+    },
+  });
+
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), PREVIEW_ORIGIN + "/index.html?__bc_preview_sw_bypass=1");
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.equal(staticAssetCalls, 0, "bootstrap must be handled before the static asset binding");
+});
+
 test("versioned Cloudflare preview host passes preflight through its isolated Worker", async (t) => {
   const originalFetch = globalThis.fetch;
   let upstreamCalls = 0;
@@ -335,10 +356,19 @@ test("versioned preview Worker does not accept a different preview's Origin", as
   assert.equal(upstreamCalls, 0);
 });
 
-test("preview auth proxy repair uses a fresh cache-busted script URL in HTML and the Service Worker", () => {
-  const asset = "auth.js?v=9.5.265-update-version-gate";
-  assert.ok(indexSource.includes('src="js/' + asset + '"'));
-  assert.ok(serviceWorkerSource.includes('"./js/' + asset + '"'));
+test("preview auth and startup guards are versioned consistently and keep the PWA worker out of previews", () => {
+  const authAsset = "auth.js?v=9.5.266-update-version-gate";
+  const guardAsset = "preview-guard.js?v=1.5";
+  assert.ok(indexSource.includes('src="js/' + authAsset + '"'));
+  assert.ok(serviceWorkerSource.includes('"./js/' + authAsset + '"'));
+  assert.ok(indexSource.includes('src="js/' + guardAsset + '"'));
+  assert.ok(serviceWorkerSource.includes('"./js/' + guardAsset + '"'));
+  assert.match(previewGuardSource, /__BC_PREVIEW_SW_DISABLED__\s*=\s*true/);
+  assert.match(previewGuardSource, /getRegistrations\(\)/);
+  assert.match(previewGuardSource, /unregister\(\)/);
+  assert.match(previewGuardSource, /__bc_preview_sw_bypass/);
+  assert.match(authSource, /!bcUsesPreviewAuthProxy\(\) && window\.__BC_PREVIEW_READ_ONLY__ !== true/);
+  assert.match(previewWorkerSource, /"\/js\/preview-guard\.js"[\s\S]*"\/vendor\/supabase\.js"[\s\S]*"\/js\/auth\.js"/);
   assert.doesNotMatch(indexSource, /js\/auth\.js\?v=9\.5\.120/);
   assert.doesNotMatch(serviceWorkerSource, /js\/auth\.js\?v=9\.5\.120/);
 });
