@@ -150,11 +150,12 @@ test('install precaches the document shell and essential static assets', async (
   const styleVersion = source.match(/\.\/style\.css\?v=([^"]+)/)[1];
   for (const asset of [
     '/', '/index.html', '/app.js', '/style.css',
-    '/manifest.json', '/favicon.png', '/icons/icon-192x192.png', '/icons/icon-512x512.png',
+    '/manifest.json', '/favicon.png', '/icons/icon-192x192.png', '/icons/icon-512x512.png', '/vendor/supabase.js',
     '/js/bc-modal-manager.js', '/js/mi-cuenta.js', '/js/offline.js', '/js/hotfix-configuracion-20260902.js', '/js/configuracion-ajustes-migrados-20260903.js', '/js/hotfix-secciones-visibles-20260903.js'
   ]) {
     assert.ok(worker.precacheRequests.includes(asset), 'missing precache entry: ' + asset);
   }
+  assert.ok(worker.entries.has(new URL('/vendor/supabase.js?v=2.117.3', ORIGIN).href), 'same-origin Supabase Auth SDK must be cached before install completes');
   for (const asset of ['/', '/index.html', '/app.js?v=' + appVersion, '/style.css?v=' + styleVersion]) {
     assert.ok(worker.entries.has(new URL(asset, ORIGIN).href), 'shell asset was not cached: ' + asset);
   }
@@ -166,6 +167,40 @@ test('install precaches the document shell and essential static assets', async (
 test('a failed core precache rejects installation rather than silently installing an incomplete worker', async () => {
   const worker = createWorker({ precacheError: true });
   await assert.rejects(dispatchInstall(worker), /simulated precache failure/);
+});
+
+test('install retries transient network and server failures before rejecting the offline shell', async () => {
+  let coreAttempts = 0;
+  const worker = createWorker({fetch: async function(request) {
+    const url = new URL(request.url);
+    if (url.origin === ORIGIN && url.pathname === '/js/core.js' && coreAttempts < 2) {
+      coreAttempts++;
+      if (coreAttempts === 1) throw new TypeError('temporary network interruption');
+      return new Response('temporary service failure', {status:503});
+    }
+    return new Response(fixtureBody(request, 'network:'), {status:200});
+  }});
+  await dispatchInstall(worker);
+  assert.equal(coreAttempts, 2);
+  const corePrefix = '"./js/core.js?v=';
+  const coreStart = source.indexOf(corePrefix);
+  const coreEnd = coreStart < 0 ? -1 : source.indexOf('"', coreStart + corePrefix.length);
+  const coreVersion = coreEnd < 0 ? null : source.slice(coreStart + corePrefix.length, coreEnd);
+  assert.ok(coreVersion, 'the Service Worker must pin core.js');
+  assert.ok(worker.entries.has(new URL('/js/core.js?v=' + coreVersion, ORIGIN).href));
+});
+
+test('install does not waste retries on a permanent HTTP 403 response', async () => {
+  let attempts = 0;
+  const worker = createWorker({fetch: async function(request) {
+    if (new URL(request.url).pathname === '/js/core.js') {
+      attempts++;
+      return new Response('forbidden', {status:403});
+    }
+    return new Response(fixtureBody(request, 'network:'), {status:200});
+  }});
+  await assert.rejects(dispatchInstall(worker), /HTTP 403/);
+  assert.equal(attempts, 1);
 });
 
 test('successful same-origin shell requests are cached for subsequent offline use', async () => {

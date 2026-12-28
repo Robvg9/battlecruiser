@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.264 — physical receipt gate navigation and PWA cache refresh.
+// v9.5.265 — physical receipt gate navigation and PWA cache refresh.
 (function hotfixV9475(){
-  const VERSION="9.5.264";
+  const VERSION="9.5.265";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'public/**'
+      - 'scripts/vendor-supabase.js'
       - 'wrangler.toml'
       - '.github/workflows/deploy-pwa.yml'
       - '.github/workflows/android-signed-release.yml'
@@ -72,6 +73,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24.19.0
+      - name: Build and verify the same-origin Supabase runtime
+        run: node scripts/vendor-supabase.js
       - name: Reuse Wrangler from persistent D drive cache
         shell: cmd
         env:
