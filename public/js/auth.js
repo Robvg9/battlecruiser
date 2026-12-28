@@ -367,6 +367,8 @@ function showApp(session) {
     return;
   }
 
+  bcClearInitialBootFailSafe();
+
   // Idempotencia: misma sesión y shell ya visible → solo asegurar contexto
   if (_bcSesionActivaId === session.user.id && appShell && appShell.classList.contains("visible")) {
     if (!_usuarioActual || !_permisosCargaExitosa) {
@@ -427,7 +429,14 @@ function showLogin() {
 document.documentElement.classList.add("bc-auth-booting");
 if (loginForm) loginForm.setAttribute("aria-busy", "true");
 
+function bcClearInitialBootFailSafe() {
+  if (typeof window.__BC_CLEAR_BOOT_FAILSAFE__ === "function") {
+    try { window.__BC_CLEAR_BOOT_FAILSAFE__(); } catch (_) {}
+  }
+}
+
 function bcResolverBootSinSesion() {
+  bcClearInitialBootFailSafe();
   document.documentElement.classList.remove("bc-auth-booting");
   if (loginForm) loginForm.removeAttribute("aria-busy");
   showLogin();
@@ -437,6 +446,7 @@ function bcResolverBootSinSesion() {
 function bcResolverBootConSesion(session) {
   if (session && session.user) _bcAuthSessionDiscovered = true;
   const mostrar = () => {
+    bcClearInitialBootFailSafe();
     document.documentElement.classList.remove("bc-auth-booting");
     if (loginForm) loginForm.removeAttribute("aria-busy");
     showApp(session);
