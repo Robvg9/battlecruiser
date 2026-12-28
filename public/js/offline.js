@@ -1025,7 +1025,7 @@ async function reintentarOperacionPendiente(id, btn) {
     return failure(message);
   }
   if (op.estado !== "REQUIERE_ATENCION") {
-    const message="Esta operación ya no requiere un reintento manual.";
+    const message="No requiere reintento: la operación ya está sincronizándose o dejó de estar en estado de atención.";
     setMsg("msg-pendientes",message,false);
     return failure(message);
   }
