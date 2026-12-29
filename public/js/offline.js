@@ -768,7 +768,8 @@ function bcTransferDisplay(op) {
     recibe: p.p_recibido_por ? bcPendingName(meta.recibe,"Receptor no disponible en la copia local") : "Sin asignar",
     lineas: (Array.isArray(p.p_lineas) ? p.p_lineas : []).map((l,i) => ({
       nombre: bcPendingName(meta.productos?.[i],bcPendingCatalogName("productos",l.producto_id,"Producto no identificado")),
-      cantidad: Number(l.cantidad) || 0
+      cantidad: Number(l.cantidad) || 0,
+      precio_venta: meta.precios_venta && meta.precios_venta[i] != null ? Number(meta.precios_venta[i]) : null
     }))
   };
 }
@@ -789,8 +790,8 @@ function bcTransferReceiptText(data, pending) {
   const recibe = bcPendingName(data.recibe,"Sin asignar").replace(/^@+/,"");
   const qty = n => new Intl.NumberFormat("es-ES",{maximumFractionDigits:3}).format(Number(n)||0);
   const salePrice = value => {
-    if (value == null || value === "" || !Number.isFinite(Number(value))) return "Precio de venta: no configurado";
-    return "Precio de venta: " + new Intl.NumberFormat("es-ES",{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(value)) + " CUP";
+    if (value == null || value === "" || !Number.isFinite(Number(value))) return "";
+    return " ($" + new Intl.NumberFormat("es-ES",{maximumFractionDigits:2}).format(Number(value)) + ")";
   };
   return [
     "📜 Entradas · " + bcPendingName(data.almacen,"Almacén no identificado") + " 📜",
@@ -798,13 +799,12 @@ function bcTransferReceiptText(data, pending) {
     "Recibe: *@⁨" + recibe + "⁩*",
     ...(pending ? ["🟡 Pendiente de sincronización con BattleCruiser"] : []),
     "",
-    ...(Array.isArray(data.lineas)?data.lineas:[]).map(item=>"- "+qty(item.cantidad)+" "+bcPendingName(item.nombre,"Producto no identificado")+" · "+salePrice(item.precio_venta))
+    ...(Array.isArray(data.lineas)?data.lineas:[]).map(item=>"- "+qty(item.cantidad)+" "+bcPendingName(item.nombre,"Producto no identificado")+salePrice(item.precio_venta))
   ].join("\n");
 }
-function bcTransferWhatsAppUrl(text) {
-  // A real anchor click lets the permanent Android WebView dispatch ACTION_VIEW
-  // with hasGesture=true, without requiring a network redirect to wa.me.
-  return (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"") ? "whatsapp://send?text=" : "https://web.whatsapp.com/send?text=") + encodeURIComponent(text);
+function bcTransferWhatsAppUrl() {
+  // The centralized WhatsApp module resolves the configured group destination.
+  return "#";
 }
 function bcRenderTransferShare(host,text,buttonId) {
   if(!host || !text) return;
@@ -812,11 +812,12 @@ function bcRenderTransferShare(host,text,buttonId) {
   const link=document.createElement("a");
   link.className="bc-pending-share mov-transfer-share-btn";
   if(buttonId) link.id=buttonId;
-  link.href=bcTransferWhatsAppUrl(text);
-  if(!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||"")) {link.target="_blank";link.rel="noopener noreferrer";}
+  link.href=bcTransferWhatsAppUrl();
+  link.dataset.bcWhatsappShare="transferencia";
+  link.dataset.bcWhatsappText=text;
   link.textContent="Compartir por WhatsApp";
   const copy=document.createElement("button");copy.type="button";copy.className="bc-pending-copy";copy.textContent="Copiar mensaje";
-  const status=document.createElement("small");status.className="bc-pending-copy-status";status.setAttribute("role","status");
+  const status=document.createElement("small");status.className="bc-pending-copy-status";status.setAttribute("role","status");status.dataset.bcWhatsappStatus="1";
   copy.addEventListener("click",async()=>{
     try {
       if(navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
@@ -1394,7 +1395,7 @@ async function ejecutarOperacion(tipo, payload, uiSummary) {
   if (["baja_jornada","ajuste_jornada"].includes(tipo) && uiSummary?.waitForInitial===true) pendiente.waitForInitial=true;
   if(tipo==="transferencia" && uiSummary && typeof uiSummary==="object") {
     const clean=s=>typeof s==="string"?s.slice(0,250):"";
-    pendiente.ui_summary={origen:clean(uiSummary.origen),destino:clean(uiSummary.destino),recibe:clean(uiSummary.recibe),productos:(Array.isArray(payload.p_lineas)?payload.p_lineas:[]).map((_,i)=>clean(uiSummary.productos?.[i]))};
+    pendiente.ui_summary={origen:clean(uiSummary.origen),destino:clean(uiSummary.destino),recibe:clean(uiSummary.recibe),productos:(Array.isArray(payload.p_lineas)?payload.p_lineas:[]).map((_,i)=>clean(uiSummary.productos?.[i])),precios_venta:(Array.isArray(uiSummary.precios_venta)?uiSummary.precios_venta:[]).map(value=>value==null||value===""||!Number.isFinite(Number(value))?null:Number(value))};
   }
 
   async function encolar(preservar = false) {
