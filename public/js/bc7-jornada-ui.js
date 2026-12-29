@@ -1,5 +1,6 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.25 — true edge-to-edge worker dashboard on mobile, period dates and locked final inventory.
+// v8.25 — compact full-width worker dashboard, period dates and locked final inventory.
+// Mobile Mi jornada clears horizontal safe-area padding only while this panel is visible.
 // Auth recovery: reuse the persisted Supabase session without forcing refresh-token rotation.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
