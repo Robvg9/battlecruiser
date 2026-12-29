@@ -2,6 +2,9 @@ package dev.robvg9.battlecruiser;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -40,6 +43,10 @@ import java.nio.charset.StandardCharsets;
 public final class MainActivity extends Activity {
     private static final String HOST = "battlecruiser.robvg9.workers.dev";
     private static final String HOME = "https://" + HOST + "/";
+    private static final String WHATSAPP_PACKAGE = "com.whatsapp";
+    private static final String WHATSAPP_BUSINESS_PACKAGE = "com.whatsapp.w4b";
+    private static final String WHATSAPP_PREFS = "bc_whatsapp";
+    private static final String WHATSAPP_PACKAGE_PREF = "preferred_package";
     private WebView web;
     private WebReleaseStore releases;
     private volatile WebViewAssetLoader loader;
