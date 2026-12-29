@@ -81,166 +81,145 @@
     if (!form) return;
     ocultarCampoUnidad(form);
     if (form.dataset.bcLayoutV926 === '1') return;
+    var nombre=document.getElementById('prod-nombre');
+    var categoria=document.getElementById('prod-categoria');
+    var normal=document.getElementById('prod-precio-normal');
+    var mayorista=document.getElementById('prod-precio-mayorista');
+    var formatoVenta=document.getElementById('prod-formato-venta');
+    var formatoFactor=document.getElementById('prod-formato-factor');
+    var imageWrap=form.querySelector('.prod-imagen-campo');
+    var imagePreview=document.getElementById('prod-imagen-preview-wrap');
+    var legacyPresCfg=document.getElementById('prod-presentaciones-config');
+    var submitBtn=document.getElementById('prod-submit-btn');
+    var cancelEdit=document.getElementById('prod-cancelar-edicion');
+    var editId=document.getElementById('prod-editando-id');
+    var mixedSettings=document.getElementById('prod-inventario-mixto-settings');
+    var baseNote=document.getElementById('bc-unidad-base-note');
+    if(!nombre||!categoria||!normal||!mayorista||!formatoVenta||!formatoFactor||!imageWrap||!submitBtn)return;
 
-    var nombre = document.getElementById('prod-nombre');
-    var categoria = document.getElementById('prod-categoria');
-    var normal = document.getElementById('prod-precio-normal');
-    var mayorista = document.getElementById('prod-precio-mayorista');
-    var formatoVenta = document.getElementById('prod-formato-venta');
-    var formatoFactor = document.getElementById('prod-formato-factor');
-    var imageWrap = form.querySelector('.prod-imagen-campo');
-    var legacyPresCfg = document.getElementById('prod-presentaciones-config');
-    var submitBtn = document.getElementById('prod-submit-btn');
-    var cancelEdit = document.getElementById('prod-cancelar-edicion');
-    var editId = document.getElementById('prod-editando-id');
-    var mixedSettings = document.getElementById('prod-inventario-mixto-settings');
-
-    if (!nombre || !categoria || !normal || !mayorista || !formatoVenta || !formatoFactor || !imageWrap || !submitBtn) return;
-
-    var top = document.createElement('div');
-    top.className = 'bc-product-form-top';
-    var left = document.createElement('div');
-    left.className = 'bc-product-form-fields';
-    function fieldBlock(el, labelText, className) {
-      var box = document.createElement('div');
-      box.className = className || 'bc-product-field';
-      var lab = document.createElement('label');
-      lab.textContent = labelText;
-      if (el.id) lab.setAttribute('for', el.id);
-      box.appendChild(lab);
-      box.appendChild(el);
-      return box;
+    var top=document.createElement('div');
+    top.className='bc-product-form-top';
+    var fields=document.createElement('div');
+    fields.className='bc-product-form-fields';
+    function fieldBlock(el,labelText,className){
+      var box=document.createElement('div');
+      box.className=className||'bc-product-field';
+      var lab=document.createElement('label');
+      lab.textContent=labelText;
+      if(el.id)lab.setAttribute('for',el.id);
+      box.appendChild(lab);box.appendChild(el);return box;
     }
-    categoria.required = true;
-    nombre.required = true;
-    normal.required = true;
-    normal.placeholder = 'Precio';
-    left.appendChild(fieldBlock(nombre, 'Nombre'));
-    left.appendChild(fieldBlock(normal, 'Precio'));
-    left.appendChild(fieldBlock(categoria, 'Categoría'));
-    top.appendChild(left);
-    // Existing advanced data remains editable, but is hidden for new product creation.
-    if (legacyPresCfg) legacyPresCfg.remove();
-    mayorista.removeAttribute('required');
-    mayorista.placeholder = 'Precio mayorista';
-    var commercial = document.createElement('section');
-    commercial.id = 'bc-product-commercial-settings';
-    commercial.className = 'bc-product-commercial-settings';
-    var commercialToggle = document.createElement('button');
-    commercialToggle.type = 'button';
-    commercialToggle.id = 'bc-product-commercial-toggle';
-    commercialToggle.className = 'bc-product-commercial-toggle';
-    commercialToggle.textContent = 'Datos adicionales de este producto';
-    commercialToggle.setAttribute('aria-expanded', 'false');
-    commercialToggle.setAttribute('aria-controls', 'bc-product-commercial-panel');
-    commercialToggle.hidden = true;
-    commercialToggle.style.display = 'none';
-    commercialToggle.addEventListener('click', function () {
-      setCommercialOptionsExpanded(commercialToggle.getAttribute('aria-expanded') !== 'true');
+    nombre.required=true;nombre.placeholder='Nombre de producto';
+    categoria.required=true;categoria.setAttribute('aria-label','Categoría');
+    normal.required=true;normal.placeholder='Precio';
+    fields.appendChild(fieldBlock(nombre,'Nombre de producto'));
+    fields.appendChild(fieldBlock(categoria,'Categoría'));
+    fields.appendChild(fieldBlock(normal,'Precio'));
+    top.appendChild(fields);
+
+    if(legacyPresCfg)legacyPresCfg.remove();
+    mayorista.removeAttribute('required');mayorista.placeholder='Precio mayorista';
+
+    var commercial=document.createElement('section');
+    commercial.id='bc-product-commercial-settings';
+    commercial.className='bc-product-commercial-settings';
+    var commercialToggle=document.createElement('button');
+    commercialToggle.type='button';
+    commercialToggle.id='bc-product-commercial-toggle';
+    commercialToggle.className='bc-product-commercial-toggle';
+    commercialToggle.innerHTML='<span>Más opciones</span><span aria-hidden="true">⌄</span>';
+    commercialToggle.setAttribute('aria-expanded','false');
+    commercialToggle.setAttribute('aria-controls','bc-product-commercial-panel');
+    commercialToggle.addEventListener('click',function(){
+      setCommercialOptionsExpanded(commercialToggle.getAttribute('aria-expanded')!=='true');
     });
 
-    var commercialPanel = document.createElement('div');
-    commercialPanel.id = 'bc-product-commercial-panel';
-    commercialPanel.className = 'bc-product-commercial-panel bc-product-edit-legacy-settings hidden';
-    commercialPanel.hidden = true;
-    var legacyHeading = document.createElement('div');
-    legacyHeading.className = 'bc-product-edit-legacy-heading';
-    legacyHeading.textContent = 'Datos adicionales de este producto';
-    commercialPanel.appendChild(legacyHeading);
-    var commercialFields = document.createElement('div');
-    commercialFields.className = 'bc-product-commercial-fields';
-    commercialFields.appendChild(fieldBlock(mayorista, 'Precio mayorista', 'bc-product-commercial-field'));
-    var wholesaleFormat = document.createElement('div');
-    wholesaleFormat.className = 'bc-product-commercial-field bc-product-wholesale-format-field';
-    var wholesaleFormatLabel = document.createElement('label');
-    wholesaleFormatLabel.setAttribute('for', 'prod-formato-venta');
-    wholesaleFormatLabel.textContent = 'Formato de venta';
-    var wholesaleFormatRow = document.createElement('div');
-    wholesaleFormatRow.className = 'bc-product-wholesale-format-row';
-    formatoVenta.placeholder = 'Ej. Caja';
-    formatoVenta.setAttribute('aria-label', 'Nombre del formato de venta');
-    formatoFactor.placeholder = 'Ej. 24 unidades';
-    formatoFactor.setAttribute('aria-label', 'Unidades base por formato');
-    wholesaleFormatRow.appendChild(formatoVenta);
-    wholesaleFormatRow.appendChild(formatoFactor);
-    var wholesaleFormatHint = document.createElement('small');
-    wholesaleFormatHint.textContent = 'Unidades de inventario que descuenta cada formato vendido.';
-    wholesaleFormat.appendChild(wholesaleFormatLabel);
-    wholesaleFormat.appendChild(wholesaleFormatRow);
-    wholesaleFormat.appendChild(wholesaleFormatHint);
-    commercialFields.appendChild(wholesaleFormat);
-    if (imageWrap) commercialFields.appendChild(imageWrap);
-    if (mixedSettings) commercialFields.appendChild(mixedSettings);
+    var commercialPanel=document.createElement('div');
+    commercialPanel.id='bc-product-commercial-panel';
+    commercialPanel.className='bc-product-commercial-panel bc-product-edit-legacy-settings hidden';
+    commercialPanel.hidden=true;
+    var commercialFields=document.createElement('div');
+    commercialFields.className='bc-product-commercial-fields';
+    if(baseNote)commercialFields.appendChild(baseNote);
+    commercialFields.appendChild(fieldBlock(mayorista,'Precio mayorista','bc-product-commercial-field'));
+
+    var wholesaleFormat=document.createElement('div');
+    wholesaleFormat.className='bc-product-commercial-field bc-product-wholesale-format-field';
+    var wholesaleFormatLabel=document.createElement('label');
+    wholesaleFormatLabel.setAttribute('for','prod-formato-venta');
+    wholesaleFormatLabel.textContent='Formato de venta';
+    var wholesaleFormatRow=document.createElement('div');
+    wholesaleFormatRow.className='bc-product-wholesale-format-row';
+    formatoVenta.placeholder='Ej. Caja';formatoVenta.setAttribute('aria-label','Nombre del formato de venta');
+    formatoFactor.placeholder='Ej. 24 unidades';formatoFactor.setAttribute('aria-label','Unidades base por formato');
+    wholesaleFormatRow.appendChild(formatoVenta);wholesaleFormatRow.appendChild(formatoFactor);
+    var wholesaleFormatHint=document.createElement('small');
+    wholesaleFormatHint.textContent='Unidades base que descuenta cada formato vendido.';
+    wholesaleFormat.appendChild(wholesaleFormatLabel);wholesaleFormat.appendChild(wholesaleFormatRow);
+    wholesaleFormat.appendChild(wholesaleFormatHint);commercialFields.appendChild(wholesaleFormat);
+    var mixedHelp=mixedSettings&&mixedSettings.querySelector('.bc-mixed-assignment-help-product');
+    if(mixedHelp)commercialFields.appendChild(mixedHelp);
     commercialPanel.appendChild(commercialFields);
-    commercial.appendChild(commercialToggle);
-    commercial.appendChild(commercialPanel);
-    var actions = document.createElement('div');
-    actions.className = 'bc-product-form-actions';
-    var cancelBtn = document.createElement('button');
-    cancelBtn.type = 'button';
-    cancelBtn.id = 'bc-product-modal-cancel';
-    cancelBtn.className = 'cc-accion';
-    cancelBtn.textContent = 'Cancelar';
-    cancelBtn.addEventListener('click', function (e) {
-      e.preventDefault();
-      cerrarModalProducto(true);
-    });
-    if (cancelEdit) {
-      cancelEdit.classList.add('hidden');
-      cancelEdit.style.display = 'none';
-    }
-    submitBtn.type = 'submit';
-    submitBtn.classList.remove('hidden');
-    submitBtn.removeAttribute('hidden');
-    submitBtn.style.display = 'inline-flex';
-    submitBtn.textContent = 'Guardar producto';
-    actions.appendChild(cancelBtn);
-    actions.appendChild(submitBtn);
-    var unidad = document.getElementById('prod-unidad');
-    var dl = document.getElementById('presentaciones-comunes');
-    if (editId) form.appendChild(editId);
-    form.appendChild(top);
-    form.appendChild(commercial);
-    if (unidad) {
-      unidad.type = 'hidden';
-      unidad.value = unidad.value || 'unidad';
-      unidad.style.display = 'none';
-      unidad.setAttribute('aria-hidden', 'true');
-      form.appendChild(unidad);
-    }
-    if (dl) {
-      dl.style.display = 'none';
-      form.appendChild(dl);
-    }
-    form.appendChild(actions);    form.appendChild(actions);
+    commercial.appendChild(commercialToggle);commercial.appendChild(commercialPanel);
 
-    var mixedStyle = document.getElementById('bc-product-mixed-stock-css');
-    if (!mixedStyle) {
-      mixedStyle = document.createElement('style');
-      mixedStyle.id = 'bc-product-mixed-stock-css';
-      mixedStyle.textContent =
-        '.bc-product-wholesale-format-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.62fr);gap:7px;align-items:center}' +
-        '.bc-product-wholesale-format-row input{width:100%;min-width:0;height:36px;min-height:36px;box-sizing:border-box;padding:7px 9px;font-size:11.5px;border-radius:8px}' +
-        '.bc-product-wholesale-format-field>small{display:block;margin-top:5px;font-size:9.5px;line-height:1.35;color:var(--mist)}' +
-        '@media(max-width:420px){.bc-product-wholesale-format-row{grid-template-columns:minmax(0,1fr) minmax(92px,.62fr);gap:5px}}' +
-        '.prod-inventario-mixto-settings{margin:2px 0 0;padding:11px;border:1px solid rgba(201,162,77,.2);border-radius:10px;background:rgba(8,18,15,.32)}' +
-        '.prod-inventario-mixto-toggle{display:flex;align-items:flex-start;gap:9px;cursor:pointer}' +
-        '.prod-inventario-mixto-toggle input{appearance:auto;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;max-width:18px!important;max-height:18px!important;box-sizing:border-box;padding:0!important;margin:2px 0 0!important;flex:0 0 18px!important;accent-color:var(--gold,#c9a24d)}' +
-        '.prod-inventario-mixto-toggle span,.prod-variantes-heading{display:flex;flex-direction:column;gap:3px}' +
-        '.prod-inventario-mixto-toggle strong,.prod-variantes-heading strong{font-size:11.5px;color:var(--gold-bright)}' +
-        '.prod-inventario-mixto-toggle small,.prod-variantes-heading small{font-size:10px;line-height:1.35;color:var(--mist)}' +
-        '.prod-variantes-editor{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-top:9px;border-top:1px solid rgba(201,162,77,.13)}' +
-        '.prod-variantes-editor[hidden]{display:none!important}' +
-        '.prod-variantes-lista{display:flex;flex-direction:column;gap:6px}' +
-        '.prod-variante-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}' +
-        '.prod-variante-row input{width:100%;min-width:0;height:34px;min-height:34px;padding:6px 9px;font-size:11px}' +
-        '.prod-variante-row button{min-height:32px;margin:0;padding:5px 8px;font-size:10px}' +
-        '#prod-variante-agregar{align-self:flex-start;min-height:32px;margin:0;padding:6px 9px;font-size:10.5px}' +
-        '.producto-mixto-tag{display:inline-block;margin:4px 0 0;padding:3px 6px;border:1px solid rgba(201,162,77,.24);border-radius:6px;color:var(--gold-bright);font-size:9px}' +
+    imageWrap.setAttribute('aria-label','Imagen de producto');
+    imageWrap.classList.add('bc-product-form-image');
+    if(imagePreview&&!imageWrap.contains(imagePreview))imageWrap.appendChild(imagePreview);
+    if(mixedSettings){
+      var mixedToggle=mixedSettings.querySelector('.prod-inventario-mixto-toggle strong');
+      var mixedHint=mixedSettings.querySelector('.prod-inventario-mixto-toggle small');
+      if(mixedToggle)mixedToggle.textContent='Control por sabores';
+      if(mixedHint)mixedHint.textContent='Actívalo si este producto tiene sabores o variantes.';
+    }
+
+    var actions=document.createElement('div');
+    actions.className='bc-product-form-actions';
+    var cancelBtn=document.createElement('button');
+    cancelBtn.type='button';cancelBtn.id='bc-product-modal-cancel';cancelBtn.className='cc-accion';
+    cancelBtn.textContent='Cancelar';
+    cancelBtn.addEventListener('click',function(e){e.preventDefault();cerrarModalProducto(true);});
+    if(cancelEdit){cancelEdit.classList.add('hidden');cancelEdit.style.display='none';}
+    submitBtn.type='submit';submitBtn.classList.remove('hidden');submitBtn.removeAttribute('hidden');
+    submitBtn.style.display='inline-flex';submitBtn.textContent='Guardar producto';
+    actions.appendChild(cancelBtn);actions.appendChild(submitBtn);
+
+    var unidad=document.getElementById('prod-unidad');
+    var dl=document.getElementById('presentaciones-comunes');
+    if(editId)form.appendChild(editId);
+    form.appendChild(top);
+    form.appendChild(imageWrap);
+    if(mixedSettings)form.appendChild(mixedSettings);
+    form.appendChild(commercial);
+    if(unidad){unidad.type='hidden';unidad.value=unidad.value||'unidad';unidad.style.display='none';unidad.setAttribute('aria-hidden','true');form.appendChild(unidad);}
+    if(dl){dl.style.display='none';form.appendChild(dl);}
+    form.appendChild(actions);
+
+    var mixedStyle=document.getElementById('bc-product-mixed-stock-css');
+    if(!mixedStyle){
+      mixedStyle=document.createElement('style');mixedStyle.id='bc-product-mixed-stock-css';
+      mixedStyle.textContent=
+        '.bc-product-wholesale-format-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.62fr);gap:7px;align-items:center}'+
+        '.bc-product-wholesale-format-row input{width:100%;min-width:0;height:36px;min-height:36px;box-sizing:border-box;padding:7px 9px;font-size:11.5px;border-radius:8px}'+
+        '.bc-product-wholesale-format-field>small{display:block;margin-top:5px;font-size:9.5px;line-height:1.35;color:var(--mist)}'+
+        '@media(max-width:420px){.bc-product-wholesale-format-row{grid-template-columns:minmax(0,1fr) minmax(92px,.62fr);gap:5px}}'+
+        '.prod-inventario-mixto-settings{margin:0;padding:10px 12px;border:1px solid rgba(201,162,77,.2);border-radius:10px;background:rgba(8,18,15,.32)}'+
+        '.prod-inventario-mixto-toggle{display:flex;align-items:center;gap:9px;cursor:pointer}'+
+        '.prod-inventario-mixto-toggle input{appearance:auto;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;max-width:18px!important;max-height:18px!important;box-sizing:border-box;padding:0!important;margin:0!important;flex:0 0 18px!important;accent-color:var(--gold,#c9a24d)}'+
+        '.prod-inventario-mixto-toggle span,.prod-variantes-heading{display:flex;flex-direction:column;gap:3px}'+
+        '.prod-inventario-mixto-toggle strong,.prod-variantes-heading strong{font-size:12px;color:var(--gold-bright)}'+
+        '.prod-inventario-mixto-toggle small,.prod-variantes-heading small{font-size:10px;line-height:1.35;color:var(--mist)}'+
+        '.prod-variantes-editor{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-top:9px;border-top:1px solid rgba(201,162,77,.13)}'+
+        '.prod-variantes-editor[hidden]{display:none!important}'+
+        '.prod-variantes-lista{display:flex;flex-direction:column;gap:6px}'+
+        '.prod-variante-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}'+
+        '.prod-variante-row input{width:100%;min-width:0;height:34px;min-height:34px;padding:6px 9px;font-size:11px}'+
+        '.prod-variante-row button{min-height:32px;margin:0;padding:5px 8px;font-size:10px}'+
+        '#prod-variante-agregar{align-self:flex-start;min-height:32px;margin:0;padding:6px 9px;font-size:10.5px}'+
+        '.producto-mixto-tag{display:inline-block;margin:4px 0 0;padding:3px 6px;border:1px solid rgba(201,162,77,.24);border-radius:6px;color:var(--gold-bright);font-size:9px}'+
         '@media(max-width:560px){.prod-inventario-mixto-settings{padding:9px}.prod-variante-row input{font-size:12px}}';
       document.head.appendChild(mixedStyle);
     }
-    form.dataset.bcLayoutV926 = '1';
+    form.dataset.bcLayoutV926='1';
     form.classList.add('bc-producto-modal-form');
   }
 
@@ -329,8 +308,8 @@
     if (submitBtn) submitBtn.textContent = edit ? 'Guardar cambios' : 'Guardar producto';
     // Keep compatibility for M17.2/Pulido while hiding the control on new product creation.
     if (commercialToggle) {
-      commercialToggle.hidden = !edit;
-      commercialToggle.style.display = edit ? 'flex' : 'none';
+      commercialToggle.hidden = false;
+      commercialToggle.style.display = 'flex';
     }
     setCommercialOptionsExpanded(edit);
     ocultarCampoUnidad(form);
@@ -399,22 +378,22 @@
       '#lista-productos.bc-grid>.lista-item .lista-item-acciones button{flex:1 1 0;min-width:0;padding:5px 4px;font-size:11px}',
       '#bc-product-modal{position:fixed;inset:0;z-index:10000;display:flex;align-items:flex-start;justify-content:center;padding:12px;padding-top:max(12px,env(safe-area-inset-top));background:rgba(0,0,0,.72);box-sizing:border-box;overflow:auto}',
       '#bc-product-modal.hidden{display:none!important}',
-      '#bc-product-modal .bc-product-modal-dialog{width:min(560px,100%);max-height:none;margin:auto 0;overflow:visible;background:#0f1f1a;border:1px solid rgba(201,162,77,.28);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.55);padding:0}',
-      '#bc-product-modal .bc-product-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 6px;background:#0f1f1a;z-index:2}',
+      '#bc-product-modal .bc-product-modal-dialog{display:flex;flex-direction:column;width:min(480px,100%);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);margin:auto 0;overflow:hidden;background:#0f1f1a;border:1px solid rgba(201,162,77,.28);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.55);padding:0}',
+      '#bc-product-modal .bc-product-modal-head{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px 8px;background:#0f1f1a;z-index:3;border-bottom:1px solid rgba(201,162,77,.12)}',
       '#bc-product-modal .bc-product-modal-head h3{margin:0;font-family:Cormorant Garamond,serif;font-weight:600;font-size:1.25rem;color:#c9a24d}',
       '#bc-product-modal .bc-product-modal-close{border:0;background:transparent;color:rgba(255,255,255,.75);font-size:26px;line-height:1;cursor:pointer;padding:2px 8px}',
-      '#bc-product-modal #bc-product-form-host{padding:6px 16px 16px}',
+      '#bc-product-modal #bc-product-form-host{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}',
       '#bc-product-modal #form-producto,#bc-product-modal #form-producto.bc-producto-modal-form{display:flex!important;flex-direction:column;gap:12px;visibility:visible!important;height:auto!important;overflow:visible!important}',
       '#bc-product-modal #form-producto.hidden{display:flex!important}',
       '#bc-product-modal #presentaciones-comunes{display:none!important}',
-      '#bc-product-modal .bc-product-form-top{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:12px;align-items:start}',
+      '#bc-product-modal .bc-product-form-top{display:block;width:100%}',
       '#bc-product-modal .bc-product-form-fields{display:flex;flex-direction:column;gap:8px;min-width:0;align-self:start}',
       '#bc-product-modal .bc-product-field{display:block;flex:none!important;height:auto!important;min-height:0!important}',
       '#bc-product-modal .bc-product-field label{display:none}',
       '#bc-product-modal .bc-product-field input,#bc-product-modal .bc-product-field select{display:block;width:100%;height:42px!important;min-height:42px!important;max-height:42px!important;box-sizing:border-box;border-radius:10px;padding:0 12px;background:#0a1612;border:1px solid rgba(255,255,255,.1);color:inherit;line-height:42px;flex:none!important}',
       '#bc-product-modal .bc-product-field input:focus,#bc-product-modal .bc-product-field select:focus{outline:none;border-color:#c9a24d;box-shadow:0 0 0 1px rgba(201,162,77,.35)}',
-      '#bc-product-modal .bc-product-form-image{display:block;width:132px;align-self:start}',
-      '#bc-product-modal .prod-imagen-campo{width:132px;box-sizing:border-box;padding:8px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#0a1612;display:flex;flex-direction:column;align-items:stretch;gap:6px;text-align:left;overflow:hidden}',
+      '#bc-product-modal .bc-product-form-image{display:block;width:100%;align-self:stretch;margin:0}',
+      '#bc-product-modal .prod-imagen-campo{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#0a1612;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;text-align:left;overflow:hidden}',
       '#bc-product-modal .prod-imagen-campo .prod-imagen-label{font-size:9px;line-height:1.25;margin:0;letter-spacing:.03em;text-transform:uppercase;color:rgba(255,255,255,.5);white-space:normal}',
       '#bc-product-modal .prod-imagen-campo input[type=file]{width:100%;max-width:100%;font-size:10px;color:rgba(255,255,255,.65)}',
       '#bc-product-modal .prod-imagen-preview-wrap{width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;margin:0}',
@@ -434,7 +413,7 @@
       '#bc-product-modal .bc-product-commercial-field label{display:block!important;font-size:10px;font-weight:600;line-height:1.25;color:var(--mist)}',
       '#bc-product-modal .bc-product-commercial-field input,#bc-product-modal .bc-product-commercial-field select{width:100%;height:36px;min-height:36px;box-sizing:border-box;padding:0 9px;border-radius:8px;background:#0a1612;border:1px solid rgba(255,255,255,.12);color:inherit;font:500 11.5px Inter,sans-serif}',
       '#bc-product-modal .bc-product-commercial-field input:focus,#bc-product-modal .bc-product-commercial-field select:focus{outline:none;border-color:#c9a24d;box-shadow:0 0 0 1px rgba(201,162,77,.25)}',
-      '#bc-product-modal .bc-product-form-actions{display:flex;flex-direction:column;gap:0;border-top:none;padding-top:2px;margin-top:0}',
+      '#bc-product-modal .bc-product-form-actions{position:sticky;bottom:0;z-index:4;display:flex;flex-direction:column;gap:0;border-top:1px solid rgba(201,162,77,.2);padding:10px 0 calc(8px + env(safe-area-inset-bottom));margin:0;background:linear-gradient(180deg,rgba(15,31,26,.94),#0f1f1a 28%)}',
       '#bc-product-modal .bc-product-form-actions #bc-product-modal-cancel{display:none!important}',
       '#bc-product-modal .bc-product-form-actions #prod-submit-btn{margin:0;width:100%;border:0;border-radius:12px;padding:13px 16px;font-weight:600;font-size:15px;background:#c9a24d;color:#0c1c18;cursor:pointer;height:auto!important;min-height:0!important}',
       '#bc-product-modal .bc-product-form-actions #prod-submit-btn:hover{filter:brightness(1.05)}',
@@ -442,7 +421,7 @@
       '#bc-product-modal #form-producto.inline-form{display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;gap:12px!important}',
       '#bc-product-modal #form-producto.inline-form>*{flex:none!important;width:auto}',
       '#bc-product-modal #form-producto.inline-form input,#bc-product-modal #form-producto.inline-form select{flex:none!important}',
-      '@media(max-width:700px){#lista-productos.bc-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#lista-productos.bc-grid>.lista-item{padding:7px}#bc-product-modal{padding:8px;align-items:flex-start}#bc-product-modal .bc-product-modal-dialog{width:100%;border-radius:14px}#bc-product-modal .bc-product-form-top{grid-template-columns:minmax(0,1fr) 120px;gap:10px;align-items:start}#bc-product-modal .bc-product-form-image,#bc-product-modal .prod-imagen-campo{width:120px}#bc-product-modal .bc-product-field input,#bc-product-modal .bc-product-field select{height:40px!important;min-height:40px!important;max-height:40px!important;line-height:40px}#bc-product-modal .bc-product-commercial-fields{grid-template-columns:1fr}}'
+      '@media(max-width:700px){#lista-productos.bc-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#lista-productos.bc-grid>.lista-item{padding:7px}#bc-product-modal{padding:8px;align-items:center}#bc-product-modal .bc-product-modal-dialog{width:100%;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);border-radius:14px}#bc-product-modal .bc-product-modal-head{padding:10px 13px 7px}#bc-product-modal #bc-product-form-host{padding:9px 13px calc(8px + env(safe-area-inset-bottom))}#bc-product-modal .bc-product-form-top{display:block}#bc-product-modal .bc-product-form-image,#bc-product-modal .prod-imagen-campo{width:100%}#bc-product-modal .bc-product-field input,#bc-product-modal .bc-product-field select{height:40px!important;min-height:40px!important;max-height:40px!important;line-height:40px}#bc-product-modal .bc-product-commercial-fields{grid-template-columns:1fr}#bc-product-modal .bc-product-form-actions{padding-bottom:calc(8px + env(safe-area-inset-bottom))}}'
     ].join('');
     document.head.appendChild(style);
   }

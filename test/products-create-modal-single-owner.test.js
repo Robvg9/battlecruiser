@@ -81,6 +81,19 @@ test("Productos: alta usa el modal M26 existente y no crea un segundo overlay", 
   assert.equal(save.style.display, "inline-flex", "Guardar debe ser visible después del montaje del modal");
   assert.equal(save.hidden, false);
   assert.equal(save.classList.contains("hidden"), false);
+  const productFields = [
+    c.document.getElementById("prod-nombre"),
+    c.document.getElementById("prod-categoria"),
+    c.document.getElementById("prod-precio-normal"),
+    c.document.querySelector(".prod-imagen-campo"),
+    c.document.getElementById("prod-inventario-mixto-settings"),
+    c.document.getElementById("bc-product-commercial-settings"),
+    save
+  ];
+  for (let i = 0; i < productFields.length - 1; i += 1) {
+    assert.ok(productFields[i].compareDocumentPosition(productFields[i + 1]) & c.window.Node.DOCUMENT_POSITION_FOLLOWING,
+      "los campos deben presentarse en el orden solicitado");
+  }
   assert.equal(c.document.getElementById("prod-inventario-mixto-settings").closest("form"), form,
     "el editor mixto debe permanecer dentro del formulario real");
   assert.equal(c.document.getElementById("prod-variantes-editor").hidden, true,
@@ -93,8 +106,18 @@ test("Productos: alta usa el modal M26 existente y no crea un segundo overlay", 
   assert.equal(save.closest("form"), form);
   assert.equal(save.style.display, "inline-flex");
   assert.equal(save.type, "submit");
-  assert.ok(c.document.getElementById("prod-inventario-mixto-settings").closest("#bc-product-commercial-panel"),
-    "los ajustes heredados permanecen ocultos durante las altas nuevas");
+  assert.equal(c.document.getElementById("prod-inventario-mixto-settings").closest("#bc-product-commercial-panel"), null,
+    "el control por sabores debe estar visible fuera de las opciones avanzadas");
+  assert.equal(c.document.getElementById("prod-inventario-mixto-settings").closest("form"), form);
+  assert.ok(form.querySelector(".prod-imagen-campo"), "la imagen debe estar en el formulario principal");
+  const optionsToggle = c.document.getElementById("bc-product-commercial-toggle");
+  assert.ok(optionsToggle, "las opciones avanzadas deben estar disponibles en un desplegable");
+  assert.equal(optionsToggle.hidden, false);
+  assert.equal(optionsToggle.getAttribute("aria-expanded"), "false");
+  const modalCss = c.document.getElementById("bc-productos-simple-style").textContent;
+  assert.match(modalCss, /max-height:calc\(100dvh - 24px\)/);
+  assert.match(modalCss, /overflow-y:auto/);
+  assert.match(modalCss, /position:sticky/);
   assert.equal(c.document.getElementById("bc171-overlay"), null);
   assert.equal(c.document.getElementById("form-producto"), form, "el mismo formulario debe conservarse");
 

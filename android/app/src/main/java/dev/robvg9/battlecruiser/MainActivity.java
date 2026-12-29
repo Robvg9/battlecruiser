@@ -114,6 +114,23 @@ public final class MainActivity extends Activity {
         return path != null && path.matches("/[A-Za-z0-9_-]{8,128}/?");
     }
 
+    static boolean isWhatsAppDirectContact(Uri uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())
+                || !"wa.me".equalsIgnoreCase(uri.getHost())
+                || (uri.getPort() != -1 && uri.getPort() != 443)
+                || uri.getUserInfo() != null || uri.getFragment() != null) return false;
+        String path = uri.getPath();
+        if (path == null || !path.matches("/[1-9][0-9]{7,14}/?")) return false;
+        try {
+            java.util.Set<String> keys = uri.getQueryParameterNames();
+            if (keys.size() > 1 || (keys.size() == 1 && !keys.contains("text"))) return false;
+            java.util.List<String> texts = uri.getQueryParameters("text");
+            return texts.size() <= 1 && (texts.isEmpty() || texts.get(0).length() <= 4096);
+        } catch (UnsupportedOperationException error) {
+            return false;
+        }
+    }
+
     private boolean isWhatsAppPackageInstalled(String packageName) {
         try {
             getPackageManager().getApplicationInfo(packageName, 0);
@@ -175,6 +192,59 @@ public final class MainActivity extends Activity {
         }
 
         openWhatsAppGroup(businessInstalled ? WHATSAPP_BUSINESS_PACKAGE : WHATSAPP_PACKAGE, uri);
+    }
+
+    private void shareWhatsAppContact(String url, String text) {
+        Uri configured = Uri.parse(url == null ? "" : url);
+        if (!isWhatsAppDirectContact(configured) || text == null || text.length() > 400000) {
+            whatsappNotice("El enlace del contacto o el mensaje no es válido. No se abrió WhatsApp.");
+            return;
+        }
+        Uri chat = configured.buildUpon().clearQuery().appendQueryParameter("text", text).build();
+        boolean messengerInstalled = isWhatsAppPackageInstalled(WHATSAPP_PACKAGE);
+        boolean businessInstalled = isWhatsAppPackageInstalled(WHATSAPP_BUSINESS_PACKAGE);
+        if (!messengerInstalled && !businessInstalled) {
+            whatsappNotice("No se encontró WhatsApp instalado. El mensaje no se envió.");
+            return;
+        }
+        String preferred = getSharedPreferences(WHATSAPP_PREFS, MODE_PRIVATE)
+            .getString(WHATSAPP_PACKAGE_PREF, "");
+        if (WHATSAPP_PACKAGE.equals(preferred) && messengerInstalled) {
+            openWhatsAppContactForPackage(WHATSAPP_PACKAGE, chat);
+            return;
+        }
+        if (WHATSAPP_BUSINESS_PACKAGE.equals(preferred) && businessInstalled) {
+            openWhatsAppContactForPackage(WHATSAPP_BUSINESS_PACKAGE, chat);
+            return;
+        }
+        if (messengerInstalled && businessInstalled) {
+            new AlertDialog.Builder(this)
+                .setTitle("¿Con cuál WhatsApp abrir el contacto?")
+                .setItems(new String[]{"WhatsApp Business", "WhatsApp"}, (dialog, which) -> {
+                    String selected = which == 0 ? WHATSAPP_BUSINESS_PACKAGE : WHATSAPP_PACKAGE;
+                    getSharedPreferences(WHATSAPP_PREFS, MODE_PRIVATE).edit()
+                        .putString(WHATSAPP_PACKAGE_PREF, selected).apply();
+                    openWhatsAppContactForPackage(selected, chat);
+                })
+                .setNegativeButton("Cancelar", (dialog, which) ->
+                    whatsappNotice("No se abrió el contacto. El mensaje no se envió."))
+                .show();
+            return;
+        }
+        openWhatsAppContactForPackage(businessInstalled ? WHATSAPP_BUSINESS_PACKAGE : WHATSAPP_PACKAGE, chat);
+    }
+
+    private void openWhatsAppContactForPackage(String packageName, Uri uri) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.setPackage(packageName);
+            startActivity(intent);
+            whatsappNotice("Mensaje preparado en el contacto. Revísalo y pulsa Enviar.");
+        } catch (Exception error) {
+            getSharedPreferences(WHATSAPP_PREFS, MODE_PRIVATE).edit()
+                .remove(WHATSAPP_PACKAGE_PREF).apply();
+            whatsappNotice("No se pudo abrir el contacto. El mensaje no se envió.");
+        }
     }
 
     private void openWhatsAppGroup(String packageName, Uri uri) {
@@ -288,17 +358,25 @@ public final class MainActivity extends Activity {
                         String raw=message.getData();
                         if(raw==null || raw.length()>500000) { reply.postMessage("rejected"); return; }
                         JSONObject data=new JSONObject(raw);
-                        if(data.length()!=3 || !"open-group".equals(data.optString("action"))) {
+                        String action=data.optString("action");
+                        if(data.length()!=3 || !("open-group".equals(action) || "open-contact".equals(action))) {
                             reply.postMessage("rejected");
                             return;
                         }
                         String url=data.getString("url");
                         String text=data.getString("text");
-                        if(text.length()>400000 || !isWhatsAppGroupInvite(Uri.parse(url))) {
+                        Uri destination=Uri.parse(url);
+                        if(text.length()>400000) {
                             reply.postMessage("rejected");
                             return;
                         }
-                        shareWhatsAppGroup(url,text);
+                        if("open-group".equals(action)) {
+                            if(!isWhatsAppGroupInvite(destination)) { reply.postMessage("rejected"); return; }
+                            shareWhatsAppGroup(url,text);
+                        } else {
+                            if(!isWhatsAppDirectContact(destination)) { reply.postMessage("rejected"); return; }
+                            shareWhatsAppContact(url,text);
+                        }
                         reply.postMessage("requested");
                     } catch(Exception error) { reply.postMessage("rejected"); }
                 });
