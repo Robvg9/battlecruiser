@@ -96,8 +96,8 @@ test("Productos: alta usa el modal M26 existente y no crea un segundo overlay", 
     c.document.getElementById("prod-categoria"),
     c.document.getElementById("prod-precio-normal"),
     c.document.querySelector(".prod-imagen-campo"),
-    c.document.getElementById("prod-inventario-mixto-settings"),
     c.document.getElementById("bc-product-commercial-settings"),
+    c.document.getElementById("prod-inventario-mixto-settings"),
     save
   ];
   for (let i = 0; i < productFields.length - 1; i += 1) {
