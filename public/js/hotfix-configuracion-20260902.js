@@ -1,4 +1,4 @@
-// BattleCruiser — Android and desktop scroll fallback for long sections (v20261228.1)
+// BattleCruiser — Fixed app-frame scrolling for long settings sections (v20261229.1)
 (function () {
   "use strict";
   if (window.__BCConfigMove20260902) return;
@@ -11,10 +11,13 @@
     style.textContent =
       ".bc-config-scroll-region{min-height:0!important;overscroll-behavior-y:contain;touch-action:pan-y}" +
       "@media(max-width:759px){" +
-      "html.bc-config-scroll-unlocked,body.bc-config-scroll-unlocked{height:auto!important;min-height:100%!important;max-height:none!important;overflow-x:hidden!important;overflow-y:auto!important;touch-action:pan-y}" +
-      "body.bc-config-scroll-unlocked #app-shell.visible{height:auto!important;min-height:100vh!important;max-height:none!important;overflow:visible!important}" +
-      "body.bc-config-scroll-unlocked #app-shell.visible>main.main-content{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}" +
-      "body.bc-config-scroll-unlocked .tab-panel.bc-config-scroll-region{display:block!important;box-sizing:border-box;height:auto!important;min-height:0!important;max-height:calc(100vh - 240px)!important;max-height:calc(100dvh - 240px)!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:max(20px,env(safe-area-inset-bottom))}" +
+      /* Keep the app shell fixed; the main content, not the page root, owns mobile scrolling. */
+      "html:has(#app-shell.visible).bc-config-scroll-unlocked{height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important;overflow:hidden!important;overscroll-behavior:none}" +
+      "body:has(#app-shell.visible).bc-config-scroll-unlocked{display:block!important;width:100%;height:100dvh!important;min-height:100dvh!important;max-height:100dvh!important;overflow:hidden!important}" +
+      "body:has(#app-shell.visible).bc-config-scroll-unlocked #app-shell.visible{display:flex!important;flex-direction:column!important;box-sizing:border-box!important;height:100dvh!important;min-height:0!important;max-height:100dvh!important;overflow:hidden!important}" +
+      "body:has(#app-shell.visible).bc-config-scroll-unlocked #app-shell.visible>main.main-content{display:block!important;flex:1 1 auto!important;width:100%;min-width:0;min-height:0!important;height:auto!important;max-height:none!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}" +
+      "body:has(#app-shell.visible).bc-config-scroll-unlocked #app-shell.visible>.app-header,body:has(#app-shell.visible).bc-config-scroll-unlocked #app-shell.visible>.app-footer{flex:0 0 auto!important}" +
+      "body:has(#app-shell.visible).bc-config-scroll-unlocked #app-shell.visible>main.main-content>.tab-panel.visible.bc-config-scroll-region{display:block!important;box-sizing:border-box;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;overscroll-behavior-y:contain;touch-action:pan-y;padding-bottom:max(20px,env(safe-area-inset-bottom))}" +
       "}" +
       "@media(min-width:760px){" +
       "#app-shell.visible>main.main-content{min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain}" +

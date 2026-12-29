@@ -74,7 +74,10 @@ test("preferences keeps its scroll region on desktop and CSS provides a scrollab
     assert.equal(doc.body.classList.contains("bc-config-scroll-unlocked"), false, "desktop uses the main content scroller");
     const css = doc.getElementById("bc-config-unified-css").textContent;
     assert.match(css, /main\.main-content[^{]*\{[^}]*overflow-y:auto!important/s);
-    assert.match(css, /tab-panel\.bc-config-scroll-region/);
+    assert.match(css, /tab-panel\.visible\.bc-config-scroll-region/);
+    assert.match(css, /html:has\(#app-shell\.visible\)\.bc-config-scroll-unlocked\{[^}]*overflow:hidden!important/);
+    assert.match(css, /body:has\(#app-shell\.visible\)\.bc-config-scroll-unlocked #app-shell\.visible>main\.main-content\{[^}]*overflow-y:auto!important/);
+    assert.match(css, /body:has\(#app-shell\.visible\)\.bc-config-scroll-unlocked #app-shell\.visible>main\.main-content>\.tab-panel\.visible\.bc-config-scroll-region\{[^}]*max-height:none!important;overflow:visible!important/);
   } finally {
     dom.window.close();
   }
