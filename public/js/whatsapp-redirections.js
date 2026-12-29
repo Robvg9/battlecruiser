@@ -165,6 +165,15 @@
     if (modal) return modal.querySelector("[role=status]");
     const report = link.closest(".bc7-checklist-modal");
     if (report) return report.querySelector("[data-bc7-report-status]");
+    if (adminCard) return adminCard.querySelector("[data-bc-wa-admin-status]");
+    const parent = link.parentElement;
+    if (parent) {
+      const created = document.createElement("small");
+      created.dataset.bcWhatsappStatus = "1";
+      created.setAttribute("role", "status");
+      parent.appendChild(created);
+      return created;
+    }
     return null;
   }
 
@@ -369,6 +378,7 @@
   function mountWhenReady() {
     renderAdminCard();
     refreshCurrentUser();
+    refreshFromServer(false);
   }
 
   document.addEventListener("click", handleWhatsAppShare, true);
