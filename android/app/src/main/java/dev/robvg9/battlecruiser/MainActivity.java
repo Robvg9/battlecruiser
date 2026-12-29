@@ -123,6 +123,76 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void copyWhatsAppMessage(String text) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            whatsappNotice("No se pudo copiar el mensaje.");
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("BattleCruiser", text));
+        whatsappNotice("Mensaje copiado. Pégalo en el grupo y envíalo.");
+    }
+
+    private void shareWhatsAppGroup(String url, String text) {
+        Uri uri = Uri.parse(url == null ? "" : url);
+        if (!isWhatsAppGroupInvite(uri) || text == null || text.length() > 400000) {
+            whatsappNotice("El enlace del grupo o el mensaje no es válido. No se abrió ningún navegador.");
+            return;
+        }
+
+        copyWhatsAppMessage(text);
+        boolean messengerInstalled = isWhatsAppPackageInstalled(WHATSAPP_PACKAGE);
+        boolean businessInstalled = isWhatsAppPackageInstalled(WHATSAPP_BUSINESS_PACKAGE);
+        if (!messengerInstalled && !businessInstalled) {
+            whatsappNotice("No se encontró WhatsApp instalado. El mensaje quedó copiado.");
+            return;
+        }
+
+        String preferred = getSharedPreferences(WHATSAPP_PREFS, MODE_PRIVATE)
+            .getString(WHATSAPP_PACKAGE_PREF, "");
+        if (WHATSAPP_PACKAGE.equals(preferred) && messengerInstalled) {
+            openWhatsAppGroup(WHATSAPP_PACKAGE, uri);
+            return;
+        }
+        if (WHATSAPP_BUSINESS_PACKAGE.equals(preferred) && businessInstalled) {
+            openWhatsAppGroup(WHATSAPP_BUSINESS_PACKAGE, uri);
+            return;
+        }
+
+        if (messengerInstalled && businessInstalled) {
+            new AlertDialog.Builder(this)
+                .setTitle("¿Con cuál WhatsApp abrir el grupo?")
+                .setItems(new String[]{"WhatsApp Business", "WhatsApp"}, (dialog, which) -> {
+                    String selected = which == 0 ? WHATSAPP_BUSINESS_PACKAGE : WHATSAPP_PACKAGE;
+                    getSharedPreferences(WHATSAPP_PREFS, MODE_PRIVATE).edit()
+                        .putString(WHATSAPP_PACKAGE_PREF, selected).apply();
+                    openWhatsAppGroup(selected, uri);
+                })
+                .setNegativeButton("Cancelar", (dialog, which) ->
+                    whatsappNotice("El mensaje quedó copiado. Puedes abrir el grupo más tarde."))
+                .show();
+            return;
+        }
+
+        openWhatsAppGroup(businessInstalled ? WHATSAPP_BUSINESS_PACKAGE : WHATSAPP_PACKAGE, uri);
+    }
+
+    private void openWhatsAppGroup(String packageName, Uri uri) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.setPackage(packageName);
+            startActivity(intent);
+        } catch (Exception error) {
+            getSharedPreferences(WHATSAPP_PREFS, MODE_PRIVATE).edit()
+                .remove(WHATSAPP_PACKAGE_PREF).apply();
+            whatsappNotice("No se pudo abrir WhatsApp. El mensaje sigue copiado.");
+        }
+    }
+
+    private void whatsappNotice(String text) {
+        if (!isFinishing() && !isDestroyed()) Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().setStatusBarColor(Color.rgb(12,28,24));
