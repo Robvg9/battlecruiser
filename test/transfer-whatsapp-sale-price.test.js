@@ -11,6 +11,7 @@ const index=read("public/index.html");
 const worker=read("public/service-worker.js");
 const migration=read("supabase/migrations/20261222123000_payroll_manual_discount_adjusts_monthly_balance_and_transfer_share_price.sql");
 const redirectsMigration=read("supabase/migrations/20261229192043_whatsapp_group_redirections.sql");
+const redirectsFixMigration=read("supabase/migrations/20261229192226_fix_whatsapp_redirect_set_validation.sql");
 
 test("server transfer receipt still includes current normal sale price per product",()=>{
   assert.match(migration,/'precio_venta',\s*p\.precio_normal/);
@@ -68,6 +69,12 @@ test("redirect settings are private and only RPCs expose permission-scoped acces
   assert.match(redirectsMigration,/public\.bc_actor_is_admin\(\)/);
   assert.match(redirectsMigration,/REVOKE ALL ON FUNCTION public\.bc_whatsapp_redirects_set\(jsonb\) FROM PUBLIC, anon/);
   assert.match(redirectsMigration,/GRANT EXECUTE ON FUNCTION public\.bc_whatsapp_redirects_get\(\) TO authenticated/);
+});
+
+test("PostgreSQL 17 setter validates object key count with jsonb_object_keys",()=>{
+  assert.match(redirectsFixMigration,/SELECT count\(\*\)::integer[\s\S]*FROM jsonb_object_keys\(p_links\)/);
+  assert.doesNotMatch(redirectsFixMigration,/jsonb_object_length/);
+  assert.match(redirectsFixMigration,/CREATE OR REPLACE FUNCTION public\.bc_whatsapp_redirects_set\(p_links jsonb\)/);
 });
 
 test("the updated receipt assets and redirects module are cache-busted together",()=>{
