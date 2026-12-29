@@ -10,7 +10,7 @@ const movement=read("public/js/movimiento-multiple.js");
 const index=read("public/index.html");
 const worker=read("public/service-worker.js");
 const migration=read("supabase/migrations/20261222123000_payroll_manual_discount_adjusts_monthly_balance_and_transfer_share_price.sql");
-const redirectsMigration=read("supabase/migrations/20261229100000_whatsapp_group_redirections.sql");
+const redirectsMigration=read("supabase/migrations/20261229192043_whatsapp_group_redirections.sql");
 
 test("server transfer receipt still includes current normal sale price per product",()=>{
   assert.match(migration,/'precio_venta',\s*p\.precio_normal/);
