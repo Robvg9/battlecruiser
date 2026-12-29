@@ -4,6 +4,7 @@ on:
     branches: [feat/android-release-integration, feat/whatsapp-group-redirections]
     paths:
       - 'android/app/**'
+      - 'android/app/src/androidTest/**'
       - 'android/build.gradle'
       - 'android/settings.gradle'
       - 'android/gradle.properties'
