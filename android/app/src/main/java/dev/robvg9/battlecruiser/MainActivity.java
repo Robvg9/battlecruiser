@@ -279,6 +279,29 @@ public final class MainActivity extends Activity {
                         reply.postMessage(accepted?"requested":"rejected");
                     } catch(Exception error) { reply.postMessage("rejected"); }
                 });
+            // Only the authenticated first-party WebView can request a native
+            // WhatsApp group launch. The invitation URL is revalidated natively.
+            WebViewCompat.addWebMessageListener(web,"BcNativeWhatsApp",Collections.singleton(HOME.substring(0,HOME.length()-1)),
+                (view,message,sourceOrigin,isMainFrame,reply)->{
+                    if(view!=web || !isMainFrame || !local(sourceOrigin)) return;
+                    try {
+                        String raw=message.getData();
+                        if(raw==null || raw.length()>500000) { reply.postMessage("rejected"); return; }
+                        JSONObject data=new JSONObject(raw);
+                        if(data.length()!=3 || !"open-group".equals(data.optString("action"))) {
+                            reply.postMessage("rejected");
+                            return;
+                        }
+                        String url=data.getString("url");
+                        String text=data.getString("text");
+                        if(text.length()>400000 || !isWhatsAppGroupInvite(Uri.parse(url))) {
+                            reply.postMessage("rejected");
+                            return;
+                        }
+                        shareWhatsAppGroup(url,text);
+                        reply.postMessage("requested");
+                    } catch(Exception error) { reply.postMessage("rejected"); }
+                });
         }
         loader=makeLoader();
         web.setWebViewClient(new WebViewClient() {
