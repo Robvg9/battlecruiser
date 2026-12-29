@@ -13,6 +13,7 @@ const app=fs.readFileSync("public/app.js","utf8");
 const sw=fs.readFileSync("public/service-worker.js","utf8");
 const ownerReview=fs.readFileSync("public/js/jornada-owner-review.js","utf8");
 const index=fs.readFileSync("public/index.html","utf8");
+const redirects=fs.readFileSync("public/js/whatsapp-redirections.js","utf8");
 
 test("Jornada price changes are server-owned, audited, and wait for a physical count",()=>{
   assert.match(migration,/CREATE TABLE IF NOT EXISTS public\.turno_jornada_cambios_precio/);
@@ -104,8 +105,8 @@ test("a scheduled but inactive Jornada explains the closed physical-count gate w
 
 test("Price-change UI is versioned, loaded in the app and precached for PWA startup",()=>{
   assertPwaReleaseAligned(assert,{app,serviceWorker:sw,index});
-  assert.match(app,/\["jornada-price-changes.js","1.0.17"\]/);
-  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.17/);
+  assert.match(app,/\["jornada-price-changes.js","1.0.18"\]/);
+  assert.match(sw,/\.\/js\/jornada-price-changes\.js\?v=1\.0\.18/);
 });
 
 test("Cambios de precio usa dos pasos y muestra solo productos elegidos en el segundo", () => {
@@ -180,7 +181,9 @@ test("Price-change search ignores Spanish diacritics and finds Maní Grande with
  const products=[{producto_id:"a",nombre:"Saltitacos",precio_nuevo:400},{producto_id:"b",nombre:"Lamore",precio_nuevo:630}];
  assert.equal(ctx.priceNotice(products,[{producto_id:"a",precio_nuevo:400}]),"🍋Cambios de precio🍋\n\n- Saltitacos $400\n\nEn espera el mensaje de seguimiento de este cambio de precio");
  assert.equal(ctx.countNotice(products,[{producto_id:"a",cantidad:28},{producto_id:"b",cantidad:0}]),"🪢Seguimiento 🪢\nSaltitacos.....28 a 400$\nLamore.....0 a 630$");
- assert.match(ui,/https:\/\/wa\.me\/\?text=/);
+  assert.match(ui,/panel\.querySelector\('\[data-share-wa\]'\)\.href = '#'/);
+  assert.doesNotMatch(ui,/https:\/\/wa\.me\/\?text=/);
+  assert.match(redirects,/if \(link\.hasAttribute\("data-share-wa"\)\) return "cambio_precio"/);
  assert.match(ui,/await rpc\('bc7_confirmar_cambios_precio_conteo'[\s\S]*?showShareMessage\(message\)/);
  assert.match(ui,/await rpc\('bc7_solicitar_cambios_precio_jornada'[\s\S]*?showShareMessage\(message\)/);
  });
