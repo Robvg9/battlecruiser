@@ -9,6 +9,7 @@ const applyMigration = fs.readFileSync("supabase/migrations/20261217140852_inven
 const inventoryUi = fs.readFileSync("public/js/inventario-auditoria.js", "utf8");
 const transferUi = fs.readFileSync("public/js/movimiento-multiple.js", "utf8");
 const offlineUi = fs.readFileSync("public/js/offline.js", "utf8");
+const redirectsUi = fs.readFileSync("public/js/whatsapp-redirections.js", "utf8");
 const app = fs.readFileSync("public/app.js", "utf8");
 const sw = fs.readFileSync("public/service-worker.js", "utf8");
 const index = fs.readFileSync("public/index.html", "utf8");
@@ -83,8 +84,12 @@ test("transfer receiver is persisted through a backward-compatible atomic RPC ex
 test("WhatsApp receipt is available after durable local enqueue or confirmed online write", () => {
   assert.match(offlineUi, /📜 Entradas · /);
   assert.match(offlineUi, /Pendiente de sincronización con BattleCruiser/);
-  assert.match(offlineUi, /whatsapp:\/\/send\?text=/);
-  assert.match(offlineUi, /web\.whatsapp\.com\/send\?text=/);
+  assert.match(offlineUi, /link\.dataset\.bcWhatsappShare="transferencia"/);
+  assert.match(offlineUi, /link\.dataset\.bcWhatsappText=text/);
+  assert.doesNotMatch(offlineUi, /whatsapp:\/\/send\?text=/);
+  assert.doesNotMatch(offlineUi, /web\.whatsapp\.com\/send\?text=/);
+  assert.match(redirectsUi, /BcNativeWhatsApp/);
+  assert.match(redirectsUi, /bc_whatsapp_redirects_get/);
   assert.match(offlineUi, /bcTransferReceiptText\(bcTransferDisplay\(op\),true\)/);
   assert.match(transferUi, /mostrarComprobante\(localData,transferenciaPendiente\)/);
   assert.match(transferUi, /await window\.bcAutoSyncQueue\('transferencia'\)/);
