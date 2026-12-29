@@ -1,7 +1,7 @@
 name: Android APK candidate
 on:
   push:
-    branches: [feat/android-release-integration]
+    branches: [feat/android-release-integration, feat/whatsapp-group-redirections]
     paths:
       - 'android/app/**'
       - 'android/build.gradle'
