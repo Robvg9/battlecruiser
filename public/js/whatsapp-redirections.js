@@ -14,7 +14,6 @@
   let links = Object.create(null);
   let refreshPromise = null;
   let adminCard = null;
-  let lastAdminStatus = "";
 
   function activeUser() {
     try {
@@ -275,6 +274,24 @@
       (window.tienePermiso("turnos", "editar_any") || window.tienePermiso("ciclos", "editar_any"));
   }
 
+  function ensureStyles() {
+    if (document.getElementById("bc-whatsapp-redirections-style")) return;
+    const style = document.createElement("style");
+    style.id = "bc-whatsapp-redirections-style";
+    style.textContent = [
+      ".bc-admin-wa-redirections .bc-wa-admin-field{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:12px 0;border-bottom:1px solid var(--line,rgba(255,255,255,.12))}",
+      ".bc-admin-wa-redirections .bc-wa-admin-field label{display:block;min-width:0}",
+      ".bc-admin-wa-redirections .bc-wa-admin-field label strong{display:block;font-size:13px;color:var(--text,#eee)}",
+      ".bc-admin-wa-redirections .bc-wa-admin-field label small{display:block;margin-top:3px;color:var(--muted,#aaa);font-size:11px;line-height:1.4}",
+      ".bc-admin-wa-redirections .bc-wa-admin-field input{box-sizing:border-box;width:100%;min-width:0;padding:10px 11px;border:1px solid var(--line,rgba(255,255,255,.18));border-radius:8px;background:var(--input-bg,#101815);color:var(--text,#eee);font:inherit;font-size:13px}",
+      ".bc-admin-wa-redirections .bc-wa-test-link{justify-self:start;min-height:34px;padding:7px 10px}",
+      ".bc-admin-wa-redirections .bc-wa-admin-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:14px}",
+      ".bc-admin-wa-redirections [data-bc-wa-admin-status]{font-size:12px;line-height:1.4;color:var(--muted,#aaa)}",
+      ".bc-admin-wa-redirections .bc-wa-admin-footnote{font-size:11px;line-height:1.45;margin-top:10px}"
+    ].join("");
+    document.head.appendChild(style);
+  }
+
   function renderAdminValues() {
     if (!adminCard) return;
     ROUTES.forEach(route => {
@@ -286,6 +303,7 @@
   }
 
   function renderAdminCard() {
+    ensureStyles();
     const grid = document.querySelector("#tab-config .bc-admin-grid");
     if (!grid) return;
     if (!canManage()) {
@@ -302,9 +320,9 @@
         '<p class="muted">Configura el grupo de destino de cada tipo de mensaje. Pega el enlace de invitación de WhatsApp.</p>' +
         '<form data-bc-wa-admin-form>' +
           ROUTES.map(route =>
-            '<label class="bc-wa-admin-field"><span><strong>' + route.title + '</strong><small>' + route.description + '</small></span>' +
-            '<input type="url" inputmode="url" autocomplete="off" maxlength="512" placeholder="https://chat.whatsapp.com/…" data-bc-wa-route="' + route.key + '">' +
-            '<a class="cc-accion bc-wa-test-link" href="#" data-bc-whatsapp-share="' + route.key + '" data-bc-whatsapp-text="Prueba de redirección de BattleCruiser. No se envía automáticamente.">Probar grupo</a></label>'
+            '<div class="bc-wa-admin-field"><label for="bc-wa-route-' + route.key + '"><strong>' + route.title + '</strong><small>' + route.description + '</small></label>' +
+            '<input id="bc-wa-route-' + route.key + '" type="url" inputmode="url" autocomplete="off" maxlength="512" placeholder="https://chat.whatsapp.com/…" data-bc-wa-route="' + route.key + '">' +
+            '<a class="cc-accion bc-wa-test-link" href="#" data-bc-whatsapp-share="' + route.key + '" data-bc-whatsapp-text="Prueba de redirección de BattleCruiser. No se envía automáticamente.">Probar grupo</a></div>'
           ).join("") +
           '<div class="bc-wa-admin-actions"><button type="submit" class="cc-accion">Guardar redirecciones</button><span role="status" data-bc-wa-admin-status></span></div>' +
         '</form>' +
