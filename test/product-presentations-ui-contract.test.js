@@ -95,7 +95,7 @@ test("product registration has one commercial-options owner and no legacy duplic
   assert.doesNotMatch(productModal, /fields\.appendChild\(fieldBlock\(mayorista/);
   assert.ok(productModal.includes("commercialToggle.hidden=false"));
   assert.ok(productModal.includes("commercialToggle.style.display='flex'"));
-  assert.match(productModal, /setCommercialOptionsExpanded\\(edit\\)/);
+  assert.match(productModal, /setCommercialOptionsExpanded\(edit\)/);
   assert.match(productModal, /form\.appendChild\(imageWrap\)/);
   assert.match(productModal, /form\.appendChild\(mixedSettings\)/);
   assert.doesNotMatch(productModal, /commercialFields\.appendChild\(mixedSettings\)/);
