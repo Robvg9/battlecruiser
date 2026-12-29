@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.267 — compact owner dashboard and attention recovery.
+// v9.5.268 — fix mobile Preferences scrolling inside the app frame.
 (function hotfixV9475(){
-  const VERSION="9.5.267";
+  const VERSION="9.5.268";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){
