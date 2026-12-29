@@ -142,7 +142,7 @@
     commercialPanel.hidden=true;
     var commercialFields=document.createElement('div');
     commercialFields.className='bc-product-commercial-fields';
-    if(baseNote)commercialFields.appendChild(baseNote);
+    if(baseNote)baseNote.remove();
     commercialFields.appendChild(fieldBlock(mayorista,'Precio mayorista','bc-product-commercial-field'));
 
     var wholesaleFormat=document.createElement('div');
@@ -190,7 +190,7 @@
     if(editId)form.appendChild(editId);
     form.appendChild(top);
     form.appendChild(imageWrap);
-    if(mixedSettings)form.appendChild(mixedSettings);
+    if(mixedSettings)commercialFields.appendChild(mixedSettings);
     form.appendChild(commercial);
     if(unidad){unidad.type='hidden';unidad.value=unidad.value||'unidad';unidad.style.display='none';unidad.setAttribute('aria-hidden','true');form.appendChild(unidad);}
     if(dl){dl.style.display='none';form.appendChild(dl);}

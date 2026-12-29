@@ -77,5 +77,5 @@ test("versiones del shell y cachés de módulos están alineadas",()=>{
 assert.match(APP,/m55-productos-import\.js","55\.5"/);
 
 assert.match(SW,/m55-productos-import\.js\?v=55\.5/);
- assert.match(SW,/m26-ui-integridad\.js\?v=26\.42/);assert.match(SW,/m75-productos-ui-compacto\.js\?v=75\.18/);
+ assert.match(SW,/m26-ui-integridad\.js\?v=26\.43/);assert.match(SW,/m75-productos-ui-compacto\.js\?v=75\.19/);
 });
