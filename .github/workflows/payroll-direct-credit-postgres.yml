@@ -1,0 +1,49 @@
+name: BattleCruiser Payroll Direct Credit — PostgreSQL 17
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261228223000_payroll_direct_manual_discount_credit.sql'
+      - 'test/payroll-direct-credit-fixture.sql'
+      - 'test/payroll-direct-credit-contract.sql'
+      - '.github/workflows/payroll-direct-credit-postgres.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  payroll-direct-credit-postgres:
+    name: Atomic manual discount, surplus and replay contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: battlecruiser_payroll_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d battlecruiser_payroll_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: battlecruiser_payroll_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Create isolated payroll schema and authenticated helper contracts
+        run: psql -X -v ON_ERROR_STOP=1 -f test/payroll-direct-credit-fixture.sql
+      - name: Apply the production payroll migration to disposable PostgreSQL 17
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261228223000_payroll_direct_manual_discount_credit.sql
+      - name: Verify atomicity, exact deductions, surplus accounting, legacy unwind, and retry safety
+        run: psql -X -v ON_ERROR_STOP=1 -f test/payroll-direct-credit-contract.sql

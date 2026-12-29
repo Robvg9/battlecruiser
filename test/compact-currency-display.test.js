@@ -4,7 +4,7 @@ const a=s.indexOf("function compactCurrencyText(value){"),b=s.indexOf("\nwindow.
 const compact=new Function(s.slice(a,b)+"\nreturn compactCurrencyText;")();
 test("money with CUP suffix is rendered with dollar prefix",()=>{assert.equal(compact("Venta total: 211,150.00 CUP"),"Venta total: $211,150.00");assert.equal(compact("10 557.50 CUP"),"$10 557.50");assert.equal(compact("$5,000.00 CUP"),"$5,000.00");assert.equal(compact("12 CUP/u"),"$12/u");});
 test("currency names remain labels when they have no amount",()=>{assert.equal(compact("Importe (CUP)"),"Importe (CUP)");assert.equal(compact("Cantidad recibida en CUP"),"Cantidad recibida en CUP");});
-test("HTML, app loader and Service Worker cache the new assets",()=>{const i=fs.readFileSync("public/index.html","utf8"),app=fs.readFileSync("public/app.js","utf8"),sw=fs.readFileSync("public/service-worker.js","utf8");assert.match(i,/core\.js\?v=9\.5\.267-currency-compact/);assert.match(app,/\["payroll-bridge\.js","2\.1"\]/);assert.match(sw,/core\.js\?v=9\.5\.267-currency-compact/);assert.match(sw,/payroll-bridge\.js\?v=2\.1/);});
+test("HTML, app loader and Service Worker cache the new assets",()=>{const i=fs.readFileSync("public/index.html","utf8"),app=fs.readFileSync("public/app.js","utf8"),sw=fs.readFileSync("public/service-worker.js","utf8");assert.match(i,/core\.js\?v=9\.5\.267-currency-compact/);assert.match(app,/\["payroll-bridge\.js","2\.2"\]/);assert.match(sw,/core\.js\?v=9\.5\.267-currency-compact/);assert.match(sw,/payroll-bridge\.js\?v=2\.2/);});
 const {JSDOM}=require("jsdom");
 const coreSource=fs.readFileSync("public/js/core.js","utf8");
 const displayStart=coreSource.indexOf("function compactCurrencyText(value){");
@@ -24,9 +24,9 @@ test("DOM display normalizer handles inline CUP and split sibling CUP nodes",asy
   dom.window.close();
 });
 const bridgeSource=fs.readFileSync("public/js/payroll-bridge.js","utf8");
-test("single PAGAR action records discount decision before requesting credit",()=>{
+test("single PAGAR action prepares total manual discount and economic balance before requesting credit",()=>{
   const p=bridgeSource.indexOf("if(button.hasAttribute('data-bcpay-pay'))");
-  const d=bridgeSource.indexOf("await rpc('bc7_payroll_confirm_discount_decision'",p);
+  const d=bridgeSource.indexOf("await rpc('bc7_payroll_prepare_manual_credit'",p);
   const c=bridgeSource.indexOf("await invoke({action:'credit_salary',salary_id:salaryId})",p);
-  assert.ok(p>=0&&d>p&&c>d,"discount decision RPC must precede the existing protected credit action");
+  assert.ok(p>=0&&d>p&&c>d,"the atomic direct-settlement RPC must precede the existing protected CuevaCoin credit action");
 });
