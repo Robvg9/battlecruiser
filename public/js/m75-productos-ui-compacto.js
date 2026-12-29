@@ -1,4 +1,4 @@
-// BattleCruiser M75 v75.13 — interfaz compacta sin alterar los iconos del encabezado.
+// BattleCruiser M75 v75.19 — no elimina el submit del formulario de Productos.
 (function () {
   'use strict';
   if (window.__BCM75_PRODUCTS_UI) return;
@@ -109,7 +109,7 @@
     });
     var primary = document.getElementById('bc-productos-agregar');
     panel.querySelectorAll('button').forEach(function (button) {
-      if (button === primary) return;
+      if (button === primary || button.closest("#form-producto") || button.type === "submit" || button.id === "prod-submit-btn") return;
       var label = (button.textContent || '').replace(/^[＋+]\s*/, '').trim().toLowerCase();
       if (label === 'agregar producto' || label === 'registrar nuevo producto') button.remove();
       if (/^(importar excel\s*\/\s*csv|importar productos|plantilla xlsx|plantilla csv)$/i.test(label)) button.remove();
