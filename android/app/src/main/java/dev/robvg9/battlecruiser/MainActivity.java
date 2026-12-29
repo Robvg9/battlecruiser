@@ -105,6 +105,24 @@ public final class MainActivity extends Activity {
             && (uri.getPort() == -1 || uri.getPort() == 443);
     }
 
+    static boolean isWhatsAppGroupInvite(Uri uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())
+                || !"chat.whatsapp.com".equalsIgnoreCase(uri.getHost())
+                || (uri.getPort() != -1 && uri.getPort() != 443)
+                || uri.getUserInfo() != null || uri.getFragment() != null) return false;
+        String path = uri.getPath();
+        return path != null && path.matches("/[A-Za-z0-9_-]{8,128}/?");
+    }
+
+    private boolean isWhatsAppPackageInstalled(String packageName) {
+        try {
+            getPackageManager().getApplicationInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException missing) {
+            return false;
+        }
+    }
+
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().setStatusBarColor(Color.rgb(12,28,24));
