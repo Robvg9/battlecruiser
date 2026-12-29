@@ -10,6 +10,7 @@ const SOURCE = fs.readFileSync(path.join(__dirname, "..", "public", "js", "bc7-j
 
 test("Mi jornada uses full device width and removes its outer frame", () => {
   assert.match(SOURCE, /#app-shell\.visible\{width:100%;max-width:none;margin:0\}/);
+  assert.match(SOURCE, /body:has\(#tab-mi-jornada\.visible\)\{padding-left:0!important;padding-right:0!important\}/);
   assert.match(SOURCE, /#app-shell\.visible\{padding-left:0!important;padding-right:0!important\}/);
   assert.match(SOURCE, /#tab-mi-jornada\{width:100%;max-width:none;margin:0;padding:[^}]*border:0/);
   assert.match(SOURCE, /bc-worker-dashboard-head \.bc-worker-period-summary span\{font:inherit;letter-spacing:0;color:inherit\}/);
