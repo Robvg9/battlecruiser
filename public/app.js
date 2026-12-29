@@ -1,7 +1,7 @@
 // ==== Battlecruiser · app.js ====
-// v9.5.271 — fix mobile Preferences scrolling inside the app frame.
+// v9.5.272 — fix mobile Preferences scrolling inside the app frame.
 (function hotfixV9475(){
-  const VERSION="9.5.271";
+  const VERSION="9.5.272";
   window.__BC_VERSION__=VERSION;
   document.addEventListener("wheel",function(event){var input=event.target&&event.target.closest?event.target.closest("input[type=number]"):null;if(input)event.preventDefault();},{capture:true,passive:false});
   function aplicarVersion(){
@@ -157,7 +157,7 @@
     ["turno-api.js","9.4.9"],["turno-runtime-contract-fix.js","9.4.1"],["turnos-maestro.js","9.4.9"],["payroll-bridge.js","2.2"],["payroll-economic.js","1.7"],["bc7-jornada-ui.js","8.25"],["bc7-visual-intelligent-planner.js","1.13"],["bc7-periodo-apertura-ui.js","1.11"],
     ["cache-update-fix.js","1.2"],["usuarios-permisos-rest.js","60.7"],["permisos-navegacion.js","67.13"],["fix-permisos-rol.js","60.2"],["m12-fe5-hide-vales.js","60.1"],
     ["configuracion.js","20261209.1"],["sync-race-fix.js","1.0"],["online-offline-guard.js","1.2"],["operaciones-financieras.js","20261227.1"],["aprobaciones-admin.js","20261228.1"],["jornada-owner-review.js","1.32"],
-    ["m26-ui-integridad.js","26.42"],["sesiones-operativas-ui.js","31.1"],["ui-visual-salon.js","54.4"],["roles-en-usuarios.js","33.7"],
+    ["m26-ui-integridad.js","26.43"],["sesiones-operativas-ui.js","31.1"],["ui-visual-salon.js","54.4"],["roles-en-usuarios.js","33.7"],
     ["ui-layout-inteligente.js","33.1"],["ui-usuarios-dashboard.js","46.3"],["ui-operaciones-hub.js","43.6"],
     ["alta-usuario-sin-email.js","46.4"],["m22-sesiones-en-m21.js","25.6"],["m22-fe-patches-m21.js","22.1"],
     ["m23-fe-almacenes-turnos.js","23.1"],["m23-1-fe-dinero-icono.js","23.2"],["m24-asignaciones-operativas.js","24.4"],
@@ -180,7 +180,7 @@
     ["hotfix-14-regresiones-20260902.js","14.3"],["bc14-ventas-stock.js","2.1"],
     ["hotfix-17-1-productos-import-flow-20260903.js","17.1.1"],["hotfix-17-2-productos-save-20260903.js","17.4"],["hotfix-17-3-product-edit-modal-20260903.js","17.3"],["hotfix-17-4-turnos-tarde-visible-20260903.js","17.5"],["hotfix-17-5-compra-modal-controls-20260903.js","17.7"],["hotfix-17-6-presentaciones-visible-20260903.js","17.7"],["hotfix-17-final-loader-20260903.js","20261030.2"],
     ["hotfix-pulido-20260903.js","20261105.5"],["hotfix-pulido-20260903b.js","20261105.2"],["hotfix-pulido-20260903c.js","20260903.4"],["hotfix-pulido-20260903d.js","20261103.1"],
-    ["hotfix-secciones-visibles-20260903.js","20261030.1"],["section-scope-fix.js","20261030.1"],["m73-reportes-ux-modal.js","73.7"],["m74-pos-archive-retail.js","74.6"],["m75-productos-ui-compacto.js","75.18"],["m76-movimientos-operaciones.js","76.8"],["product-select-search.js","2.8"],["bajas-multiple.js","1.9"],["password-recovery-admin.js","1.0"],["bc-product-card-edit.js","1.1"],["bc-owner-quick-actions.js","1.5"],["jornada-price-changes.js","1.0.18"],["m77-inventory-workspace.js","77.5"]
+    ["hotfix-secciones-visibles-20260903.js","20261030.1"],["section-scope-fix.js","20261030.1"],["m73-reportes-ux-modal.js","73.7"],["m74-pos-archive-retail.js","74.6"],["m75-productos-ui-compacto.js","75.19"],["m76-movimientos-operaciones.js","76.8"],["product-select-search.js","2.8"],["bajas-multiple.js","1.9"],["password-recovery-admin.js","1.0"],["bc-product-card-edit.js","1.1"],["bc-owner-quick-actions.js","1.5"],["jornada-price-changes.js","1.0.18"],["m77-inventory-workspace.js","77.5"]
   ];
   let resolveUIReady;
   window.__BC_UI_READY__=new Promise(resolve=>{resolveUIReady=resolve;});
