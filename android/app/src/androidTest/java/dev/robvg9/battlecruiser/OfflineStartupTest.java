@@ -28,8 +28,14 @@ public class OfflineStartupTest {
             assertEquals("Bundled login, Supabase SDK and secure offline context must work without connectivity","true",state);
             scenario.onActivity(a -> {
                 android.view.ViewGroup root=(android.view.ViewGroup)a.webForTest().getParent();
-                assertEquals("WebView fills the app; no permanent update toolbar",1,root.getChildCount());
-                assertSame(a.webForTest(),root.getChildAt(0));
+                assertEquals("The update banner remains allocated but hidden alongside the app WebView",2,root.getChildCount());
+                assertEquals("No permanent update toolbar is visible",android.view.View.GONE,root.getChildAt(0).getVisibility());
+                int visibleChildren=0;
+                for(int i=0;i<root.getChildCount();i++) {
+                    if(root.getChildAt(i).getVisibility()==android.view.View.VISIBLE) visibleChildren++;
+                }
+                assertEquals("Only the WebView is visible in the app shell",1,visibleChildren);
+                assertSame(a.webForTest(),root.getChildAt(root.getChildCount()-1));
             });
             CountDownLatch menuLatch=new CountDownLatch(1);
             AtomicReference<String> menuState=new AtomicReference<>("");
