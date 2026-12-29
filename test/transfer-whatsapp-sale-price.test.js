@@ -48,13 +48,13 @@ test("offline queue stores sale-price snapshots only as local UI metadata",()=>{
   assert.match(movement,/precio_venta:uiSummary\.precios_venta\[i\]/);
   const builder=offline.slice(offline.indexOf("async function ejecutarOperacion("),offline.indexOf("\n  async function encolar",offline.indexOf("async function ejecutarOperacion(")));
   assert.match(builder,/precios_venta:/);
-  assert.match(builder,/precio_venta/);
+  assert.match(builder,/precios_venta:\(Array\.isArray\(uiSummary\.precios_venta\)/);
   assert.doesNotMatch(builder,/p_lineas[^;]*precio_venta/);
 });
 
 test("all WhatsApp share destinations are delegated to the redirect module",()=>{
   const redirect=read("public/js/whatsapp-redirections.js");
-  assert.match(offline,/data-bc-whatsapp-share="transferencia"/);
+  assert.match(offline,/link\.dataset\.bcWhatsappShare="transferencia"/);
   assert.match(redirect,/data-share-wa/);
   assert.match(redirect,/data-bc7-report-whatsapp/);
   assert.match(redirect,/correcciones\.\*whatsapp/i);
