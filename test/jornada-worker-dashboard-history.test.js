@@ -87,7 +87,11 @@ test("personal dashboard reads its own full history separately from the calendar
   assert.doesNotMatch(render, /state\.calendarLoading/);
   assert.match(UI.slice(UI.indexOf("async function boot(){"), UI.indexOf("document.addEventListener('click',async function(e)", UI.indexOf("async function boot(){"))), /loadWorkerPersonalJornadas\(\)/);
   assert.match(render, /bc-worker-jornada-archive/);
-  assert.match(render, /Jornadas activas y pendientes/);
+  assert.doesNotMatch(render, /Jornadas activas y pendientes/);
+  assert.doesNotMatch(render, /pending\.map\(workerJornadaCardHtml\)/);
+  assert.match(render, /workerCompactPeriodDateHtml\(headerPeriod\)/);
+  assert.match(render, /Detalles del turno/);
+  assert.match(render, /data-bc7-open=/);
   assert.match(render, /Jornadas anteriores/);
 });
 
