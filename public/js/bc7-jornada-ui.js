@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.24 — compact full-width worker dashboard, period dates and locked final inventory.
+// v8.25 — true edge-to-edge worker dashboard on mobile, period dates and locked final inventory.
 // Auth recovery: reuse the persisted Supabase session without forcing refresh-token rotation.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
@@ -919,7 +919,7 @@
       '#tab-jornada .bc7-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text)}',
       '#tab-jornada .bc7-empty{padding:18px 10px;text-align:center;border:1px dashed var(--gold-dim);border-radius:8px;color:var(--mist);font-size:12px}',
       '#app-shell.visible{width:100%;max-width:none;margin:0}',
-      '@media(max-width:1023px){#app-shell.visible{padding-left:0!important;padding-right:0!important}#app-shell.visible>.app-header{padding-left:2px!important;padding-right:2px!important}#app-shell.visible>main.main-content{padding-left:0!important;padding-right:0!important}#app-shell.visible>.app-footer{padding-left:2px!important;padding-right:2px!important}}',
+      '@media(max-width:1023px){body:has(#tab-mi-jornada.visible){padding-left:0!important;padding-right:0!important}#app-shell.visible{padding-left:0!important;padding-right:0!important}#app-shell.visible>.app-header{padding-left:2px!important;padding-right:2px!important}#app-shell.visible>main.main-content{padding-left:0!important;padding-right:0!important}#app-shell.visible>.app-footer{padding-left:2px!important;padding-right:2px!important}}',
       '#tab-mi-jornada{width:100%;max-width:none;margin:0;padding:6px 0 18px;border:0;border-radius:0;background:transparent;box-shadow:none}',
       '#tab-mi-jornada .bc-worker-dashboard-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--gold-dim);border-radius:10px;background:var(--stone)}',
       '#tab-mi-jornada .bc-worker-dashboard-copy{min-width:0}',

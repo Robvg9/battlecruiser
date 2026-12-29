@@ -170,7 +170,7 @@ test("release version and cache keys are aligned at 9.5.269", () => {
   assert.match(serviceWorker, /offline\.js\?v=9\.5\.267/);
   assert.match(serviceWorker, /almacenes\.js\?v=20261220\.3/);
   assert.match(serviceWorker, /vales\.js\?v=20261219\.1/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8\.24/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8\.25/);
 });
 
 
