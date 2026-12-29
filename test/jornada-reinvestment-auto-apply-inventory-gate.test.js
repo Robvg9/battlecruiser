@@ -129,7 +129,7 @@ test("PWA and offline shell load the corrected Jornada, inventory and approval m
   assert.match(app,/\["inventario-detalle\.js","75"\]/);
   assert.match(app,/\["aprobaciones-admin\.js","20261228\.1"\]/);
   assert.match(app,/\["jornada-owner-review\.js","1.32"\]/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.269"/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.271"/);
   assert.match(sw,/bc7-jornada-ui\.js\?v=8.25/);
   assert.match(sw,/inventario-detalle\.js\?v=75/);
   assert.match(sw,/aprobaciones-admin\.js\?v=20261228\.1/);

@@ -12,6 +12,7 @@ const worker=read("public/service-worker.js");
 const migration=read("supabase/migrations/20261222123000_payroll_manual_discount_adjusts_monthly_balance_and_transfer_share_price.sql");
 const redirectsMigration=read("supabase/migrations/20261229192043_whatsapp_group_redirections.sql");
 const redirectsFixMigration=read("supabase/migrations/20261229192226_fix_whatsapp_redirect_set_validation.sql");
+const redirectsMixedMigration=read("supabase/migrations/20261229203000_whatsapp_group_or_contact_destinations.sql");
 
 test("server transfer receipt still includes current normal sale price per product",()=>{
   assert.match(migration,/'precio_venta',\s*p\.precio_normal/);
@@ -77,12 +78,19 @@ test("PostgreSQL 17 setter validates object key count with jsonb_object_keys",()
   assert.match(redirectsFixMigration,/CREATE OR REPLACE FUNCTION public\.bc_whatsapp_redirects_set\(p_links jsonb\)/);
 });
 
+test("the mixed redirect migration keeps admin-only access and supports private wa.me contacts",()=>{
+  assert.ok(redirectsMixedMigration.includes("CREATE OR REPLACE FUNCTION public.bc_whatsapp_redirects_set(p_links jsonb)"));
+  assert.ok(redirectsMixedMigration.includes("wa[.]me/[1-9][0-9]{7,14}"));
+  assert.ok(redirectsMixedMigration.includes("public.bc_actor_is_admin()"));
+  assert.ok(redirectsMixedMigration.includes("GRANT EXECUTE ON FUNCTION public.bc_whatsapp_redirects_set(jsonb) TO authenticated"));
+});
+
 test("the updated receipt assets and redirects module are cache-busted together",()=>{
-  assert.match(index,/js\/offline\.js\?v=9\.5\.270/);
-  assert.match(index,/js\/whatsapp-redirections\.js\?v=1\.0/);
-  assert.match(worker,/BC_SW_VERSION = "9\.5\.270"/);
-  assert.match(worker,/js\/offline\.js\?v=9\.5\.270/);
-  assert.match(worker,/js\/whatsapp-redirections\.js\?v=1\.0/);
+  assert.match(index,/js\/offline\.js\?v=9\.5\.271/);
+  assert.match(index,/js\/whatsapp-redirections\.js\?v=1\.1/);
+  assert.match(worker,/BC_SW_VERSION = "9\.5\.271"/);
+  assert.match(worker,/js\/offline\.js\?v=9\.5\.271/);
+  assert.match(worker,/js\/whatsapp-redirections\.js\?v=1\.1/);
   assert.match(worker,/js\/movimiento-multiple\.js\?v=20261229\.1/);
   assert.match(worker,/js\/jornada-price-changes\.js\?v=1\.0\.18/);
   assert.match(worker,/js\/bc7-jornada-ui\.js\?v=8\.25/);

@@ -34,7 +34,34 @@ public class WhatsAppGroupInviteTest {
         }
     }
 
+    @Test public void acceptsPrivateClickToChatWithInternationalPhone() {
+        assertTrue(MainActivity.isWhatsAppDirectContact(Uri.parse("https://wa.me/14155552671")));
+        assertTrue(MainActivity.isWhatsAppDirectContact(Uri.parse("https://wa.me/14155552671?text=Hola%20Robert")));
+        assertTrue(MainActivity.isWhatsAppDirectContact(Uri.parse("https://wa.me/14155552671/")));
+    }
+
+    @Test public void rejectsUnsafeOrNonPrivateContactLinks() {
+        String[] rejected = {
+            "http://wa.me/14155552671",
+            "https://wa.me/+14155552671",
+            "https://wa.me/0123456789",
+            "https://wa.me/1234567",
+            "https://wa.me/1234567890123456",
+            "https://wa.me/14155552671?redirect=https://example.com",
+            "https://wa.me/14155552671#fragment",
+            "https://wa.me.evil.example/14155552671",
+            "https://user@wa.me/14155552671",
+            "https://wa.me/14155552671?text=" + "x".repeat(520),
+            "https://chat.whatsapp.com/AbCdEfGh12345678"
+        };
+        for (String url : rejected) {
+            assertFalse("Unexpected accepted contact: " + url,
+                MainActivity.isWhatsAppDirectContact(Uri.parse(url)));
+        }
+    }
+
     @Test public void rejectsNullUri() {
         assertFalse(MainActivity.isWhatsAppGroupInvite(null));
+        assertFalse(MainActivity.isWhatsAppDirectContact(null));
     }
 }

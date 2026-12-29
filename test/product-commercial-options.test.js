@@ -22,15 +22,18 @@ function fixture(){
  dom.window.eval(M26);assert.equal(dom.window.__BCM26_ensureCommercialOptions(),true);
  return{dom,w:dom.window,d:dom.window.document};
 }
-test("alta nueva muestra solo Nombre, Precio y Categoría",t=>{
- const c=fixture();t.after(()=>c.w.close());const fields=c.d.querySelectorAll(".bc-product-form-fields .bc-product-field");
- assert.equal(fields.length,3);assert.deepEqual(Array.from(fields).map(x=>x.querySelector("label").textContent),["Nombre","Precio","Categoría"]);
+test("alta nueva muestra Nombre de producto, Categoría, Precio, Imagen y Control por sabores",t=>{
+ const c=fixture();t.after(()=>c.w.close());const form=c.d.getElementById("form-producto");
+ const fields=c.d.querySelectorAll(".bc-product-form-fields .bc-product-field");
+ assert.equal(fields.length,3);assert.deepEqual(Array.from(fields).map(x=>x.querySelector("label").textContent),["Nombre de producto","Categoría","Precio"]);
  assert.equal(c.d.getElementById("prod-categoria").required,true);assert.equal(c.d.getElementById("prod-precio-normal").required,true);
- const toggle=c.d.getElementById("bc-product-commercial-toggle");assert.ok(toggle,"M17.2/Pulido require a stable compatibility anchor");
- assert.equal(toggle.hidden,true,"the anchor is hidden during new-product creation");assert.equal(toggle.style.display,"none");
- assert.doesNotMatch(c.d.getElementById("form-producto").textContent,/Opcional/);
+ const toggle=c.d.getElementById("bc-product-commercial-toggle");assert.ok(toggle);
+ assert.equal(toggle.hidden,false,"Más opciones must stay available for new products");assert.equal(toggle.style.display,"flex");
+ assert.equal(toggle.getAttribute("aria-expanded"),"false");
  const panel=c.d.getElementById("bc-product-commercial-panel");assert.ok(panel);assert.equal(panel.hidden,true);
- for(const id of ["prod-precio-mayorista","prod-formato-venta","prod-formato-factor","prod-imagen-input"])assert.ok(panel.contains(c.d.getElementById(id)));
+ for(const id of ["prod-precio-mayorista","prod-formato-venta","prod-formato-factor"])assert.ok(panel.contains(c.d.getElementById(id)));
+ const image=c.d.querySelector(".prod-imagen-campo");assert.ok(image);assert.ok(form.contains(image));assert.equal(panel.contains(image),false);
+ const mixed=c.d.getElementById("prod-inventario-mixto-settings");if(mixed){assert.ok(form.contains(mixed));assert.equal(panel.contains(mixed),false);}
  assert.equal(c.d.getElementById("prod-unidad").type,"hidden");
  assert.equal(c.d.querySelector("#bc-product-form-host"),null);
  assert.equal(c.w.__BCM26_setCommercialOptionsExpanded(true),true);assert.equal(panel.hidden,false);
