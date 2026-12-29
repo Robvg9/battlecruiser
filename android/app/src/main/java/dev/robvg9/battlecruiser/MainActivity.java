@@ -118,7 +118,8 @@ public final class MainActivity extends Activity {
         if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())
                 || !"wa.me".equalsIgnoreCase(uri.getHost())
                 || (uri.getPort() != -1 && uri.getPort() != 443)
-                || uri.getUserInfo() != null || uri.getFragment() != null) return false;
+                || uri.getUserInfo() != null || uri.getFragment() != null
+                || uri.toString().length() > 512) return false;
         String path = uri.getPath();
         if (path == null || !path.matches("/[1-9][0-9]{7,14}/?")) return false;
         try {

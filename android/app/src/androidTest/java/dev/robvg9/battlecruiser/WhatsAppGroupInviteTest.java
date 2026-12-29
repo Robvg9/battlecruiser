@@ -51,6 +51,7 @@ public class WhatsAppGroupInviteTest {
             "https://wa.me/14155552671#fragment",
             "https://wa.me.evil.example/14155552671",
             "https://user@wa.me/14155552671",
+            "https://wa.me/14155552671?text=" + "x".repeat(520),
             "https://chat.whatsapp.com/AbCdEfGh12345678"
         };
         for (String url : rejected) {

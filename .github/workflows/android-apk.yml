@@ -10,6 +10,16 @@ on:
       - 'android/gradle.properties'
       - 'android/prepare-assets.mjs'
       - '.github/workflows/android-apk.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/app/**'
+      - 'android/app/src/androidTest/**'
+      - 'android/build.gradle'
+      - 'android/settings.gradle'
+      - 'android/gradle.properties'
+      - 'android/prepare-assets.mjs'
+      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -67,7 +77,7 @@ jobs:
             adb shell cmd connectivity airplane-mode enable
             sleep 5
             adb shell am instrument -w -r dev.robvg9.battlecruiser.qa.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.log
-            grep -q 'OK (8 tests)' instrumentation.log
+            grep -q 'OK (10 tests)' instrumentation.log
       - name: Build isolated physical-device QA packages
         run: |
           gradle -p android --no-daemon -PbcPhysicalQa=true assembleDebug assembleDebugAndroidTest
