@@ -86,7 +86,7 @@ test("mobile content scrolls independently while the release footer stays in the
   assert.match(index,/<footer class="app-footer">/);
 });
 
-test("PWA shell and module cache versions are aligned with release 9.5.271",()=>{
+test("PWA shell and module cache versions are aligned with release 9.5.272",()=>{
   assert.match(app,/const VERSION="9\.5\.271"/);
   assert.match(sw,/BC_SW_VERSION = "9\.5\.271"/);
   assert.match(index,/<meta name="bc-app-version" content="9\.5\.271">/);
