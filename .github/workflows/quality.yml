@@ -71,6 +71,9 @@ jobs:
           node --check public/app.js
           node --check public/js/offline.js
           node --check public/service-worker.js
+          node --check public/js/m26-ui-integridad.js
+          node --check public/js/bc-owner-quick-actions.js
+          node --check public/js/whatsapp-redirections.js
           node --check public/js/bootstrap.js
           node --check public/js/password-recovery-admin.js
           node --check public/js/m33-turnos-final.js
@@ -154,7 +157,7 @@ jobs:
       # Pull-request quality runs share one concurrency group above, so deployments
       # to this Worker remain serialized and do not consume one Worker per PR.
       - name: Deploy isolated PR preview
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           BC_PREVIEW_NAME: bc-pr-224-battlecruiser
@@ -166,14 +169,14 @@ jobs:
           if errorlevel 1 exit /b 1
 
       - name: Wait for isolated preview assets
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
         env:
           BC_PREVIEW_NAME: bc-pr-224-battlecruiser
         shell: cmd
         run: node test/verify-pr-preview-assets.js
 
       - name: Select isolated preview URL
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
         shell: pwsh
         run: |
           "BC_LIVE_BASE_URL=https://bc-pr-224-battlecruiser.robvg9.workers.dev" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
