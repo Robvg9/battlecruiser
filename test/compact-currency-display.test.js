@@ -24,9 +24,9 @@ test("DOM display normalizer handles inline CUP and split sibling CUP nodes",asy
   dom.window.close();
 });
 const bridgeSource=fs.readFileSync("public/js/payroll-bridge.js","utf8");
-test("single PAGAR action records discount decision before requesting credit",()=>{
+test("single PAGAR action prepares total manual discount and economic balance before requesting credit",()=>{
   const p=bridgeSource.indexOf("if(button.hasAttribute('data-bcpay-pay'))");
-  const d=bridgeSource.indexOf("await rpc('bc7_payroll_confirm_discount_decision'",p);
+  const d=bridgeSource.indexOf("await rpc('bc7_payroll_prepare_manual_credit'",p);
   const c=bridgeSource.indexOf("await invoke({action:'credit_salary',salary_id:salaryId})",p);
-  assert.ok(p>=0&&d>p&&c>d,"discount decision RPC must precede the existing protected credit action");
+  assert.ok(p>=0&&d>p&&c>d,"the atomic direct-settlement RPC must precede the existing protected CuevaCoin credit action");
 });
