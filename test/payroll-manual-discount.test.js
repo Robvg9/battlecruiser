@@ -4,12 +4,49 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const read=path=>fs.readFileSync(path,"utf8");
 const migration=read("supabase/migrations/20261222115137_payroll_manual_discount_decision_before_cuevacoin_credit.sql");
+const directMigration=read("supabase/migrations/20261228223000_payroll_direct_manual_discount_credit.sql");
 const auditMigration=read("supabase/migrations/20261222115225_payroll_discount_audit_uses_salary_source_session.sql");
 const bridge=read("public/js/payroll-bridge.js");
 const app=read("public/app.js");
 const sw=read("public/service-worker.js");
 const edge=read("supabase/functions/bc-payroll-bridge/index.ts");
 
+test("salary cards accept the total discount in the same Pagar action, including manual economic reviews",()=>{
+  const card=bridge.slice(bridge.indexOf("function salaryCard"),bridge.indexOf("function withdrawalCard"));
+  assert.match(card,/data-bcpay-discount-input/);
+  assert.match(card,/Descuento total/);
+  assert.match(card,/Neto a pagar/);
+  assert.match(card,/\['REVISION_MANUAL','LISTO_PARA_PAGO'\]/);
+  assert.match(bridge,/data-base-gross/);
+  assert.match(bridge,/bc7_payroll_prepare_manual_credit/);
+  assert.match(bridge,/invoke\(\{action:'credit_salary',salary_id:salaryId\}\)/);
+  assert.doesNotMatch(card,/Descuento manual adicional|Resuelve primero la revisión en Economía/);
+  assert.doesNotMatch(card,/data-bcpay-discount-form/);
+});
+test("direct preparation applies the owner-selected total and compensates only the remaining shortage",()=>{
+  assert.match(directMigration,/CREATE OR REPLACE FUNCTION public\.bc7_payroll_prepare_manual_credit/);
+  assert.match(directMigration,/PERFORM public\.bc7_payroll_assert_admin\(\)/);
+  assert.match(directMigration,/pg_advisory_xact_lock/);
+  assert.match(directMigration,/p_total_discount/);
+  assert.match(directMigration,/v_compensation:=least\(greatest\(round\(v_difference-v_new_discount,2\),0\),v_available\)/);
+  assert.match(directMigration,/v_required_discount:=greatest\(round\(v_difference-v_available,2\),0\)/);
+  assert.match(directMigration,/bc7_payroll_confirm_discount_decision/);
+  assert.match(directMigration,/NOMINA_DESCUENTO_TOTAL_MANUAL_DIRECTO/);
+  assert.match(directMigration,/NOMINA_PROPUESTA_AUTOMATICA_REVERTIDA_SIN_PAGO/);
+  assert.match(directMigration,/GRANT EXECUTE ON FUNCTION public\.bc7_payroll_prepare_manual_credit/);
+  assert.doesNotMatch(directMigration,/admin_operar_nomina_integrado|INSERT INTO public\.transacciones/);
+});
+test("the selected deduction leaves no economic shortage and excess becomes new surplus",()=>{
+  const settle=(difference,available,totalDiscount)=>{
+    const compensation=Math.min(Math.max(difference-totalDiscount,0),available);
+    const remaining=Math.max(difference-totalDiscount-compensation,0);
+    const surplus=Math.max(totalDiscount+compensation-difference,0)+Math.max(available-compensation,0);
+    return {compensation,remaining,surplus};
+  };
+  assert.deepEqual(settle(11570,6481,6000),{compensation:5570,remaining:0,surplus:911});
+  assert.deepEqual(settle(2460,911,2460),{compensation:0,remaining:0,surplus:911});
+  assert.deepEqual(settle(2180,911,3180),{compensation:0,remaining:0,surplus:1911});
+});
 test("manual salary discount is a single amount field with an explicit no-discount option and no reason field",()=>{
   const card=bridge.slice(bridge.indexOf("function salaryCard"),bridge.indexOf("function withdrawalCard"));
   assert.match(card,/data-bcpay-discount-input/);
