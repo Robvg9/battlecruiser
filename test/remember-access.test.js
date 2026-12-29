@@ -56,7 +56,8 @@ test("login markup, server success ordering and native origin restrictions remai
   assert.match(html,/id="bc-remember-access" type="checkbox"/);
   const login=auth.slice(auth.indexOf('safeInit("login",'),auth.indexOf('safeInit("password-recovery-request",'));
   assert.ok(login.indexOf("if (errorSesion)")<login.indexOf("bcRememberLoginAccess(nombreUsuario"));
-  assert.equal((native.match(/addWebMessageListener/g)||[]).length,2);
+  assert.equal((native.match(/addWebMessageListener/g)||[]).length,3);
+  assert.match(native,/BcNativeWhatsApp/);
   assert.match(native,/!isMainFrame\|\|!local\(sourceOrigin\)/);
   assert.match(native,/manager.commit\(\)/);
 });

@@ -33,11 +33,17 @@ test("owner dashboard keeps a compact header and a single monthly economics disc
   assert.doesNotMatch(payroll,/Ver detalle en Nómina/);
 });
 
-test("quick actions preserve the requested two-row three-column order and square icon layout",()=>{
+test("quick actions preserve order with compact desktop cards and responsive mobile layout",()=>{
   const order=[...quick.matchAll(/key: '([^']+)'/g)].map(match=>match[1]);
   assert.deepEqual(order,["purchase","transfer","price-changes","low-stock","jornada","pending"]);
-  assert.match(quick,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(quick,/aspect-ratio:1\/1/);
+  assert.match(quick,/grid-template-columns:repeat\(6,minmax\(82px,1fr\)\)/);
+  assert.match(quick,/max-width:720px/);
+  assert.doesNotMatch(quick,/aspect-ratio:1\/1/);
+  assert.match(quick,/@media\(max-width:760px\)[\s\S]*repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(quick,/min-height:74px/);
+  assert.match(quick,/flex-direction:column/);
+  assert.match(quick,/align-items:center/);
+});
   assert.match(quick,/flex-direction:column/);
   assert.match(quick,/align-items:center/);
 });
@@ -83,15 +89,15 @@ test("mobile content scrolls independently while the release footer stays in the
   assert.match(index,/<footer class="app-footer">/);
 });
 
-test("PWA shell and module cache versions are aligned with release 9.5.270",()=>{
-  assert.match(app,/const VERSION="9\.5\.270"/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.270"/);
-  assert.match(index,/<meta name="bc-app-version" content="9\.5\.270">/);
-  assert.match(index,/<span class="app-footer-version">v9\.5\.270 — BattleCruiser<\/span>/);
+test("PWA shell and module cache versions are aligned with release 9.5.271",()=>{
+  assert.match(app,/const VERSION="9\.5\.271"/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.271"/);
+  assert.match(index,/<meta name="bc-app-version" content="9\.5\.271">/);
+  assert.match(index,/<span class="app-footer-version">v9\.5\.271 — BattleCruiser<\/span>/);
   assert.match(app,/\["payroll-economic\.js","1\.7"\]/);
   assert.match(sw,/\.\/js\/payroll-economic\.js\?v=1\.7/);
   assert.match(app,/\["aprobaciones-admin\.js","20261228\.1"\]/);
   assert.match(sw,/\.\/js\/aprobaciones-admin\.js\?v=20261228\.1/);
-  assert.match(app,/\["bc-owner-quick-actions\.js","1\.4"\]/);
-  assert.match(sw,/\.\/js\/bc-owner-quick-actions\.js\?v=1\.4/);
+  assert.match(app,/\["bc-owner-quick-actions\.js","1\.5"\]/);
+  assert.match(sw,/\.\/js\/bc-owner-quick-actions\.js\?v=1\.5/);
 });

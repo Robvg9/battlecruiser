@@ -335,7 +335,8 @@ test("Inventory flavor setup opens the M26 modal and exposes the nested controls
   assert.match(products, /__BCM26_setCommercialOptionsExpanded\(true\)/);
   assert.match(products, /data-mixed-cancel-configuration/);
   assert.match(modal, /form\.appendChild\(commercial\)/);
-  assert.match(modal, /commercialFields\.appendChild\(mixedSettings\)/);
+  assert.match(modal, /form\.appendChild\(mixedSettings\)/);
+  assert.doesNotMatch(modal, /commercialFields\.appendChild\(mixedSettings\)/);
   assert.match(css, /#form-producto\.bc-mixed-config-mode \.bc-product-commercial-settings/);
   assert.match(css, /#form-producto\.bc-mixed-config-mode #prod-inventario-mixto-settings/);
 });
