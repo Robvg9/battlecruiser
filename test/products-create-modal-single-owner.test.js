@@ -14,6 +14,10 @@ const M171_SOURCE = fs.readFileSync(
   path.join(__dirname, "..", "public", "js", "hotfix-17-1-productos-import-flow-20260903.js"),
   "utf8"
 );
+const M75_SOURCE = fs.readFileSync(
+  path.join(__dirname, "..", "public", "js", "m75-productos-ui-compacto.js"),
+  "utf8"
+);
 
 function fixture() {
   const dom = new JSDOM(`<!doctype html><html><head></head><body>
@@ -23,6 +27,7 @@ function fixture() {
         <input id="prod-nombre" value="">
         <select id="prod-categoria"><option value="">Categoría</option><option value="cat-1">Bebidas</option></select>
         <input id="prod-unidad" type="hidden" value="unidad">
+        <p id="bc-unidad-base-note">Unidad base: unidad. Los formatos mayoristas se configuran con factor de conversión.</p>
         <input id="prod-precio-normal" type="number" placeholder="Precio" value="">
         <input id="prod-precio-mayorista" type="number" value="">
         <input id="prod-formato-venta" type="text" value="">
@@ -30,7 +35,7 @@ function fixture() {
         <div class="prod-imagen-campo"><input id="prod-imagen-input" type="file"></div>
         <fieldset id="prod-presentaciones-config"></fieldset>
         <section id="prod-inventario-mixto-settings"><input type="checkbox" id="prod-inventario-mixto"><div id="prod-variantes-editor" hidden><div id="prod-variantes-lista"></div><button type="button" id="prod-variante-agregar">Agregar sabor</button></div></section>
-        <button type="submit" id="prod-submit-btn">Guardar producto</button>
+        <button type="submit" id="prod-submit-btn">Agregar producto</button>
         <button type="button" id="prod-cancelar-edicion" class="hidden">Cancelar edición</button>
       </form>
       <div class="productos-buscador-controles"><input id="productos-buscar"></div>
@@ -46,6 +51,7 @@ function fixture() {
   window.renderProductosLista = function () {};
   window.eval(M26_SOURCE);
   window.eval(M171_SOURCE);
+  window.eval(M75_SOURCE);
   window.document.dispatchEvent(new window.Event("DOMContentLoaded", { bubbles: true }));
   return { dom, window, document: window.document };
 }
@@ -65,6 +71,8 @@ test("Productos: alta usa el modal M26 existente y no crea un segundo overlay", 
 
   assert.ok(await waitFor(() => typeof c.window.__BC171_open === "function"),
     "el adaptador M17.1 debe conectarse al modal M26");
+  assert.ok(await waitFor(() => c.document.getElementById("form-producto")?.dataset.bcLayoutV926 === "1"),
+    "M26 debe montar el formulario después de que M75 limpie los controles heredados");
   const button = c.document.getElementById("bc-productos-agregar");
   const modal = c.document.getElementById("bc-product-modal");
   const form = c.document.getElementById("form-producto");
@@ -76,7 +84,9 @@ test("Productos: alta usa el modal M26 existente y no crea un segundo overlay", 
   assert.equal(c.document.getElementById("bc171-overlay"), null, "no debe crearse un segundo overlay");
   assert.equal(form.parentElement.id, "bc-product-form-host", "el formulario debe permanecer dentro del host M26");
   const save = c.document.getElementById("prod-submit-btn");
+  assert.ok(save, "M75 no debe borrar el submit heredado que M26 necesita para montar el formulario");
   assert.equal(save.type, "submit");
+  assert.equal(save.textContent, "Guardar producto", "el texto inicial se normaliza a Guardar producto");
   assert.equal(save.closest("form"), form, "Guardar debe seguir asociado al formulario real");
   assert.equal(save.style.display, "inline-flex", "Guardar debe ser visible después del montaje del modal");
   assert.equal(save.hidden, false);
@@ -106,8 +116,13 @@ test("Productos: alta usa el modal M26 existente y no crea un segundo overlay", 
   assert.equal(save.closest("form"), form);
   assert.equal(save.style.display, "inline-flex");
   assert.equal(save.type, "submit");
-  assert.equal(c.document.getElementById("prod-inventario-mixto-settings").closest("#bc-product-commercial-panel"), null,
-    "el control por sabores debe estar visible fuera de las opciones avanzadas");
+  const advancedPanel = c.document.getElementById("bc-product-commercial-panel");
+  assert.ok(advancedPanel, "las opciones avanzadas deben existir");
+  assert.equal(advancedPanel.hidden, true, "las opciones avanzadas comienzan cerradas");
+  assert.equal(c.document.getElementById("prod-inventario-mixto-settings").closest("#bc-product-commercial-panel"), advancedPanel,
+    "el control por sabores queda dentro de las opciones avanzadas");
+  assert.equal(c.document.getElementById("bc-unidad-base-note"), null,
+    "la explicación técnica de unidad base no debe aparecer en el alta");
   assert.equal(c.document.getElementById("prod-inventario-mixto-settings").closest("form"), form);
   assert.ok(form.querySelector(".prod-imagen-campo"), "la imagen debe estar en el formulario principal");
   const optionsToggle = c.document.getElementById("bc-product-commercial-toggle");
