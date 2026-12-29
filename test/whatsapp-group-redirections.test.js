@@ -83,7 +83,8 @@ test("admin can edit four group destinations, validate links and persist through
     await new Promise(resolve=>setTimeout(resolve,0));
     assert.equal(calls.filter(call=>call.name==="bc_whatsapp_redirects_set").length,1);
     assert.match(card.querySelector("[data-bc-wa-admin-status]").textContent,/guardadas/);
-    const snapshot=w.bcWhatsAppRedirectsSnapshot();\n    Object.keys(fixtureLinks).forEach(key=>assert.equal(snapshot[key],fixtureLinks[key]));
+    const snapshot=w.bcWhatsAppRedirectsSnapshot();
+    Object.keys(fixtureLinks).forEach(key=>assert.equal(snapshot[key],fixtureLinks[key]));
   }finally{dom.window.close();}
 });
 
