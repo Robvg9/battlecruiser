@@ -131,13 +131,13 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(sw.includes('./js/bc7-periodo-apertura-ui.js?v=1.11'), 'the retroactive Jornada opening form must be precached');
   assert.ok(app.includes('["bajas-multiple.js","1.9"]'), 'Bajas list payload must be refreshed');
   assert.ok(sw.includes('./js/bajas-multiple.js?v=1.9'), 'the updated Bajas list module must be precached');
-  assert.ok(index.includes('js/whatsapp-redirections.js?v=1.0'), 'the redirect runtime must load in the authenticated shell');
-  assert.ok(sw.includes('./js/whatsapp-redirections.js?v=1.0'), 'the redirect runtime must be precached');
+  assert.ok(index.includes('js/whatsapp-redirections.js?v=1.1'), 'the redirect runtime must load in the authenticated shell');
+  assert.ok(sw.includes('./js/whatsapp-redirections.js?v=1.1'), 'the redirect runtime must be precached');
   assert.ok(app.includes('["jornada-price-changes.js","1.0.18"]'), 'the price-change share UI cache must be refreshed');
   assert.ok(sw.includes('./js/jornada-price-changes.js?v=1.0.18'), 'the refreshed price-change share UI must be precached');
   assert.ok(sw.includes("./js/inventario-detalle.js?v=75"), 'the offline shell must precache the mixed minimum editor');
-  assert.ok(app.includes('["bc-owner-quick-actions.js","1.4"]'), 'the Control Center shortcuts must load');
-  assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.4"), 'the Control Center shortcuts must be available offline');
+  assert.ok(app.includes('["bc-owner-quick-actions.js","1.5"]'), 'the Control Center shortcuts must load');
+  assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.5"), 'the Control Center shortcuts must be available offline');
   assert.ok(index.includes('js/productos.js?v=20261220.1'), 'the product editor must refresh saved mixed-family state');
   assert.ok(index.includes('js/almacenes.js?v=20261220.3'), 'the warehouse view must refresh its tab subscriber');
   assert.ok(sw.includes("./js/productos.js?v=20261220.1"), 'the product view must refresh offline');
@@ -194,10 +194,10 @@ test('fixed LIVE scripts use refreshed cache keys and release version', () => {
   assert.match(app, /\["bc7-jornada-ui\.js","8.25"\]/, "the Step 7 jornada UI must be loaded dynamically");
   assert.match(app, /\["bc7-visual-intelligent-planner\.js","1.13"\]/, "the planner must load its refreshed responsive/touch implementation");
   assert.match(sw, /\.\/js\/bc7-visual-intelligent-planner\.js\?v=1.13/, "the offline shell must precache the refreshed planner");
-  assert.match(app, /\["m26-ui-integridad\.js","26\.41"\]/);
+  assert.match(app, /\["m26-ui-integridad\.js","26\.42"\]/);
   assert.match(app, /\["hotfix-17-2-productos-save-20260903\.js","17\.4"\]/, "the legacy compatibility module must refresh without duplicating product save");
   assert.match(sw, /\.\/js\/hotfix-17-2-productos-save-20260903\.js\?v=17\.4/, "the single-owner compatibility module must be cached for offline use");
-  assert.match(sw, /\.\/js\/m26-ui-integridad\.js\?v=26\.41/, "the unified commercial-options panel must be available offline");
+  assert.match(sw, /\.\/js\/m26-ui-integridad\.js\?v=26\.42/, "the unified commercial-options panel must be available offline");
   assert.match(sw, /\.\/js\/catalogos\.js\?v=20261106\.1/, "the updated master catalog loader must be available offline");
   assert.ok(app.includes('["m27-5-ventas-precio-politica.js","27.5b7"]'));
   assert.ok(app.includes('["m27-6-ventas-presentaciones.js","27.6g"]'));
@@ -323,10 +323,10 @@ test('Conectividad compacta: estilos y recursos críticos comparten caché renov
 
 
 test('Administration UI modules refresh their cache keys', () => {
-  assert.match(app, /\["m26-ui-integridad\.js","26\.41"\]/);
+  assert.match(app, /\["m26-ui-integridad\.js","26\.42"\]/);
   assert.match(app, /\["roles-en-usuarios\.js","33\.7"\]/);
   assert.ok(app.includes('["m75-productos-ui-compacto.js","75.18"]'));
-  assert.match(sw, /m26-ui-integridad\.js\?v=26\.41/);
+  assert.match(sw, /m26-ui-integridad\.js\?v=26\.42/);
   assert.ok(sw.includes("./js/m75-productos-ui-compacto.js?v=75.18"));
   assert.match(sw, /catalogos\.js\?v=20261106\.1/);
 });
