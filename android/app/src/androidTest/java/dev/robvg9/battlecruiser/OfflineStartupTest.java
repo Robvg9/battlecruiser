@@ -28,8 +28,17 @@ public class OfflineStartupTest {
             assertEquals("Bundled login, Supabase SDK and secure offline context must work without connectivity","true",state);
             scenario.onActivity(a -> {
                 android.view.ViewGroup root=(android.view.ViewGroup)a.webForTest().getParent();
-                assertEquals("WebView fills the app; no permanent update toolbar",1,root.getChildCount());
-                assertSame(a.webForTest(),root.getChildAt(0));
+                assertEquals("The shell contains the transient update-status area and the app WebView",2,root.getChildCount());
+                android.view.View banner=root.getChildAt(0);
+                assertTrue("The update status is not an action toolbar",banner instanceof android.widget.LinearLayout);
+                android.view.ViewGroup status=(android.view.ViewGroup)banner;
+                assertEquals("The status area contains only a message and progress indicator",2,status.getChildCount());
+                assertTrue(status.getChildAt(0) instanceof android.widget.TextView);
+                assertTrue(status.getChildAt(1) instanceof android.widget.ProgressBar);
+                assertSame(a.webForTest(),root.getChildAt(1));
+                android.widget.LinearLayout.LayoutParams webParams=(android.widget.LinearLayout.LayoutParams)a.webForTest().getLayoutParams();
+                assertEquals("The WebView expands into the available app space",0,webParams.height);
+                assertEquals("The WebView owns the remaining vertical space",1f,webParams.weight,0.001f);
             });
             CountDownLatch menuLatch=new CountDownLatch(1);
             AtomicReference<String> menuState=new AtomicReference<>("");

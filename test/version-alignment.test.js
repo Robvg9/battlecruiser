@@ -111,11 +111,11 @@ test('M74 keeps Ventas navigable and applies the session guard inside the panel'
 
 
 test('movement operations load multi-product transfer before the compact modal', () => {
-  const multiAt = app.indexOf('["movimiento-multiple.js","20261225.2"]');
+  const multiAt = app.indexOf('["movimiento-multiple.js","20261229.1"]');
   const modalAt = app.indexOf('["hotfix-16-5-movimientos-operaciones-flotantes-20260902.js","16.15"]');
   assert.notEqual(multiAt, -1, 'the multi-transfer module must load dynamically');
   assert.ok(multiAt < modalAt, 'the multi-transfer module must load before the modal');
-  assert.ok(sw.includes('./js/movimiento-multiple.js?v=20261225.2'));
+  assert.ok(sw.includes('./js/movimiento-multiple.js?v=20261229.1'));
   assert.ok(sw.includes('./js/hotfix-16-5-movimientos-operaciones-flotantes-20260902.js?v=16.15'));
   assert.ok(app.includes('["m51-movimientos-centro.js","51.13"]'), 'M51 must load the refreshed data-change listener');
   assert.ok(sw.includes("./js/m51-movimientos-centro.js?v=51.13"), 'the offline shell must precache the refreshed movement listener');
@@ -131,6 +131,10 @@ test('movement operations load multi-product transfer before the compact modal',
   assert.ok(sw.includes('./js/bc7-periodo-apertura-ui.js?v=1.11'), 'the retroactive Jornada opening form must be precached');
   assert.ok(app.includes('["bajas-multiple.js","1.9"]'), 'Bajas list payload must be refreshed');
   assert.ok(sw.includes('./js/bajas-multiple.js?v=1.9'), 'the updated Bajas list module must be precached');
+  assert.ok(index.includes('js/whatsapp-redirections.js?v=1.0'), 'the redirect runtime must load in the authenticated shell');
+  assert.ok(sw.includes('./js/whatsapp-redirections.js?v=1.0'), 'the redirect runtime must be precached');
+  assert.ok(app.includes('["jornada-price-changes.js","1.0.18"]'), 'the price-change share UI cache must be refreshed');
+  assert.ok(sw.includes('./js/jornada-price-changes.js?v=1.0.18'), 'the refreshed price-change share UI must be precached');
   assert.ok(sw.includes("./js/inventario-detalle.js?v=75"), 'the offline shell must precache the mixed minimum editor');
   assert.ok(app.includes('["bc-owner-quick-actions.js","1.4"]'), 'the Control Center shortcuts must load');
   assert.ok(sw.includes("./js/bc-owner-quick-actions.js?v=1.4"), 'the Control Center shortcuts must be available offline');

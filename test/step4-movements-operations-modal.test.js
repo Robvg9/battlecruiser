@@ -245,7 +245,7 @@ test("Transferencias: el cargador incluye el módulo múltiple antes del modal y
   assert.notEqual(multiple, -1, "app.js debe cargar el módulo de transferencias múltiples");
   assert.ok(multiple < modal, "el panel múltiple debe existir antes de inicializar el modal");
   assert.ok(modal < purchaseRepair, "el módulo del modal debe cargarse antes de su reparador");
-  assert.match(sw, /movimiento-multiple\.js\?v=20261225\.2/);
+  assert.match(sw, /movimiento-multiple\.js\?v=20261229\.1/);
 });
 test("Transferencias: el selector de almacenes se llena desde caché sin esperar productos ni existencias", async (t) => {
   const { window } = setup(t);
@@ -373,7 +373,7 @@ test("Transferencias: el comprobante conserva todas las líneas cuando el servid
   assert.equal(window.__shareRpcCalls, 1);
   const share = panel.querySelector("#mov-transfer-share-btn");
   assert.ok(share, "el botón de compartir permanece disponible");
-  const sharedText = new URL(share.href).searchParams.get("text") || "";
+  const sharedText = share.dataset.bcWhatsappText || "";
   assert.match(sharedText, /2 Producto 1/);
   assert.match(sharedText, /3 Producto 2/);
 });
@@ -545,7 +545,7 @@ test("Transferencias: catálogo de receptores autorizado se conserva tras reinic
   assert.match(panel.querySelector("#mov-multiple-msg").textContent,/guardada localmente/);
   await settle(()=>!!panel.querySelector("#mov-transfer-share-btn"));
   const share=panel.querySelector("#mov-transfer-share-btn");
-  const receipt=decodeURIComponent(share.href.split("text=")[1]);
+  const receipt=share.dataset.bcWhatsappText || "";
   assert.match(receipt,/Pendiente de sincronización/);
   assert.match(receipt,/Sheila Dependienta/);
   assert.match(receipt,/- 2 Producto 1/);

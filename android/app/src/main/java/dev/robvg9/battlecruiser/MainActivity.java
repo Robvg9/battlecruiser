@@ -2,6 +2,9 @@ package dev.robvg9.battlecruiser;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -40,6 +43,10 @@ import java.nio.charset.StandardCharsets;
 public final class MainActivity extends Activity {
     private static final String HOST = "battlecruiser.robvg9.workers.dev";
     private static final String HOME = "https://" + HOST + "/";
+    private static final String WHATSAPP_PACKAGE = "com.whatsapp";
+    private static final String WHATSAPP_BUSINESS_PACKAGE = "com.whatsapp.w4b";
+    private static final String WHATSAPP_PREFS = "bc_whatsapp";
+    private static final String WHATSAPP_PACKAGE_PREF = "preferred_package";
     private WebView web;
     private WebReleaseStore releases;
     private volatile WebViewAssetLoader loader;
@@ -96,6 +103,94 @@ public final class MainActivity extends Activity {
     private static boolean local(Uri uri) {
         return "https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
             && (uri.getPort() == -1 || uri.getPort() == 443);
+    }
+
+    static boolean isWhatsAppGroupInvite(Uri uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())
+                || !"chat.whatsapp.com".equalsIgnoreCase(uri.getHost())
+                || (uri.getPort() != -1 && uri.getPort() != 443)
+                || uri.getUserInfo() != null || uri.getFragment() != null) return false;
+        String path = uri.getPath();
+        return path != null && path.matches("/[A-Za-z0-9_-]{8,128}/?");
+    }
+
+    private boolean isWhatsAppPackageInstalled(String packageName) {
+        try {
+            getPackageManager().getApplicationInfo(packageName, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException missing) {
+            return false;
+        }
+    }
+
+    private void copyWhatsAppMessage(String text) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            whatsappNotice("No se pudo copiar el mensaje.");
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("BattleCruiser", text));
+        whatsappNotice("Mensaje copiado. Pégalo en el grupo y envíalo.");
+    }
+
+    private void shareWhatsAppGroup(String url, String text) {
+        Uri uri = Uri.parse(url == null ? "" : url);
+        if (!isWhatsAppGroupInvite(uri) || text == null || text.length() > 400000) {
+            whatsappNotice("El enlace del grupo o el mensaje no es válido. No se abrió ningún navegador.");
+            return;
+        }
+
+        copyWhatsAppMessage(text);
+        boolean messengerInstalled = isWhatsAppPackageInstalled(WHATSAPP_PACKAGE);
+        boolean businessInstalled = isWhatsAppPackageInstalled(WHATSAPP_BUSINESS_PACKAGE);
+        if (!messengerInstalled && !businessInstalled) {
+            whatsappNotice("No se encontró WhatsApp instalado. El mensaje quedó copiado.");
+            return;
+        }
+
+        String preferred = getSharedPreferences(WHATSAPP_PREFS, MODE_PRIVATE)
+            .getString(WHATSAPP_PACKAGE_PREF, "");
+        if (WHATSAPP_PACKAGE.equals(preferred) && messengerInstalled) {
+            openWhatsAppGroup(WHATSAPP_PACKAGE, uri);
+            return;
+        }
+        if (WHATSAPP_BUSINESS_PACKAGE.equals(preferred) && businessInstalled) {
+            openWhatsAppGroup(WHATSAPP_BUSINESS_PACKAGE, uri);
+            return;
+        }
+
+        if (messengerInstalled && businessInstalled) {
+            new AlertDialog.Builder(this)
+                .setTitle("¿Con cuál WhatsApp abrir el grupo?")
+                .setItems(new String[]{"WhatsApp Business", "WhatsApp"}, (dialog, which) -> {
+                    String selected = which == 0 ? WHATSAPP_BUSINESS_PACKAGE : WHATSAPP_PACKAGE;
+                    getSharedPreferences(WHATSAPP_PREFS, MODE_PRIVATE).edit()
+                        .putString(WHATSAPP_PACKAGE_PREF, selected).apply();
+                    openWhatsAppGroup(selected, uri);
+                })
+                .setNegativeButton("Cancelar", (dialog, which) ->
+                    whatsappNotice("El mensaje quedó copiado. Puedes abrir el grupo más tarde."))
+                .show();
+            return;
+        }
+
+        openWhatsAppGroup(businessInstalled ? WHATSAPP_BUSINESS_PACKAGE : WHATSAPP_PACKAGE, uri);
+    }
+
+    private void openWhatsAppGroup(String packageName, Uri uri) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.setPackage(packageName);
+            startActivity(intent);
+        } catch (Exception error) {
+            getSharedPreferences(WHATSAPP_PREFS, MODE_PRIVATE).edit()
+                .remove(WHATSAPP_PACKAGE_PREF).apply();
+            whatsappNotice("No se pudo abrir WhatsApp. El mensaje sigue copiado.");
+        }
+    }
+
+    private void whatsappNotice(String text) {
+        if (!isFinishing() && !isDestroyed()) Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
     }
 
     @Override public void onCreate(Bundle saved) {
@@ -182,6 +277,29 @@ public final class MainActivity extends Activity {
                             : "No se guardaron las credenciales. Puedes comprobar tu gestor seguro o seguir usando el acceso manual."));
                         // An acknowledgment means only that the provider request started, not that it saved.
                         reply.postMessage(accepted?"requested":"rejected");
+                    } catch(Exception error) { reply.postMessage("rejected"); }
+                });
+            // Only the authenticated first-party WebView can request a native
+            // WhatsApp group launch. The invitation URL is revalidated natively.
+            WebViewCompat.addWebMessageListener(web,"BcNativeWhatsApp",Collections.singleton(HOME.substring(0,HOME.length()-1)),
+                (view,message,sourceOrigin,isMainFrame,reply)->{
+                    if(view!=web || !isMainFrame || !local(sourceOrigin)) return;
+                    try {
+                        String raw=message.getData();
+                        if(raw==null || raw.length()>500000) { reply.postMessage("rejected"); return; }
+                        JSONObject data=new JSONObject(raw);
+                        if(data.length()!=3 || !"open-group".equals(data.optString("action"))) {
+                            reply.postMessage("rejected");
+                            return;
+                        }
+                        String url=data.getString("url");
+                        String text=data.getString("text");
+                        if(text.length()>400000 || !isWhatsAppGroupInvite(Uri.parse(url))) {
+                            reply.postMessage("rejected");
+                            return;
+                        }
+                        shareWhatsAppGroup(url,text);
+                        reply.postMessage("requested");
                     } catch(Exception error) { reply.postMessage("rejected"); }
                 });
         }

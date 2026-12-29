@@ -78,10 +78,10 @@
       panel.style.zIndex = '2147483000';
       panel.innerHTML = '<section class="bc-jpc-dialog bc165-modal" role="dialog" aria-modal="true" aria-label="Compartir mensaje registrado">' +
         '<header class="bc165-head"><div><h3>Operación guardada</h3><p>Comparte el mensaje en el grupo de trabajo. El envío es manual.</p></div></header>' +
-        '<div class="bc-jpc-body"><textarea readonly aria-label="Mensaje para WhatsApp" rows="10" style="width:100%;font:inherit"></textarea><p role="status" class="bc-jpc-status"></p></div>' +
-        '<footer class="bc-jpc-actions"><button type="button" class="bc-jpc-btn" data-share-close>Continuar</button><button type="button" class="bc-jpc-btn" data-share-copy>Copiar mensaje</button><a class="bc-jpc-btn primary" target="_blank" rel="noopener noreferrer" data-share-wa>Abrir WhatsApp</a></footer></section>';
+        '<div class="bc-jpc-body"><textarea readonly aria-label="Mensaje para WhatsApp" rows="10" style="width:100%;font:inherit"></textarea><p role="status" class="bc-jpc-status" data-bc-whatsapp-status></p></div>' +
+        '<footer class="bc-jpc-actions"><button type="button" class="bc-jpc-btn" data-share-close>Continuar</button><button type="button" class="bc-jpc-btn" data-share-copy>Copiar mensaje</button><a class="bc-jpc-btn primary" href="#" data-share-wa>Abrir grupo de WhatsApp</a></footer></section>';
       panel.querySelector('textarea').value = message;
-      panel.querySelector('[data-share-wa]').href = 'https://wa.me/?text=' + encodeURIComponent(message);
+      panel.querySelector('[data-share-wa]').href = '#';
       panel.querySelector('[data-share-copy]').addEventListener('click', async function() {
         const field = panel.querySelector('textarea');
         try { await navigator.clipboard.writeText(message); panel.querySelector('[role=status]').textContent = 'Mensaje copiado.'; }
