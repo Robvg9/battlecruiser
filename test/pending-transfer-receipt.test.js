@@ -14,7 +14,7 @@ function setup(){
  w.eval(src.slice(src.indexOf("function etiquetaEstadoPanel("),src.indexOf("// Reintentar una operacion en REQUIERE_ATENCION")));
  return {dom,w,d:w.document};
 }
-const op={id:"operation-uuid",usuario_id:"owner-fixture",tipo:"transferencia",estado:"PENDIENTE",creado_en:"2026-12-09T13:29:00Z",intentos:0,idempotency_key:"secret-test-uuid",payload:{p_origen_id:"warehouse-A",p_destino_id:"warehouse-B",p_recibido_por:"receiver-id",p_lineas:[{producto_id:"product-1",cantidad:100},{producto_id:"product-2",cantidad:20}]},ui_summary:{origen:"Almacén Casa",destino:"Cafetería La Cueva",recibe:"Dependienta A",productos:["Nayara","Sorbetos"]}};
+const op={id:"operation-uuid",usuario_id:"owner-fixture",tipo:"transferencia",estado:"PENDIENTE",creado_en:"2026-12-09T13:29:00Z",intentos:0,idempotency_key:"secret-test-uuid",payload:{p_origen_id:"warehouse-A",p_destino_id:"warehouse-B",p_recibido_por:"receiver-id",p_lineas:[{producto_id:"product-1",cantidad:100},{producto_id:"product-2",cantidad:20}]},ui_summary:{origen:"Almacén Casa",destino:"Cafetería La Cueva",recibe:"Dependienta A",productos:["Nayara","Sorbetos"],precios_venta:[150,null]}};
 test("pending transfer shows local names, receipt, quantities and no internal identifiers",()=>{
  const {dom,w,d}=setup();try{
  w.renderizarPanelPendientes([op]);w.mostrarDetalleOperacion(op);
@@ -22,9 +22,13 @@ test("pending transfer shows local names, receipt, quantities and no internal id
  for(const name of ["Almacén Casa","Cafetería La Cueva","Dependienta A","Nayara","100 unidades","Sorbetos","20 unidades","Pendiente de sincronización"])assert.ok(visible.includes(name),name);
  for(const id of [op.id,op.idempotency_key,"product-1","receiver-id","idempotency_key","Intentos","Último intento","Todo sincronizado"])assert.ok(!visible.includes(id),id);
  const link=d.querySelector("[data-bc-pending-share] a");
- assert.ok(link.href.startsWith("whatsapp://send?text="));
- const msg=decodeURIComponent(link.href.split("text=")[1]);
- assert.match(msg,/Pendiente de sincronización/);assert.match(msg,/- 100 Nayara/);assert.match(msg,/- 20 Sorbetos/);assert.match(msg,/Dependienta A/);
+ assert.equal(link.dataset.bcWhatsappShare,"transferencia");
+ const msg=link.dataset.bcWhatsappText;
+ assert.match(msg,/Pendiente de sincronización/);
+ assert.match(msg,/- 100 Nayara \(\$150\)/);
+ assert.match(msg,/- 20 Sorbetos/);
+ assert.match(msg,/Dependienta A/);
+ assert.doesNotMatch(msg,/CUP|\.00|Precio de venta|no configurado/);
  w.renderizarPanelPendientes(null);assert.match(d.querySelector("#lista-pendientes").textContent,/No se pudo leer/);
  w.renderizarPanelPendientes([]);assert.match(d.querySelector("#lista-pendientes").textContent,/No hay operaciones pendientes/);
  }finally{dom.window.close();}
