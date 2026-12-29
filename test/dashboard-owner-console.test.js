@@ -44,9 +44,6 @@ test("quick actions preserve order with compact desktop cards and responsive mob
   assert.match(quick,/flex-direction:column/);
   assert.match(quick,/align-items:center/);
 });
-  assert.match(quick,/flex-direction:column/);
-  assert.match(quick,/align-items:center/);
-});
 
 test("summary KPIs omit Bajo mínimo while the dedicated stock alert remains",()=>{
   const start=center.indexOf("function renderResumen()");

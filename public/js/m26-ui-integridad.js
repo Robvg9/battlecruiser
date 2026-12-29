@@ -127,6 +127,8 @@
     commercialToggle.type='button';
     commercialToggle.id='bc-product-commercial-toggle';
     commercialToggle.className='bc-product-commercial-toggle';
+    commercialToggle.hidden=false;
+    commercialToggle.style.display='flex';
     commercialToggle.innerHTML='<span>Más opciones</span><span aria-hidden="true">⌄</span>';
     commercialToggle.setAttribute('aria-expanded','false');
     commercialToggle.setAttribute('aria-controls','bc-product-commercial-panel');

@@ -89,12 +89,12 @@ test("product registration has one commercial-options owner and no legacy duplic
   );
   assert.match(productModal, /bc-product-commercial-toggle/);
   assert.match(productModal, /bc-product-commercial-panel/);
-  assert.match(productModal, /fields\.appendChild\(fieldBlock\(nombre, 'Nombre de producto'\)\)/);
-  assert.match(productModal, /fields\.appendChild\(fieldBlock\(categoria, 'Categoría'\)\)/);
-  assert.match(productModal, /fields\.appendChild\(fieldBlock\(normal, 'Precio'\)\)/);
+  assert.ok(productModal.includes("fields.appendChild(fieldBlock(nombre,'Nombre de producto'))"));
+  assert.ok(productModal.includes("fields.appendChild(fieldBlock(categoria,'Categoría'))"));
+  assert.ok(productModal.includes("fields.appendChild(fieldBlock(normal,'Precio'))"));
   assert.doesNotMatch(productModal, /fields\.appendChild\(fieldBlock\(mayorista/);
-  assert.match(productModal, /commercialToggle\.hidden = false/);
-  assert.match(productModal, /commercialToggle\.style\.display = 'flex'/);
+  assert.ok(productModal.includes("commercialToggle.hidden=false"));
+  assert.ok(productModal.includes("commercialToggle.style.display='flex'"));
   assert.match(productModal, /setCommercialOptionsExpanded\\(edit\\)/);
   assert.match(productModal, /form\.appendChild\(imageWrap\)/);
   assert.match(productModal, /form\.appendChild\(mixedSettings\)/);
