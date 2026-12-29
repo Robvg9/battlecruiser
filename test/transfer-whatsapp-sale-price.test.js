@@ -86,10 +86,10 @@ test("the mixed redirect migration keeps admin-only access and supports private 
 });
 
 test("the updated receipt assets and redirects module are cache-busted together",()=>{
-  assert.match(index,/js\/offline\.js\?v=9\.5\.271/);
+  assert.match(index,/js\/offline\.js\?v=9\.5\.272/);
   assert.match(index,/js\/whatsapp-redirections\.js\?v=1\.1/);
-  assert.match(worker,/BC_SW_VERSION = "9\.5\.271"/);
-  assert.match(worker,/js\/offline\.js\?v=9\.5\.271/);
+  assert.match(worker,/BC_SW_VERSION = "9\.5\.272"/);
+  assert.match(worker,/js\/offline\.js\?v=9\.5\.272/);
   assert.match(worker,/js\/whatsapp-redirections\.js\?v=1\.1/);
   assert.match(worker,/js\/movimiento-multiple\.js\?v=20261229\.1/);
   assert.match(worker,/js\/jornada-price-changes\.js\?v=1\.0\.18/);
