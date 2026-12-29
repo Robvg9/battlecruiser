@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.23 - one-tap physical receipt confirmation and streamlined differences flow.
+// v8.24 — compact full-width worker dashboard, period dates and locked final inventory.
 // Auth recovery: reuse the persisted Supabase session without forcing refresh-token rotation.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
 (function bc7JornadaUI(){
@@ -918,18 +918,40 @@
       '#tab-jornada details summary{cursor:pointer;color:var(--gold);font-size:12px}',
       '#tab-jornada .bc7-check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text)}',
       '#tab-jornada .bc7-empty{padding:18px 10px;text-align:center;border:1px dashed var(--gold-dim);border-radius:8px;color:var(--mist);font-size:12px}',
-      '#tab-mi-jornada{max-width:980px;margin:0 auto;padding:8px 0 28px}',
-      '#tab-mi-jornada .bc-worker-dashboard-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px;border:1px solid var(--gold-dim);border-radius:10px;background:var(--stone)}',
+      '#app-shell.visible{width:100%;max-width:none;margin:0}',
+      '@media(max-width:1023px){#app-shell.visible{padding-left:0!important;padding-right:0!important}#app-shell.visible>.app-header{padding-left:2px!important;padding-right:2px!important}#app-shell.visible>main.main-content{padding-left:0!important;padding-right:0!important}#app-shell.visible>.app-footer{padding-left:2px!important;padding-right:2px!important}}',
+      '#tab-mi-jornada{width:100%;max-width:none;margin:0;padding:6px 0 18px;border:0;border-radius:0;background:transparent;box-shadow:none}',
+      '#tab-mi-jornada .bc-worker-dashboard-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--gold-dim);border-radius:10px;background:var(--stone)}',
+      '#tab-mi-jornada .bc-worker-dashboard-copy{min-width:0}',
+      '#tab-mi-jornada .bc-worker-dashboard-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;min-width:0;flex:0 0 auto}',
       '#tab-mi-jornada .bc-worker-dashboard-head span{font:700 10px Inter,sans-serif;letter-spacing:.08em;color:var(--gold)}',
       '#tab-mi-jornada .bc-worker-dashboard-head h3{margin:4px 0;color:var(--text);font-size:22px}',
-      '#tab-mi-jornada .bc-worker-dashboard-head p{margin:5px 0 0;color:var(--mist);font-size:12px;line-height:1.45}',
-      '#tab-mi-jornada .bc-worker-dashboard-head .bc7-btn{min-height:40px;padding:9px 13px;border:1px solid var(--gold-dim);border-radius:7px;background:var(--void);color:var(--text);font-weight:600}',
-            '#tab-mi-jornada .bc-worker-shortcuts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));justify-items:center;gap:9px;margin:12px 0}',
-      '#tab-mi-jornada .bc-worker-shortcut{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:min(100%,112px);aspect-ratio:1 / 1;min-width:0;min-height:0;box-sizing:border-box;padding:9px;border:1px solid var(--gold-dim);border-radius:50%;background:var(--stone);color:var(--text);text-align:center;cursor:pointer}',
+      '#tab-mi-jornada .bc-worker-dashboard-head p{display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:5px 0 0;color:var(--mist);font-size:12px;line-height:1.35}',
+      '#tab-mi-jornada .bc-worker-dashboard-head .bc7-btn{min-height:38px;padding:8px 12px;border:1px solid var(--gold-dim);border-radius:7px;background:var(--void);color:var(--text);font-weight:700}',
+      '#tab-mi-jornada .bc-worker-details-btn{white-space:nowrap;font-size:11px}',
+      '#tab-mi-jornada .bc-worker-refresh-btn{display:grid;place-items:center;width:38px;min-width:38px;padding:0;font-size:19px;line-height:1}',
+      '#tab-mi-jornada .bc-worker-period-summary{display:inline-flex;align-items:center;gap:2px;flex-wrap:wrap;color:var(--text);font-weight:650}',
+      '#tab-mi-jornada .bc-worker-dashboard-head .bc-worker-period-summary{font:inherit;letter-spacing:0;color:var(--text);font-weight:650}',
+      '#tab-mi-jornada .bc-worker-dashboard-head .bc-worker-period-summary span{font:inherit;letter-spacing:0;color:inherit}',
+      '#tab-mi-jornada .bc-worker-dashboard-head .bc-worker-period-location{font:inherit;letter-spacing:0;color:var(--mist)}',
+      '#tab-mi-jornada .bc-worker-period-date-group{display:inline-flex;align-items:baseline;gap:4px}',
+      '#tab-mi-jornada .bc-worker-period-days{display:inline-flex;align-items:baseline;gap:2px;font-variant-numeric:tabular-nums}',
+      '#tab-mi-jornada .bc-worker-day{display:inline-block;color:var(--text);font-weight:600}',
+      '#tab-mi-jornada .bc-worker-day.is-past{text-decoration:line-through;opacity:.42}',
+      '#tab-mi-jornada .bc-worker-day.is-current{font-weight:900;color:var(--gold-bright)}',
+      '#tab-mi-jornada .bc-worker-period-separator,#tab-mi-jornada .bc-worker-period-month-separator{opacity:.58}',
+      '#tab-mi-jornada .bc-worker-period-month{font-weight:650;color:var(--text)}',
+      '#tab-mi-jornada .bc-worker-period-location{color:var(--mist)}',
+            '#tab-mi-jornada .bc-worker-shortcuts{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));justify-items:stretch;gap:8px;margin:10px 0}',
+      '#tab-mi-jornada .bc-worker-shortcut{grid-column:span 2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;aspect-ratio:auto;min-width:0;min-height:86px;box-sizing:border-box;padding:9px 6px;border:1px solid var(--gold-dim);border-radius:9px;background:var(--stone);color:var(--text);text-align:center;cursor:pointer}',
+      '#tab-mi-jornada .bc-worker-shortcut:nth-child(4){grid-column:2 / span 2}',
+      '#tab-mi-jornada .bc-worker-shortcut:nth-child(5){grid-column:4 / span 2}',
       '#tab-mi-jornada .bc-worker-shortcut:focus-visible{outline:2px solid var(--gold);outline-offset:3px}',
       '#tab-mi-jornada .bc-worker-shortcut.is-done{border-color:#639d72;background:rgba(68,128,82,.08)}',
       '#tab-mi-jornada .bc-worker-shortcut.is-pending{border-color:var(--gold-dim)}',
       '#tab-mi-jornada .bc-worker-shortcut.is-unknown{opacity:.82}',
+      '#tab-mi-jornada .bc-worker-shortcut.is-locked{opacity:.48;filter:grayscale(.45);border-style:dashed;cursor:not-allowed}',
+      '#tab-mi-jornada .bc-worker-shortcut:disabled{pointer-events:none}',
       '#tab-mi-jornada .bc-worker-shortcut-icon{display:grid;place-items:center;font-size:26px;line-height:1}',
       '#tab-mi-jornada .bc-worker-shortcut b{max-width:100%;font-size:10px;line-height:1.2;overflow-wrap:anywhere}',
       '#tab-mi-jornada .bc-worker-shortcut small{font-size:8px;color:var(--mist);line-height:1.2}',
@@ -953,7 +975,7 @@
       '#tab-mi-jornada .bc-worker-jornada-empty b{color:var(--text);font-size:14px}',
       '#tab-mi-jornada .bc-worker-jornada-empty p{max-width:420px;margin:0;font-size:12px;line-height:1.4}',
 
-      '@media(max-width:650px){#tab-mi-jornada .bc-worker-dashboard-head{align-items:stretch;flex-direction:column}#tab-mi-jornada .bc-worker-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}#tab-mi-jornada .bc-worker-jornada-card{align-items:flex-start;flex-direction:column}#tab-mi-jornada .bc-worker-jornada-actions{width:100%}#tab-mi-jornada .bc-worker-jornada-open{width:100%}#tab-jornada .bc7-hero{display:block}#tab-jornada .bc7-status{text-align:left;margin-top:9px;max-width:none}#tab-jornada .bc7-grid{grid-template-columns:1fr}#tab-jornada .bc7-day-row{grid-template-columns:1fr;gap:5px}#tab-jornada .bc7-day-row label{margin-top:4px}#tab-jornada .bc7-actions .bc7-btn{flex:1 1 140px}#tab-jornada .bc7-table th,#tab-jornada .bc7-table td{padding:8px 6px}}'
+      '@media(max-width:650px){#tab-mi-jornada .bc-worker-dashboard-head{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;padding:10px}#tab-mi-jornada .bc-worker-dashboard-head h3{font-size:19px}#tab-mi-jornada .bc-worker-dashboard-head p{font-size:11px}#tab-mi-jornada .bc-worker-dashboard-actions{gap:5px}#tab-mi-jornada .bc-worker-details-btn{padding:8px 9px;font-size:10px}#tab-mi-jornada .bc-worker-refresh-btn{width:34px;min-width:34px}#tab-mi-jornada .bc-worker-shortcuts{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}#tab-mi-jornada .bc-worker-shortcut{min-height:82px;padding:8px 4px}#tab-mi-jornada .bc-worker-shortcut-icon{font-size:22px}#tab-mi-jornada .bc-worker-shortcut b{font-size:10px}#tab-mi-jornada .bc-worker-shortcut small{font-size:8px}#tab-mi-jornada .bc-worker-jornada-card{align-items:flex-start;flex-direction:column}#tab-mi-jornada .bc-worker-jornada-actions{width:100%}#tab-mi-jornada .bc-worker-jornada-open{width:100%}#tab-jornada .bc7-hero{display:block}#tab-jornada .bc7-status{text-align:left;margin-top:9px;max-width:none}#tab-jornada .bc7-grid{grid-template-columns:1fr}#tab-jornada .bc7-day-row{grid-template-columns:1fr;gap:5px}#tab-jornada .bc7-day-row label{margin-top:4px}#tab-jornada .bc7-actions .bc7-btn{flex:1 1 140px}#tab-jornada .bc7-table th,#tab-jornada .bc7-table td{padding:8px 6px}}'
     ].join('\n');
     document.head.appendChild(s);
     if(!$('bc7-month-calendar-style')){
@@ -2150,6 +2172,32 @@
     state.workerDashboardChecklist={};
     refreshWorkerDashboardChecklist(sessionId,true);
   });
+  function workerCompactPeriodDateHtml(period){
+    const rows=arr(period&&period._periodRows).filter(row=>row&&row.trabaja!==false);
+    const start=String(period&&period.fecha||rows[0]?.fecha||dateHavana()).slice(0,10);
+    const endCandidate=String(period&&period.fecha_fin||rows[rows.length-1]?.fecha_fin||rows[rows.length-1]?.fecha||start).slice(0,10);
+    const valid=value=>/^\d{4}-\d{2}-\d{2}$/.test(value);
+    const end=valid(endCandidate)&&endCandidate>=start?endCandidate:start;
+    if(!valid(start))return '<span class="bc-worker-period-date-fallback">'+esc(fmtDateHuman(dateHavana()))+'</span>';
+    const span=Math.max(1,Math.floor((Date.parse(end+'T00:00:00Z')-Date.parse(start+'T00:00:00Z'))/86400000)+1);
+    if(span>45)return '<span class="bc-worker-period-date-fallback">'+esc(fmtDateHuman(start))+' – '+esc(fmtDateHuman(end))+'</span>';
+    const today=dateHavana(),groups=[];
+    for(let index=0;index<span;index++){
+      const date=addDays(start,index),monthKey=date.slice(0,7);
+      let group=groups[groups.length-1];
+      if(!group||group.key!==monthKey){group={key:monthKey,dates:[]};groups.push(group);}
+      const day=String(Number(date.slice(8,10)));
+      const stateClass=date<today?'is-past':date===today?'is-current':'is-future';
+      group.dates.push('<span class="bc-worker-day '+stateClass+'" data-date="'+date+'">'+day+'</span>');
+    }
+    return groups.map(group=>{
+      const monthDate=new Date(group.key+'-01T12:00:00Z');
+      const monthName=new Intl.DateTimeFormat('es-ES',{month:'long',timeZone:'UTC'}).format(monthDate);
+      const monthLabel=monthName.charAt(0).toLocaleUpperCase('es')+monthName.slice(1);
+      return '<span class="bc-worker-period-date-group"><span class="bc-worker-period-days">'+group.dates.join('<span class="bc-worker-period-separator" aria-hidden="true">/</span>')+'</span> <span class="bc-worker-period-month">'+esc(monthLabel)+'</span></span>';
+    }).join('<span class="bc-worker-period-month-separator" aria-hidden="true"> · </span>');
+  }
+
   function renderWorkerDashboard(){
     const host=$('bc-worker-dashboard');if(!host)return;
     const user=currentUser()||{},role=roleOf(user);
@@ -2172,10 +2220,11 @@
     const pending=ownRows.filter(row=>!workerPeriodIsArchived(row)).sort(workerPeriodSort);
     const operational=pending.filter(workerPeriodIsOperational);
     const current=state.currentSession;
+    const primary=pending[0]||null;
     const activePeriod=operational.find(period=>arr(period._periodRows).some(row=>String(row.sesion_id||'')===String(current&&current.turno_sesion_id||'')))||operational[0]||null;
     const activeSessionRow=activePeriod&&arr(activePeriod._periodRows).find(row=>['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(String(row.sesion_estado||row.estado||'').toUpperCase())&&row.sesion_id);
-    const sessionId=current?.turno_sesion_id||activeSessionRow?.sesion_id||'';
-    const primary=pending[0]||null;
+    const openableSessionRow=arr((activePeriod||primary)&&((activePeriod||primary)._periodRows)).find(row=>row&&row.trabaja!==false&&row.sesion_id&&!['CANCELADA','CANCELADO'].includes(String(row.sesion_estado||row.estado||'').toUpperCase()));
+    const sessionId=current?.turno_sesion_id||activeSessionRow?.sesion_id||openableSessionRow?.sesion_id||activePeriod?.sesion_id||primary?.sesion_id||'';
     const primaryRow=activePeriod?activePeriod._displayStatusRow||activePeriod:primary?primary._displayStatusRow||primary:current||null;
     const shortcuts=[['declaracion_dinero','💵','Entregas diarias','Registrar efectivo del día','declaracion_dinero'],['gastos','🧾','Gastos','Registrar un gasto','gastos'],['reinversiones','📦','Reinversiones','Registrar una reinversión','reinversiones'],['bajas','↘','Bajas','Registrar una baja','bajas'],['inventario_final','📋','Inventario final','Contar al terminar','inventario_final']];
     const personalIntro=state.personalLoadError&&!state.personalLoaded
@@ -2184,8 +2233,10 @@
       :'No tienes jornadas activas o pendientes. Tus jornadas completadas se conservan en el archivo de anteriores.';
     let header='';
     if(sessionId){
-      header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO DE TRABAJO</span><h3>Mi jornada</h3><p>'+esc(fmtDateHuman(primaryRow?.fecha||current?.fecha||dateHavana()))+(primaryRow?.fecha_fin&&primaryRow.fecha_fin!==primaryRow.fecha?' – '+esc(fmtDateHuman(primaryRow.fecha_fin)):'')+' · '+esc(calendarStatus(primaryRow||{sesion_estado:'EN_CURSO'}).short)+' · '+esc(warehouseName(primaryRow?.almacen_id||current?.almacen_id))+'</p></div><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div>'+
-        '<div class="bc-worker-shortcuts">'+shortcuts.map((item)=>{const verified=state.workerDashboardChecklistLoaded&&state.workerDashboardChecklistSessionId===String(sessionId);const check=verified?state.workerDashboardChecklist[item[4]]:null;const known=!!check&&Object.prototype.hasOwnProperty.call(check,'completado');const done=known&&check.completado===true;const status=known?(done?'is-done':'is-pending'):'is-unknown';const statusLabel=known?(done?'Completado':'Pendiente'):'Sin verificar';return '<button type="button" class="bc-worker-shortcut '+status+'" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'" data-check-state="'+status+'" aria-label="'+esc(item[2]+'. '+item[3]+'. '+statusLabel)+'"><span class="bc-worker-shortcut-icon" aria-hidden="true">'+esc(item[1])+'</span><b>'+esc(item[2])+'</b><small>'+statusLabel+'</small></button>';}).join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
+      const headerPeriod=activePeriod||primary||primaryRow||current||{};
+      const headerWarehouse=warehouseName(primaryRow?.almacen_id||headerPeriod?.almacen_id||current?.almacen_id);
+      header='<div class="bc-worker-dashboard-head"><div class="bc-worker-dashboard-copy"><span>ESPACIO DE TRABAJO</span><h3>Mi jornada</h3><p><span class="bc-worker-period-summary">'+workerCompactPeriodDateHtml(headerPeriod)+'</span><span class="bc-worker-period-location"> · '+esc(headerWarehouse)+'</span></p></div><div class="bc-worker-dashboard-actions"><button type="button" class="bc7-btn bc-worker-details-btn" data-bc7-open="'+esc(sessionId)+'">Detalles del turno</button><button type="button" class="bc7-btn bc-worker-refresh-btn" data-bc7-worker-retry="personal" aria-label="Actualizar jornada" title="Actualizar">↻</button></div></div>'+
+        '<div class="bc-worker-shortcuts">'+shortcuts.map((item)=>{const verified=state.workerDashboardChecklistLoaded&&state.workerDashboardChecklistSessionId===String(sessionId);const check=verified?state.workerDashboardChecklist[item[4]]:null;const known=!!check&&Object.prototype.hasOwnProperty.call(check,'completado');const done=known&&check.completado===true;const finalLocked=item[0]==='inventario_final'&&!(verified&&shortcuts.slice(0,4).every(step=>state.workerDashboardChecklist[step[4]]?.completado===true));const status=finalLocked?'is-locked':known?(done?'is-done':'is-pending'):'is-unknown';const statusLabel=finalLocked?(verified?'Completa los 4 pasos':'Verificando pasos…'):known?(done?'Completado':'Pendiente'):'Sin verificar';const icon=finalLocked?String.fromCodePoint(0x1f512):item[1];const disabled=finalLocked?' disabled aria-disabled="true"':'';const ariaLabel=finalLocked?item[2]+'. Bloqueado hasta completar los cuatro pasos anteriores.':item[2]+'. '+item[3]+'. '+statusLabel;return '<button type="button" class="bc-worker-shortcut '+status+'" data-bc7-worker-shortcut="'+item[0]+'" data-session-id="'+esc(sessionId)+'" data-check-state="'+status+'" aria-label="'+esc(ariaLabel)+'"'+disabled+'><span class="bc-worker-shortcut-icon" aria-hidden="true">'+esc(icon)+'</span><b>'+esc(item[2])+'</b><small>'+statusLabel+'</small></button>';}).join('')+'</div><div class="bc7-actions" data-bc7-report-slot hidden></div>';
     }else{
       header='<div class="bc-worker-dashboard-head"><div><span>ESPACIO PERSONAL</span><h3>Mis jornadas</h3><p>'+esc(personalIntro)+'</p></div><div class="bc-worker-jornada-actions"><button type="button" class="bc7-btn" data-bc7-worker-open-jornada>Ver calendario</button><button type="button" class="bc7-btn" data-bc7-worker-retry="personal">Actualizar</button></div></div>';
     }
@@ -2195,14 +2246,12 @@
     const calendarNotice=state.calendarLoadError
       ?'<div class="bc-worker-jornada-empty" role="alert"><span aria-hidden="true">⚠️</span><b>No se pudo cargar el calendario completo</b><p>'+esc(state.calendarLoadError)+'</p><button type="button" class="bc7-btn" data-bc7-worker-retry="calendar">Reintentar calendario</button></div>'
       :'';
-    const pendingHtml=pending.length
-      ?'<section class="bc-worker-jornada-history"><div class="bc-worker-jornada-history-head"><h4>Jornadas activas y pendientes</h4><span>'+pending.length+' turno(s)</span></div><div class="bc-worker-jornada-list">'+pending.map(workerJornadaCardHtml).join('')+'</div></section>'
-      :(!state.personalLoadError?'<div class="bc-worker-jornada-empty"><span aria-hidden="true">✅</span><b>No tienes jornadas activas o pendientes</b><p>Cuando Administración te asigne una jornada, aparecerá aquí. Las jornadas cerradas quedan en el archivo de anteriores.</p></div>':'');
+
     const previousHtml=previous.length
       ?'<details class="bc-worker-jornada-archive"><summary>Jornadas anteriores · '+previous.length+'</summary><div class="bc-worker-jornada-list">'+previous.map(workerJornadaCardHtml).join('')+'</div></details>'
       :'';
     const oldReceipts=host.querySelector('[data-bc7-transfer-receipts]');
-    host.innerHTML=header+(state.personalCached?'<p class="bc7-note">Última copia guardada en este dispositivo.</p>':'')+'<section data-bc7-transfer-receipts aria-live="polite"></section>'+loadNotice+calendarNotice+pendingHtml+previousHtml;
+    host.innerHTML=header+(state.personalCached?'<p class="bc7-note">Última copia guardada en este dispositivo.</p>':'')+'<section data-bc7-transfer-receipts aria-live="polite"></section>'+loadNotice+calendarNotice+previousHtml;
     if(oldReceipts?.dataset.actor===String(user.id||'')&&oldReceipts.querySelector('form[data-editing="1"],form[data-busy="1"]'))host.querySelector('[data-bc7-transfer-receipts]').replaceWith(oldReceipts);
     refreshTransferReceiptNotices();
     if(sessionId){refreshWorkerReportButton(sessionId);refreshWorkerDashboardChecklist(sessionId,false);}
@@ -4588,6 +4637,10 @@
       }
     }
     if(!stillCurrent())return false;
+    if(section==='inventario_final'&&!['declaracion_dinero','gastos','reinversiones','bajas'].every(key=>state.detail?.checklist?.[key]?.completado===true)){
+      finishWorkerQuick('Inventario final bloqueado. Completa y confirma Entregas diarias, Gastos, Reinversiones y Bajas.');
+      return false;
+    }
     loading.remove();
     openChecklistSection(section);
     if(!checklistModalContext){finishWorkerQuick('El formulario no está disponible en esta jornada.');return false;}
