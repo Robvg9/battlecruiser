@@ -72,7 +72,7 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
   const cardEnd=jornada.indexOf('async function loadWorkerPersonalJornadas',cardStart);
   assert.ok(cardStart>=0&&cardEnd>cardStart,'personal history card renderer must exist');
   assert.match(jornada.slice(cardStart,cardEnd),/const period=fmtDateHuman\(item\.fecha\)[\s\S]*?item\.fecha_fin&&item\.fecha_fin!==item\.fecha/);
-  assert.match(render, /pending\.map\(workerJornadaCardHtml\)/);
+  assert.doesNotMatch(render, /pending\.map\(workerJornadaCardHtml\)/);
   assert.match(render, /previous\.map\(workerJornadaCardHtml\)/);
   const actionHelperStart = jornada.indexOf("function workerJornadaSessionActionsHtml(item){");
   const actionHelperEnd = jornada.indexOf("function renderWorkerDashboard()", actionHelperStart);
@@ -80,23 +80,32 @@ test("worker dashboard shows the signed-in worker's own jornada list and direct 
   assert.match(jornada.slice(actionHelperStart, actionHelperEnd), /data-bc7-open=/);
   assert.match(jornada.slice(cardStart,cardEnd),/workerJornadaSessionActionsHtml\(item\)/);
   assert.ok(jornada.includes("function workerJornadaSessionActionsHtml(item){"));
+  assert.match(render, /data-bc7-open=/);
+  assert.match(render, /Detalles del turno/);
+  assert.match(render, /workerCompactPeriodDateHtml\(headerPeriod\)/);
   assert.match(render, /data-bc7-worker-shortcut=/);
   assert.match(render, /No tienes jornadas activas o pendientes/);
   assert.match(jornada, /if\(t\.hasAttribute\('data-bc7-open'\)\)\{if\(!visualBoardOpen\(\)\)navTo\('jornada'\);await openWorkspace\(t\.dataset\.bc7Open\);return;\}/);
 });
 
 
-test("worker quick actions are complete circular icon buttons, not numbered dots inside rectangles", () => {
+test("worker quick actions are compact 3+2 tiles with a locked final inventory", () => {
   const start = jornada.indexOf("function renderWorkerDashboard()");
   const end = jornada.indexOf("function checklistConfirmButtonHtml", start);
   assert.ok(start >= 0 && end > start);
   const render = jornada.slice(start, end);
   assert.match(render, /class="bc-worker-shortcut '\+status\+'/);
   assert.match(render, /bc-worker-shortcut-icon/);
-  assert.match(render, /esc\(item\[1\]\)/, "each action uses its own meaning-bearing icon");
+  assert.match(render, /const icon=finalLocked\?/);
+  assert.match(render, /esc\(icon\)/, "each action uses its own meaning-bearing icon");
+  assert.match(render, /finalLocked/);
+  assert.match(render, /disabled aria-disabled="true"/);
   assert.match(render, /statusLabel/);
   assert.doesNotMatch(render, /bc-worker-shortcut-mark/);
-  assert.match(jornada, /\.bc-worker-shortcut\{[^}]*aspect-ratio:1 \/ 1[^}]*border-radius:50%/);
+  assert.match(jornada, /\.bc-worker-shortcuts\{[^}]*repeat\(6,minmax\(0,1fr\)\)/);
+  assert.match(jornada, /\.bc-worker-shortcut:nth-child\(4\)\{grid-column:2 \/ span 2\}/);
+  assert.match(jornada, /\.bc-worker-shortcut:nth-child\(5\)\{grid-column:4 \/ span 2\}/);
+  assert.match(jornada, /\.bc-worker-shortcut\{[^}]*min-height:86px[^}]*border-radius:9px/);
   assert.match(jornada, /\.bc-worker-shortcut-icon\{[^}]*font-size:26px/);
   assert.doesNotMatch(jornada, /bc-worker-shortcut-mark/);
 });
@@ -104,10 +113,10 @@ test("worker quick actions are complete circular icon buttons, not numbered dots
 test("worker dashboard and owner review release versions are aligned with the precache", () => {
   assert.match(app, /\["permisos-navegacion\.js","67\.13"\]/);
   assert.match(serviceWorker, /permisos-navegacion\.js\?v=67\.13/);
-  assert.match(app, /\["bc7-jornada-ui\.js","8.23"\]/);
+  assert.match(app, /\["bc7-jornada-ui\.js","8.24"\]/);
   assert.match(app, /\["jornada-owner-review\.js","1.32"\]/);
   assert.match(serviceWorker, /BC_SW_VERSION = "9\.5\.269"/);
-  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8.23/);
+  assert.match(serviceWorker, /bc7-jornada-ui\.js\?v=8.24/);
   assert.match(serviceWorker, /jornada-owner-review\.js\?v=1.32/);
   assert.match(index, /style\.css\?v=9\.5\.269/);
   assert.match(index, /app\.js\?v=9\.5\.269/);

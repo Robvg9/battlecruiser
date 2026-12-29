@@ -71,7 +71,7 @@ test("only the physical-receipt RPC resolves the deferred opening and its price 
 });
 
 test("dynamic Jornada assets use the refreshed cache key",()=>{
-  assert.match(ui,/^\/\/ v8\.23 - one-tap physical receipt confirmation and streamlined differences flow\./m);
-  assert.match(app,/\["bc7-jornada-ui\.js","8\.23"\]/);
-  assert.match(sw,/bc7-jornada-ui\.js\?v=8\.23/);
+  assert.match(ui,/^\/\/ v8\.24 — compact full-width worker dashboard, period dates and locked final inventory\./m);
+  assert.match(app,/\["bc7-jornada-ui\.js","8\.24"\]/);
+  assert.match(sw,/bc7-jornada-ui\.js\?v=8\.24/);
 });
