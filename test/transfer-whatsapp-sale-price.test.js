@@ -10,40 +10,73 @@ const movement=read("public/js/movimiento-multiple.js");
 const index=read("public/index.html");
 const worker=read("public/service-worker.js");
 const migration=read("supabase/migrations/20261222123000_payroll_manual_discount_adjusts_monthly_balance_and_transfer_share_price.sql");
+const redirectsMigration=read("supabase/migrations/20261229100000_whatsapp_group_redirections.sql");
 
-test("server transfer receipt includes the current normal sale price for each product",()=>{
+test("server transfer receipt still includes current normal sale price per product",()=>{
   assert.match(migration,/'precio_venta',\s*p\.precio_normal/);
 });
 
-test("WhatsApp text appends a sale-price label to every product line",()=>{
+test("transfer message keeps only header, date, receiver, quantity, product and optional compact price",()=>{
   const start=offline.indexOf("function bcTransferReceiptText(data, pending) {");
   const end=offline.indexOf("\nfunction bcTransferWhatsAppUrl",start);
   assert.ok(start>=0&&end>start,"WhatsApp transfer text formatter exists");
-  const sandbox={
-    bcPendingName:(value,fallback)=>String(value||fallback),
-    Intl,Date
-  };
+  const sandbox={bcPendingName:(value,fallback)=>String(value||fallback),Intl,Date};
   vm.runInNewContext(offline.slice(start,end)+"\nthis.format=bcTransferReceiptText;",sandbox);
-  const message=sandbox.format({
-    fecha:"2026-12-22T12:00:00Z",almacen:"Casa",recibe:"Adriana",
+  const data={
+    fecha:"2026-12-22T12:00:00Z",almacen:"Cafetería La Cueva",recibe:"Adriana",
     lineas:[
       {nombre:"Refresco",cantidad:2,precio_venta:15.5},
       {nombre:"Galletas",cantidad:1,precio_venta:null}
     ]
-  },false);
-  assert.match(message,/- 2 Refresco · Precio de venta: 15,50 CUP/);
-  assert.match(message,/- 1 Galletas · Precio de venta: no configurado/);
+  };
+  const message=sandbox.format(data,false);
+  assert.match(message,/Entradas · Cafetería La Cueva/);
+  assert.match(message,/Fecha:/);
+  assert.match(message,/Recibe:/);
+  assert.match(message,/- 2 Refresco \(\$15,5\)/);
+  assert.match(message,/- 1 Galletas/);
+  assert.doesNotMatch(message,/Precio de venta|CUP|15,50|\.00|no configurado/);
+  assert.doesNotMatch(message,/Pendiente de sincronización/);
+
+  const pending=sandbox.format(data,true);
+  assert.match(pending,/🟡 Pendiente de sincronización con BattleCruiser/);
+  assert.equal((pending.match(/Pendiente de sincronización/g)||[]).length,1);
 });
 
-test("offline/local receipts use the retail catalog price, not a typed value",()=>{
-  assert.match(movement,/lineas:lineas\.map\(l=>\{const product=productos\(\)\.find\(p=>String\(p\.id\)===String\(l\.producto_id\)\);const price=product\?\.precio_normal;/);
-  assert.match(movement,/precio_venta:price==null\?null:Number\(price\)/);
+test("offline queue stores sale-price snapshots only as local UI metadata",()=>{
+  assert.match(movement,/precios_venta:lineas\.map\(item=>\{/);
+  assert.match(movement,/precio_venta:uiSummary\.precios_venta\[i\]/);
+  const builder=offline.slice(offline.indexOf("async function ejecutarOperacion("),offline.indexOf("\n  async function encolar",offline.indexOf("async function ejecutarOperacion(")));
+  assert.match(builder,/precios_venta:/);
+  assert.match(builder,/precio_venta/);
+  assert.doesNotMatch(builder,/p_lineas[^;]*precio_venta/);
 });
 
-test("the updated receipt assets are cache-busted together in the index and service worker",()=>{
-  assert.match(index,/js\/offline\.js\?v=9\.5\.267/);
-  assert.match(index,/bc7-jornada-inventory-mobile\.css\?v=20261225\.2/);
-  assert.match(worker,/BC_SW_VERSION = "9\.5\.269"/);
-  assert.match(worker,/js\/movimiento-multiple\.js\?v=20261225\.2/);
-  assert.match(worker,/js\/bc7-jornada-ui\.js\?v=8.25/);
+test("all WhatsApp share destinations are delegated to the redirect module",()=>{
+  const redirect=read("public/js/whatsapp-redirections.js");
+  assert.match(offline,/data-bc-whatsapp-share="transferencia"/);
+  assert.match(redirect,/data-share-wa/);
+  assert.match(redirect,/data-bc7-report-whatsapp/);
+  assert.match(redirect,/correcciones\.\*whatsapp/i);
+  assert.match(redirect,/BcNativeWhatsApp/);
+});
+
+test("redirect settings are private and only RPCs expose permission-scoped access",()=>{
+  assert.match(redirectsMigration,/CREATE TABLE IF NOT EXISTS private\.bc_whatsapp_redirect_settings/);
+  assert.match(redirectsMigration,/ENABLE ROW LEVEL SECURITY/);
+  assert.match(redirectsMigration,/REVOKE ALL ON TABLE private\.bc_whatsapp_redirect_settings FROM PUBLIC, anon, authenticated, service_role/);
+  assert.match(redirectsMigration,/public\.bc_actor_is_admin\(\)/);
+  assert.match(redirectsMigration,/REVOKE ALL ON FUNCTION public\.bc_whatsapp_redirects_set\(jsonb\) FROM PUBLIC, anon/);
+  assert.match(redirectsMigration,/GRANT EXECUTE ON FUNCTION public\.bc_whatsapp_redirects_get\(\) TO authenticated/);
+});
+
+test("the updated receipt assets and redirects module are cache-busted together",()=>{
+  assert.match(index,/js\/offline\.js\?v=9\.5\.270/);
+  assert.match(index,/js\/whatsapp-redirections\.js\?v=1\.0/);
+  assert.match(worker,/BC_SW_VERSION = "9\.5\.270"/);
+  assert.match(worker,/js\/offline\.js\?v=9\.5\.270/);
+  assert.match(worker,/js\/whatsapp-redirections\.js\?v=1\.0/);
+  assert.match(worker,/js\/movimiento-multiple\.js\?v=20261229\.1/);
+  assert.match(worker,/js\/jornada-price-changes\.js\?v=1\.0\.18/);
+  assert.match(worker,/js\/bc7-jornada-ui\.js\?v=8\.25/);
 });
