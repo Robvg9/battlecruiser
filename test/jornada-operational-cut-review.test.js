@@ -44,6 +44,6 @@ test("PWA 9.5.268 app, Service Worker, module URLs and HTML shell remain release
   assert.match(APP,/\["jornada-owner-review\.js","1.32"\]/);
   assert.match(SW,/jornada-owner-review\.js\?v=1.32/);
   assert.match(INDEX,/app\.js\?v=9\.5\.268/);
-  assert.match(INDEX,/style\.css\?v=9\.5\.267/);
+  assert.match(INDEX,/style\.css\?v=9\.5\.268/);
   assert.match(RUNNER,/jornada_owner_review_operational_cut_classification\.sql/);
 });
