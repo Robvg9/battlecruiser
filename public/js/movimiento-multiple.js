@@ -692,7 +692,7 @@
       // is unavailable offline, omit the 5th RPC argument and use the legacy
       // 4-argument signature on replay. If a cached receiver is selected, keep it.
       if (receiver) payload.p_recibido_por = receiver;
-      const uiSummary={origen:almacenes().find(a=>String(a.id)===source)?.nombre||'',destino:almacenes().find(a=>String(a.id)===dest)?.nombre||'',recibe:transferRecipients.find(u=>u.id===receiver)?.nombre||'',productos:lineas.map(l=>l.nombre)};
+      const uiSummary={origen:almacenes().find(a=>String(a.id)===source)?.nombre||'',destino:almacenes().find(a=>String(a.id)===dest)?.nombre||'',recibe:transferRecipients.find(u=>u.id===receiver)?.nombre||'',productos:lineas.map(l=>l.nombre),precios_venta:lineas.map(item=>{const product=productos().find(p=>String(p.id)===String(item.producto_id));const price=product?.precio_normal;return price==null||price===""||!Number.isFinite(Number(price))?null:Number(price);})};
       const result = await window.ejecutarOperacion('transferencia', payload, uiSummary);
       if (!result || !result.ok) throw (result && result.error) || new Error('No se pudo registrar la transferencia.');
 
@@ -710,7 +710,7 @@
         } catch (_) { /* keep the receipt marked pending when sync state is uncertain */ }
       }
       if(receiverOwner()===operationOwner){
-        const localData={fecha:result.operacion?.creado_en||new Date().toISOString(),almacen:uiSummary.destino,recibe:uiSummary.recibe||'Sin asignar',lineas:lineas.map(l=>{const product=productos().find(p=>String(p.id)===String(l.producto_id));const price=product?.precio_normal;return {producto_id:l.producto_id,nombre:l.nombre,cantidad:l.cantidad,precio_venta:price==null?null:Number(price)};})};
+        const localData={fecha:result.operacion?.creado_en||new Date().toISOString(),almacen:uiSummary.destino,recibe:uiSummary.recibe||'Sin asignar',lineas:lineas.map((l,i)=>({producto_id:l.producto_id,nombre:l.nombre,cantidad:l.cantidad,precio_venta:uiSummary.precios_venta[i]}))};
         mostrarComprobante(localData,transferenciaPendiente);
       }
       if (transferenciaPendiente) feedback(
