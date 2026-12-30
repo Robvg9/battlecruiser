@@ -1,0 +1,75 @@
+name: NEXO exact authorized BattleCruiser database release
+on:
+  push:
+    branches:
+      - 'nexo-db-live-approved/**'
+      - 'nexo-preflight/**'
+permissions:
+  contents: read
+concurrency:
+  group: battlecruiser-production-db-migration
+  cancel-in-progress: false
+jobs:
+  preflight_database:
+    if: github.repository == 'Robvg9/battlecruiser' && (github.ref_name == format('nexo-preflight/{0}', github.sha) || github.ref_name == format('nexo-db-live-approved/{0}', github.sha))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify actual production database route read-only
+        shell: bash
+        env:
+          PGDATABASE: ${{ secrets.BC_SUPABASE_DB_URL }}
+          PGCONNECT_TIMEOUT: '12'
+          PGOPTIONS: '-c default_transaction_read_only=on -c statement_timeout=20000'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo 'da7677b65ba028d2c31c875395274aa15c9e9f62501d3f4aec7a5cb147cad2dd  supabase/migrations/20261230120000_jornada_admin_final_date_correction.sql' | sha256sum -c -
+          node -e 'const u=new URL(process.env.PGDATABASE),r="papxnkkjtkxsitcsvcme";if(!["postgres:","postgresql:"].includes(u.protocol)||!(u.hostname==="db."+r+".supabase.co"||(u.hostname.endsWith(".pooler.supabase.com")&&decodeURIComponent(u.username).endsWith("."+r))))process.exit(2)'
+          result="$(psql -X --dbname="$PGDATABASE" -At -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN current_setting('transaction_read_only')='on' AND has_schema_privilege(current_user,'private','CREATE') AND has_schema_privilege(current_user,'public','CREATE') AND has_table_privilege(current_user,'supabase_migrations.schema_migrations','INSERT') AND EXISTS(SELECT 1 FROM pg_class WHERE oid=to_regclass('public.turno_jornada_entradas_vinculadas') AND pg_has_role(current_user,relowner,'USAGE')) AND EXISTS(SELECT 1 FROM pg_proc WHERE oid=to_regprocedure('public.bc7_transferencias_pendientes_vinculo_jornada(uuid)') AND pg_has_role(current_user,proowner,'USAGE')) AND NOT EXISTS(SELECT 1 FROM supabase_migrations.schema_migrations WHERE version='20261230120000' AND name IS DISTINCT FROM 'jornada_admin_final_date_correction_da7677b65ba028d2c31c875395274aa15c9e9f62501d3f4aec7a5cb147cad2dd') THEN 'PASS' ELSE 'FAIL' END")"
+          test "$result" = PASS
+          echo "NEXO_DATABASE_PREFLIGHT_VERIFIED $GITHUB_SHA (read-only, no mutation)"
+  apply_exact_migration:
+    needs: preflight_database
+    if: github.repository == 'Robvg9/battlecruiser' && github.event.created == true && github.ref_name == format('nexo-db-live-approved/{0}', github.sha)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exactly approved migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo 'da7677b65ba028d2c31c875395274aa15c9e9f62501d3f4aec7a5cb147cad2dd  supabase/migrations/20261230120000_jornada_admin_final_date_correction.sql' | sha256sum -c -
+      - name: Apply additive migration and record its exact digest atomically
+        shell: bash
+        env:
+          PGDATABASE: ${{ secrets.BC_SUPABASE_DB_URL }}
+          PGCONNECT_TIMEOUT: '12'
+          PGOPTIONS: '-c lock_timeout=5000 -c statement_timeout=120000'
+        run: |
+          set -euo pipefail
+          test -n "$PGDATABASE"
+          node -e 'const u=new URL(process.env.PGDATABASE),r="papxnkkjtkxsitcsvcme";if(!["postgres:","postgresql:"].includes(u.protocol)||!(u.hostname==="db."+r+".supabase.co"||(u.hostname.endsWith(".pooler.supabase.com")&&decodeURIComponent(u.username).endsWith("."+r))))process.exit(2)'
+          command -v psql
+          history="$(psql -X --dbname="$PGDATABASE" -At -v ON_ERROR_STOP=1 -c "SELECT coalesce(name,'') FROM supabase_migrations.schema_migrations WHERE version='20261230120000'")"
+          expected='jornada_admin_final_date_correction_da7677b65ba028d2c31c875395274aa15c9e9f62501d3f4aec7a5cb147cad2dd'
+          if [ -n "$history" ] && [ "$history" != "$expected" ]; then
+            echo "Migration version already exists with a different identity"; exit 3
+          fi
+          if [ -z "$history" ]; then
+            psql -X --dbname="$PGDATABASE" --single-transaction -v ON_ERROR_STOP=1 \
+              -f supabase/migrations/20261230120000_jornada_admin_final_date_correction.sql \
+              -c "INSERT INTO supabase_migrations.schema_migrations(version,name) VALUES('20261230120000','$expected')"
+          fi
+          proof="$(psql -X --dbname="$PGDATABASE" -At -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN EXISTS(SELECT 1 FROM supabase_migrations.schema_migrations WHERE version='20261230120000' AND name='$expected') AND to_regprocedure('public.bc7_admin_corregir_fecha_final_jornada(uuid,date,date,text,uuid,uuid[])') IS NOT NULL AND to_regprocedure('public.bc7_admin_previsualizar_fecha_final_jornada(uuid,date,date,uuid[])') IS NOT NULL AND to_regclass('private.bc7_jornada_transfer_exclusions') IS NOT NULL AND EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='bc7_guard_excluded_transfer_link' AND tgenabled<>'D') THEN 'PASS' ELSE 'FAIL' END")"
+          test "$proof" = PASS
+          echo "NEXO_DB_MIGRATION_VERIFIED exact source sha $GITHUB_SHA"

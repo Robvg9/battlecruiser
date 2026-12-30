@@ -18,7 +18,7 @@ permissions:
   contents: read
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'Robvg9/battlecruiser' && (github.ref == 'refs/heads/main' || github.ref_name == format('nexo-preflight/{0}', github.sha))
     runs-on: ubuntu-24.04
     environment: android-release
     timeout-minutes: 25
