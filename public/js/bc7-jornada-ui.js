@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.25 — compact full-width worker dashboard, period dates and locked final inventory.
+// v8.26 — compact full-width worker dashboard, period dates and locked final inventory.
 // Mobile Mi jornada clears horizontal safe-area padding only while this panel is visible.
 // Auth recovery: reuse the persisted Supabase session without forcing refresh-token rotation.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
@@ -3366,7 +3366,8 @@
     host.innerHTML='<div class="bc7-empty">Consultando movimientos y entradas del período…</div>';
     const results=await Promise.allSettled([
       rpc('bc7_movimientos_sesion',{p_turno_sesion_id:detail.sesion.id}),
-      rpc('bc7_transferencias_pendientes_vinculo_jornada',{p_turno_sesion_id:detail.sesion.id})
+      rpc('bc7_transferencias_pendientes_vinculo_jornada',{p_turno_sesion_id:detail.sesion.id}),
+      detail.is_admin===true&&navigator.onLine?rpc('bc7_admin_entradas_reclasificadas_pendientes',{p_sesion_id:detail.sesion.id},{requireFresh:true}):Promise.resolve([])
     ]);
     if(results[0].status==='rejected'){
       host.innerHTML='<div class="bc7-empty">'+esc(friendlyError(results[0].reason,'calendar'))+' No se han modificado datos.</div>';return;
@@ -3374,7 +3375,9 @@
     const pending=results[1].status==='fulfilled'?arr(results[1].value):[];
     const pendingError=results[1].status==='rejected'
       ?'<p class="bc7-muted">No se pudo consultar la lista de entradas pendientes. Los movimientos ya atribuidos siguen disponibles.</p>':'';
-    host.innerHTML=renderMovementRows(arr(results[0].value),detail.sesion)+pendingError+renderPendingInboundTransfers(pending,detail.sesion,detail.is_admin===true);
+    const reclassified=results[2]?.status==='fulfilled'?arr(results[2].value):[];
+    const reclassifiedNotice=reclassified.length?'<div class="bc7-empty"><b>Entradas pendientes de revision de inventario</b>'+reclassified.map(x=>'<p>Transferencia '+esc(String(x.transferencia_id).slice(0,8))+' · '+esc(String(x.fecha))+' · '+esc(String(x.lineas))+' lineas. La jornada anterior fue corregida; verifica si corresponde al inventario inicial o a un movimiento antes de atribuirla.</p>').join('')+'</div>':'';
+    host.innerHTML=renderMovementRows(arr(results[0].value),detail.sesion)+pendingError+reclassifiedNotice+renderPendingInboundTransfers(pending,detail.sesion,detail.is_admin===true);
     host.onchange=e=>{
       const card=e.target&&e.target.closest?e.target.closest('.bc7-pending-inbound-card'):null;if(!card)return;
       const checks=Array.from(card.querySelectorAll('[data-bc7-transfer-line-select]'));
@@ -3908,7 +3911,7 @@
     const op='<div class="bc7-panel-stack">'+checks+actionArea+'<div class="bc7-checklist-section-source" hidden>'+fin+adjustment+(s.es_minorista===true?cashDaysManagerShellHtml(detail,isAssigned,status):'')+'</div>'+calculation+'</div>';
     const mov='<div class="bc7-panel-stack"><div class="bc7-muted">Solo movimientos vinculados a esta sesión. El resto sigue en Movimientos → Historial.</div><div class="bc7-actions"><button class="bc7-btn" type="button" data-bc7-mov-refresh>Actualizar</button><button class="bc7-btn" type="button" data-bc7-open-movements>Abrir historial general</button></div><div id="bc7-movements"><div class="bc7-empty">Abre esta pestaña para consultar los movimientos.</div></div></div>';
     const extendPeriodHtml=state.admin&&!final&&['EN_CURSO','CERRADA_OPERATIVAMENTE'].includes(status)
-      ?'<details class="bc7-detail"><summary>Ampliar o corregir fecha final</summary><div class="bc7-detail-body"><p>Conserva el inicio, inventario y movimientos. Se admite una sola ampliación antes del cierre definitivo. Si la fecha ya pasó, corrige el período histórico sin reabrir ni alterar el cierre operativo; el servidor valida conflictos y evidencias.</p><p>Máximo 31 días en total. El motivo queda registrado en la auditoría.</p><label class="bc7-field">Nueva fecha final<input id="bc7-extend-end" type="date" min="'+esc(s.fecha_fin||s.fecha)+'" value="'+esc(s.fecha_fin||s.fecha)+'"></label><label class="bc7-field">Motivo<input id="bc7-extend-reason" maxlength="1000"></label><button type="button" class="bc7-btn primary" data-bc7-extend-period="'+esc(s.id)+'">Confirmar cambio de fecha</button><p id="bc7-extend-msg" role="status"></p></div></details>':'';
+      ?'<details class="bc7-detail"><summary>Corregir fecha final</summary><div class="bc7-detail-body"><p>Fecha actual: <b>'+esc(fmtDateHuman(s.fecha_fin||s.fecha))+'</b></p><p>Puedes adelantar o atrasar la fecha final sin cambiar el inicio. Si acortas, se comprueba que los dias excluidos no tengan actividad de ESTA jornada. Las operaciones vinculadas a la jornada siguiente se conservan; si no se puede verificar su origen se solicita revision. No se borra ni se mueve ninguna operacion.</p><p>Maximo 31 dias en total. El motivo queda registrado en la auditoria.</p><label class="bc7-field">Nueva fecha final<input id="bc7-extend-end" type="date" min="'+esc(s.fecha)+'" max="'+esc(addDays(s.fecha,30))+'" value="'+esc(s.fecha_fin||s.fecha)+'"></label><label class="bc7-field">Motivo<input id="bc7-extend-reason" maxlength="1000" required></label><button type="button" class="bc7-btn primary" data-bc7-extend-period="'+esc(s.id)+'">Comprobar y confirmar cambio de fecha</button><p id="bc7-extend-msg" role="status" aria-live="polite"></p></div></details>':'';
     $('bc7-workspace-title').textContent=fmtDateHuman(s.fecha)+(s.fecha_fin&&s.fecha_fin!==s.fecha?' – '+fmtDateHuman(s.fecha_fin):'')+' · '+warehouseName(s.almacen_id);
     $('bc7-workspace-body').innerHTML='<div class="bc7-actions"><button type="button" class="bc7-btn primary" data-bc7-preview-jornada>Previsualizar cuadro completo</button></div>'+extendPeriodHtml+continuityNotice+'<div class="bc7-workspace-overview"><div class="bc7-overview-item"><small>Estado</small><b>'+esc(humanStatus(status))+'</b></div><div class="bc7-overview-item"><small>Responsable</small><b>'+esc(userName(s.responsable_id))+'</b></div><div class="bc7-overview-item"><small>Horario</small><b>'+esc(String(s.hora_inicio_prevista||'').slice(0,5))+'–'+esc(String(s.hora_fin_prevista||'').slice(0,5))+'</b></div></div><div class="bc7-workspace-tabs" role="tablist" aria-label="Secciones de la jornada"><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="inventario" aria-selected="true">Inventario</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="operacion" aria-selected="false">Operación y liquidación</button><button type="button" class="bc7-workspace-tab" role="tab" data-bc7-workspace-tab="movimientos" aria-selected="false">Movimientos</button></div><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="inventario">'+inv+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="operacion" hidden>'+op+'</section><section class="bc7-workspace-panel" role="tabpanel" data-bc7-workspace-panel="movimientos" hidden>'+mov+'</section>';
     $('bc7-workspace').hidden=false;setPageMode(true);
@@ -5721,26 +5724,40 @@
       return;
     }
     if(t.hasAttribute('data-bc7-extend-period')){
-      if(!state.admin||!navigator.onLine)return;
-      const s=state.detail?.sesion;
-      const previous=s?.fecha_fin||s?.fecha;
-      const next=$('bc7-extend-end')?.value;
-      const reason=($('bc7-extend-reason')?.value||'').trim();
-      if(!s||String(s.id)!==t.getAttribute('data-bc7-extend-period')||!next||next<=previous||reason.length<5){
-        msg($('bc7-extend-msg'),'Selecciona una fecha posterior y un motivo de al menos cinco caracteres.','error');return;
+      if(!state.admin||!navigator.onLine||t.disabled)return;
+      const s=state.detail?.sesion, previous=s?.fecha_fin||s?.fecha;
+      const next=$('bc7-extend-end')?.value, reason=($('bc7-extend-reason')?.value||'').trim();
+      const message=$('bc7-extend-msg');
+      if(!s||String(s.id)!==t.getAttribute('data-bc7-extend-period')||!next||next===previous||next<s.fecha||next>addDays(s.fecha,30)||reason.length<5||reason.length>1000){
+        msg(message,'Selecciona una fecha diferente, dentro de los 31 dias desde el inicio, y un motivo de 5 a 1000 caracteres.','error');return;
       }
-      if(!window.confirm('Cambiar la fecha final a '+next+'? Si la nueva fecha ya pasó, se conservarán el cierre operativo, el tramo, el inventario y los movimientos. Si es futura, solo se reabrirá un cierre automático cuando sea seguro. La operación quedará auditada y solo se permite una vez.'))return;
-      const payload={p_sesion_id:s.id,p_fin_anterior:previous,p_fin_nuevo:next,p_motivo:reason};
-      const signature=JSON.stringify(payload);
-      if(!state.extendAttempt||state.extendAttempt.signature!==signature)state.extendAttempt={signature,key:crypto.randomUUID()};
+      const args={p_sesion_id:s.id,p_fin_anterior:previous,p_fin_nuevo:next};
+      const selected=[];
       t.disabled=true;
       try{
-        await rpc('bc7_admin_ampliar_jornada',{...payload,p_idempotency_key:state.extendAttempt.key});
+        msg(message,'Comprobando actividad y conflictos sin modificar datos...','');
+        let preview=await rpc('bc7_admin_previsualizar_fecha_final_jornada',args,{requireFresh:true});
+        if(!preview||String(preview.sesion_id)!==String(s.id)||preview.fin_anterior!==previous||preview.fin_nuevo!==next)throw new Error('No se pudo verificar la solicitud exacta.');
+        for(const entry of arr(preview.exclusiones_disponibles)){
+          if(!entry.transferencia_id||!Number.isInteger(Number(entry.lineas))||Number(entry.lineas)<1)continue;
+          const info='Transferencia de entrada '+String(entry.transferencia_id).slice(0,8)+'\nFecha registrada: '+String(entry.fecha_local||entry.fecha)+'\nOrigen: '+String(entry.origen||'No indicado')+'\nDestino: '+String(entry.destino||'No indicado')+'\nLineas: '+Number(entry.lineas)+'\n'+arr(entry.detalle).map(x=>String(x.producto)+': '+String(x.cantidad)).join('\n')+'\nActualmente figura vinculada a esta Jornada. ¿Confirmas que pertenece a la siguiente? Se retirara solo el vinculo incorrecto, se conservaran los productos, cantidades y transferencia, y quedara pendiente de revision en la nueva Jornada.';
+          if(window.confirm(info))selected.push(entry.transferencia_id);
+        }
+        if(selected.length)preview=await rpc('bc7_admin_previsualizar_fecha_final_jornada',{...args,p_exclusiones:selected},{requireFresh:true});
+        const payload={...args,p_motivo:reason,p_exclusiones:selected},signature=JSON.stringify(payload);
+        if(!preview||preview.permitido!==true||String(preview.sesion_id)!==String(s.id)||preview.fin_anterior!==previous||preview.fin_nuevo!==next){
+          msg(message,'Cambio bloqueado: '+(Array.isArray(preview?.bloqueos)&&preview.bloqueos.length?preview.bloqueos.join('; '):'no se pudo verificar la actividad de la jornada.'),'error');return;
+        }
+        const summary='Fecha actual: '+previous+'\nNueva fecha: '+next+'\nDias excluidos: '+Number(preview.dias_excluidos||0)+'\nEl inicio, los tramos y las operaciones se conservan.'+(selected.length?'\nVinculos de transferencias a corregir: '+selected.length+'. Quedaran pendientes de la siguiente Jornada.':'')+'\nEl servidor volvera a comprobar antes de guardar.';
+        msg(message,'Comprobacion aprobada. No se han modificado datos.','ok');
+        if(!window.confirm(summary+'\n\nConfirmar cambio de fecha?'))return;
+        if(!state.extendAttempt||state.extendAttempt.signature!==signature)state.extendAttempt={signature,key:crypto.randomUUID()};
+        const result=await rpc('bc7_admin_corregir_fecha_final_jornada',{...payload,p_idempotency_key:state.extendAttempt.key},{requireFresh:true});
         state.extendAttempt=null;
         await openWorkspace(s.id);
         await loadCalendar();
-        setStatus('Fecha final actualizada correctamente.','ok');
-      }catch(error){msg($('bc7-extend-msg'),error?.message||'No se pudo ampliar la jornada.','error');}
+        setStatus('Fecha final actualizada correctamente.'+(arr(result?.transferencias_pendientes).length?' Transferencia conservada y pendiente de la siguiente Jornada.':''),'ok');
+      }catch(error){msg(message,error?.message||'No se pudo corregir la fecha.','error');}
       finally{t.disabled=false;}
       return;
     }

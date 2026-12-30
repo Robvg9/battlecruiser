@@ -2,7 +2,7 @@ name: Deploy BattleCruiser PWA
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'nexo-preflight/**']
     paths:
       - 'public/**'
       - 'scripts/vendor-supabase.js'
@@ -43,7 +43,11 @@ jobs:
           READY: ${{ vars.BC_UNIFIED_RELEASE_READY }}
           VALIDATE_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.validate_only }}
         run: |
-          test "$GITHUB_REF" = refs/heads/main
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            test "$GITHUB_REF" = "refs/heads/nexo-preflight/$GITHUB_SHA"
+            test "$READY" = true
+            exit 0
+          fi
           if [ "$VALIDATE_ONLY" = true ]; then exit 0; fi
           test "$READY" = true || { echo 'Unified release is not provisioned. Configure the permanent signer and disable independent production auto-deploy first.'; exit 1; }
   android:
@@ -58,7 +62,7 @@ jobs:
       BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE: ${{ secrets.BC_WEB_UPDATE_PRIVATE_KEY_PASSPHRASE }}
   deploy:
     needs: android
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.validate_only) }}
+    if: ${{ github.ref == 'refs/heads/main' && !(github.event_name == 'workflow_dispatch' && inputs.validate_only) }}
     # Standard hosted Windows is free for this public repository and avoids
     # coupling LIVE deploys to the local ROBVG runner's availability.
     runs-on: windows-latest
@@ -129,3 +133,37 @@ jobs:
             public/android-release/latest.json
           if-no-files-found: warn
           retention-days: 90
+
+  validate_candidate_artifacts:
+    needs: android
+    if: github.repository == 'Robvg9/battlecruiser' && github.ref_name == format('nexo-preflight/{0}', github.sha)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+      - name: Build and verify the same-origin Supabase runtime
+        run: node scripts/vendor-supabase.js
+      - uses: actions/download-artifact@v4
+        with:
+          name: BattleCruiser-signed-release
+          path: signed-release
+      - name: Validate signed APK OTA and Cloudflare route without deploying
+        shell: bash
+        env:
+          BC_WEB_UPDATE_PUBLIC_KEY_DER_BASE64: ${{ vars.BC_RELEASE_OTA_PUBLIC_KEY_DER_BASE64 }}
+          BC_ANDROID_CERT_SHA256: ${{ vars.BC_RELEASE_CERT_SHA256 }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node android/unified-release.mjs stage signed-release
+          test -n "$CLOUDFLARE_API_TOKEN"
+          curl --silent --show-error --fail --output /dev/null -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts/8146f4242cfc2ac9c1f89aa44e7b823d/workers/scripts/battlecruiser/settings
+          npx --yes wrangler@4.151.0 deploy --dry-run --outdir "$RUNNER_TEMP/nexo-dry-run"
+          echo "NEXO_ARTIFACT_PREFLIGHT_VERIFIED $GITHUB_SHA (no deployment)"
