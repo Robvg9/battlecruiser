@@ -13,8 +13,8 @@ test("admin form accepts earlier and later end dates within the same start and 3
  assert.match(h,/requireFresh:true/);assert.match(h,/finally\{t.disabled=false;\}/);
 });
 test("date change uses distinct versioned module and retains PWA candidate version",()=>{
- assert.match(app,/\["bc7-jornada-ui\.js","8\.26"\]/);assert.match(sw,/bc7-jornada-ui\.js\?v=8\.26/);
- assert.match(app,/const VERSION="9\.5\.273"/);assert.match(sw,/BC_SW_VERSION = "9\.5\.273"/);
+ assert.match(app,/\["bc7-jornada-ui\.js","8\.27"\]/);assert.match(sw,/bc7-jornada-ui\.js\?v=8\.27/);
+ assert.match(app,/const VERSION="9\.5\.274"/);assert.match(sw,/BC_SW_VERSION = "9\.5\.274"/);
 });
 test("migration rechecks under locks, logs audit, and has no business-table mutations",()=>{
  assert.match(sql,/SHARE ROW EXCLUSIVE MODE NOWAIT/);
@@ -25,3 +25,5 @@ test("migration rechecks under locks, logs audit, and has no business-table muta
  assert.match(sql,/turno_jornada_reprogramacion_idempotencia/);assert.match(sql,/turno_jornada_eventos/);
 });
 test("explicit transfer correction is reviewed before write and next Jornada sees durable pending evidence",()=>{assert.ok(ui.includes("preview.exclusiones_disponibles"));assert.ok(ui.includes("p_exclusiones:selected"));assert.match(sql,/bc7_admin_entradas_reclasificadas_pendientes/);assert.match(sql,/bc7_transfer_receipt_responses/);assert.match(sql,/vinculo_anterior/);});
+
+test("new migration retains original receipt and verifies exact lot provenance before correcting attribution",()=>{const migration=read("supabase/migrations/20261230190000_jornada_atribucion_recepcion_lotes.sql");assert.match(migration,/recepcion_anterior jsonb/);assert.match(migration,/bc7_transferencia_recepcion_reclasificable/);assert.match(migration,/bc7_transferencia_lotes_coinciden/);assert.match(migration,/to_jsonb\(rr\)=x\.recepcion_anterior/);assert.match(migration,/recepcion_original_conservada/);assert.match(ui,/entry\.recepcion_original/);});

@@ -1,27 +1,12 @@
-name: Deploy BattleCruiser PWA
+name: Explicit signed Android and OTA release
 
 on:
-  push:
-    branches: [main, 'nexo-preflight/**']
-    paths:
-      - 'public/**'
-      - 'scripts/vendor-supabase.js'
-      - 'wrangler.toml'
-      - '.github/workflows/deploy-pwa.yml'
-      - '.github/workflows/android-signed-release.yml'
-      - 'android/**'
-      # Release provenance and the gates that prove the deployed SHA must redeploy
-      # so the LIVE PWA manifest embeds provenance for the exact current main commit.
-      - '.github/workflows/quality.yml'
-      - '.github/workflows/selfhosted-windows-test.yml'
-      - 'scripts/write-release-manifest.js'
-      # Any test-only commit changes the canonical main SHA used by release provenance.
-      # Redeploy on all test changes so the LIVE manifest can certify that exact commit.
-      - 'test/**'
-      # Keep the PWA's deployed source SHA aligned when a Supabase migration is merged.
-      - 'supabase/migrations/**'
   workflow_dispatch:
     inputs:
+      request_android:
+        description: Explicit request to compile Android
+        type: boolean
+        default: false
       validate_only:
         description: 'Build and verify the signed release without publishing production'
         type: boolean
@@ -36,6 +21,7 @@ permissions:
 
 jobs:
   preflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.request_android == true && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - name: Require owner-approved unified release configuration
