@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 -- Execute only after loading operator-nine-fixture.sql in an isolated database.
 CREATE ROLE service_role NOLOGIN;
+
 ALTER TABLE public.turno_jornada_inventario_entregas ADD COLUMN id uuid DEFAULT gen_random_uuid();
 CREATE TABLE public.turno_jornada_inventario_recepciones(entrega_id uuid,recibido_en timestamptz);
 CREATE TABLE public.turno_jornada_entregas_diarias(turno_sesion_id uuid,almacen_id uuid,fecha date);
@@ -22,10 +23,11 @@ CREATE TABLE public.mermas(almacen_id uuid,creado_en timestamptz,fecha_revision 
 CREATE TABLE public.movimientos_caja(almacen_id uuid,turno_sesion_id uuid,creado_en timestamptz);
 CREATE TABLE public.turno_jornada_cambios_precio(turno_sesion_id uuid,creado_en timestamptz,confirmado_en timestamptz);
 CREATE TABLE public.test_ambiguous(turno_sesion_id uuid);
-CREATE TABLE public.bc7_transfer_receipt_responses(link_id uuid REFERENCES public.turno_jornada_entradas_vinculadas(id));
+CREATE TABLE public.bc7_transfer_receipt_responses(link_id uuid PRIMARY KEY REFERENCES public.turno_jornada_entradas_vinculadas(id) ON DELETE RESTRICT, responsible_id uuid, snapshot jsonb, received jsonb, discrepancy boolean, responded_at timestamptz, reviewed_at timestamptz,reviewed_by uuid,review_note text);
 CREATE TABLE public.turno_jornada_rectificaciones_inventario_post_cierre(turno_sesion_id uuid,transferencia_linea_id uuid);
 ALTER TABLE public.turno_jornada_programacion ADD COLUMN hora_inicio_prevista time DEFAULT '07:00';
 \ir ../supabase/migrations/20261230120000_jornada_admin_final_date_correction.sql
+\ir ../supabase/migrations/20261230190000_jornada_atribucion_recepcion_lotes.sql
 DO $test$
 DECLARE
  a uuid:=gen_random_uuid(); w uuid:=gen_random_uuid(); wh uuid:=gen_random_uuid();
@@ -63,6 +65,15 @@ BEGIN
  preview:=public.bc7_admin_previsualizar_fecha_final_jornada(s,old,corrected);
  IF preview->>'permitido'<>'true' THEN RAISE EXCEPTION 'Successor must not block: %',preview; END IF;
  IF (SELECT fecha_fin FROM public.turno_jornada_programacion WHERE id=p)<>old OR EXISTS(SELECT 1 FROM public.turno_jornada_eventos) THEN RAISE EXCEPTION 'Preview wrote data'; END IF;
+ -- Reproduce anonymized production case: operation on 29, administrative approval on 30.
+ WITH solicitud AS (INSERT INTO public.bajas_solicitudes(almacen_id,creado_en,fecha_revision) VALUES(wh,day29,day30) RETURNING id)
+ INSERT INTO public.bajas(almacen_id,turno_sesion_id,creado_en,fecha_revision,solicitud_id,turno_tramo_id)
+ SELECT wh,s,day29,day30,id,tr FROM solicitud;
+ preview:=public.bc7_admin_previsualizar_fecha_final_jornada(s,old,corrected);
+ IF preview->>'permitido'<>'true' THEN RAISE EXCEPTION 'Retained operation with later review must pass: %',preview; END IF;
+ DELETE FROM public.bajas WHERE turno_sesion_id=s AND creado_en=day29;
+ DELETE FROM public.bajas_solicitudes WHERE almacen_id=wh AND creado_en=day29;
+ RAISE NOTICE 'PASS retained operation day 29 reviewed day 30';
  FOREACH stmt IN ARRAY ARRAY[
  'INSERT INTO public.ventas VALUES($1,$2,$3,$4)',
  'INSERT INTO public.ventas VALUES($1,NULL,NULL,$4)',
@@ -135,7 +146,7 @@ DECLARE
  nt uuid:=gen_random_uuid(); np uuid:=gen_random_uuid(); ns uuid:=gen_random_uuid(); x uuid:=gen_random_uuid();
  link uuid:=gen_random_uuid(); l1 uuid:=gen_random_uuid(); l2 uuid:=gen_random_uuid(); k uuid:=gen_random_uuid();
  d date:='2026-12-28'; old date:='2026-12-30'; corrected date:='2026-12-29'; day30 timestamptz:='2026-12-30 09:00:00-05';
- res jsonb; before_transfer jsonb; before_lines jsonb; sqlcase text;
+ res jsonb; before_transfer jsonb; before_lines jsonb; sqlcase text; x2 uuid:=gen_random_uuid(); link2 uuid:=gen_random_uuid(); l3 uuid:=gen_random_uuid(); prod1 uuid:=gen_random_uuid(); prod2 uuid:=gen_random_uuid(); before_receipt jsonb; before_lots jsonb;
 BEGIN
  PERFORM set_config('test.uid',a::text,false); PERFORM set_config('test.admin','yes',false);
  INSERT INTO public.usuarios VALUES(a,'Synthetic admin2'),(w,'Synthetic worker2');
@@ -175,8 +186,34 @@ BEGIN
    RAISE EXCEPTION 'rollback synthetic dependency' USING ERRCODE='ZX001';
   EXCEPTION WHEN SQLSTATE 'ZX001' THEN NULL; END;
  END LOOP;
- res:=public.bc7_admin_corregir_fecha_final_jornada(s,old,corrected,'Synthetic explicit transfer correction',k,ARRAY[x]);
- IF jsonb_array_length(res->'transferencias_pendientes')<>1 OR
+ -- Reproduce two real incoming transfers with exact products, quantities,
+ -- origin timestamps and one already confirmed, non-discrepant receipt.
+ INSERT INTO public.productos(id,nombre,activo) VALUES(prod1,'Producto prueba uno',true),(prod2,'Producto prueba dos',true);
+ UPDATE public.transferencias_lineas SET producto_id=CASE WHEN id=l1 THEN prod1 ELSE prod2 END WHERE transferencia_id=x;
+ INSERT INTO public.lotes_compra(producto_id,almacen_id,cantidad_inicial,cantidad_restante,fecha_compra,origen,usuario_id)
+ VALUES(prod1,wh,7,7,day30,'transferencia',a),(prod1,wh,5,5,day30,'transferencia',a),(prod2,wh,5,5,day30,'transferencia',a);
+ INSERT INTO public.bc7_transfer_receipt_responses(link_id,responsible_id,snapshot,received,discrepancy,responded_at)
+ VALUES(link,w,jsonb_build_object('link_id',link,'session_id',s,'transfer_id',x),jsonb_build_array(jsonb_build_object('id',l1,'actual',12,'expected',12),jsonb_build_object('id',l2,'actual',5,'expected',5)),false,day30);
+ INSERT INTO public.transferencias(id,almacen_origen_id,almacen_destino_id,fecha,estado,creado_por) VALUES(x2,origin,wh,day30+interval '3 hours','completada',a);
+ INSERT INTO public.transferencias_lineas(id,transferencia_id,cantidad,producto_id) VALUES(l3,x2,6,prod2);
+ INSERT INTO public.turno_jornada_entradas_vinculadas(id,turno_sesion_id,transferencia_id) VALUES(link2,s,x2);
+ INSERT INTO public.lotes_compra(producto_id,almacen_id,cantidad_inicial,cantidad_restante,fecha_compra,origen,usuario_id)
+ VALUES(prod2,wh,6,6,day30+interval '3 hours','transferencia',a);
+ SELECT to_jsonb(rr) INTO before_receipt FROM public.bc7_transfer_receipt_responses rr WHERE link_id=link;
+ SELECT jsonb_agg(to_jsonb(b) ORDER BY b.id) INTO before_lots FROM public.lotes_compra b WHERE almacen_id=wh;
+ SELECT jsonb_agg(to_jsonb(z) ORDER BY id) INTO before_lines FROM public.transferencias_lineas z WHERE transferencia_id=x;
+ res:=public.bc7_admin_previsualizar_fecha_final_jornada(s,old,corrected,ARRAY[x]);
+ IF res->>'permitido'<>'false' THEN RAISE EXCEPTION 'Unselected second transfer wrongly permitted'; END IF;
+ res:=public.bc7_admin_previsualizar_fecha_final_jornada(s,old,corrected,ARRAY[x,x2]);
+ IF res->>'permitido'<>'true' THEN RAISE EXCEPTION 'Both exact transfers should pass: %',res; END IF;
+ BEGIN
+  UPDATE public.lotes_compra SET cantidad_inicial=cantidad_inicial+1 WHERE almacen_id=wh AND fecha_compra=day30 AND producto_id=prod2;
+  res:=public.bc7_admin_previsualizar_fecha_final_jornada(s,old,corrected,ARRAY[x,x2]);
+  IF res->>'permitido'<>'false' THEN RAISE EXCEPTION 'Incorrect provenance wrongly allowed'; END IF;
+  RAISE EXCEPTION 'rollback mismatch' USING ERRCODE='ZX001';
+ EXCEPTION WHEN SQLSTATE 'ZX001' THEN NULL; END;
+ res:=public.bc7_admin_corregir_fecha_final_jornada(s,old,corrected,'Synthetic explicit transfer correction',k,ARRAY[x,x2]);
+ IF jsonb_array_length(res->'transferencias_pendientes')<>2 OR
     (SELECT fecha_fin FROM public.turno_jornada_programacion WHERE id=p)<>corrected OR
     (SELECT to_jsonb(z) FROM public.transferencias z WHERE id=x) IS DISTINCT FROM before_transfer OR
     (SELECT jsonb_agg(to_jsonb(z) ORDER BY id) FROM public.transferencias_lineas z WHERE transferencia_id=x) IS DISTINCT FROM before_lines OR
@@ -184,7 +221,12 @@ BEGIN
     (SELECT count(*) FROM private.bc7_jornada_transfer_exclusions WHERE transferencia_id=x AND sesion_anterior_id=s AND lineas_total=2)<>1 THEN
     RAISE EXCEPTION 'Transfer correction changed protected data or did not archive';
  END IF;
- IF public.bc7_admin_corregir_fecha_final_jornada(s,old,corrected,'Synthetic explicit transfer correction',k,ARRAY[x]) IS DISTINCT FROM res THEN RAISE EXCEPTION 'Repeat not idempotent'; END IF;
+ IF (SELECT recepcion_anterior FROM private.bc7_jornada_transfer_exclusions WHERE transferencia_id=x AND sesion_anterior_id=s) IS DISTINCT FROM before_receipt
+ OR (SELECT jsonb_agg(to_jsonb(b) ORDER BY b.id) FROM public.lotes_compra b WHERE almacen_id=wh) IS DISTINCT FROM before_lots
+ OR EXISTS(SELECT 1 FROM public.turno_jornada_entradas_vinculadas WHERE id IN(link,link2))
+ THEN RAISE EXCEPTION 'Receipt evidence or inventory lost'; END IF;
+ RAISE NOTICE 'PASS two selected transfers, exact lots, preserved complete receipt, mismatch blocked';
+ IF public.bc7_admin_corregir_fecha_final_jornada(s,old,corrected,'Synthetic explicit transfer correction',k,ARRAY[x,x2]) IS DISTINCT FROM res THEN RAISE EXCEPTION 'Repeat not idempotent'; END IF;
  BEGIN
   INSERT INTO public.turno_jornada_entradas_vinculadas(id,turno_sesion_id,transferencia_id) VALUES(gen_random_uuid(),s,x);
   RAISE EXCEPTION 'Wrong old session allowed again';
@@ -194,7 +236,7 @@ BEGIN
  INSERT INTO public.turno_jornada_programacion(id,turno_id,almacen_id,numero_dia,fecha,fecha_fin,trabaja,responsable_id,hora_fin_prevista,zona_horaria,estado)
  VALUES(np,nt,wh,1,old,old,true,w,'23:00','America/Havana','PROGRAMADA');
  INSERT INTO public.turno_sesiones(id,turno_id,almacen_id,numero_dia,bloque,fecha,estado,jornada_programacion_id) VALUES(ns,nt,wh,1,'JORNADA',old,'EN_CURSO',np);
- IF jsonb_array_length(public.bc7_admin_entradas_reclasificadas_pendientes(ns))<>1 THEN RAISE EXCEPTION 'Future pending transfer not visible'; END IF;
+ IF jsonb_array_length(public.bc7_admin_entradas_reclasificadas_pendientes(ns))<>2 THEN RAISE EXCEPTION 'Future pending transfer not visible'; END IF;
  IF jsonb_array_length(public.bc7_admin_entradas_reclasificadas_pendientes(s))<>0 THEN RAISE EXCEPTION 'Old session still shows pending transfer'; END IF;
 END $transfer_test$;
 SELECT 'PASS: audited explicit unlink without successor, 2 lines unchanged, dependencies block, repeat safe, re-link guard, future pending list' AS transfer_contract_result;

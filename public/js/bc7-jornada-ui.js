@@ -1,5 +1,5 @@
 // BattleCruiser Step 7 — Jornada única, inventario físico, movimientos y cierre
-// v8.26 — compact full-width worker dashboard, period dates and locked final inventory.
+// v8.27 — compact full-width worker dashboard, period dates and locked final inventory.
 // Mobile Mi jornada clears horizontal safe-area padding only while this panel is visible.
 // Auth recovery: reuse the persisted Supabase session without forcing refresh-token rotation.
 // v7.82 additions: full personal history, shared inventory handoff and audited late start.
@@ -5741,7 +5741,7 @@
         for(const entry of arr(preview.exclusiones_disponibles)){
           if(!entry.transferencia_id||!Number.isInteger(Number(entry.lineas))||Number(entry.lineas)<1)continue;
           const info='Transferencia de entrada '+String(entry.transferencia_id).slice(0,8)+'\nFecha registrada: '+String(entry.fecha_local||entry.fecha)+'\nOrigen: '+String(entry.origen||'No indicado')+'\nDestino: '+String(entry.destino||'No indicado')+'\nLineas: '+Number(entry.lineas)+'\n'+arr(entry.detalle).map(x=>String(x.producto)+': '+String(x.cantidad)).join('\n')+'\nActualmente figura vinculada a esta Jornada. ¿Confirmas que pertenece a la siguiente? Se retirara solo el vinculo incorrecto, se conservaran los productos, cantidades y transferencia, y quedara pendiente de revision en la nueva Jornada.';
-          if(window.confirm(info))selected.push(entry.transferencia_id);
+          if(window.confirm(info+(entry.recepcion_original?'\nLa recepcion original se conserva integra en auditoria; la nueva Jornada tendra su propia revision.':'')))selected.push(entry.transferencia_id);
         }
         if(selected.length)preview=await rpc('bc7_admin_previsualizar_fecha_final_jornada',{...args,p_exclusiones:selected},{requireFresh:true});
         const payload={...args,p_motivo:reason,p_exclusiones:selected},signature=JSON.stringify(payload);

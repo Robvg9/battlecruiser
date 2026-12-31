@@ -74,10 +74,10 @@ test("sealed step 5 is mounted only inside the checklist source container",()=>{
 });
 test("dynamic Jornada assets and PWA shell versions are aligned",()=>{
   assert.match(ui,/^\/\/ v8.26 — compact full-width worker dashboard, period dates and locked final inventory\./m);
-  assert.match(app,/\["bc7-jornada-ui\.js","8.26"\]/);
-  assert.match(sw,/bc7-jornada-ui\.js\?v=8.26/);
-  assert.match(app,/9\.5\.273/);
-  assert.match(sw,/BC_SW_VERSION = "9\.5\.273"/);
+  assert.match(app,/\["bc7-jornada-ui\.js","8.27"\]/);
+  assert.match(sw,/bc7-jornada-ui\.js\?v=8.27/);
+  assert.match(app,/9\.5\.274/);
+  assert.match(sw,/BC_SW_VERSION = "9\.5\.274"/);
 });
 
 
