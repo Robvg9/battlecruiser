@@ -40,6 +40,8 @@ test("production workflow cannot publish before same-run signing and staging",()
   const deploy=fs.readFileSync(path.join(root,".github/workflows/deploy-pwa.yml"),"utf8");
   const sign=fs.readFileSync(path.join(root,".github/workflows/android-signed-release.yml"),"utf8");
   assert.match(deploy,/BC_UNIFIED_RELEASE_READY/);
+  assert.match(deploy,/inputs\.request_android == true/);
+  assert.doesNotMatch(deploy,/^  push:/m);
   assert.match(deploy,/android:\s*\n\s*needs: preflight/);
   assert.match(deploy,/deploy:\s*\n\s*needs: android/);
   assert.ok(deploy.indexOf("unified-release.mjs stage")<deploy.indexOf("test/deploy-production-pwa.js"));
@@ -96,3 +98,5 @@ test("encrypted OTA fixture signs only with the correct passphrase and public ke
     assert.equal(JSON.parse(metadata).source_sha,sha);
   }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+test("PWA route never builds Android and explicitly retains exact assets",()=>{const pwa=fs.readFileSync(path.join(__dirname,"../.github/workflows/deploy-pwa-only.yml"),"utf8");assert.match(pwa,/branches: \[main, .nexo-preflight\/\*\*.\]/);assert.match(pwa,/retain-android-release\.mjs stage/);assert.match(pwa,/retain-android-release\.mjs live/);assert.doesNotMatch(pwa,/android-signed-release\.yml|apksigner|gradlew|package-web-update\.mjs/);assert.match(pwa,/Preflight PWA and Cloudflare without deployment/);assert.match(pwa,/Deploy exact PWA only[\s\S]*?if: github\.ref == .refs\/heads\/main./);});
