@@ -60,14 +60,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Deploy exact PWA only
         if: github.ref == 'refs/heads/main'
-        shell: cmd
+        shell: pwsh
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           BC_WRANGLER_ROOT: ${{ runner.temp }}\BattleCruiser-CI\Wrangler
         run: |
-          npm.cmd install --prefix "%BC_WRANGLER_ROOT%" wrangler@4.151.0
-          if errorlevel 1 exit /b 1
+          npm.cmd install --prefix "$env:BC_WRANGLER_ROOT" wrangler@4.151.0
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           node test/deploy-production-pwa.js
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (!(Test-Path -LiteralPath 'test-results/release/deployment.json')) { throw 'Deployment evidence missing' }
+          $proof=Get-Content 'test-results/release/deployment.json' -Raw | ConvertFrom-Json
+          if ($proof.source_sha -ne $env:GITHUB_SHA -or "$($proof.workflow_run_id)" -ne "$env:GITHUB_RUN_ID") { throw 'Deployment evidence identity mismatch' }
       - name: Verify exact PWA and retained Android on LIVE
         if: github.ref == 'refs/heads/main'
         shell: cmd
